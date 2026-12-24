@@ -235,7 +235,7 @@ function showResult(e) {
     const fixed = el("td"); fixed.append(el("span", r.firm ? "ok" : "no", r.clear ? (r.firm ? "Said yes" : "Not promised") : r.outcome));
     if (r.clear && !r.fits_budget) fixed.append(el("div", "what", "over your budget"));
     const say = el("td");
-    if (r.quote) { const b = el("button", "small", "Play"); b.setAttribute("aria-label", `Hear ${r.owner.name} say the price`); b.onclick = () => play(`/clips/${hunt.id}/${r.quote.clip}`); say.append(b, el("div", "what", r.quote.said)); }
+    if (r.quote) { const b = el("button", "small", "Play"); b.setAttribute("aria-label", `Hear ${r.owner.name} say the price`); b.onclick = () => play(`/clips/${hunt.id}/${r.quote.clip}`); say.append(b, el("div", "what", r.quote.answering ? `“${r.quote.said}”, to: ${r.quote.answering}` : r.quote.said)); }
     tr.append(name, el("td", "money", r.clear ? money(r.monthly) : "–"), fixed, el("td", "", f.deposit ? money(f.deposit) : "–"),
       el("td", "", { included: "Included", extra: "Separate" }[f.electricity] || "–"), el("td", "", f.curfew || "–"), say);
     table.append(tr);

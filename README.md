@@ -31,6 +31,7 @@ An AI that bargains is only useful if it is honest, so these are rules in code, 
 - **The amount comes from the quote board.** It must be another owner's current, clearly given price, for the same thing (with food or without).
 - **A price counts only if the owner said that number.** Anything the model notes that is not in the transcript is thrown away.
 - **"We'll see" is not a yes.** Sarvam Prism judges whether the owner committed. If not, the list says "Not promised".
+- **A price taken back is dropped**, and so is one from a PG that turns out to be full. Silence is never a yes.
 - It says it is an AI and that the call is recorded in its first line, stops when asked, and never books or pays.
 
 ## How it works
@@ -73,6 +74,8 @@ Results on 25 December 2026, with pretend owners:
 | Same first 32 | 20 mentions of another PG's price, none of them false. |
 | Text calls, 8 new ones after fixes | Every fact right, 5 mentions of another PG's price, none false, average ₹514 a month off. |
 | Spoken calls, 4 at once in 3 languages | All notes right. Three owners agreed a lower price. The fourth would not commit and was marked "not fixed". |
+
+After these runs, a code review found 12 problems, among them that a price an owner took back could still be quoted to others. All are fixed and have tests that use a stand-in for Sarvam. **The paid runs above have not been repeated since those fixes.**
 
 Pretend owners are easier than real ones, and they are told to come down when shown a better offer, so the savings say nothing about real life yet.
 

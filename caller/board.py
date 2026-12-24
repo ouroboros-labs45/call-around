@@ -1,5 +1,5 @@
 """What every owner has really said. All calls share one board."""
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 
 @dataclass
@@ -12,6 +12,7 @@ class Quote:
     said: str             # the owner's own words
     turn: int             # which owner turn, so we can play the recording
     clip: str | None = None
+    answering: str | None = None   # our line, when they only said "yes" to it
 
 
 @dataclass
@@ -20,6 +21,12 @@ class Board:
 
     def add(self, quote: Quote) -> None:
         self.quotes.append(quote)
+
+    def withdraw(self, owner_id: str) -> None:
+        """They took it back, or it no longer holds. Nobody else may be told this price."""
+        last = self.latest(owner_id)
+        if last and last.firm:
+            self.add(replace(last, firm=False))
 
     def latest(self, owner_id: str) -> Quote | None:
         return next((q for q in reversed(self.quotes) if q.owner_id == owner_id), None)
