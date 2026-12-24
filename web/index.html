@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PG caller</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Devanagari:wght@400;600&family=Anek+Telugu:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Colours and lettering of a painted STD booth: yellow board, black type, one red. */
+:root { --board:#ffcb05; --ink:#16130a; --paper:#fff; --wall:#eceff1; --quiet:#5a6066; --rule:#cfd5d9; --red:#c8201d; --good:#0b6b3a;
+  font-family:"Anek Latin","Anek Devanagari","Anek Telugu",system-ui,sans-serif; color:var(--ink); background:var(--wall); }
+* { box-sizing:border-box; margin:0 }
+body { min-height:100vh; line-height:1.4; font-size:17px }
+button, textarea, select { font:inherit; color:inherit }
+button { cursor:pointer }
+:focus-visible { outline:3px solid var(--ink); outline-offset:3px }
+[hidden] { display:none !important }
+.ask { background:var(--board); padding:clamp(20px,4vw,48px) clamp(16px,4vw,56px) }
+.ask > * { max-width:1240px; margin-inline:auto }
+h1 { font-size:clamp(2rem,5vw,3.6rem); font-weight:800; font-stretch:78%; line-height:1; letter-spacing:-.01em; text-wrap:balance; max-width:18ch; margin-inline:0 }
+.head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:clamp(20px,4vw,56px); align-items:end }
+.box { background:var(--paper); border:2px solid var(--ink); border-radius:6px; padding:14px 16px }
+.box textarea { width:100%; border:0; resize:none; background:none; font-size:1.2rem; min-height:4.2em; outline:none }
+.box:focus-within { outline:3px solid var(--ink); outline-offset:3px }
+.row { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center }
+.row .push { margin-left:auto }
+.btn { border:2px solid var(--ink); border-radius:6px; background:none; padding:8px 16px; font-weight:600; min-height:44px }
+.btn.main { background:var(--ink); color:#fff }
+.btn:disabled { opacity:.5; cursor:default }
+.btn.on { background:var(--red); border-color:var(--red); color:#fff }
+select { border:0; background:none; border-bottom:2px solid var(--ink); padding:6px 2px; font-weight:600; min-height:44px }
+.plan { margin-top:22px; display:grid; gap:12px; border-top:2px solid var(--ink); padding-top:18px }
+.plan b { font-weight:700 }
+.error { margin-top:12px; font-weight:600; color:#8d0f0d }
+main { padding:clamp(18px,3vw,36px) clamp(12px,4vw,56px) 64px }
+main > * { max-width:1240px; margin-inline:auto }
+body.idle { background:var(--board) }
+body.idle .ask { min-height:100vh; display:flex; flex-direction:column; justify-content:center }
+body.idle .ask > * { width:100% }
+body.idle main { display:none }
+.calls { display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr)); gap:14px }
+.call { background:var(--paper); border-radius:6px; display:flex; flex-direction:column; min-height:430px; border-top:6px solid var(--rule) }
+.call.live { border-top-color:var(--red) }
+.call.best { border-top-color:var(--good) }
+.top { padding:12px 14px 10px; border-bottom:1px solid var(--rule) }
+.top h2 { font-size:1.1rem; font-weight:700; line-height:1.2 }
+.state { font-size:.88rem; color:var(--quiet); display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:34px }
+.price { font-size:2.7rem; font-weight:800; font-stretch:80%; line-height:1; font-variant-numeric:tabular-nums; margin-top:4px; min-height:1em }
+.price s { font-size:1.15rem; font-weight:500; color:var(--quiet); margin-left:8px }
+.price.drop { animation:drop .5s cubic-bezier(.2,.9,.3,1) }
+@keyframes drop { from { transform:translateY(-14px); opacity:.2 } }
+.what { font-size:.88rem; color:var(--quiet); min-height:1.4em }
+.talk { flex:1; overflow-y:auto; max-height:300px; padding:12px 14px; display:flex; flex-direction:column; gap:9px; font-size:.97rem; scrollbar-width:thin }
+.talk p { padding-left:10px; border-left:3px solid var(--rule); overflow-wrap:anywhere }
+.talk p.owner { border-color:var(--board); font-weight:600 }
+.talk p.now { opacity:.6 }
+.talk .rival { display:block; font-size:.84rem; color:var(--good); font-weight:600 }
+.small { border:1px solid var(--rule); border-radius:4px; background:none; padding:3px 10px; font-size:.86rem; min-height:32px }
+.small.on { background:var(--ink); color:#fff; border-color:var(--ink) }
+.result { background:var(--paper); border-radius:6px; padding:clamp(16px,3vw,28px); margin-bottom:18px }
+.result h2 { font-size:clamp(1.5rem,3vw,2.2rem); font-weight:800; font-stretch:82%; line-height:1.1; margin-bottom:14px; text-wrap:balance }
+.scroll { overflow-x:auto }
+table { width:100%; border-collapse:collapse; min-width:680px }
+th { text-align:left; font-weight:500; color:var(--quiet); font-size:.88rem; padding:6px 12px 6px 0 }
+td { border-top:1px solid var(--rule); padding:11px 12px 11px 0; vertical-align:top }
+td.money { font-weight:700; font-size:1.2rem; font-variant-numeric:tabular-nums; white-space:nowrap }
+.ok { color:var(--good); font-weight:600 } .no { color:var(--red); font-weight:600 }
+.note { color:var(--quiet); margin-top:14px; max-width:70ch }
+@media (max-width:760px) { .head { grid-template-columns:1fr } .talk { max-height:220px } .call { min-height:0 } }
+@media (prefers-reduced-motion:reduce) { .price.drop { animation:none } }
+</style>
+</head>
+<body class="idle">
+<section class="ask">
+  <div class="head">
+    <h1>Say what room you need. It phones the owners.</h1>
+    <div class="box">
+      <textarea id="request" aria-label="What you need" placeholder="PG near Ameerpet under 7500 with food. I'm a student, moving in on 5 January. Ask if there is wifi."></textarea>
+      <div class="row">
+        <button class="btn" id="speak">Speak</button>
+        <select id="lang" aria-label="Language you will speak"><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="en-IN">English</option></select>
+        <button class="btn main push" id="plan">Read it back</button>
+      </div>
+    </div>
+  </div>
+  <p class="error" id="error" role="alert" hidden></p>
+  <div class="plan" id="plan-box" hidden>
+    <p id="plan-text"></p>
+    <div class="row">
+      <label for="play">Answer one call yourself, as an owner:</label>
+      <select id="play"><option value="">No</option><option value="hi-IN">In Hindi</option><option value="te-IN">In Telugu</option><option value="en-IN">In English</option></select>
+      <button class="btn main push" id="start">Call 4 practice owners</button>
+    </div>
+    <p id="link" hidden></p>
+  </div>
+</section>
+<main>
+  <section class="result" id="result" hidden aria-live="polite"></section>
+  <section class="calls" id="calls" aria-label="Calls"></section>
+</main>
+<script type="module">
+import { openMic } from "/mic.js";
+const $ = (id) => document.getElementById(id);
+const LANG = { "hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "English" };
+const money = (n) => "₹" + n.toLocaleString("en-IN");
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const cards = {}, sound = new Audio();
+let hunt = null, listening = null, socket = null;
+
+const fail = (message) => { $("error").textContent = message; $("error").hidden = !message; };
+
+// ---- the request ----
+let mic = null, dictation = null, before = "";
+function stopSpeaking() { mic?.stop(); dictation?.close(); mic = dictation = null; $("speak").textContent = "Speak"; $("speak").classList.remove("on"); }
+$("speak").onclick = async () => {
+  if (mic) return stopSpeaking();
+  fail("");
+  try {
+    before = $("request").value.trim();
+    dictation = new WebSocket(`${location.origin.replace("http", "ws")}/ws/dictate/${$("lang").value}`);
+    dictation.onmessage = (e) => {
+      const heard = JSON.parse(e.data);
+      $("request").value = `${before} ${heard.text}`.trim();
+      if (heard.final) before = $("request").value;
+    };
+    mic = await openMic((pcm) => dictation?.readyState === 1 && dictation.send(pcm));
+    $("speak").textContent = "Stop"; $("speak").classList.add("on");
+  } catch (error) { stopSpeaking(); fail(error.message); }
+};
+
+async function makePlan() {
+  stopSpeaking(); fail("");
+  const request = $("request").value.trim() || $("request").placeholder;
+  $("request").value = request;
+  $("plan").disabled = true;
+  try {
+    const r = await fetch("/api/hunts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request, play_owner: $("play").value || null }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That did not work. Try again.");
+    hunt = data;
+    const b = data.brief, p = $("plan-text");
+    p.replaceChildren(el("b", "", `PG in ${b.area}, up to ${money(b.budget)} a month${b.need_food ? " with food" : ""}.`),
+      ` Owners will be told: ${b.about || "nothing about you"}` + (b.must_ask.length ? ` It will also ask about: ${b.must_ask.map((q) => q.label).join(", ")}.` : ""));
+    $("plan-box").hidden = false;
+    $("start").disabled = false;
+    $("link").hidden = true;
+    if ($("play").value) {
+      const a = el("a", "", "Open the owner's phone"); a.href = `/answer/${data.id}`; a.target = "_blank";
+      $("link").replaceChildren(a, " in another tab, or send that address to a friend. It rings when you start.");
+      $("link").hidden = false;
+    }
+    $("start").textContent = $("play").value ? "Call you and 3 practice owners" : "Call 4 practice owners";
+  } catch (error) { fail(error.message); }
+  $("plan").disabled = false;
+}
+$("plan").onclick = makePlan;
+$("play").onchange = makePlan;
+$("request").oninput = () => { $("plan-box").hidden = true; };
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  document.body.classList.remove("idle");
+  $("result").hidden = true;
+  $("calls").replaceChildren();
+  for (const k in cards) delete cards[k];
+  hunt.owners.forEach(addCard);
+  socket?.close();
+  socket = new WebSocket(`${location.origin.replace("http", "ws")}/ws/hunt/${hunt.id}`);
+  socket.onmessage = (e) => onEvent(JSON.parse(e.data));
+  await fetch(`/api/hunts/${hunt.id}/start`, { method: "POST" });
+  $("calls").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+// ---- the calls ----
+function addCard(owner) {
+  const card = el("article", "call"), top = el("div", "top"), state = el("div", "state"), status = el("span", "", "Waiting");
+  const listen = el("button", "small", "Listen in");
+  listen.onclick = () => {
+    listening = listening === owner.id ? null : owner.id;
+    if (!listening) sound.pause();
+    for (const id in cards) { const on = id === listening; cards[id].listen.classList.toggle("on", on); cards[id].listen.textContent = on ? "Listening" : "Listen in"; }
+  };
+  state.append(status, listen);
+  const price = el("div", "price"), what = el("div", "what"), talk = el("div", "talk");
+  top.append(el("h2", "", owner.name), state, price, what);
+  card.append(top, talk); $("calls").append(card);
+  cards[owner.id] = { owner, card, status, listen, price, what, talk, first: null, monthly: null, now: null };
+}
+function play(url) { sound.src = url; sound.play().catch(() => {}); }
+function onEvent(e) {
+  if (e.type === "done") return showResult(e);
+  const c = cards[e.owner]; if (!c) return;
+  if (e.type === "state") {
+    c.status.textContent = { ringing: "Ringing", live: `On the phone, in ${LANG[c.owner.lang]}`, ended: e.outcome && e.outcome[0].toUpperCase() + e.outcome.slice(1) }[e.state];
+    c.card.classList.toggle("live", e.state === "live");
+    if (e.state === "ended") { c.listen.hidden = true; c.now?.remove(); }
+  } else if (e.type === "sound") { if (listening === e.owner) play(e.url); }
+  else if (e.type === "partial") {
+    if (!c.now) { c.now = el("p", "owner now"); c.talk.append(c.now); }
+    c.now.textContent = e.text; c.talk.scrollTop = 1e6;
+  } else if (e.type === "line") {
+    c.now?.remove(); c.now = null;
+    const p = el("p", e.who, e.text);
+    if (e.rival) p.append(el("span", "rival", `Real price from ${e.rival.name}`));
+    c.talk.append(p); c.talk.scrollTop = 1e6;
+  } else if (e.type === "facts") {
+    const f = e.facts;
+    if (e.monthly && e.monthly !== c.monthly) {
+      c.first ??= e.monthly; c.monthly = e.monthly;
+      c.price.textContent = money(e.monthly);
+      if (e.monthly < c.first) c.price.append(el("s", "", money(c.first)));
+      c.price.classList.remove("drop"); void c.price.offsetWidth; c.price.classList.add("drop");
+    }
+    c.what.textContent = [e.monthly && (e.with_food ? "a month with food" : "a month, no food"), f.deposit && `deposit ${money(f.deposit)}`].filter(Boolean).join(", ");
+  }
+}
+
+function showResult(e) {
+  const box = $("result"), good = e.results.filter((r) => r.clear), best = good[0];
+  box.replaceChildren(); box.hidden = false;
+  if (!best) { box.append(el("h2", "", "No one gave a clear price this time.")); return; }
+  cards[best.owner.id]?.card.classList.add("best");
+  const cut = best.first_monthly - best.monthly;
+  box.append(el("h2", "", `${best.owner.name}: ${money(best.monthly)} a month${best.with_food ? " with food" : ""}${cut > 0 ? `, down from ${money(best.first_monthly)}` : ""}`));
+  const table = el("table"), head = el("tr"), wrap = el("div", "scroll");
+  ["Owner", "Per month", "Is it fixed?", "Deposit", "Electricity", "Night timing", "In their words"].forEach((t) => head.append(el("th", "", t)));
+  table.append(head);
+  for (const r of e.results) {
+    const tr = el("tr"), f = r.facts, name = el("td", "", r.owner.name);
+    for (const [k, v] of Object.entries(f.extra)) name.append(el("div", "what", `${k}: ${v}`));
+    const fixed = el("td"); fixed.append(el("span", r.firm ? "ok" : "no", r.clear ? (r.firm ? "Said yes" : "Not promised") : r.outcome));
+    if (r.clear && !r.fits_budget) fixed.append(el("div", "what", "over your budget"));
+    const say = el("td");
+    if (r.quote) { const b = el("button", "small", "Play"); b.setAttribute("aria-label", `Hear ${r.owner.name} say the price`); b.onclick = () => play(`/clips/${hunt.id}/${r.quote.clip}`); say.append(b, el("div", "what", r.quote.said)); }
+    tr.append(name, el("td", "money", r.clear ? money(r.monthly) : "–"), fixed, el("td", "", f.deposit ? money(f.deposit) : "–"),
+      el("td", "", { included: "Included", extra: "Separate" }[f.electricity] || "–"), el("td", "", f.curfew || "–"), say);
+    table.append(tr);
+  }
+  wrap.append(table);
+  box.append(wrap, el("p", "note", "Nothing is booked. Visit first, then talk to the owner yourself. These are practice owners, not real PGs."));
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+</script>
+</body>
+</html>
