@@ -1,0 +1,148 @@
+"""Thin client for the Sarvam APIs we use, with a spending limit."""
+import asyncio
+import base64
+import json
+import os
+import urllib.parse
+from pathlib import Path
+
+import httpx
+import websockets
+
+BASE = "https://api.sarvam.ai"
+RATE = 16000                       # 16-bit mono PCM everywhere
+LISTEN_MODEL = "sarvam-105b-conversations"
+PRETEND_MODEL = "gemma4"            # plays the practice owners, so we are not testing a model against itself
+
+# Rupees, from docs.sarvam.ai/api/pricing (December 2026)
+TTS_PER_CHAR = 2 / 1000
+STT_PER_SECOND = 0.49 / 60
+CHAT_PRICE = {LISTEN_MODEL: (10 / 1e6, 25 / 1e6), PRETEND_MODEL: (35 / 1e6, 90 / 1e6)}
+PRISM_IN = 4 / 1e6
+
+
+def load_key() -> str:
+    if key := os.environ.get("SARVAM_API_KEY"):
+        return key
+    for path in (Path(".env"), Path.home() / ".config/sarvam/env"):
+        if path.exists():
+            for line in path.read_text().splitlines():
+                name, _, value = line.partition("=")
+                if name.strip() == "SARVAM_API_KEY" and value.strip():
+                    return value.strip().strip("'\"")
+    raise RuntimeError("Set SARVAM_API_KEY, or put it in .env")
+
+
+class Pace:
+    """Keeps one model under its per-minute limit without failing calls."""
+
+    def __init__(self, per_minute: float, burst: int = 8):
+        self.gap, self.burst = 60 / per_minute, burst
+        self.next = 0.0
+
+    async def wait(self) -> None:
+        now = asyncio.get_running_loop().time()
+        self.next = max(self.next, now - self.gap * self.burst) + self.gap
+        if self.next > now:
+            await asyncio.sleep(self.next - now)
+
+
+class OverBudget(RuntimeError):
+    pass
+
+
+class Sarvam:
+    def __init__(self, key: str | None = None, max_rupees: float | None = None):
+        self._headers = {"api-subscription-key": key or load_key()}
+        self.http = httpx.AsyncClient(base_url=BASE, headers=self._headers, timeout=30)
+        self.max_rupees = max_rupees if max_rupees is not None else float(os.environ.get("MAX_RUPEES", 20))
+        self.spent = 0.0
+        # Pay-as-you-go limits: 60 a minute for sarvam-105b, 50 for hosted open models, 120 for Prism
+        self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110)}
+
+    def _check(self) -> None:
+        if self.spent >= self.max_rupees:
+            raise OverBudget(f"Stopped: spent about ₹{self.spent:.2f} of the ₹{self.max_rupees:.0f} limit")
+
+    async def _post(self, path: str, body: dict) -> dict:
+        self._check()
+        for attempt in range(5):
+            await self.pace[body["model"]].wait()
+            r = await self.http.post(path, json=body)
+            if r.status_code in (429, 500, 503) and attempt < 4:
+                await asyncio.sleep(1.5 * 2**attempt)
+                continue
+            if r.status_code != 200:
+                raise RuntimeError(f"Sarvam {path} {r.status_code}: {r.text[:300]}")
+            return r.json()
+        raise AssertionError
+
+    async def chat(self, messages: list[dict], schema: dict | None = None, temperature=0.2, max_tokens=400,
+                   model: str = LISTEN_MODEL, **more) -> str:
+        body = dict(model=model, messages=messages, temperature=temperature, max_tokens=max_tokens, **more)
+        if schema:
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
+        out = await self._post("/v2/chat/completions", body)
+        use = out.get("usage") or {}
+        price_in, price_out = CHAT_PRICE[model]
+        self.spent += use.get("prompt_tokens", 0) * price_in + use.get("completion_tokens", 0) * price_out
+        return out["choices"][0]["message"]["content"] or ""
+
+    async def decide(self, state, questions: dict) -> dict:
+        out = await self._post("/v2/systemone", dict(model="sarvam-prism", state=state, questions=questions))
+        use = out.get("usage") or {}
+        self.spent += (use.get("prompt_tokens") or use.get("input_tokens") or 0) * PRISM_IN
+        return out["answers"]
+
+    async def speak(self, text: str, lang: str, voice: str):
+        """Yield PCM as it is made."""
+        self._check()
+        self.spent += len(text) * TTS_PER_CHAR
+        body = dict(text=text, language_code=lang, model="bulbul:v4-flash", speaker=voice,
+                    speech_sample_rate=RATE, output_audio_codec="linear16", enable_preprocessing=True)
+        async with self.http.stream("POST", "/text-to-speech/stream", json=body) as r:
+            if r.status_code != 200:
+                raise RuntimeError(f"Sarvam speech {r.status_code}: {(await r.aread())[:300]!r}")
+            odd = b""
+            async for chunk in r.aiter_bytes():
+                chunk = odd + chunk
+                cut = len(chunk) & ~1
+                odd = chunk[cut:]
+                if cut:
+                    yield chunk[:cut]
+
+    async def speak_all(self, text: str, lang: str, voice: str) -> bytes:
+        return b"".join([c async for c in self.speak(text, lang, voice)])
+
+    def listen(self, lang: str) -> "Listener":
+        self._check()
+        return Listener(self, lang)
+
+
+class Listener:
+    """Live transcription for one call. Feed PCM, read events."""
+
+    def __init__(self, client: Sarvam, lang: str, silence_ms: int = 600):
+        self.client = client
+        query = urllib.parse.urlencode(dict(
+            language_code=lang, model="saaras:v4", stream_type="fast", mode="codemix",
+            silence_duration_ms=silence_ms, timestamp_granularity="word"))
+        self.url = f"wss://api.sarvam.ai/speech-to-text-realtime/ws?{query}"
+
+    async def __aenter__(self):
+        self.ws = await websockets.connect(self.url, additional_headers=self.client._headers)
+        return self
+
+    async def __aexit__(self, *_):
+        await self.ws.close()
+
+    async def feed(self, pcm: bytes) -> None:
+        self.client.spent += len(pcm) / 2 / RATE * STT_PER_SECOND
+        await self.ws.send(json.dumps(dict(event="audio_input", audio=base64.b64encode(pcm).decode())))
+
+    async def events(self):
+        try:
+            async for raw in self.ws:
+                yield json.loads(raw)
+        except websockets.ConnectionClosed:
+            return
