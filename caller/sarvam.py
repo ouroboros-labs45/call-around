@@ -51,6 +51,10 @@ class OverBudget(RuntimeError):
     pass
 
 
+class LostLine(ConnectionError):
+    pass
+
+
 class Sarvam:
     def __init__(self, key: str | None = None, max_rupees: float | None = None):
         self._headers = {"api-subscription-key": key or load_key()}
@@ -137,12 +141,16 @@ class Listener:
         await self.ws.close()
 
     async def feed(self, pcm: bytes) -> None:
+        self.client._check()
         self.client.spent += len(pcm) / 2 / RATE * STT_PER_SECOND
         await self.ws.send(json.dumps(dict(event="audio_input", audio=base64.b64encode(pcm).decode())))
 
     async def events(self):
         try:
             async for raw in self.ws:
-                yield json.loads(raw)
-        except websockets.ConnectionClosed:
-            return
+                event = json.loads(raw)
+                if event.get("event") == "error":
+                    raise LostLine(f"Sarvam transcription: {str(event)[:200]}")
+                yield event
+        except websockets.ConnectionClosedError as error:
+            raise LostLine("Sarvam transcription disconnected") from error

@@ -10,7 +10,7 @@ from .agent import Brief, Call, Owner
 from .board import Board
 from .lines import VOICES
 from .practice import PracticeOwner, PretendOwner
-from .sarvam import RATE, OverBudget, Sarvam
+from .sarvam import RATE, LostLine, OverBudget, Sarvam
 
 RUNS = Path("runs")
 MAX_TURNS = 25
@@ -89,6 +89,11 @@ class PracticeLine:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in tasks:
                 task.cancel()
+            for result in await asyncio.gather(*tasks, return_exceptions=True):
+                if isinstance(result, Exception):
+                    raise result            # never treat half a sentence as the whole answer
+            if not all_said.is_set():
+                raise LostLine("Sarvam transcription stopped early")
         return " ".join(t for t in finals if t).strip()
 
 
@@ -97,6 +102,8 @@ class PersonLine:
 
     def __init__(self, hunt: "Hunt", owner: Owner):
         self.hunt, self.owner = hunt, owner
+        self.taken = False                   # one person per call
+        self.trouble: Exception | None = None
         self.answered = asyncio.Event()
         self.gone = asyncio.Event()
         self.finals: asyncio.Queue[str] = asyncio.Queue()
@@ -120,12 +127,17 @@ class PersonLine:
             reader = asyncio.create_task(self._read())
             try:
                 while not self.over:       # once the call ends, stop listening (and paying)
+                    if reader.done():
+                        reader.result()
+                        raise LostLine("Sarvam transcription stopped early")
                     message = await socket.receive()
                     if message["type"] == "websocket.disconnect":
                         break
                     if pcm := message.get("bytes"):
                         self.recording += pcm
                         await self.ear.feed(pcm)
+            except (OverBudget, LostLine) as error:
+                self.trouble = error
             finally:
                 reader.cancel()
                 self.gone.set()
@@ -148,14 +160,16 @@ class PersonLine:
         try:
             async for pcm in self.hunt.client.speak(text, self.owner.lang, VOICES[self.owner.lang]):
                 started = started or time.monotonic()
-                await self.socket.send_bytes(pcm)
-                sent += len(pcm)
                 if self.interrupted.is_set() or self.gone.is_set():
                     break
+                await self.socket.send_bytes(pcm)
+                sent += len(pcm)
             remaining = sent / 2 / RATE - (time.monotonic() - (started or time.monotonic()))
-            stop = asyncio.create_task(self.interrupted.wait())
-            await asyncio.wait({stop}, timeout=max(0, remaining))
-            stop.cancel()
+            stops = {asyncio.create_task(self.interrupted.wait()), asyncio.create_task(self.gone.wait())}
+            await asyncio.wait(stops, timeout=max(0, remaining), return_when=asyncio.FIRST_COMPLETED)
+            for stop in stops:
+                stop.cancel()
+            self._check_line()
             if self.interrupted.is_set():
                 await self.socket.send_text(json.dumps({"type": "hush"}))
         except RuntimeError as error:
@@ -166,13 +180,18 @@ class PersonLine:
             self.speaking = False
         self.recording = self.recording[-RATE:] if self.interrupted.is_set() else bytearray()
 
+    def _check_line(self) -> None:
+        if self.trouble:
+            raise self.trouble
+        if self.gone.is_set():
+            raise ConnectionError("The owner hung up")
+
     async def hear(self) -> tuple[str, str]:
         try:
             words = await asyncio.wait_for(self.finals.get(), 12)
         except TimeoutError:
             words = ""
-        if self.gone.is_set():
-            raise ConnectionError("The owner hung up")
+        self._check_line()
         while not self.finals.empty():
             words = f"{words} {self.finals.get_nowait()}"
         self.turn += 1

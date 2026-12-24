@@ -7,8 +7,8 @@ import json
 from dataclasses import asdict, dataclass, field
 
 from .board import Board, Quote
-from .lines import LANGUAGES, OFF_LIMITS, line
-from .money import has_spelled_thousand, numbers
+from .lines import IDENTITY, LANGUAGES, OFF_LIMITS, line
+from .money import has_spelled_thousand, is_range, numbers
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
@@ -150,7 +150,8 @@ class Call:
     def _say(self, move: str, *, amount=None, prefix="", done=False, rival=None, text=None) -> Say:
         food = self.with_food if move in ("rival", "confirm") else self.brief.need_food if move == "budget" else None
         text = text or line(self.owner.lang, move, amount, food, self.brief.area_in.get(self.owner.lang) or self.brief.area)
-        self.last_amount = amount
+        if move != "again":
+            self.last_amount = amount
         self.asked[move] = self.asked.get(move, 0) + 1
         text = f"{prefix} {text}".strip()
         self.history.append(dict(who="us", text=text, move=move))
@@ -166,19 +167,27 @@ class Call:
         if not words:
             if self.asked.get("again", 0) >= MAX_ASKS:
                 self.outcome = "could not hear the owner"
+                if self._open_line()["move"] == "confirm":
+                    self.board.withdraw(self.owner.id)
                 return self._say("bye_none", done=True)
             return self._say("again")
-        before = self.history[-1]
+        before = self._open_line()
         self.history.append(dict(who="owner", text=words, clip=clip))
         self.owner_turns += 1
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
         price_changed = self._note(heard, words)
 
-        if self.price_is_clear and (price_changed or before.get("move") == "confirm"):
-            firm = await self._is_firm(before["text"], words)
-            unchecked = has_spelled_thousand(words)   # an amount in words: ask again before relying on it
-            self._post_quote(words, firm and not unchecked, clip)
+        if self.facts.vacancy is False or (price_changed and not self.price_is_clear):
+            self.board.withdraw(self.owner.id)
+        elif self.price_is_clear:
+            mood = await self._price_mood(before["text"], words)
+            if price_changed or before["move"] == "confirm":
+                # an amount in words, or a range, is not a price we can rely on yet
+                unsure = has_spelled_thousand(words) or is_range(words)
+                self._post_quote(words, mood == "firm" and not unsure, clip, before["text"])
+            elif mood == "vague":
+                self.board.withdraw(self.owner.id)
 
         if heard["wants_no_calls"]:
             self.outcome = "asked us to stop"
@@ -191,7 +200,7 @@ class Call:
             "renter": self.brief.about or "nothing shared",
             "Known so far": {k: v for k, v in asdict(self.facts).items() if v not in (None, {})},
             "Earlier": [f"{h['who']}: {h['text']}" for h in self.history[-6:-2]],
-            "Assistant's last line": self.history[-2]["text"],
+            "Assistant's last line": self._open_line()["text"],
             "Owner's latest words": words,
         }
         messages = [dict(role="system", content=prompt), dict(role="user", content=json.dumps(state, ensure_ascii=False))]
@@ -213,7 +222,7 @@ class Call:
 
     def _note(self, heard: dict, words: str) -> bool:
         f, old = self.facts, (self.monthly, self.with_food, self.price_is_clear)
-        asked_vacancy = self.history[-2].get("move") in ("open", "vacancy")
+        asked_vacancy = self._open_line()["move"] in ("open", "vacancy")
         if heard["vacancy"] and (f.vacancy is None or asked_vacancy or any(w in words.lower() for w in FULL_WORDS)):
             f.vacancy = heard["vacancy"] == "yes"
         if heard["electricity"]:
@@ -221,7 +230,7 @@ class Call:
         if heard["curfew"]:
             f.curfew = heard["curfew"]
 
-        if self._is_all_in(heard["rent"], words):
+        if self._is_all_in(heard, words):
             heard["total_with_food"], heard["rent"], heard["food_cost"] = heard["rent"], None, None
         named_price = False
         for name in ("rent", "food_cost", "total_with_food"):
@@ -239,12 +248,12 @@ class Call:
                 f.rent, f.food, f.food_cost, heard["food"] = value, "included", None, None
                 break
             setattr(f, name, value)
-        if heard["food"] and (f.food is None or named_price or self.history[-2].get("move") == "food") and talks_of_food(words, self.history[-2]):
+        if heard["food"] and (f.food is None or named_price or self._open_line()["move"] == "food") and talks_of_food(words, self._open_line()):
             f.food = heard["food"]
             if f.food != "extra":
                 f.food_cost = None
         if heard["agreed_to_our_amount"] and self.last_amount and not named_price:
-            offered_with_food = self.with_food if self.history[-2].get("move") != "budget" else self.brief.need_food
+            offered_with_food = self.with_food if self._open_line()["move"] != "budget" else self.brief.need_food
             f.rent, f.food_cost = self.last_amount, None
             if offered_with_food:
                 f.food = "included"
@@ -260,16 +269,18 @@ class Call:
             f.extra[label] = heard["other_answer"]
         return (self.monthly, self.with_food, self.price_is_clear) != old
 
-    def _is_all_in(self, rent: int | None, words: str) -> bool:
+    def _is_all_in(self, heard: dict, words: str) -> bool:
         """We named a price with food in it and they answered with one number: it covers food too."""
-        f = self.facts
+        f, rent = self.facts, heard["rent"]
         if not (rent and f.rent and f.food == "extra" and f.food_cost and len({n for n in numbers(words) if n >= 1000}) == 1):
             return False
-        if self.history[-2].get("move") not in ("rival", "budget", "best", "confirm"):
+        if self._open_line()["move"] not in ("rival", "budget", "best", "confirm"):
             return False
-        return rent > f.rent or talks_of_food(words, {})
+        if talks_of_food(words, {}):
+            return heard["food"] != "extra"     # "6500 for the room, food is extra" is the room alone
+        return rent > f.rent
 
-    async def _is_firm(self, our_line: str, words: str) -> bool:
+    async def _price_mood(self, our_line: str, words: str) -> str:
         answers = await self.client.decide(
             {"caller asked": our_line, "owner replied": words, "price in question": self.monthly},
             {"price": {
@@ -279,16 +290,19 @@ class Call:
                     "firm": "States the price, or says yes to it, plainly",
                     "vague": "Avoids committing: 'we will see', 'around', 'maybe', 'come and then we will talk'",
                     "refused": "Says no to the price the caller named",
+                    "unrelated": "Talks about something else and says nothing new about the monthly price",
                 },
             }})
         chances = answers["price"]["probabilities"]
-        return chances.get("firm", 0) >= FIRM_ENOUGH
+        top = max(chances, key=chances.get)
+        return "unsure" if top == "firm" and chances["firm"] < FIRM_ENOUGH else top
 
-    def _post_quote(self, words: str, firm: bool, clip: str | None) -> None:
+    def _post_quote(self, words: str, firm: bool, clip: str | None, our_line: str) -> None:
+        answering = None if self.monthly in numbers(words) else our_line
         turn, last = self.owner_turns, self.board.latest(self.owner.id)
         if last and last.monthly == self.monthly and self.monthly not in numbers(words):
-            words, clip, turn = last.said, last.clip, last.turn   # "yes, fixed": play the line that has the price
-        self.board.add(Quote(self.owner.id, self.owner.name, self.monthly, self.with_food, firm, words, turn, clip))
+            words, clip, turn, answering = last.said, last.clip, last.turn, last.answering   # "yes, fixed": play the line that has the price
+        self.board.add(Quote(self.owner.id, self.owner.name, self.monthly, self.with_food, firm, words, turn, clip, answering))
 
     def _reply_to_owner(self, heard: dict) -> str:
         lang = self.owner.lang
@@ -300,20 +314,25 @@ class Call:
         if not heard["asked_us_something"]:
             return ""
         answer = (heard["our_answer"] or "").strip()
+        if any(w in answer.lower() for w in IDENTITY):
+            return line(lang, "am_ai")
         return answer if answer and self.may_say(answer) else line(lang, "dont_know")
 
     def may_say(self, text: str) -> bool:
         """The only free-written words we ever speak must pass this."""
         low = text.lower()
-        allowed = numbers(self.brief.about) | self.heard_numbers
-        return (len(text) <= 200 and not any(w.lower() in low for w in OFF_LIMITS)
+        allowed = numbers(self.brief.about)
+        return (len(text) <= 200 and not any(w.lower() in low for w in (*OFF_LIMITS, *IDENTITY))
                 and numbers(text) <= allowed and not has_spelled_thousand(text))
 
     # ---- choosing the next move ----------------------------------------
 
+    def _open_line(self) -> dict:
+        """The last thing we said that still wants an answer ("could you repeat?" does not count)."""
+        return next(h for h in reversed(self.history) if h["who"] == "us" and h["move"] != "again")
+
     def _pending_extra(self) -> str | None:
-        last = next((h for h in reversed(self.history) if h["who"] == "us"), None)
-        move = (last or {}).get("move", "")
+        move = self._open_line()["move"]
         return move[6:] if move.startswith("extra:") else None
 
     def _question(self) -> str | None:
@@ -346,7 +365,7 @@ class Call:
             return say
         latest = self.board.latest(self.owner.id)
         corrected = self.asked.get("confirm") == 1 and self.monthly != self.confirmed_amount
-        if (not self.asked.get("confirm") or corrected) and not (latest and latest.firm and self.history[-2].get("move") in ("rival", "budget", "best") and self.monthly in numbers(self.history[-1]["text"])):
+        if (not self.asked.get("confirm") or corrected) and not (latest and latest.firm and self._open_line()["move"] in ("rival", "budget", "best") and self.monthly in numbers(self.history[-1]["text"])):
             self.confirmed_amount = self.monthly
             return self._say("confirm", amount=self.monthly, prefix=prefix)
         self.outcome = "price agreed" if latest and latest.firm else "price not fixed"
@@ -374,5 +393,5 @@ class Call:
         latest = self.board.latest(self.owner.id)
         first = next((q for q in self.board.quotes if q.owner_id == self.owner.id), None)
         return dict(owner=asdict(self.owner), outcome=self.outcome, facts=asdict(self.facts), monthly=self.monthly,
-                    with_food=self.with_food, firm=bool(latest and latest.firm), first_monthly=first.monthly if first else None,
+                    with_food=self.with_food, firm=bool(latest and latest.firm and self.outcome == "price agreed"), first_monthly=first.monthly if first else None,
                     quote=asdict(latest) if latest else None, history=self.history, dropped=self.dropped)

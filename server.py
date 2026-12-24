@@ -95,11 +95,14 @@ async def answer(socket: WebSocket, hunt_id: str):
     await socket.accept()
     hunt = hunts.get(hunt_id)
     line = hunt.lines.get("you", (None, None))[1] if hunt else None
-    if line is None or line.answered.is_set():
+    if line is None or line.taken:
         return await socket.close(4404)
+    line.taken = True          # before any await, so two people cannot both pick up
     try:
         await line.serve(socket)
-    except (WebSocketDisconnect, RuntimeError):
+    except OverBudget as error:
+        print(error, flush=True)
+    except (WebSocketDisconnect, ConnectionError, RuntimeError):
         pass
 
 
@@ -116,9 +119,12 @@ async def dictate(socket: WebSocket, lang: str):
                     await socket.send_text(json.dumps(dict(final=event["event"].endswith("final"), text=event.get("text", "")), ensure_ascii=False))
         sending = asyncio.create_task(send())
         try:
-            while True:
-                await ear.feed(await socket.receive_bytes())
-        except (WebSocketDisconnect, RuntimeError, KeyError):
+            async with asyncio.timeout(60):       # nobody needs longer to describe a room
+                while not sending.done():
+                    await ear.feed(await socket.receive_bytes())
+        except OverBudget as error:
+            print(error, flush=True)
+        except (TimeoutError, WebSocketDisconnect, ConnectionError, RuntimeError, KeyError):
             pass
         finally:
             sending.cancel()

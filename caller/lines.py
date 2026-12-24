@@ -89,6 +89,10 @@ OFF_LIMITS = [
 ]
 
 
+# A free-written answer that touches this is replaced by the fixed "I'm an AI" line.
+IDENTITY = ["person", "human", "robot", "machine", " ai ", "इंसान", "आदमी", "मशीन", "रोबोट", "మనిషి", "మెషిన్", "రోబో"]
+
+
 def line(lang: str, name: str, amount: int | None = None, with_food: bool | None = None, area: str = "") -> str:
     return LINES[lang][name].format(
         amount=rupees(amount) if amount is not None else "",

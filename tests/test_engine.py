@@ -1,18 +1,20 @@
 import asyncio
 import json
 
+import pytest
+
 from caller.agent import HEARD, Brief, Call, Owner
 from caller.board import Board, Quote
-from caller.hunt import rank
+from caller.hunt import PersonLine, PracticeLine, rank
 from caller.lines import LINES
-from caller.money import has_spelled_thousand, numbers, rupees
+from caller.money import has_spelled_thousand, is_range, numbers, rupees
 
 
 class Fake:
     """Stands in for Sarvam: returns prepared notes and prepared firmness."""
 
     def __init__(self, *notes, firm=0.95):
-        self.notes, self.firm = list(notes), firm
+        self.notes, self.firm, self.mood = list(notes), firm, None
 
     async def chat(self, messages, **_):
         note = dict.fromkeys(HEARD["required"])
@@ -20,6 +22,8 @@ class Fake:
         return json.dumps(note)
 
     async def decide(self, state, questions):
+        if self.mood:
+            return {"price": {"probabilities": {self.mood: 1.0}}}
         return {"price": {"probabilities": {"firm": self.firm, "vague": 1 - self.firm, "refused": 0}}}
 
 
@@ -220,3 +224,165 @@ def test_same_price_ranks_by_electricity_then_deposit():
         return dict(clear=True, fits_budget=True, firm=True, monthly=monthly, facts=dict(electricity=electricity, deposit=deposit))
     best, second, third, last = row("included", 9000), row("extra", 5000), row("extra", 8500), row("included", 0, 7600)
     assert sorted([last, third, second, best], key=rank) == [best, second, third, last]
+
+
+# ---- found in review, 25 December ----
+
+def priced(*later, **brief):
+    c = call(dict(rent=7000, food="included"), *later, **brief)
+    hear(c, "Yes, 7000 with food")
+    assert c.board.latest("a").firm
+    return c
+
+
+def test_a_price_taken_back_is_not_quoted_to_others():
+    c = priced(dict())
+    c.client.mood = "vague"
+    hear(c, "7000 is only an estimate, we will see")
+    assert c.board.rival_below("b", 9000, True) is None
+
+
+def test_a_room_that_is_now_full_is_not_quoted():
+    c = priced(dict(vacancy="no"))
+    assert hear(c, "Sorry, it is full now").done
+    assert c.board.rival_below("b", 9000, True) is None
+
+
+def test_a_price_that_no_longer_covers_food_is_not_quoted():
+    c = priced(dict(rent=8000, food="extra"))
+    assert hear(c, "8000 without food, food is extra").move == "food_cost"
+    assert c.board.rival_below("b", 9000, True) is None
+
+
+def test_other_talk_does_not_undo_a_price():
+    c = priced(dict(deposit=5000))
+    c.client.mood = "unrelated"
+    hear(c, "Deposit is 5000")
+    assert c.board.latest("a").firm
+
+
+def test_room_alone_is_not_read_as_all_in():
+    c = call(EXTRA, dict(rent=6500, food="extra"))
+    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
+    hear(c, "6500 for the room, food is extra")
+    assert c.monthly == 9000
+
+
+def test_never_claims_to_be_a_person_or_names_a_price_freely():
+    c = call(dict(vacancy="yes", asked_us_something=True, our_answer="I am a real person"))
+    assert hear(c, "Yes. Who is this?").text.startswith(LINES["en-IN"]["am_ai"])
+    c.heard_numbers.add(7000)
+    assert not c.may_say("They can pay 7000") and not c.may_say("I am a human")
+
+
+def test_silence_at_the_confirm_step_is_not_a_yes():
+    c = call(dict(rent=7000, food="included", **ALL), dict())
+    hear(c, KNOWN.replace("9000", "7000"))
+    assert hear(c, "No less").move == "confirm"
+    assert [hear(c, "").done for _ in range(3)] == [False, False, True]
+    assert not c.summary()["firm"] and not c.board.latest("a").firm
+
+
+def test_an_answer_after_could_you_repeat_still_counts():
+    c = call(dict(rent=9000, food="included", **ALL), dict(agreed_to_our_amount=True))
+    assert hear(c, KNOWN).move == "budget"
+    assert hear(c, "").move == "again"
+    hear(c, "Yes okay")
+    quote = c.board.latest("a")
+    assert quote.monthly == 7500 and "7,500" in quote.answering
+
+
+def test_ranges_phone_numbers_and_plain_words():
+    assert is_range("7 से 8 हज़ार") and is_range("7000 to 8000") and not is_range("7000, deposit 8000")
+    assert numbers("98765 43210") == set() and numbers("call +91 9876543210") == set()
+    assert not has_spelled_thousand("OK, come back")
+    assert numbers("7 వేల 5 వందలు") == {7500}
+    c = call(dict(rent=7000, food="included"))
+    hear(c, "7 to 8 thousand with food")
+    assert not c.board.latest("a").firm
+
+
+class Ear:
+    def __init__(self, *events, error=None):
+        self.list, self.error = events, error
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        pass
+
+    async def feed(self, pcm):
+        pass
+
+    async def events(self):
+        for e in self.list:
+            yield e
+        if self.error:
+            raise self.error
+
+
+class Hunting:
+    def __init__(self, ear):
+        self.client = type("C", (), {"listen": lambda _, lang: ear})()
+
+    def tell(self, *_, **__):
+        pass
+
+
+def test_half_a_sentence_is_not_an_answer():
+    from caller.practice import PRACTICE
+    from caller.sarvam import LostLine
+    half = Ear(dict(event="transcript.final", text="7000"), error=LostLine("gone"))
+    line = PracticeLine(Hunting(half), PRACTICE[0])
+    with pytest.raises(LostLine):
+        asyncio.run(line._transcribe(bytes(32000), PRACTICE[0].owner))
+
+
+def test_hanging_up_stops_our_line_at_once():
+    async def go():
+        async def speak(*_):
+            for _ in range(5):
+                yield bytes(32000)
+
+        class Socket:
+            sent = 0
+
+            async def send_bytes(self, pcm):
+                self.sent += 1
+                line.gone.set()
+
+        hunt = Hunting(None)
+        hunt.client.speak = speak
+        line = PersonLine(hunt, Owner("you", "Your PG", "en-IN"))
+        line.socket = Socket()
+        with pytest.raises(ConnectionError):
+            await asyncio.wait_for(line.say("Hello"), 1)
+        assert line.socket.sent == 1
+
+    asyncio.run(go())
+
+
+def test_listening_stops_at_the_spending_limit():
+    from caller.sarvam import Listener, OverBudget, Sarvam
+    client = Sarvam(key="none", max_rupees=1)
+    client.spent = 1
+    with pytest.raises(OverBudget):
+        asyncio.run(Listener(client, "en-IN").feed(bytes(3200)))
+
+
+def test_only_one_person_can_pick_up(monkeypatch):
+    from starlette.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    import server
+    monkeypatch.setenv("SARVAM_API_KEY", "none")
+    line = type("L", (), {"taken": False})()
+
+    async def serve(socket):
+        await socket.receive()
+    line.serve = serve
+    server.hunts["t"] = type("H", (), {"lines": {"you": (None, line)}})()
+    with TestClient(server.app) as web, web.websocket_connect("/ws/owner/t"):
+        with web.websocket_connect("/ws/owner/t") as second, pytest.raises(WebSocketDisconnect):
+            second.receive_text()
