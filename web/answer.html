@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The owner's phone</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root { font-family:"Anek Latin",system-ui,sans-serif; background:#ffcb05; color:#16130a }
+* { box-sizing:border-box; margin:0 }
+body { min-height:100vh; display:grid; place-content:center; justify-items:start; gap:18px; padding:28px; max-width:560px; margin:auto; font-size:1.15rem; line-height:1.4 }
+h1 { font-size:clamp(2.4rem,9vw,4rem); font-weight:800; font-stretch:78%; line-height:1 }
+button { font:inherit; font-weight:700; color:#fff; background:#0b6b3a; border:0; border-radius:6px; padding:14px 30px; min-height:52px; cursor:pointer }
+button.end { background:#c8201d }
+:focus-visible { outline:3px solid #16130a; outline-offset:3px }
+</style>
+</head>
+<body>
+<h1 id="title">You own a PG</h1>
+<p id="note">Decide your rent, food, deposit and night timing. Pick up, then talk as an owner would. Your voice goes to Sarvam to be written down, and a recording stays on the computer running this page.</p>
+<button id="go">Pick up</button>
+<script type="module">
+import { openMic, Speaker } from "/mic.js";
+const $ = (id) => document.getElementById(id);
+let mic, socket, over = false;
+const finish = (title, note) => { if (over) return; over = true; $("title").textContent = title; $("note").textContent = note; $("go").hidden = true; setTimeout(() => mic?.stop(), 1500); socket?.close(); };
+$("go").onclick = async () => {
+  if (socket) return finish("You hung up", "The other calls carry on.");
+  try {
+    let speaker;
+    mic = await openMic((pcm) => socket?.readyState === 1 && socket.send(pcm));
+    speaker = new Speaker(mic.ctx);
+    socket = new WebSocket(`${location.origin.replace("http", "ws")}/ws/owner/${location.pathname.split("/").pop()}`);
+    socket.binaryType = "arraybuffer";
+    socket.onmessage = (e) => {
+      if (typeof e.data !== "string") return speaker.push(e.data);
+      const m = JSON.parse(e.data);
+      if (m.type === "hush") speaker.hush();
+      if (m.type === "ended") finish("Call over", "Go back to the search page to see what it wrote down.");
+    };
+    socket.onclose = () => finish("Call over", "Go back to the search page to see what it wrote down.");
+    $("title").textContent = "On the phone"; $("note").textContent = "It speaks first, once the search has started. You can interrupt it.";
+    $("go").textContent = "Hang up"; $("go").classList.add("end");
+  } catch (error) { mic?.stop(); $("note").textContent = error.message; }
+};
+</script>
+</body>
+</html>
