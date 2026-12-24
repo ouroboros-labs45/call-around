@@ -101,7 +101,7 @@ class PersonLine:
         self.gone = asyncio.Event()
         self.finals: asyncio.Queue[str] = asyncio.Queue()
         self.interrupted = asyncio.Event()
-        self.speaking = False
+        self.speaking = self.over = False
         self.recording = bytearray()
         self.turn = 0
         self.socket = self.ear = None
@@ -119,7 +119,7 @@ class PersonLine:
             self.answered.set()
             reader = asyncio.create_task(self._read())
             try:
-                while True:
+                while not self.over:       # once the call ends, stop listening (and paying)
                     message = await socket.receive()
                     if message["type"] == "websocket.disconnect":
                         break
@@ -133,7 +133,7 @@ class PersonLine:
 
     async def _read(self) -> None:
         async for event in self.ear.events():
-            text = event.get("text", "").strip()
+            text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
                 self.hunt.tell("partial", self.owner.id, text=text)
                 if self.speaking and len(text.split()) >= 2:
@@ -182,6 +182,7 @@ class PersonLine:
         return words.strip(), name
 
     async def close(self) -> None:
+        self.over = True
         if self.socket and not self.gone.is_set():
             try:
                 await self.socket.send_text(json.dumps({"type": "ended"}))
@@ -268,4 +269,11 @@ class Hunt:
             row["clear"] = call.price_is_clear and row["outcome"] != "no room"
             del row["history"], row["dropped"]
             rows.append(row)
-        return sorted(rows, key=lambda r: (not r["clear"], not r["fits_budget"], not r["firm"], r["monthly"] or 0))
+        return sorted(rows, key=rank)
+
+
+def rank(row: dict) -> tuple:
+    """Best first. Same price: electricity included wins, then the smaller deposit."""
+    facts = row["facts"]
+    return (not row["clear"], not row["fits_budget"], not row["firm"], row["monthly"] or 0,
+            facts["electricity"] != "included", facts["deposit"] if facts["deposit"] is not None else 10**9)

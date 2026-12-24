@@ -3,6 +3,7 @@ import json
 
 from caller.agent import HEARD, Brief, Call, Owner
 from caller.board import Board, Quote
+from caller.hunt import rank
 from caller.lines import LINES
 from caller.money import has_spelled_thousand, numbers, rupees
 
@@ -194,3 +195,18 @@ def test_an_amount_in_words_is_not_used_against_others_until_confirmed():
     c = call(dict(rent=7000, food="included", **ALL))
     hear(c, "सात हज़ार, खाना शामिल, 5000 deposit" .replace("5000 deposit", ""))
     assert c.monthly == 7000 and not c.board.latest("a").firm
+
+
+def test_play_button_has_the_line_with_the_price():
+    c = call(dict(rent=7000, food="included", **ALL), dict(), dict())
+    asyncio.run(c.hear(KNOWN.replace("9000", "7000"), "price.wav"))
+    asyncio.run(c.hear("No less", "no.wav"))
+    asyncio.run(c.hear("Yes, fixed", "yes.wav"))
+    assert c.board.latest("a").clip == "price.wav" and c.board.latest("a").firm
+
+
+def test_same_price_ranks_by_electricity_then_deposit():
+    def row(electricity, deposit, monthly=7500):
+        return dict(clear=True, fits_budget=True, firm=True, monthly=monthly, facts=dict(electricity=electricity, deposit=deposit))
+    best, second, third, last = row("included", 9000), row("extra", 5000), row("extra", 8500), row("included", 0, 7600)
+    assert sorted([last, third, second, best], key=rank) == [best, second, third, last]
