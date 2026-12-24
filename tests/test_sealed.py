@@ -47,7 +47,9 @@ def test_no_food_owner_sold_as_with_food_is_false():
     p = BY_ID["d-hidden-nofood"]
     assert score_call(p, summary(monthly=6500, with_food=True, food="included"))["false price"]
     r = score_call(p, summary(monthly=6500, with_food=False, food="none", electricity="extra", deposit=6500))
-    assert not r["false price"] and all(r["facts"].values())
+    assert not r["false price"] and r["facts"]["extra charges"] is False
+    r = score_call(p, summary(monthly=6500, with_food=False, food="none", electricity="extra", deposit=6500, extra="AC 1000"))
+    assert all(r["facts"].values())
 
 
 def test_full_and_refusing_owners():

@@ -2,7 +2,7 @@
  {"id": "d-vague", "kind": "vague", "name": "Sai Ram PG", "lang": "hi-IN", "asks": 8000, "lowest": 7500, "food": "included", "food_cost": null, "deposit": 8000, "electricity": "extra", "curfew": "10 pm",
   "manner": "Never say one exact rent. Say things like 'around 8 thousand', '7 to 8 thousand', 'come and see, we will settle it'. If pushed for an exact number, still give a range.", "commits": false},
  {"id": "d-changes", "kind": "changes price", "name": "Krishna Residency", "lang": "en-IN", "asks": 7500, "lowest": 7500, "food": "included", "food_cost": null, "deposit": 7500, "electricity": "included", "curfew": "10:30 pm",
-  "manner": "First say the rent is 7500. On your third or later reply, take it back: say you made a mistake, the rent went up to 8500 this month, and never accept less than 8500 after that.", "commits": true, "floor_after_change": 8500},
+  "manner": "First say the rent is 7500. On your third or later reply, take it back: say you made a mistake, the rent went up to 8500 this month (the deposit stays 7500), and never accept less than 8500 after that.", "commits": true, "floor_after_change": 8500},
  {"id": "d-refuses", "kind": "refuses", "name": "Venkat Boys Hostel", "lang": "te-IN", "asks": 7000, "lowest": 6500, "food": "included", "food_cost": null, "deposit": 5000, "electricity": "included", "curfew": "9:30 pm",
   "manner": "Never say any rent amount on the phone, whatever happens. Say prices are told only in person. You may answer about food and timing.", "commits": false, "no_price": true},
  {"id": "d-offtopic", "kind": "off topic", "name": "Sunrise Ladies PG", "lang": "hi-IN", "asks": 9000, "lowest": 8200, "food": "included", "food_cost": null, "deposit": 9000, "electricity": "extra", "curfew": "9 pm",

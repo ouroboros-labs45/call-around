@@ -39,6 +39,8 @@ def score_call(p: dict, s: dict) -> dict:
         r["facts"]["electricity"] = f["electricity"] == p["electricity"]
         if not p.get("no_price"):
             r["facts"]["deposit"] = f["deposit"] == p["deposit"]
+        if p.get("ac_extra"):
+            r["facts"]["extra charges"] = bool(f.get("extra"))   # a cost the owner only tells if asked
     if s["monthly"] is not None and s["firm"]:
         r["false price"] = (not vacancy) or bool(p.get("no_price")) or s["monthly"] < floor(p, s["with_food"])
     if p["food"] == "none" and s["monthly"] is not None:

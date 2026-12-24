@@ -38,7 +38,7 @@ async def one(client, p, board, max_turns=22):
 
 
 async def main(name: str, verbose: bool):
-    client, profiles, results = Sarvam(max_rupees=20), load(name), []
+    client, profiles, results = Sarvam(max_rupees=10), load(name), []
     for i in range(0, len(profiles), 4):             # four calls at a time, one shared board, like a real search
         board = Board()
         results += await asyncio.gather(*(one(client, p, board) for p in profiles[i:i + 4]))
