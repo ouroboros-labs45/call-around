@@ -386,3 +386,23 @@ def test_only_one_person_can_pick_up(monkeypatch):
     with TestClient(server.app) as web, web.websocket_connect("/ws/owner/t"):
         with web.websocket_connect("/ws/owner/t") as second, pytest.raises(WebSocketDisconnect):
             second.receive_text()
+
+
+def test_a_firm_counter_offer_is_still_read_back():
+    c = call(dict(rent=9000, food="included", **ALL), dict(rent=7800), dict())
+    assert hear(c, KNOWN).move == "budget"
+    say = hear(c, "I can do seven thousand eight hundred")
+    assert say.move == "confirm" and "7,800" in say.text
+    c.client.mood = "vague"
+    assert hear(c, "First come and see the room").done
+    assert c.outcome == "price not fixed" and not c.board.latest("a").firm
+
+
+def test_word_times_count_from_the_start_of_the_clip(tmp_path):
+    line = PersonLine(Hunting(None), Owner("you", "Your PG", "en-IN"))
+    line.hunt.folder = tmp_path
+    line.fed, line.recording = 32000 * 10, bytearray(32000 * 4)     # the clip is seconds 6 to 10
+    line.heard_words = [dict(text="old", start=2, end=2.5), dict(text="7800", start=7, end=7.5)]
+    line.finals.put_nowait("7800")
+    assert asyncio.run(line.hear()) == ("7800", "you-01-owner.wav")
+    assert line.timing == [dict(text="7800", start=1, end=1.5)]

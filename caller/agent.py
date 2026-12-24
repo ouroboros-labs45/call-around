@@ -162,7 +162,7 @@ class Call:
 
     # ---- listening ----------------------------------------------------
 
-    async def hear(self, words: str, clip: str | None = None) -> Say:
+    async def hear(self, words: str, clip: str | None = None, timing: list[dict] | None = None) -> Say:
         words = words.strip()
         if not words:
             if self.asked.get("again", 0) >= MAX_ASKS:
@@ -172,7 +172,7 @@ class Call:
                 return self._say("bye_none", done=True)
             return self._say("again")
         before = self._open_line()
-        self.history.append(dict(who="owner", text=words, clip=clip))
+        self.history.append(dict(who="owner", text=words, clip=clip, words=timing or []))
         self.owner_turns += 1
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
@@ -365,7 +365,7 @@ class Call:
             return say
         latest = self.board.latest(self.owner.id)
         corrected = self.asked.get("confirm") == 1 and self.monthly != self.confirmed_amount
-        if (not self.asked.get("confirm") or corrected) and not (latest and latest.firm and self._open_line()["move"] in ("rival", "budget", "best") and self.monthly in numbers(self.history[-1]["text"])):
+        if not self.asked.get("confirm") or corrected:   # always read the price back, even if it sounded firm
             self.confirmed_amount = self.monthly
             return self._say("confirm", amount=self.monthly, prefix=prefix)
         self.outcome = "price agreed" if latest and latest.firm else "price not fixed"
