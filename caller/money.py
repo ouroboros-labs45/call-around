@@ -3,7 +3,13 @@ import re
 import unicodedata
 
 THOUSAND = r"(?:k\b|thousand|hazaa?r|हज़ार|हजार|వేలు|వేల|వెయ్యి)"
-HALF = r"(?:साढ़े|साढे|saadhe|sadhe)"
+HUNDRED = r"(?:hundred|सौ|sau|వందలు|వందల|వంద)"
+PART = {"साढ़े": 0.5, "साढे": 0.5, "saadhe": 0.5, "sadhe": 0.5, "सवा": 0.25, "sava": 0.25, "पौने": -0.25, "paune": -0.25}
+FIXED = {"डेढ़": 1.5, "डेढ": 1.5, "dedh": 1.5, "ढाई": 2.5, "dhai": 2.5}
+AMOUNT = re.compile(
+    rf"(?:(?P<low>\d+(?:\.\d+)?)\s*(?:-|to|से|నుంచి|నుండి)\s*)?"       # "7 to 8 thousand" is 7000 and 8000
+    rf"(?:(?P<part>{'|'.join(PART)})\s*)?(?P<n>\d+(?:\.\d+)?|{'|'.join(FIXED)})\s*"
+    rf"(?:{THOUSAND}(?:\s*(?P<rest>[1-9]\d\d)(?!\d))?|(?P<hundred>{HUNDRED}))", re.I)
 
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
@@ -35,24 +41,26 @@ def _plain(text: str) -> str:
 
 
 def numbers(text: str) -> set[int]:
-    """'7,500', '७५००', '7.5 हज़ार' and 'साढ़े 7 हज़ार' all give 7500."""
-    text = _plain(text)
+    """'7,500', '७५००', '7.5 हज़ार', 'साढ़े 7 हज़ार' and '7 వేల 500' all give 7500."""
     found: set[int] = set()
 
     def take(match: re.Match) -> str:
-        value = float(match["n"]) + (0.5 if match["half"] else 0)
-        found.add(round(value * 1000))
+        unit = 100 if match["hundred"] else 1000
+        value = FIXED.get(match["n"].lower()) or float(match["n"])
+        value += PART.get((match["part"] or "").lower(), 0)
+        found.add(round(value * unit) + int(match["rest"] or 0))
+        if match["low"]:
+            found.add(round(float(match["low"]) * unit))
         return " "
 
-    rest = re.sub(rf"(?P<half>{HALF}\s*)?(?P<n>\d+(?:\.\d+)?)\s*{THOUSAND}", take, text, flags=re.I)
-    found.update(int(n) for n in re.findall(r"(?<![\d.])\d+(?![\d]|\.\d)", rest))
+    rest = AMOUNT.sub(take, _plain(text))
+    found.update(int(n) for n in re.findall(r"(?<!\d)(?<!\d\.)\d+(?!\d|\.\d)", rest))
     return found
 
 
 def has_spelled_thousand(text: str) -> bool:
     """True for 'सात हज़ार': an amount we cannot check digit by digit."""
-    rest = re.sub(rf"\d+(?:\.\d+)?\s*{THOUSAND}", " ", _plain(text), flags=re.I)
-    return re.search(THOUSAND, rest, re.I) is not None
+    return re.search(THOUSAND, AMOUNT.sub(" ", _plain(text)), re.I) is not None
 
 
 def rupees(value: int) -> str:

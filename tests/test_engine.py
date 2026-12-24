@@ -54,6 +54,16 @@ def test_numbers_in_every_script():
     assert (rupees(7500), rupees(125000), rupees(900)) == ("7,500", "1,25,000", "900")
 
 
+def test_the_ways_people_say_amounts():
+    for text, want in {
+        "Rs.7000": {7000}, "₹7500/-": {7500}, "7,500.": {7500}, "7300-కి ఇస్తాను": {7300}, "15 hundred": {1500},
+        "डेढ़ हज़ार": {1500}, "ढाई हज़ार": {2500}, "सवा 7 हज़ार": {7250}, "पौने 8 हज़ार": {7750},
+        "7 వేల 500": {7500}, "8 thousand 500": {8500}, "7 से 8 हज़ार": {7000, 8000}, "7-8 हज़ार": {7000, 8000},
+        "6 हज़ार, खाना 2 हज़ार": {6000, 2000}, "7.5": set(), "9:30 बजे": {9, 30}, "8500 रुपये, 2 महीने": {8500, 2},
+    }.items():
+        assert numbers(text) == want, text
+
+
 def test_every_language_has_every_line():
     assert LINES["hi-IN"].keys() == LINES["te-IN"].keys() == LINES["en-IN"].keys()
 
