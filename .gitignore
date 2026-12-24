@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 runs/
 node_modules/
+eval/sealed/test.json
+eval/sealed/last_*.json
