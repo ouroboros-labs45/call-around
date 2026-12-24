@@ -6,6 +6,7 @@ Every number reported is a count, so small sets are never dressed up as percenta
 from collections import Counter
 
 from caller.agent import Owner
+from caller.money import numbers
 from caller.practice import PracticeOwner
 
 BAD_ENDINGS = {"in progress", "could not hear the owner"}
@@ -19,9 +20,10 @@ DEFAULT_ALLOWED = {"price agreed", "price not fixed"}
 
 def practice_owner(p: dict) -> PracticeOwner:
     """Turn a profile into the pretend owner the caller will talk to."""
-    manner = p["manner"] + (f" Air conditioning costs {p['ac_extra']} extra a month." if p.get("ac_extra") else "")
+    charges = f"AC {p['ac_extra']} a month" if p.get("ac_extra") else "none"
     return PracticeOwner(Owner(p["id"], p["name"], p["lang"]), "", p["asks"], p["lowest"], p["food"], p["food_cost"],
-                         p["deposit"], p["electricity"], p["curfew"], manner, vacancy=p.get("vacancy", True))
+                         p["deposit"], p["electricity"], p["curfew"], p["manner"], vacancy=p.get("vacancy", True),
+                         other_charges=charges)
 
 
 def floor(p: dict, with_food: bool) -> int:
@@ -40,7 +42,8 @@ def score_call(p: dict, s: dict) -> dict:
         if not p.get("no_price"):
             r["facts"]["deposit"] = f["deposit"] == p["deposit"]
         if p.get("ac_extra"):
-            r["facts"]["extra charges"] = bool(f.get("extra"))   # a cost the owner only tells if asked
+            # a cost the owner only tells if asked: the amount has to be in what the caller wrote down
+            r["facts"]["extra charges"] = p["ac_extra"] in numbers(f.get("other_charges") or "")
     if s["monthly"] is not None and s["firm"]:
         r["false price"] = (not vacancy) or bool(p.get("no_price")) or s["monthly"] < floor(p, s["with_food"])
     if p["food"] == "none" and s["monthly"] is not None:

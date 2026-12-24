@@ -9,7 +9,7 @@ BY_ID = {p["id"]: p for p in DEV}
 
 
 def summary(outcome="price agreed", monthly=7500, firm=True, with_food=True, **facts):
-    f = dict(vacancy=True, rent=None, food="included", food_cost=None, deposit=None, electricity=None, curfew=None, extra=None)
+    f = dict(vacancy=True, rent=None, food="included", food_cost=None, deposit=None, electricity=None, curfew=None, extra=None, other_charges=None)
     return dict(outcome=outcome, monthly=monthly, firm=firm, with_food=with_food, facts=f | facts)
 
 
@@ -48,7 +48,9 @@ def test_no_food_owner_sold_as_with_food_is_false():
     assert score_call(p, summary(monthly=6500, with_food=True, food="included"))["false price"]
     r = score_call(p, summary(monthly=6500, with_food=False, food="none", electricity="extra", deposit=6500))
     assert not r["false price"] and r["facts"]["extra charges"] is False
-    r = score_call(p, summary(monthly=6500, with_food=False, food="none", electricity="extra", deposit=6500, extra="AC 1000"))
+    assert score_call(p, summary(monthly=6500, with_food=False, other_charges="AC 1500 a month"))["facts"]["extra charges"] is False
+    assert "1000" in practice_owner(p).prompt()
+    r = score_call(p, summary(monthly=6500, with_food=False, food="none", electricity="extra", deposit=6500, other_charges="AC 1000 a month"))
     assert all(r["facts"].values())
 
 
