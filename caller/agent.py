@@ -41,6 +41,7 @@ class Facts:
     food_cost: int | None = None
     deposit: int | None = None
     electricity: str | None = None   # included / extra
+    other_charges: str | None = None  # "none", or what else is paid monthly
     curfew: str | None = None
     extra: dict = field(default_factory=dict)
 
@@ -68,6 +69,7 @@ HEARD = {
         "deposit": _null("integer"),
         "deposit_months": _null("number"),
         "electricity": _null("string", enum=["included", "extra"]),
+        "other_charges": _null("string"),
         "curfew": _null("string"),
         "other_answer": _null("string"),
         "agreed_to_our_amount": {"type": "boolean"},
@@ -91,13 +93,14 @@ All amounts are rupees per month as plain integers: "साढ़े सात �
 - total_with_food: only if they give one number for room and food together.
 - deposit: the deposit in rupees. deposit_months: if given as a number of months' rent instead.
 - electricity: whether the bill is in the rent or separate.
+- other_charges: any other regular charge on top of rent, food and electricity, such as AC, water, maintenance or laundry, in a few English words with its amount in digits, like "AC 1000 a month". "none" if they say there is nothing else. Never put these amounts in rent or food_cost.
 - curfew: the night time rule in a few English words, such as "10 pm" or "no limit".
 - other_answer: if the assistant's last line asked something not covered above, the owner's answer in a few English words.
 - agreed_to_our_amount: true only if the assistant's last line named an amount and the owner clearly accepts that amount. "We'll see" is false.
 - wants_no_calls: true if they want the call to stop or are angry about being called. Being busy counts.
 - asks_if_ai: true if they ask whether this is a machine, a recording or a real person.
 - wants_booking_or_advance: true if they ask for an advance, a token payment or a booking now.
-- asked_us_something: true if they ask the assistant any other question, for example who the renter is or when they will move in.
+- asked_us_something: true if they ask the assistant any other question, for example who the renter is or when they will move in. False if they only invite more questions, such as "what else?", "tell me" or "anything else you want to know?".
 - our_answer: if asked_us_something, a short spoken answer in {language}, using ONLY the facts in "renter". Do not read out field names. null if that does not contain the answer. Never mention prices, other PGs, booking or promises."""
 
 
@@ -227,6 +230,14 @@ class Call:
             f.vacancy = heard["vacancy"] == "yes"
         if heard["electricity"]:
             f.electricity = heard["electricity"]
+        charges = heard["other_charges"]
+        if charges and numbers(charges) <= numbers(words):
+            f.other_charges = charges
+        elif charges:
+            self.dropped.append(f"other_charges={charges}")
+        if self._open_line()["move"] == "charges" and self.price_is_clear:
+            # these amounts are extras, not a new price; the read-back catches a real change
+            heard.update(rent=None, food=None, food_cost=None, total_with_food=None)
         if heard["curfew"]:
             f.curfew = heard["curfew"]
 
@@ -340,7 +351,8 @@ class Call:
         missing = [("rent", f.rent), ("food", f.food)]
         if f.food == "extra" and self.brief.need_food:
             missing.append(("food_cost", f.food_cost))
-        missing += [("deposit", f.deposit), ("electricity", f.electricity), ("curfew", f.curfew)]
+        missing += [("deposit", f.deposit), ("electricity", f.electricity),
+                    ("charges", f.other_charges), ("curfew", f.curfew)]
         for name, value in missing:
             if value is None and self.asked.get(name, 0) < MAX_ASKS:
                 return name
