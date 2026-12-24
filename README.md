@@ -65,6 +65,17 @@ PYTHONPATH=. .venv/bin/python eval/try_voice.py  # 4 spoken calls at once
 ```
 
 
+Results on 25 December 2026, with pretend owners:
+
+| Check | Result |
+|---|---|
+| Text calls, first 32 | First price, deposit, electricity and night timing right in all 28 calls where a room was free. Two calls ended early because a late "no" was heard as "no room". |
+| Same first 32 | 20 mentions of another PG's price, none of them false. |
+| Text calls, 8 new ones after fixes | Every fact right, 5 mentions of another PG's price, none false, average ₹514 a month off. |
+| Spoken calls, 4 at once in 3 languages | All notes right. Three owners agreed a lower price. The fourth would not commit and was marked "not fixed". |
+
+Pretend owners are easier than real ones, and they are told to come down when shown a better offer, so the savings say nothing about real life yet.
+
 ## Not done yet
 
 - Real phone calls. That needs a phone number and identity check on Sarvam, and we will only call people who have agreed to it.

@@ -285,7 +285,10 @@ class Call:
         return chances.get("firm", 0) >= FIRM_ENOUGH
 
     def _post_quote(self, words: str, firm: bool, clip: str | None) -> None:
-        self.board.add(Quote(self.owner.id, self.owner.name, self.monthly, self.with_food, firm, words, self.owner_turns, clip))
+        turn, last = self.owner_turns, self.board.latest(self.owner.id)
+        if last and last.monthly == self.monthly and self.monthly not in numbers(words):
+            words, clip, turn = last.said, last.clip, last.turn   # "yes, fixed": play the line that has the price
+        self.board.add(Quote(self.owner.id, self.owner.name, self.monthly, self.with_food, firm, words, turn, clip))
 
     def _reply_to_owner(self, heard: dict) -> str:
         lang = self.owner.lang
