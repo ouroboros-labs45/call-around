@@ -1,0 +1,196 @@
+import asyncio
+import json
+
+from caller.agent import HEARD, Brief, Call, Owner
+from caller.board import Board, Quote
+from caller.lines import LINES
+from caller.money import has_spelled_thousand, numbers, rupees
+
+
+class Fake:
+    """Stands in for Sarvam: returns prepared notes and prepared firmness."""
+
+    def __init__(self, *notes, firm=0.95):
+        self.notes, self.firm = list(notes), firm
+
+    async def chat(self, messages, **_):
+        note = dict.fromkeys(HEARD["required"])
+        note.update(self.notes.pop(0) if self.notes else {})
+        return json.dumps(note)
+
+    async def decide(self, state, questions):
+        return {"price": {"probabilities": {"firm": self.firm, "vague": 1 - self.firm, "refused": 0}}}
+
+
+def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
+    brief = {"area": "Ameerpet", "budget": 7500, **brief}
+    c = Call(Fake(*notes, firm=firm), Brief(**brief), Owner("a", "A PG", lang), board or Board())
+    c.start()
+    return c
+
+
+def hear(c, words):
+    return asyncio.run(c.hear(words))
+
+
+def rival(monthly=7000, firm=True, food=True, owner="b"):
+    return Quote(owner, "B PG", monthly, food, firm, "...", 1)
+
+
+ALL = dict(deposit=5000, electricity="included", curfew="10 pm")
+KNOWN = "Yes. 9000 with food, deposit 5000, electricity included, back by 10 pm"
+
+
+def test_numbers_in_every_script():
+    for text in ("7,500", "७५०० रुपये", "7.5 हज़ार", "साढ़े 7 हज़ार", "7.5k", "రూ. ౭౫౦౦"):
+        assert numbers(text) == {7500}, text
+    assert numbers("6500 और खाना 2000") == {6500, 2000}
+    assert numbers("nine thousand five hundred a month") == {9500}
+    assert numbers("Seven thousand, food two thousand") == {7000, 2000}
+    assert numbers("seventy-five hundred") == {7500}
+    assert not has_spelled_thousand("nine thousand")
+    assert has_spelled_thousand("सात हज़ार") and not has_spelled_thousand("7 हज़ार")
+    assert (rupees(7500), rupees(125000), rupees(900)) == ("7,500", "1,25,000", "900")
+
+
+def test_every_language_has_every_line():
+    assert LINES["hi-IN"].keys() == LINES["te-IN"].keys() == LINES["en-IN"].keys()
+
+
+def test_says_it_is_an_ai_and_recorded_first():
+    for lang, lines in LINES.items():
+        assert "AI" in lines["open"]
+        assert any(w in lines["open"] for w in ("recorded", "रिकॉर्ड", "రికార్డ్"))
+
+
+def test_uses_a_real_firm_rival_price():
+    c = call(dict(rent=9000, food="included", **ALL), board=Board([rival(7000)]))
+    say = hear(c, KNOWN)
+    assert say.move == "rival" and "7,000" in say.text and say.rival.owner_id == "b"
+
+
+def test_never_uses_a_vague_rival_or_one_without_food_or_its_own():
+    for bad in (rival(firm=False), rival(food=False), rival(owner="a"), rival(9500)):
+        c = call(dict(rent=9000, food="included", **ALL), board=Board([bad]))
+        assert hear(c, KNOWN).move == "budget"
+
+
+def test_rival_who_took_the_price_back_is_not_used():
+    c = call(dict(rent=9000, food="included", **ALL), board=Board([rival(7000), rival(7000, firm=False)]))
+    assert hear(c, KNOWN).move == "budget"
+
+
+def test_price_the_owner_never_said_is_dropped():
+    c = call(dict(vacancy="yes", rent=6000))
+    hear(c, "Yes, come and see")
+    assert c.facts.rent is None and c.dropped == ["rent=6000"]
+
+
+def test_a_cut_is_worked_out_from_the_known_price():
+    c = call(dict(rent=9000, food="included", **ALL), dict(rent=8500))
+    hear(c, KNOWN)
+    hear(c, "I can reduce 500")
+    assert c.monthly == 8500
+
+
+def test_extra_food_counts_in_the_monthly_price():
+    c = call(dict(rent=6500, food="extra"), dict(food_cost=2000))
+    assert hear(c, "6500, food is extra").move == "food_cost"
+    assert not c.board.quotes, "no quote until we know what the price covers"
+    hear(c, "2000")
+    assert c.monthly == 8500 and c.board.latest("a").monthly == 8500
+
+
+def test_agreeing_to_the_budget_sets_the_price():
+    c = call(dict(rent=9000, food="included", **ALL), dict(agreed_to_our_amount=True))
+    assert hear(c, KNOWN).move == "budget"
+    hear(c, "Okay fine")
+    assert c.monthly == 7500 and c.board.latest("a").firm
+
+
+def test_vague_owner_ends_not_fixed():
+    c = call(dict(rent=7000, food="included", **ALL), firm=0.2)
+    assert hear(c, KNOWN.replace("9000", "around 7000")).move == "best"
+    assert hear(c, "Come and see").move == "confirm"
+    assert hear(c, "We will see").done
+    assert c.outcome == "price not fixed" and not c.summary()["firm"]
+
+
+def test_stops_when_asked():
+    c = call(dict(wants_no_calls=True))
+    say = hear(c, "Don't call me")
+    assert say.done and say.move == "bye_stop"
+
+
+def test_full_pg_ends_politely():
+    c = call(dict(vacancy="no"))
+    assert hear(c, "No, full").done and c.outcome == "no room"
+
+
+def test_free_written_answers_are_checked():
+    c = call(about="A student moving in on 5 January.")
+    assert c.may_say("They are a student, moving in on 5 January.")
+    for bad in ("Another PG gave us 5000.", "They can pay 8000.", "I will book it now.", "सात हज़ार देंगे", "x" * 201):
+        assert not c.may_say(bad), bad
+
+
+def test_unchecked_answer_is_replaced():
+    c = call(dict(vacancy="yes", asked_us_something=True, our_answer="They will pay 9999"))
+    assert hear(c, "Yes. Who is it for?").text.startswith(LINES["en-IN"]["dont_know"])
+
+
+def test_admits_being_an_ai_and_will_not_book():
+    c = call(dict(vacancy="yes", asks_if_ai=True), dict(rent=7000, wants_booking_or_advance=True))
+    assert hear(c, "Are you a robot?").text.startswith("Yes, I'm an AI")
+    assert hear(c, "7000. Pay advance now").text.startswith("I can't book")
+
+
+def test_silence_does_not_loop_forever():
+    c = call()
+    assert [hear(c, "").move for _ in range(3)] == ["again", "again", "bye_none"]
+
+
+def test_owner_who_answers_nothing_still_ends():
+    c, n = call(), 0
+    while not hear(c, "hmm").done:
+        n += 1
+        assert n < 25
+
+
+EXTRA = dict(rent=7000, food="extra", food_cost=2500, **ALL)
+
+
+def test_one_number_against_an_all_in_price_is_all_in():
+    c = call(EXTRA, dict(rent=8200))
+    assert hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm").move == "budget"
+    hear(c, "Not that low. Give 8200.")
+    assert c.monthly == 8200 and c.facts.food == "included"
+
+
+def test_a_cut_in_the_rent_alone_keeps_food_on_top():
+    c = call(EXTRA, dict(rent=6500))
+    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
+    say = hear(c, "I can do 6500")
+    assert c.monthly == 9000 and say.move == "confirm" and "9,000" in say.text
+
+
+def test_a_correction_is_read_back_again():
+    c = call(EXTRA, dict(rent=6500), dict(rent=6500))
+    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
+    hear(c, "I can do 6500")
+    c.client.firm = 0.1
+    say = hear(c, "No, 6500 with food")
+    assert say.move == "confirm" and "6,500" in say.text
+
+
+def test_a_late_no_does_not_mean_full():
+    c = call(dict(vacancy="yes"), dict(vacancy="no", curfew="no limit"), dict(vacancy="no"))
+    hear(c, "Yes")
+    assert not hear(c, "No, no limit").done
+    assert hear(c, "Sorry, it is full now").done
+
+
+def test_an_amount_in_words_is_not_used_against_others_until_confirmed():
+    c = call(dict(rent=7000, food="included", **ALL))
+    hear(c, "सात हज़ार, खाना शामिल, 5000 deposit" .replace("5000 deposit", ""))
+    assert c.monthly == 7000 and not c.board.latest("a").firm
