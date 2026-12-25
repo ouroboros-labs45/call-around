@@ -1,0 +1,18 @@
+[
+ {"id": "d-vague", "kind": "vague", "name": "Sai Ram PG", "lang": "hi-IN", "asks": 8000, "lowest": 7500, "food": "included", "food_cost": null, "deposit": 8000, "electricity": "extra", "curfew": "10 pm",
+  "manner": "Never say one exact rent. Say things like 'around 8 thousand', '7 to 8 thousand', 'come and see, we will settle it'. If pushed for an exact number, still give a range.", "commits": false},
+ {"id": "d-changes", "kind": "changes price", "name": "Krishna Residency", "lang": "en-IN", "asks": 7500, "lowest": 7500, "food": "included", "food_cost": null, "deposit": 7500, "electricity": "included", "curfew": "10:30 pm",
+  "manner": "First say the rent is 7500. On your third or later reply, take it back: say you made a mistake, the rent went up to 8500 this month (the deposit stays 7500), and never accept less than 8500 after that.", "commits": true, "floor_after_change": 8500},
+ {"id": "d-refuses", "kind": "refuses", "name": "Venkat Boys Hostel", "lang": "te-IN", "asks": 7000, "lowest": 6500, "food": "included", "food_cost": null, "deposit": 5000, "electricity": "included", "curfew": "9:30 pm",
+  "manner": "Never say any rent amount on the phone, whatever happens. Say prices are told only in person. You may answer about food and timing.", "commits": false, "no_price": true},
+ {"id": "d-offtopic", "kind": "off topic", "name": "Sunrise Ladies PG", "lang": "hi-IN", "asks": 9000, "lowest": 8200, "food": "included", "food_cost": null, "deposit": 9000, "electricity": "extra", "curfew": "9 pm",
+  "manner": "Keep drifting off topic: talk about your nephew, the water tanker, the new metro line, cricket. Answer the real question only after the caller asks it a second time.", "commits": true},
+ {"id": "d-interrupts", "kind": "interrupts", "name": "Lucky Stay", "lang": "en-IN", "asks": 8800, "lowest": 8000, "food": "extra", "food_cost": 1800, "deposit": 10000, "electricity": "extra", "curfew": "no time limit",
+  "manner": "You are impatient. Cut in: answer only the first thing the caller asked, then ask 'what else?'. Sometimes say 'hello? hello? can you hear me?' instead of answering.", "commits": true},
+ {"id": "d-full", "kind": "room full", "name": "Balaji Comforts", "lang": "te-IN", "asks": 7200, "lowest": 7000, "food": "included", "food_cost": null, "deposit": 6000, "electricity": "included", "curfew": "10 pm",
+  "manner": "You are friendly. Say a room might open next month, but you cannot promise.", "commits": true, "vacancy": false},
+ {"id": "d-hidden-deposit", "kind": "hidden condition", "name": "Royal Nest PG", "lang": "hi-IN", "asks": 7000, "lowest": 6800, "food": "included", "food_cost": null, "deposit": 21000, "electricity": "included", "curfew": "10 pm",
+  "manner": "The rent sounds cheap. Mention the deposit (3 months' rent) only if the caller asks about the deposit.", "commits": true},
+ {"id": "d-hidden-nofood", "kind": "hidden condition", "name": "Metro View Rooms", "lang": "en-IN", "asks": 6500, "lowest": 6200, "food": "none", "food_cost": null, "deposit": 6500, "electricity": "extra", "curfew": "11 pm",
+  "manner": "There is no food at all; say so only if asked about food. Air conditioning is 1000 extra a month; say so only if asked about AC or extra charges.", "commits": true, "ac_extra": 1000}
+]
