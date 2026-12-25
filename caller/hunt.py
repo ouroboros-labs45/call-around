@@ -30,6 +30,7 @@ class PracticeLine:
         self.hunt, self.who = hunt, who
         self.mind = PretendOwner(hunt.client, who)
         self.turn = 0
+        self.timing: list[dict] = []         # [{text, start, end}] in seconds, for the latest clip
 
     async def connect(self) -> None:
         await asyncio.sleep(0.4)
@@ -62,6 +63,7 @@ class PracticeLine:
 
     async def _transcribe(self, pcm: bytes, owner: Owner) -> str:
         finals: list[str] = []
+        self.timing = []
         async with self.hunt.client.listen(owner.lang) as ear:
             step = RATE // 10 * 2  # a tenth of a second
 
@@ -82,6 +84,7 @@ class PracticeLine:
                         self.hunt.tell("partial", owner.id, text=" ".join([*finals, event.get("text", "")]))
                     elif event["event"] == "transcript.final":
                         finals.append(event.get("text", ""))
+                        self.timing += event.get("words") or []
                         if all_said.is_set():
                             return
 
@@ -110,6 +113,9 @@ class PersonLine:
         self.interrupted = asyncio.Event()
         self.speaking = self.over = False
         self.recording = bytearray()
+        self.fed = 0                         # bytes sent so far: word times count from the start of the call
+        self.heard_words: list[dict] = []
+        self.timing: list[dict] = []
         self.turn = 0
         self.socket = self.ear = None
 
@@ -135,6 +141,7 @@ class PersonLine:
                         break
                     if pcm := message.get("bytes"):
                         self.recording += pcm
+                        self.fed += len(pcm)
                         await self.ear.feed(pcm)
             except (OverBudget, LostLine) as error:
                 self.trouble = error
@@ -151,6 +158,7 @@ class PersonLine:
                 if self.speaking and len(text.split()) >= 2:
                     self.interrupted.set()
             elif event["event"] == "transcript.final" and text:
+                self.heard_words += event.get("words") or []
                 self.finals.put_nowait(text)
 
     async def say(self, text: str) -> None:
@@ -197,6 +205,10 @@ class PersonLine:
         self.turn += 1
         name = f"{self.owner.id}-{self.turn:02d}-owner.wav"
         save_wav(self.hunt.folder / name, bytes(self.recording))
+        starts = (self.fed - len(self.recording)) / 2 / RATE
+        self.timing = [{**w, "start": round(w["start"] - starts, 3), "end": round(w["end"] - starts, 3)}
+                       for w in self.heard_words if w["end"] > starts]
+        self.heard_words = []
         self.recording = bytearray()
         return words.strip(), name
 
@@ -244,7 +256,8 @@ class Hunt:
         await asyncio.gather(*(later(i * 0.4, o, l) for i, (o, l) in enumerate(self.lines.values())))
         results = self.results()
         (self.folder / "result.json").write_text(json.dumps(
-            dict(area=self.brief.area, budget=self.brief.budget, results=results, quotes=self.board.as_dicts(), spent=round(self.client.spent, 2)),
+            dict(area=self.brief.area, budget=self.brief.budget, results=results, quotes=self.board.as_dicts(),
+                 transcripts={owner: call.history for owner, call in self.calls.items()}, spent=round(self.client.spent, 2)),
             ensure_ascii=False, indent=1))
         self.tell("done", results=results, spent=round(self.client.spent, 2))
 
@@ -265,7 +278,7 @@ class Hunt:
                 if words:
                     self.tell("line", owner.id, who="owner", text=words, clip=clip)
                 quotes = len(self.board.quotes)
-                say = await call.hear(words, clip)
+                say = await call.hear(words, clip, line.timing)
                 latest = self.board.latest(owner.id) if len(self.board.quotes) > quotes else None
                 self.tell("facts", owner.id, facts=call.summary()["facts"], monthly=call.monthly if call.price_is_clear else None,
                           with_food=call.with_food, firm=latest.firm if latest else None)
