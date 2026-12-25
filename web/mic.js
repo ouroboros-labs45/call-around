@@ -19,8 +19,16 @@ export async function openMic(onChunk) {
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
   const node = new AudioWorkletNode(ctx, "grab");
   node.port.onmessage = (e) => onChunk(e.data);
-  ctx.createMediaStreamSource(stream).connect(node);
-  return { ctx, stop() { stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
+  const source = ctx.createMediaStreamSource(stream);
+  source.connect(node);
+  const meter = ctx.createAnalyser();
+  source.connect(meter);
+  const samples = new Float32Array(meter.fftSize);
+  function level() {
+    meter.getFloatTimeDomainData(samples);
+    return Math.min(1, 5 * Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length));
+  }
+  return { ctx, level, stop() { stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
 }
 
 export class Speaker {
