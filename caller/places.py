@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from statistics import median
 
-from .brief import MEDICINE, REFUSALS, NeedMore
+from .brief import REFUSALS, NeedMore, about_medicine
 
 DATA = Path(__file__).parent.parent / "data" / "places.sqlite"
 COLUMNS = "name, category, phones, address, lat, lon, confidence, source, updated"
@@ -46,27 +46,36 @@ def words(text: str) -> str:
     return f" {' '.join(re.findall(r'[^\W_]+', re.sub(r'\b([ap])[./] ?([cg])\b', r'\1\2', text.lower())))} "
 
 
+# The only ways of writing a number that are accepted. Anything else is shown back to the user: a guess could ring a stranger.
+START = r"(?:(?:\+91|0)[ -]?)?"
+MOBILE = r"[6-9][0-9]{4}[ -]?[0-9]{5}|[6-9][0-9]{2}[ -][0-9]{3}[ -][0-9]{4}"
+HYDERABAD = r"40[ -]?[0-9]{4}[ -]?[0-9]{4}"
+PHONE = re.compile(rf"{START}({MOBILE}|{HYDERABAD})")
+HIDDEN = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069]")          # copied along from chat apps
+
+
 def number(raw: str) -> str | None:
-    """An Indian number as +91 and ten digits. Anything that is not plainly one gives nothing: a guess could ring a stranger."""
-    bare = re.sub(r"[\s().\-\u2010-\u2015\u200b-\u200f\u202a-\u202e\u2060-\u2069]", "", raw)
-    match = re.fullmatch(r"(?:(?:\+|00)910?|910?|0)?([1-9][0-9]{9})", bare)
-    return f"+91{match.group(1)}" if match else None
+    """An Indian mobile or Hyderabad number as +91 and ten digits, or nothing."""
+    match = PHONE.fullmatch(HIDDEN.sub("", raw).strip())
+    return "+91" + re.sub(r"[ -]", "", match.group(1)) if match else None
 
 
 def pasted(text: str) -> tuple[list[dict], list[str]]:
-    """Places the user pastes, one on each line, with or without a name. Also the lines whose number could not be read, to show them."""
+    """One place on each line: a name and a number, either first. `shown` is the number as it was read, for the user to check.
+    Also returns every line with a number that is not plainly one of the accepted forms."""
     found, unread = {}, []
-    for row in text.splitlines():
-        row = re.sub(r"^\s*\d{1,2}[.)]\s+", "", row)
-        runs = [m for m in re.finditer(r"\+?\d[\d\s().\-\u2010-\u2015]*\d", row) if len(re.sub(r"\D", "", m.group())) >= 7]
-        extra = re.search(r"\b(?:ext|extn|extension|x)\b", row, re.I)
-        phones = [number(m.group()) for m in runs]
-        if extra or None in phones:
+    for row in HIDDEN.sub("", text).splitlines():
+        if len(re.findall(r"\d", row)) < 5:
+            continue
+        line = re.sub(r"^\s*[0-9]{1,2}[.)]\s+", "", row)
+        reads = [m for m in PHONE.finditer(line) if not re.search(r"[\d+][^\w+]*$", line[:m.start()]) and not re.search(r"[\d+]", line[m.end():])]
+        before = line[:reads[0].start()] if len(reads) == 1 else ""
+        if len(reads) != 1 or "+" in before or re.search(r"\d{4}|\w$", before) or re.match(r"\w", line[reads[0].end():]):
             unread.append(row.strip())
             continue
-        name = re.sub(r"\s+", " ", re.sub(r"\+?\d[\d\s().\-\u2010-\u2015]*\d", lambda m: " " if m.group() in [r.group() for r in runs] else m.group(), row))
-        for phone in phones:
-            found.setdefault(phone, dict(name=name.strip(" \t,;:|/()-") or "No name given", phone=phone))
+        ten = re.sub(r"[ -]", "", reads[0].group(1))
+        name = f"{before} {line[reads[0].end():]}".strip(" \t,;:|()-")
+        found.setdefault(ten, dict(name=name or "No name given", phone=f"+91{ten}", shown=f"+91 {ten[:5]} {ten[5:]}"))
     return list(found.values()), unread
 
 
@@ -82,7 +91,7 @@ def middle(db: sqlite3.Connection, area: str) -> tuple | None:
     spots = []
     for address, lat, lon in db.execute("select address, lat, lon from places where instr(lower(address), ?)", (area.split()[0],)):
         before, found, _ = words(address).partition(f" {area} ")
-        if found and not re.search(r" (?:near|nr|opp|opposite|beside|behind|towards|to|from|off)(?: \w+)?$", before):
+        if found and not re.search(r" (?:near|nr|opp|opposite|beside|behind|towards|to|from|off)(?: \w+){0,3}$", before):
             spots.append((lat, lon))
     if len(spots) < 5:
         raise NeedMore(f"I don't know where {area.title()} is. Try a bigger area nearby. The list covers Hyderabad only.")
@@ -107,7 +116,7 @@ def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, toda
     """Best match first, never more than ten. Raises NeedMore with a sentence for the user."""
     if EMERGENCY.search(want):
         raise NeedMore(REFUSALS["emergency"])
-    if MEDICINE.search(want) or NEVER.search(want):
+    if about_medicine(want) or NEVER.search(want):
         raise NeedMore(REFUSALS["medicine"])
     if not data.exists():
         raise NeedMore("The list of places is not on this computer yet. Run scripts/get_places.py first.")
