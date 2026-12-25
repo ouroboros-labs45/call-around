@@ -1,7 +1,6 @@
 """A real person taking one of the calls in their browser, on their own phone or computer."""
 import asyncio
 import json
-import re
 import time
 import wave
 from pathlib import Path
@@ -11,12 +10,14 @@ from starlette.websockets import WebSocketDisconnect
 from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
+from .sounds import alike, own_words, tokens
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
 COME_BACK = 25           # seconds a dropped connection may take to return
 LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
 QUIET = 12               # seconds without an answer before we ask again
+TRAIL = 0.6              # how long our voice may still be in their microphone after we have sent it
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
 
 
@@ -25,10 +26,6 @@ def save_wav(path: Path, pcm: bytes) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
         w.writeframes(pcm)
-
-
-def tokens(text: str) -> list[str]:
-    return re.sub(r"[\s.,!?।'\"-]+", " ", text.lower()).split()
 
 
 class PersonLine:
@@ -47,6 +44,7 @@ class PersonLine:
         self.speaking = self.over = self.talking = False
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
+        self.quiet_from = float("inf")       # the second of their sound at which our line had ended
         self.recording = bytearray()
         self.fed = 0                         # bytes sent so far: word times count from the start of the call
         self.before = 0                      # bytes sent before the current transcription link
@@ -122,27 +120,40 @@ class PersonLine:
                 else:
                     asyncio.get_running_loop().call_later(COME_BACK, lambda: self.here.is_set() or self._leave("The connection dropped"))
 
-    def _echo(self, text: str) -> bool:
-        """Their microphone picking up our own voice from the loudspeaker."""
-        heard, ours = tokens(text), set(tokens(self.saying))
-        return bool(heard) and sum(t in ours for t in heard) >= 0.7 * len(heard) and len(heard) >= 2
+    def _new_words(self, text: str) -> int:
+        """How many words are not our own line coming back through their microphone."""
+        ours = tokens(self.saying)
+        return sum(not any(alike(w, o) for o in ours) for w in tokens(text))
+
+    def _theirs(self, text: str, words: list[dict]) -> tuple[str, list[dict]]:
+        """What they said, without our own voice from their loudspeaker in front of it."""
+        if not words:
+            return ("", []) if self.speaking and self._new_words(text) == 0 else (text, words)
+        early = [w["text"] for w in words if w["start"] < self.quiet_from + TRAIL]
+        cut = own_words(early, self.saying)
+        if not cut:
+            return text, words
+        plain = text.split()
+        return " ".join(plain[cut:] if len(plain) == len(words) else [w["text"] for w in words[cut:]]), words[cut:]
 
     async def _read(self, ear) -> None:
         shift = self.before / 2 / RATE
         async for event in ear.events():
             text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
-                if self.speaking and self._echo(text):
+                if self.speaking and self._new_words(text) < 2:
                     continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
-                if self.speaking and len(text.split()) >= 2:
+                if self.speaking:
                     self.interrupted.set()
             elif event["event"] == "transcript.final":
                 self.talking = False
-                if not text or self.speaking and (self._echo(text) or not self.interrupted.is_set() and self.ends_at - time.monotonic() > 0.8):
+                words = [{**w, "start": w["start"] + shift, "end": w["end"] + shift} for w in event.get("words") or []]
+                text, words = self._theirs(text, words)
+                if not tokens(text) or self.speaking and not self.interrupted.is_set() and self.ends_at - time.monotonic() > 0.8:
                     continue                 # our own echo, or a "hmm" while we were talking
-                self.heard_words += [{**w, "start": w["start"] + shift, "end": w["end"] + shift} for w in event.get("words") or []]
+                self.heard_words += words
                 self.finals.put_nowait(text)
 
     async def _back(self) -> None:
@@ -163,7 +174,7 @@ class PersonLine:
 
     async def say(self, text: str) -> str | None:
         self.interrupted.clear()
-        self.saying, sound = text, bytearray()
+        self.saying, self.quiet_from, sound = text, float("inf"), bytearray()
         voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()
@@ -174,6 +185,7 @@ class PersonLine:
                     break
             finally:
                 self.speaking = False
+        self.quiet_from = self.fed / 2 / RATE
         self._check_line()
         if self.interrupted.is_set():
             await self.send(type="hush")
