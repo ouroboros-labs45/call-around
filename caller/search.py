@@ -179,7 +179,7 @@ class Search:
             card["partial"] = e["text"]
         elif e["type"] == "line":
             card["partial"] = ""
-            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival")))
+            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move")))
         elif e["type"] == "gloss":
             for x in card["lines"]:
                 if x["n"] == e["n"]:
