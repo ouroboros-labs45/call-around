@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+import time
 from dataclasses import replace
 
 import pytest
@@ -24,7 +25,7 @@ from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
 DRAFT = dict(refuse="no", want="stitching of 2 blouses", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
-             ask_price=True, bargain=True, about="", must=["lining"], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
+             ask_price=True, bargain=True, about="", must=["lining"], to_ask=[], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
 WORDS = dict(want_in=dict(hi="शुक्रवार तक 2 blouse की सिलाई", te="శుక్రవారం లోపు 2 blouse కుట్టడం"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
              must=[dict(words=[], hi="lining", te="lining", en="lining")], questions=[dict(kind="yes_no", hi="क्या trial fitting होगी?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
 ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
@@ -60,7 +61,7 @@ class Pretend:
         return "Yes, we can do it" if turn == 1 else f"{max(700, 1100 - 50 * turn)}, lining included, nothing else"
 
     async def decide(self, state, questions):
-        good = ("stated", "gives_it", "firm", "yes", "supported")
+        good = ("stated", "all_in", "gives_it", "firm", "yes", "supported")
         return {k: dict(probability=0.95, probabilities={c: 0.95 if c in good else 0.01 for c in q.get("criteria", {})}) for k, q in questions.items()}
 
     async def speak(self, *_):
@@ -104,6 +105,8 @@ class Phone:
     def _answer(self):
         if self.answers:
             words = self.answers.pop(0)
+            if isinstance(words, str):       # our line has been played, then they speak
+                self.inbox.put_nowait(dict(type="websocket.receive", text="quiet"))
             self.inbox.put_nowait(words if isinstance(words, dict) else dict(type="websocket.receive", bytes=words.encode()))
 
     async def send_bytes(self, _):
@@ -499,13 +502,13 @@ ECHOES = [      # heard on a loudspeaker without echo cancelling, 25 December
 
 
 @pytest.mark.parametrize("ours, echo, theirs", ECHOES)
-def test_a_line_with_our_echo_in_it_is_kept_whole(ours, echo, theirs):
+def test_nothing_of_theirs_is_lost_in_our_echo(ours, echo, theirs):
     assert as_heard(ours, echo) == ("", False), "only our own words: nothing was said yet"
     for heard in (f"{echo} {theirs}", f"{theirs} {echo}", f"{echo}, {theirs}".upper()):
         assert as_heard(ours, heard) == (heard, True)
 
 
-def test_every_order_of_their_words_around_our_echo_is_kept_whole():
+def test_every_order_of_their_words_around_our_echo_is_kept():
     ours = tuple(person.tokens(FIXED))
     for start in range(len(ours)):
         for end in range(start + 1, len(ours) + 1):
@@ -524,25 +527,46 @@ def test_our_whole_line_said_back_is_not_a_yes_even_without_an_overlap():
     assert as_heard(FIXED, FIXED, over_us=False) == (FIXED, True)
 
 
-@pytest.mark.parametrize("words", ["1500 rupees fixed yes", "8800 fixed haan", "including food fixed is too much", "8800 with food fixed no"])
-def test_words_mixed_with_our_echo_are_never_a_yes(words):
-    c, _ = finished(*START, dict(agreed_to_our_amount=True, price=8800), dict(agreed_to_our_amount=True), words=SAID)
+@pytest.mark.parametrize("words", ["8800 fixed yes", "8800 fixed haan", "fixed is too much", "yes 8800 final", "9000", "8500 only", "yes"])
+def test_words_that_overlap_ours_never_agree_to_a_price_or_change_it(words):
+    note = dict(agreed_to_our_amount=True, price=8500)
+    c, _ = finished(*START, dict(agreed_to_our_amount=True), words=SAID)
     assert c.history[-1]["move"] == "confirm"
-    assert asyncio.run(c.hear(words, mixed=True)).move == "again" and c.outcome == "in progress"
-    assert asyncio.run(c.hear("Yes, fixed")).done and c.outcome == "price agreed", "said on its own, it counts"
-    c, _ = finished(*START, *[dict(agreed_to_our_amount=True, price=8800)] * 5, words=SAID)
-    for _ in range(4):
-        if asyncio.run(c.hear(words, mixed=True)).done:
-            break
-    assert c.outcome == "price not fixed"
+    facts = repr(c.facts)
+    c.client.notes = [note] * 9
+    for _ in range(3):
+        say = asyncio.run(c.hear(words, mixed=True))
+        assert say.move == "confirm" and "8,800" in say.text and "Sorry" in say.text and repr(c.facts) == facts and c.outcome == "in progress"
+    assert asyncio.run(c.hear(words, mixed=True)).done and c.outcome == "could not hear them" and not c.summary()["firm"] and not c.board.latest(c.place.id).firm
 
 
-def test_mixed_words_can_still_end_the_call_or_name_a_new_price():
-    c, _ = finished(*START, dict(wants_no_calls=True), words=SAID)
+def test_a_clear_yes_after_an_overlap_counts():
+    c, _ = finished(*START, dict(agreed_to_our_amount=True), words=SAID)
+    asyncio.run(c.hear("fixed yes", mixed=True))
+    c.client.notes = [dict(agreed_to_our_amount=True)]
+    assert asyncio.run(c.hear("Yes, 8800 fixed")).done and c.outcome == "price agreed"
+
+
+def test_overlapping_words_are_not_noted_anywhere():
+    c, _ = finished(dict(available="yes"), words=["Yes"])
+    assert asyncio.run(c.hear("8800 with food, deposit 500", mixed=True)).move == "again"
+    assert c.facts.price is None and c.facts.charges is None and not c.facts.answers and not c.board.quotes
+
+
+def test_a_stop_a_no_and_a_question_about_us_count_in_an_overlap():
+    c, _ = finished(*START, words=SAID)
     assert asyncio.run(c.hear("fixed stop calling me", mixed=True)).move == "bye_stop"
-    c, _ = finished(dict(available="yes"), dict(price=8800, other_charges="none", item_1="included"), words=["Yes"])
-    asyncio.run(c.hear("how much 8800 with food nothing else", mixed=True))
-    assert c.facts.price == 8800 and c.facts.charges is None and c.facts.covers["food"].state is None
+    c, _ = finished(dict(available="yes"), words=["Yes"])
+    c.start()
+    assert asyncio.run(c.hear("Do you no have", mixed=True)).move == "again" and c.no_more
+    for ask in ("Recorded?", "who is this", "are you a robot"):
+        c, _ = finished(*START, words=SAID)
+        asyncio.run(c.hear("Who is this?"))
+        ours = c.history[-1]["text"]
+        assert "AI" in ours
+        got = as_heard(ours, f"{ours} {ask}")
+        assert got[1] and "AI" in asyncio.run(c.hear(got[0], mixed=True)).text, ask
+        assert as_heard(ours, ours) == ("", False), "but that line coming back asks nothing"
 
 
 def test_an_echo_and_then_silence_is_asked_about_soon(monkeypatch, tmp_path):
@@ -963,3 +987,106 @@ def test_a_call_link_opens_that_call_and_nothing_else(monkeypatch):
         with door.websocket_connect("/c/secret/ws?seat=aaaaaaaa") as off, pytest.raises(WebSocketDisconnect):
             off.receive_text()
     assert served == ["aaaaaaaa", "aaaaaaaa"]
+
+
+@pytest.mark.parametrize("about, told, asked", [("They want to ask about warranty.", "", ["Is there a trial fitting?", "What about warranty?"]), ("They also want to know about the trial fitting.", "", ["Is there a trial fitting?"]),
+                                                ("They know Hindi.", "They know Hindi.", ["Is there a trial fitting?"])])
+def test_a_wish_to_ask_something_becomes_a_question(monkeypatch, about, told, asked):
+    monkeypatch.setitem(DRAFT, "about", about)
+    d = asyncio.run(draft(Pretend(), ASKED))
+    assert (d["about"], d["questions"]) == (told, asked)
+
+
+def test_what_the_request_says_to_ask_is_never_lost(monkeypatch):
+    monkeypatch.setitem(DRAFT, "to_ask", ["warranty", "trial fitting", "price"])
+    assert asyncio.run(draft(Pretend(), ASKED))["questions"] == ["What about warranty?", "Is there a trial fitting?"]
+
+
+@pytest.mark.parametrize("topic, question", [("warranty", "What about warranty?"), ("is it only for girls", "Is it only for girls?"), ("if the gate closes at night", "Can you tell me if the gate closes at night?")])
+def test_a_topic_is_put_as_a_question(monkeypatch, topic, question):
+    monkeypatch.setitem(DRAFT, "to_ask", [topic])
+    assert question in asyncio.run(draft(Pretend(), ASKED))["questions"]
+
+
+READ_BACK = "हाँ जी। तो खाना मिलाकर ₹7,000 महीना final मान लूँ?"
+LONG = "Got it. No other charges, right? So that's ₹7,000 a month, including food. Shall I take that as final?"
+
+
+@pytest.mark.parametrize("ours, heard", [(READ_BACK, f"{READ_BACK} {READ_BACK[:-4]}लूं?"), (READ_BACK, READ_BACK * 3), (LONG, f"{LONG} {LONG}"), (LONG, "So that's 7000 rupees a month, including food"),
+                                         ("अच्छा, थोड़ा महँगा नहीं है? बाकी और कोई charge तो नहीं?", "थोड़ा महंगा नहीं है? बाकी और कोई charge तो नहीं? बाकी और कोई charge तो नहीं?")])
+def test_our_line_coming_back_once_or_more_is_nothing(ours, heard):
+    assert as_heard(ours, heard) == ("", False)
+
+
+@pytest.mark.parametrize("ours, spot, theirs", [(LONG, "₹7,000", t) for t in ("stop", "No", "yes", "ok", "eight thousand", "8000", "wait")] + [(READ_BACK, "₹7,000", t) for t in ("हाँ", "नहीं", "बस", "आठ हज़ार")])
+def test_one_word_of_theirs_anywhere_in_our_line_is_not_lost(ours, spot, theirs):
+    for heard in (ours.replace(spot, f"{theirs} {spot}"), f"{ours} {theirs}", f"{theirs} {ours}", f"{ours} {theirs} {ours}"):
+        got = as_heard(ours, heard)
+        assert got == (heard, True), heard
+
+
+def test_hmm_while_we_talk_is_nothing():
+    assert as_heard(LONG, "हम्म") == ("", False) and as_heard(LONG, "अच्छा") == ("", False)
+
+
+@pytest.mark.parametrize("start, unclear", [(4.0, True), (5.0, True), (5.05, True), (5.2, False), (7.0, False)])
+def test_only_words_that_began_after_our_line_are_clear(start, unclear):
+    """Our line stopped playing on their side at second 5."""
+    async def go():
+        line = waiting_link()
+        line.saying, line.said_from, line.said_to = "Fixed?", 3.0, 5.0
+
+        class Said:
+            async def events(self):
+                yield dict(event="transcript.final", text="Yes, 7000", words=[dict(text="Yes,", start=start, end=start + 0.3), dict(text="7000", start=start + 0.4, end=start + 0.9)])
+        await line._read(Said())
+        return line.finals.get_nowait()
+    assert asyncio.run(go()) == ("Yes, 7000", unclear)
+
+
+def test_words_that_arrive_while_our_line_still_plays_there_are_unclear():
+    async def go(ends):
+        line = waiting_link()
+        line.saying, line.loud, line.ends_at = "Fixed?", True, time.monotonic() + ends
+
+        class Said:
+            async def events(self):
+                yield dict(event="transcript.final", text="Yes, 7000", words=[dict(text="Yes,", start=9.0, end=9.9)])
+        await line._read(Said())
+        return line.finals.get_nowait()[1]
+    assert asyncio.run(go(0)) and not asyncio.run(go(-10)), "a page that never says it is quiet does not block the call"
+
+
+def test_the_page_says_when_our_line_has_been_played():
+    page, mic = (server.APP / "call.js").read_text(), (server.APP / "mic.js").read_text()
+    assert 'socket.send("quiet")' in page and "onQuiet" in mic and "echoCancellation: true" in mic and "Please use earphones." in page
+
+
+def test_the_call_address_gives_only_what_the_call_page_loads():
+    outside = TestClient(server.door)
+    page = outside.get("/c/none").text + "".join((server.APP / f).read_text() for f in ("call.js", "mic.js", "ui.js", "style.css"))
+    wanted = set(re.findall(r"/app/([\w./-]+)", page)) | {f for f in re.findall(r"""from "\./([\w.]+)\"""", page)} | {f"fonts/{f}" for f in re.findall(r"fonts/([\w.-]+)", page)}
+    assert len(wanted) >= 5 and all(outside.get(f"/app/{f}").status_code == 200 for f in wanted), wanted
+    assert all(outside.get(f"/app/{f}").status_code == 404 for f in ("app.js", "index.html", "fonts/../app.js", "fonts/%2e%2e/app.js", "fonts/%2e%2e/%2e%2e/server.py", "../server.py"))
+
+
+@pytest.mark.parametrize("question, kept", [("Will rent increase yearly?", True), ("Is there a cancellation charge?", True), ("Does the price go up after a year?", True), ("What is the monthly rent?", False), ("What is the price?", False),
+                                            ("How much do you charge?", False), ("How much is it?", False), ("What is the total cost?", False), ("Any extra charges?", False), ("How much is the deposit?", True)])
+def test_only_a_question_for_the_price_itself_is_left_out(monkeypatch, question, kept):
+    monkeypatch.setitem(DRAFT, "questions", [question])
+    assert (question in asyncio.run(draft(Pretend(), ASKED))["questions"]) is kept
+
+
+def test_a_question_about_a_rise_in_rent_is_kept(monkeypatch):
+    for key, value in dict(to_ask=["rent increase"], questions=["Will rent increase yearly?"], want="PG", per="month", budget=7000, limit=8000).items():
+        monkeypatch.setitem(DRAFT, key, value)
+    assert "Will rent increase yearly?" in asyncio.run(draft(Pretend(), "PG in Kondapur, 7000 max 8000, ask whether rent increases yearly"))["questions"]
+
+
+def test_a_question_in_the_wrong_script_is_asked_for_again():
+    wrong = WORDS | dict(questions=[dict(kind="yes_no", hi="Trial fitting ఉంటుందా?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
+    client = Pretend(wrong, WORDS)
+    brief, left_out = finish_with(client=client)
+    assert len(brief.questions) == 1 and not left_out and "Devanagari" in client.seen[-1]
+    brief, left_out = finish_with(client=Pretend(wrong, wrong, wrong))
+    assert not brief.questions and left_out[0]["why"] == "It was not in the right language."

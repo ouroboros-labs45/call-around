@@ -68,3 +68,26 @@ def echo_of(heard: str, ours: str) -> str:
     if all_ours:
         return "all"
     return "some" if any(alike(w, o) for w in words for o in line) else "none"
+
+
+DECIDES = re.compile(r"yes|yeah|yep|ok|okay|sure|haan?|ha|han|ji|हाँ|हां|हा|जी|ठीक|पक्का|అవును|సరే|ఖాయం|stop|wait|hello|bas|ruko|रुको|रुकिए|रुकिये|बस|बंद|सुनो|सुनिए|ఆగండి|ఆపండి|చాలు|record\w*|रिकॉर्ड\w*|रिकार्ड\w*|రికార్డ\S*", re.I)
+
+
+def _near(a: str, b: str) -> bool:
+    """The same word, or that word a little misspelled by the transcription. Never for a yes, a no or a number."""
+    if alike(a, b):
+        return True
+    if any(c.isdigit() for c in a + b) or any(x.fullmatch(w) for x in (NO, DECIDES) for w in (a, b)):
+        return False
+    x, y = sounds(a), sounds(b)
+    return len(x) > 1 and x == y or min(len(x), len(y)) > 2 and SequenceMatcher(None, x, y).ratio() >= 0.8
+
+
+def not_ours(heard: str, ours: str) -> list[str]:
+    """The words that are not our line coming back, once or several times. A word is ours next to its neighbour from our
+    line. On its own it is ours only if it decides nothing: a "no" or a number put in between is theirs, even if our line
+    has the same word somewhere else."""
+    line, words = [[w for w in tokens(t) if not ("₹" in ours and RUPEES.fullmatch(w))] for t in (ours, heard)]
+    pairs = [any(_near(a, x) and _near(b, y) for x, y in zip(line, line[1:])) for a, b in zip(words, words[1:])]
+    return [w for i, w in enumerate(words) if not (i and pairs[i - 1] or i < len(pairs) and pairs[i]
+            or any(alike(w, x) for x in line) and not (NO.fullmatch(w) or DECIDES.fullmatch(w) or any(c.isdigit() for c in w)))]
