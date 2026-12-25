@@ -66,6 +66,8 @@ table { width:100%; border-collapse:collapse; min-width:680px }
 th { text-align:left; font-weight:500; color:var(--quiet); font-size:.88rem; padding:6px 12px 6px 0 }
 td { border-top:1px solid var(--rule); padding:11px 12px 11px 0; vertical-align:top }
 td.money { font-weight:700; font-size:1.2rem; font-variant-numeric:tabular-nums; white-space:nowrap }
+.extra { color:var(--red); font-size:.88rem; font-weight:600; white-space:normal }
+td.money .what { font-weight:400; white-space:normal }
 .ok { color:var(--good); font-weight:600 } .no { color:var(--red); font-weight:600 }
 .plan a { color:inherit; font-weight:700 }
 td .small { margin-bottom:6px }
@@ -234,9 +236,12 @@ function showResult(e) {
     for (const [k, v] of Object.entries(f.extra)) name.append(el("div", "what", `${k}: ${v}`));
     const fixed = el("td"); fixed.append(el("span", r.firm ? "ok" : "no", r.clear ? (r.firm ? "Said yes" : "Not promised") : r.outcome));
     if (r.clear && !r.fits_budget) fixed.append(el("div", "what", "over your budget"));
+    const cost = el("td", "money", r.clear ? money(r.monthly) : "–");
+    if (f.other_charges && f.other_charges.toLowerCase() !== "none") cost.append(el("div", "extra", `plus ${f.other_charges}`));
+    else if (r.clear && !f.other_charges) cost.append(el("div", "what", "other charges not known"));
     const say = el("td");
     if (r.quote) { const b = el("button", "small", "Play"); b.setAttribute("aria-label", `Hear ${r.owner.name} say the price`); b.onclick = () => play(`/clips/${hunt.id}/${r.quote.clip}`); say.append(b, el("div", "what", r.quote.answering ? `“${r.quote.said}”, to: ${r.quote.answering}` : r.quote.said)); }
-    tr.append(name, el("td", "money", r.clear ? money(r.monthly) : "–"), fixed, el("td", "", f.deposit ? money(f.deposit) : "–"),
+    tr.append(name, cost, fixed, el("td", "", f.deposit ? money(f.deposit) : "–"),
       el("td", "", { included: "Included", extra: "Separate" }[f.electricity] || "–"), el("td", "", f.curfew || "–"), say);
     table.append(tr);
   }
