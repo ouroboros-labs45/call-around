@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+from dataclasses import replace
 
 import pytest
 from starlette.testclient import TestClient
@@ -11,16 +12,17 @@ import server
 from caller import hunt as hunts
 from caller import person
 from caller import search as searches
-from caller.agent import Call, Place
+from caller.agent import Call, Place, Question
+from caller.answer import answer, rank, row
 from caller.board import Board
-from caller.brief import NeedMore, draft, finish
+from caller.brief import NeedMore, draft, finish, same_name
 from caller.examples import PG
 from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
 DRAFT = dict(refuse="no", want="stitching of 2 blouses", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
              ask_price=True, bargain=True, about="", must=["lining"], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
-WORDS = dict(want_in=dict(hi="शुक्रवार तक 2 blouse की सिलाई", te="శుక్రవారం లోపు 2 blouse కుట్టడం"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"), reason=dict(hi="", te="", en=""),
+WORDS = dict(want_in=dict(hi="शुक्रवार तक 2 blouse की सिलाई", te="శుక్రవారం లోపు 2 blouse కుట్టడం"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
              must=[dict(words=[], hi="lining", te="lining", en="lining")], questions=[dict(kind="yes_no", hi="क्या trial fitting होगी?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
 ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
 
@@ -182,6 +184,35 @@ def test_a_translation_that_changes_the_request_is_never_spoken(want_in):
     assert "2 blouse" in asyncio.run(go(Pretend(wrong)))[0].want_in["hi-IN"], "a second try may be right"
     with pytest.raises(NeedMore, match="Hindi and Telugu"):
         asyncio.run(go(Pretend(wrong, wrong, wrong)))
+
+
+def test_my_becomes_their_and_a_stray_one_goes():
+    d = dict(want="A cake for my mother", place_type="cake shop", area="Kondapur", when="", who="", about="", kind="thing", budget=None, limit=None, per="job", ask_price=True, bargain=True, must=[], questions=[], basics=[])
+    brief, _ = asyncio.run(finish(Pretend(WORDS | dict(want_in=dict(hi="मम्मी के लिए 1 cake", te="అమ్మ కోసం 1 cake"), must=[], questions=[])), d))
+    assert brief.want_in == {"hi-IN": "मम्मी के लिए cake", "te-IN": "అమ్మ కోసం cake", "en-IN": "a cake for their mother"} and not brief.reason
+
+
+@pytest.mark.parametrize("plain, spelled, same", [
+    ("Kondapur", "कोंडापुर", True), ("LB Nagar", "ఎల్బీ నగర్", True), ("Dilsukhnagar", "दिलसुखनगर", True), ("Secunderabad", "సికింద్రాబాద్", True), ("Himayatnagar", "హిమాయత్ నగర్", True),
+    ("Tarnaka", "तार्नाका", True), ("Kukatpally", "కూకట్‌పల్లి", True), ("Jubilee Hills", "జూబ్లీ హిల్స్", True), ("Begumpet", "बेगमपेट", True), ("Miyapur", "మియాపూర్", True), ("Madhapur", "మాధాపూర్", True),
+    ("Gachibowli", "गचीबोली", True), ("Alwal", "ఆల్వాల్", True), ("Uppal", "उप्पल", True), ("Gachibowli", "कोंडापुर", False), ("Gachibowli", "కొండాపూర్", False), ("Tarnaka", "मियापुर", False), ("Alwal", "ఉప్పల్", False)])
+def test_an_area_is_never_swapped_for_another(plain, spelled, same):
+    assert same_name(plain, spelled) is same
+
+
+def test_a_plain_question_is_answered_by_the_answers():
+    async def go():
+        b = replace(PG.brief, ask_price=False, bargain=False, questions=[Question("Open at 5", "yes_no", {g: "Are you open at 5 am?" for g in ("hi-IN", "te-IN", "en-IN")})])
+        rows = []
+        for n, said in (("a", "no, from 6 am"), ("b", "yes, on weekdays"), ("c", None)):
+            c = Call(Fake(), b, Place(n, f"Gym {n}", "en-IN"), Board())
+            c.facts.available = True
+            c.facts.answers = {"Open at 5": said} if said else {}
+            rows.append(row(c))
+        return answer(b, sorted(rows, key=rank)), answer(b, [rows[0]])
+    got, none = asyncio.run(go())
+    assert got["title"] == "Gym b said yes." and got["place"] == "b" and "Gym a: no, from 6 am." in got["detail"] and "Gym c: did not say." in got["detail"]
+    assert none["title"] == "No one said yes." and none["place"] is None
 
 
 @pytest.mark.parametrize("told, fits, spoken", [(1.0, 1.0, True), (0.1, 1.0, False), (1.0, 0.1, False)])
