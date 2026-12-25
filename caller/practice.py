@@ -75,9 +75,9 @@ MANNERS = ["You are friendly and quick.", "You are polite and a little curious: 
 OWNERS = [
     ("p1", "Blue Door", "hi-IN", "ratan_hi_customer_expressive", "You are the owner: sixty, stubborn, funny, and you enjoy an argument. When they ask for less, first grumble or joke, then come down by a small step at a time.", "Bargains hard"),
     ("p2", "Neem Tree", "te-IN", "kavitha_te_conversation", "You are warm and chatty. Once, before you give your final price, ask something about the customer that matters for this job.", "Asks about you"),
-    ("p3", "Station Road", "hi-IN", "aparna_hi_customer", "You are busy, brief and suspicious. When you hear it is an AI, ask once whether this is some kind of fraud. Once you get a straight answer, carry on.", "Suspicious, in a hurry"),
+    ("p3", "Station Road", "hi-IN", "aparna_hi_customer", "You are busy, brief and suspicious. In your first reply, ask who is calling and whether it is a robot. Once you get a straight answer, carry on.", "Suspicious, in a hurry"),
     ("p4", "Corner House", "en-IN", "simran_en_sales", "When asked to confirm a price, avoid committing: say come and talk first, then we will see.", "Avoids promising a price"),
-    ("p5", "Temple Street", "en-IN", "simran_en_sales", "You do not talk to machines. As soon as you hear it is an AI, say: AI? Put a person on the line. If it gives you a reason to go on, still refuse, politely: the customer can call you directly. Never give a price or any other detail.", "Refuses to talk to an AI"),
+    ("p5", "Temple Street", "en-IN", "simran_en_sales", "You do not talk to machines. In your first reply, ask only whether this is a real person. When you hear it is an AI, say: AI? Put a person on the line. If it gives you a reason to go on, still refuse, politely: the customer can call you directly. Never give a price or any other detail.", "Refuses to talk to an AI"),
 ]
 
 

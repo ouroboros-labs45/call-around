@@ -21,7 +21,7 @@ MAX_TURNS = 25
 
 class PracticeLine:
     """A pretend place with a real voice: their speech is made, then really transcribed."""
-    kind = "practice"
+    kind, knows_ai = "practice", True
 
     def __init__(self, hunt: "Hunt", who: PracticePlace):
         self.hunt, self.who = hunt, who
@@ -109,7 +109,7 @@ class PracticeLine:
 
 class TextLine:
     """A practice owner who answers in writing. Nothing is spoken, so it costs little."""
-    kind = "practice"
+    kind, knows_ai = "practice", True
 
     def __init__(self, hunt: "Hunt", who: PracticePlace, messages: list[dict] | None = None):
         self.hunt, self.mind, self.timing = hunt, PretendPlace(hunt.client, who), []
@@ -237,7 +237,7 @@ class Hunt:
 
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board)
+        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai)
         self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
         try:
             self.begun.add(place.id)
@@ -245,6 +245,7 @@ class Hunt:
                 raise asyncio.CancelledError
             await asyncio.sleep(delay if self.real_time else 0)
             await line.connect()
+            call.practice = line.knows_ai            # a person's page says whether they had read it
             self.tell("state", place.id, state="live")
             say = call.start_again(self.known[place.id], self.brief.budget) if place.id in self.known else call.start()
             n = 0

@@ -79,11 +79,11 @@ PG = Example(
                       "You are warm and chatty, and do not care at all that an AI is calling. Once, ask what the person does or when they will move in.", item_names=_PG_ITEMS),
         PracticePlace(Place("lakeview", "Lakeview Rooms", "hi-IN"), "aparna_hi_customer", "a PG with one bed free", 6500, 6000, "month", {"food": 2200},
                       {"Deposit": "13000", "Electricity": "separate", "Night timing": "no time limit"},
-                      "You are busy, brief and suspicious. As soon as you hear it is an AI, ask once whether this is some kind of fraud and who it is really for. Once you get a straight answer, carry on.",
+                      "You are busy, brief and suspicious. In your first reply, ask who is calling, whether it is a robot and who it is really for. Once you get a straight answer, carry on.",
                       other_charges="water and maintenance, 300 a month", item_names=_PG_ITEMS),
         PracticePlace(Place("corner", "Corner House PG", "en-IN"), "simran_en_sales", "a PG with one bed free", 9000, 7800, "month", {"food": "included"},
                       {"Deposit": "10000", "Electricity": "included", "Night timing": "10:30 pm"},
-                      "You do not talk to machines. As soon as you hear it is an AI, say: AI? Put a person on the line. If it gives you a reason to go on, still refuse, politely: the customer can call you directly. Never give a price or any other detail.", item_names=_PG_ITEMS),
+                      "You do not talk to machines. In your first reply, ask only whether this is a real person. When you hear it is an AI, say: AI? Put a person on the line. If it gives you a reason to go on, still refuse, politely: the customer can call you directly. Never give a price or any other detail.", item_names=_PG_ITEMS),
     ],
     "PG means paying guest: a room or a bed in a shared house, often with meals.")
 

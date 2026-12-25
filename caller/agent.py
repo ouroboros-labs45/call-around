@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field, replace
 from . import trust
 from .board import Board, Quote
 from .charges import PER, Charge, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
-from .lines import CAN_YOU, CHARGE_PER, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
+from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, said, tells_money
 
 FIRM_ENOUGH = 0.7
@@ -143,7 +143,7 @@ def heard_schema(brief: Brief) -> dict:
 LISTEN = """You take notes while an assistant phones a {place_type} in India for someone who needs: {want}.
 Read their LATEST words and record only what they say in them. Use null for anything they did not say just now. Never guess.
 All amounts are plain integers in rupees: "साढ़े सात हज़ार" is 7500, "7.5 thousand" is 7500.
-- available: "yes" if they have it or can do it as asked, "no" if not. If it is needed today and they can only do it another day, that is "no".
+- available: "yes" if they have it or can do it as asked, "no" if not. If it is needed today and they can only do it another day, that is "no". If they can do it but not one part of it, or leave out something listed below, that is "yes" and that item is "none".
 - instead: only if available is "no" and they offer something else, such as another day: what, in a few English words, like "tomorrow morning".
 - price: their price for the job or thing{per}, without items they charge separately. If they now give a lower price, record the new one. If they say they will reduce by some amount, subtract it from the known price. An inspection, checking or visiting fee is not the price. If they say the price is only known after inspection, use null.
 - total: only if they give one number and say it is for everything together.
@@ -175,6 +175,8 @@ def listen_prompt(brief: Brief, lang: str) -> str:
 # Words that make a late "no" really mean "not available", even when we did not just ask.
 GONE = re.compile(r"\bfull\b|no room|sold out|out of stock|finished|\bclosed\b|not available|फुल|भर ग|खाली नहीं|ख़त्म|खत्म|ఫుల్|నిండ|ఖాళీ లే|ఖాళీగా లే|అయిపో", re.I)
 CANNOT = re.compile(r"\b(?:can't|cannot|can not|won't|unable)\b|नहीं (?:हो पा|कर पा|आ पा|हो सक|कर सक|आ सक)|కుదరదు|చేయలే|రాలే", re.I)
+CAN = re.compile(r"\b(?:yes|yeah|can(?!['’]t)|will|available|haan?|ho ja[ay]ega|aa ja\w+)\b|हाँ|हां|हो जा|आ जा|भेज दे|मिल जा|खाली है|అవును|చేస్తా|వస్తా|పంపిస్తా|ఉంది|ఉన్నాయి", re.I)
+NOT_TODAY = re.compile(r"\bnot (?:possible )?(?:today|now)\b|आज (?:तो )?(?:नहीं|मुश्किल)|(?:ఈరోజు|ఈ రోజు|ఇవాళ) (?:కాదు|కుదరదు|లేదు)", re.I)
 CANNOT_COME = re.compile(r"\b(?:can't|cannot|can not|won't|not able to|unable to) (?:come|send|make it|visit)\b|no ?one (?:can|to) (?:come|send)|नहीं (?:आ|भेज) (?:पा|सक)|రాలే|పంపలే", re.I)
 TAKES_BACK = re.compile(r"no longer|not valid|any ?more|\bmistake\b|forget (?:that|the) price|अब नहीं|गलती|ग़लती|పొరపాటు|ఇప్పుడు లేదు", re.I)
 BASE_ONLY = re.compile(r"\brent\b|\broom\b|\bservice\b|\brepair\b|\bonly the\b|किराय|रूम|कमर|सर्विस|रिपेयर|అద్దె|రూమ్|సర్వీస్|రిపేర్", re.I)
@@ -203,13 +205,24 @@ def talks_of(item: Item, words: str) -> bool:
     return any(w.lower() in low for w in (*item.words, *item.say.values(), item.label) if w)
 
 
+def _content(text: str) -> set[str]:
+    """The words that say something, to see whether an answer tells anything new."""
+    return {w for w in re.findall(r"[^\W_]+", text.lower()) if w not in LITTLE}
+
+
+LITTLE = set("a an the is are was be it its it's they them their he she his her who for of to in on at and or with from by this that have has had will would need needs want wants looking yes no so well sir madam please s re".split())
+
+
 def is_english(text: str | None) -> bool:
     """The translation is sometimes the original sentence again."""
     return bool(text) and not re.search(r"[\u0900-\u0d7f]", text)
 
 
 class Call:
-    def __init__(self, client, brief: Brief, place: Place, board: Board):
+    def __init__(self, client, brief: Brief, place: Place, board: Board, practice: bool = False):
+        """`practice`: the other side is an AI, or a person who has just read on their screen that an AI is calling and that
+        the call is recorded. Only then the opening leaves that out. Asked, it always says so."""
+        self.practice = practice
         self.client, self.place, self.board = client, place, board
         self.brief = brief = replace(brief, limit=None)          # nothing in a call can say or pass on what it does not know
         self.facts = Facts(covers={i.id: Cover() for i in brief.must_include})
@@ -226,6 +239,7 @@ class Call:
         self.heard_numbers: set[int] = set()
         self.dropped: list[str] = []      # things the model noted that the words did not support
         self.asked_for_booking = False
+        self.told_about: set[str] = set()       # words of what we have said about the user: nothing is told twice
         self.unanswered: list[str] = []         # what they wanted to know about the user and we could not say
         self.price_after_looking = False
         self.said_other_day = False
@@ -323,13 +337,13 @@ class Call:
         return tuple(line(g, name, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
 
     def start(self) -> Say:
-        return self._say("open")
+        return self._say("open_practice" if self.practice else "open")
 
     def start_again(self, facts: Facts, target: int) -> Say:
         """Ring back a place we have already spoken to, to ask for a better price. What they told us still stands."""
         self.facts, self.offered_at, self.news = facts, None, False
         self.bargained.append("budget")
-        return self._say("budget", amount=target, covers=tuple(sorted(i.id for i in self.brief.must_include)), prefix=self._fixed("hello_again"))
+        return self._say("budget", amount=target, covers=tuple(sorted(i.id for i in self.brief.must_include)), prefix=self._fixed("hello_again_practice" if self.practice else "hello_again"))
 
     # ---- listening ----------------------------------------------------
 
@@ -387,7 +401,7 @@ class Call:
         if before["move"] in HAGGLE:
             self.refused = 0 if was and self.amount and self.amount < was else self.refused + 1
         if mixed and before["move"] == "confirm" and self.facts.available and self.asked.get("again", 0) < MAX_ASKS:
-            return self._say("again")              # a yes has to be surely theirs
+            return self._say("again", prefix=self._own("am_ai") if ASKS_WHO.search(words) else ("", ""))       # a yes has to be surely theirs
         prefix = self._reply(heard)
         if not any(prefix):
             prefix = self._react(before["move"], was)
@@ -448,12 +462,14 @@ class Call:
 
     def _note_available(self, heard: dict, words: str) -> None:
         f, move = self.facts, self._open_line()["move"]
-        asked = move in ("open", "available", "ai_reason")
+        asked = move in ("open", "open_practice", "available", "ai_reason")
         other_day = self.brief.for_today and OTHER_DAY.search(words) is not None
         self.said_other_day |= other_day
         offer = heard["price"] or heard["total"]
         if heard["available"] == "no" and move in HAGGLE and offer in numbers(words) and not other_day:
             pass                                # "7700, and let's finish this" is an offer, not the end of the room
+        elif heard["available"] == "no" and not other_day and self._only_lacks_an_item(heard, words):
+            f.available = True if any(heard[f"item_{i}"] == "none" for i, _ in enumerate(self.brief.must_include, 1)) else None      # "we can come, but we don't do gas refills": noted, and we go on
         elif heard["available"] == "no":
             haggling = move in HAGGLE         # "can't do that" is about the price here
             if asked or f.available is None or GONE.search(words) or CANNOT_COME.search(words) or other_day:
@@ -466,6 +482,15 @@ class Call:
             f.available = True
         if f.available is False and heard["instead"] and numbers(heard["instead"]) <= said(words):
             f.instead = heard["instead"]
+
+    def _only_lacks_an_item(self, heard: dict, words: str) -> bool:
+        """They do the job but not one of the things it has to cover. That is a gap in the offer, not a no."""
+        named = [(heard[f"item_{i}"], x) for i, x in enumerate(self.brief.must_include, 1) if talks_of(x, words)]
+        if not named or GONE.search(words) or CANNOT_COME.search(words) or NOT_TODAY.search(words):
+            return False
+        if any(state == "none" for state, _ in named):
+            return len(named) < len(self.brief.must_include) or CAN.search(words) is not None
+        return CAN.search(words) is not None and self.asked.get("available", 0) < MAX_ASKS        # the notes do not say which: ask
 
     def _deal(self) -> tuple:
         return self.amount, self.covers, self.price_is_clear
@@ -650,7 +675,9 @@ class Call:
     def _reply(self, heard: dict) -> tuple[str, str]:
         words = next((h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
         what = "not_person" if PERSON.search(words) else "am_ai"
-        if heard["asks_if_ai"]:
+        if ASKS_RECORDED.search(words):
+            return self._fixed("recorded")
+        if heard["asks_if_ai"] or ASKS_WHO.search(words):
             return self._own(what)
         if heard["wants_booking_or_advance"] and not self.asked_for_booking:
             self.asked_for_booking = True
@@ -665,6 +692,10 @@ class Call:
             return self._own(what)
         english = answer if self.place.lang == "en-IN" else (heard["our_answer_in_english"] or "").strip()
         if self.may_say(answer) and self.may_say(english):
+            new = _content(english) - self.told_about
+            if len(new) <= 0.4 * len(_content(english)):
+                return "", ""                   # they have heard this already
+            self.told_about |= new
             return answer, english
         self.dropped.append(f"our_answer={answer}")
         self.unanswered.append(next((h.get("en") or h["text"] for h in reversed(self.history) if h["who"] == "them"), ""))
