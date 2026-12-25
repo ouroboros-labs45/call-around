@@ -7,3 +7,4 @@ node_modules/
 eval/sealed/test.json
 eval/sealed/last_*.json
 eval/judge_log.jsonl
+data/
