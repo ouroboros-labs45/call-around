@@ -105,7 +105,7 @@ def heard_schema(brief: Brief) -> dict:
     for i, _ in enumerate(brief.questions, 1):
         form[f"answer_{i}"] = _null("string")
     form |= {k: {"type": "boolean"} for k in ("agreed_to_our_amount", "wants_no_calls", "asks_if_ai", "wants_booking_or_advance", "asked_us_something")}
-    form |= {"our_answer": _null("string"), "english": _null("string")}
+    form |= {"our_answer": _null("string"), "our_answer_in_english": _null("string"), "english": _null("string")}
     return {"type": "object", "properties": form, "required": list(form), "additionalProperties": False}
 
 
@@ -123,13 +123,14 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 - wants_booking_or_advance: true if they ask for an advance, a payment or a booking now.
 - asked_us_something: true if they ask the assistant any other question, for example who it is for, or for an address. False if they only invite more questions, such as "what else?", "tell me" or "anything else?".
 - our_answer: if asked_us_something, a short spoken answer in {language}, using ONLY the facts in "the user". Do not read out field names. null if that does not contain the answer. Never mention prices, other places, booking or promises.
+- our_answer_in_english: exactly what our_answer says, in English.
 - english: a full, exact English translation of their latest words, with amounts in digits. Always fill this in, unless they spoke only English."""
 
 
 def listen_prompt(brief: Brief, lang: str) -> str:
     items = "".join(f'- item_{i}: about "{x.label}": "included" if the price already covers it or there is no charge for it, "extra" if it costs more on top, "none" if they do not offer it at all. '
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
-    kinds = {"yes_no": "yes or no, with any condition", "amount": "the amount in digits, or like \"2 months\"", "text": "a few English words"}
+    kinds = {"yes_no": "yes or no, with any condition", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
     return (LISTEN.replace("{place_type}", brief.place_type).replace("{want}", brief.want)
             .replace("{per}", {"month": " per month", "day": " per day", "visit": " per visit", "piece": " for one"}.get(brief.per, ""))
@@ -495,7 +496,8 @@ class Call:
         answer = (heard["our_answer"] or "").strip()
         if IDENTITY.search(answer):
             return self._fixed("am_ai")
-        return (answer, self.brief.about) if self.may_say(answer) else self._fixed("dont_know")
+        english = answer if self.place.lang == "en-IN" else (heard["our_answer_in_english"] or "").strip()
+        return (answer, english) if self.may_say(answer) and self.may_say(english) else self._fixed("dont_know")
 
     def may_say(self, text: str) -> bool:
         """The only free-written words we speak without showing them first must pass this."""
