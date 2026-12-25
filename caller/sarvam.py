@@ -21,15 +21,22 @@ CHAT_PRICE = {LISTEN_MODEL: (10 / 1e6, 25 / 1e6), PRETEND_MODEL: (35 / 1e6, 90 /
 PRISM_IN = 4 / 1e6
 
 
-def load_key() -> str:
-    if key := os.environ.get("SARVAM_API_KEY"):
-        return key
+def setting(name: str, default: str = "") -> str:
+    """From the environment, or else from .env."""
+    if value := os.environ.get(name):
+        return value
     for path in (Path(".env"), Path.home() / ".config/sarvam/env"):
         if path.exists():
             for line in path.read_text().splitlines():
-                name, _, value = line.partition("=")
-                if name.strip() == "SARVAM_API_KEY" and value.strip():
+                key, _, value = line.partition("=")
+                if key.strip() == name and value.strip():
                     return value.strip().strip("'\"")
+    return default
+
+
+def load_key() -> str:
+    if key := setting("SARVAM_API_KEY"):
+        return key
     raise RuntimeError("Set SARVAM_API_KEY, or put it in .env")
 
 
@@ -59,7 +66,7 @@ class Sarvam:
     def __init__(self, key: str | None = None, max_rupees: float | None = None):
         self._headers = {"api-subscription-key": key or load_key()}
         self.http = httpx.AsyncClient(base_url=BASE, headers=self._headers, timeout=30)
-        self.max_rupees = max_rupees if max_rupees is not None else float(os.environ.get("MAX_RUPEES", 20))
+        self.max_rupees = max_rupees if max_rupees is not None else float(setting("MAX_RUPEES", "20"))
         self.spent = 0.0
         # Pay-as-you-go limits: 60 a minute for sarvam-105b, 50 for hosted open models, 120 for Prism
         self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110)}

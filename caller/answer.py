@@ -1,7 +1,7 @@
 """The one honest answer: which place came out best, in sentences made only from what was heard."""
 from .agent import Brief, Call
 from .lines import covers_text, price_text
-from .money import numbers
+from .money import numbers, rupees
 
 
 def money(brief: Brief, amount: int | None) -> str | None:
@@ -18,6 +18,12 @@ def named_extras(facts: dict) -> int:
     return sum(n for n in numbers(facts["other_charges"] or "") if n >= 50)
 
 
+def shown_answers(brief: Brief, answers: dict) -> dict:
+    """'5000' for a deposit is shown as '₹5,000'."""
+    amounts = {q.label for q in brief.questions if q.kind == "amount"}
+    return {k: f"₹{rupees(int(v))}" if k in amounts and v.isdigit() else v for k, v in answers.items()}
+
+
 def row(call: Call) -> dict:
     s, b = call.summary(), call.brief
     f, amount = s["facts"], s["amount"]
@@ -25,14 +31,15 @@ def row(call: Call) -> dict:
     return dict(place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
                 amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
-                covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=f["other_charges"], answers=f["answers"],
+                covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=f["other_charges"], answers=shown_answers(b, f["answers"]),
                 fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= b.budget),
                 to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None)
 
 
 def rank(r: dict) -> tuple:
-    """Best first: a clear price for everything asked, that they said yes to, then the lowest once named extras are added."""
-    return (r["available"] is not True, not r["clear"], not r["covers_all"], not r["firm"], r["to_compare"] or 0, r["other_charges"] is None)
+    """Best first: a clear price for everything asked, that they said yes to, then the lowest once named extras are added.
+    At the same price, a place with nothing else to pay comes first."""
+    return (r["available"] is not True, not r["clear"], not r["covers_all"], not r["firm"], r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
 
 
 def _names(rows: list[dict]) -> str:
@@ -76,7 +83,9 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
 
 
 def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
-    """The biggest price drop right after we named another place's real price, with both recordings."""
+    """A price drop right after we named another place's real price, with both recordings.
+
+    One that ended in a yes is shown before one that did not; then the biggest."""
     found = []
     for call in calls:
         for i, h in enumerate(call.history):
@@ -84,10 +93,11 @@ def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
                 continue
             rival, reply, quotes = h["rival"], call.history[i + 1], [q for q in call.board.quotes if q.place_id == call.place.id]
             before = h["ours"]
+            english = next((x.get("en") for c in calls for x in c.history if x.get("clip") and x["clip"] == rival["clip"]), None)
             after = next((q for q in quotes if q.turn == h["turn"] + 1), None)
             if after and after.amount < before and call.facts.available:
-                found.append((before - after.amount, dict(
-                    rival=dict(name=rival["name"], amount_text=money(brief, rival["amount"]), said=rival["said"], clip=rival["clip"]),
+                found.append(((call.outcome == "price agreed", before - after.amount), dict(
+                    rival=dict(name=rival["name"], amount_text=money(brief, rival["amount"]), said=rival["said"], en=english, clip=rival["clip"]),
                     place=dict(name=call.place.name, before_text=money(brief, before), after_text=money(brief, after.amount), said=reply["text"], en=reply.get("en"), clip=reply.get("clip")),
                     line=h["text"], line_en=h.get("en"))))
     return max(found, key=lambda x: x[0])[1] if found else None

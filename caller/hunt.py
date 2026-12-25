@@ -276,6 +276,7 @@ class Hunt:
             moment[side]["clip"] = self.clip(moment[side]["clip"])
         for r in results:
             if r["quote"]:
+                r["quote"]["en"] = next((h.get("en") for h in self.calls[r["place"]["id"]].history if h.get("clip") == r["quote"]["clip"]), None)
                 r["quote"]["clip"] = self.clip(r["quote"]["clip"])
         return dict(results=results, answer=answer(self.brief, results), moment=moment, spent=round(self.client.spent, 2))
 

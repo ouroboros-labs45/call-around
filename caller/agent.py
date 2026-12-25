@@ -123,7 +123,7 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 - wants_booking_or_advance: true if they ask for an advance, a payment or a booking now.
 - asked_us_something: true if they ask the assistant any other question, for example who it is for, or for an address. False if they only invite more questions, such as "what else?", "tell me" or "anything else?".
 - our_answer: if asked_us_something, a short spoken answer in {language}, using ONLY the facts in "the user". Do not read out field names. null if that does not contain the answer. Never mention prices, other places, booking or promises.
-- english: their latest words in plain English, complete and exact, with amounts in digits. null if they spoke English."""
+- english: a full, exact English translation of their latest words, with amounts in digits. Always fill this in, unless they spoke only English."""
 
 
 def listen_prompt(brief: Brief, lang: str) -> str:
@@ -151,6 +151,11 @@ EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|
 def talks_of(item: Item, words: str) -> bool:
     low = words.lower()
     return any(w.lower() in low for w in (*item.words, *item.say.values(), item.label) if w)
+
+
+def is_english(text: str | None) -> bool:
+    """The translation is sometimes the original sentence again."""
+    return bool(text) and not re.search(r"[\u0900-\u0d7f]", text)
 
 
 class Call:
@@ -258,7 +263,7 @@ class Call:
         self.place_turns += 1
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
-        if heard["english"] and self.place.lang != "en-IN":
+        if self.place.lang != "en-IN" and is_english(heard["english"]):
             self.history[-1]["en"] = heard["english"]
         price_changed = self._note(heard, words)
 
@@ -335,8 +340,10 @@ class Call:
         self._note_available(heard, words)
         charges = heard["other_charges"]
         if charges and numbers(charges) <= numbers(words) and percents(charges) <= percents(words):
-            if charges.lower() != "none" or move == "charges" or NOTHING_ELSE.search(words):   # silence about charges is not "none"
+            if charges.lower() != "none":
                 f.other_charges = charges
+            elif NOTHING_ELSE.search(words) or (move == "charges" and not any(n >= 20 for n in numbers(words))):
+                f.other_charges = charges       # silence about charges is not "none", nor is an answer with an amount in it
         elif charges:
             self.dropped.append(f"other_charges={charges}")
         for i, q in enumerate(self.brief.questions, 1):

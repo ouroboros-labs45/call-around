@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call Around · Practice calls</title>
+<title>Call Around</title>
+<meta name="description" content="Say what you need once. It phones several places at the same time, in their language, and brings back one answer.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Devanagari:wght@400;600&family=Anek+Telugu:wght@400;600&display=swap" rel="stylesheet">
@@ -65,6 +66,8 @@ textarea { width:100%; border:0; min-height:3.9em; field-sizing:content; resize:
 #date { width:100% }
 #preview { order:1; padding:6px 0; border:0; text-decoration:underline }
 #offline { margin-top:20px }
+#meaning { margin:-10px 0 18px }
+#meaning:empty { display:none }
 #form + blockquote[hidden] + #recording { margin-top:20px; border-top:1px solid var(--rule); padding-top:16px }
 #plan { max-width:870px; margin:24px auto; display:grid; gap:16px; justify-items:start }
 h2 { font-size:clamp(1.9rem,3.4vw,3.1rem) }
@@ -85,6 +88,8 @@ label { font-weight:650; cursor:pointer }
 .call.live { border-top-color:var(--red) }
 .card .row { justify-content:space-between; margin:8px 0 }
 .price { font-size:2rem; font-weight:800; font-stretch:80%; line-height:1.2 }
+.per { font-size:1.05rem; font-weight:600; font-stretch:100% }
+.small + button { margin-top:10px }
 s { font-size:1rem; font-weight:500; color:#53524c; margin-left:8px }
 .extra,.rival { color:var(--red); font-weight:650 }
 .talk { overflow:auto; height:265px; padding:12px 0; margin-top:12px; border-top:1px solid var(--rule) }
@@ -92,13 +97,11 @@ s { font-size:1rem; font-weight:500; color:#53524c; margin-left:8px }
 .talk .deal { background:var(--yellow); border-color:var(--red); padding:8px }
 .talk .deal a { display:block; color:var(--ink) }
 .call:target { outline:4px solid var(--red); outline-offset:2px }
-#moment { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px }
+#moment { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:18px }
 #moment article { padding:16px; background:var(--yellow); border-radius:6px }
 #moment h3 { margin-bottom:10px }
 #moment blockquote { font-size:1rem; margin:10px 0 }
 #moment .small { color:var(--ink) }
-@media (min-width:821px) { #moment .offer { grid-row:2 } }
-#moment .offer { grid-column:1/-1; border-left:4px solid var(--red); padding-left:12px }
 #pickup .row { margin-top:8px }
 #form > .row + .row { margin-top:10px }
 .talk .them { border-color:var(--yellow); font-weight:600 }
@@ -148,15 +151,15 @@ dd { padding-bottom:8px }
 <header>
   <div class="row">
     <strong class="sign">Call Around</strong>
-    <p>Nothing is booked. These are practice places, not real businesses.</p>
+    <p>The places are practice ones, voiced by AI. No real business is called and nothing is booked.</p>
   </div>
 </header>
 <main>
   <p id="error" role="alert"></p>
   <section id="home">
     <div class="intro">
-      <h1>Say what you need.<br>AI calls several places at once.</h1>
-      <p>It speaks Hindi, Telugu and English. It bargains with prices it hears on the other calls, then gives you one answer you can hear for yourself.</p>
+      <h1>Say what you need.<br>AI phones several places at once.</h1>
+      <p>It asks each place the same questions in Hindi, Telugu or English. When one gives a good price, it uses that price to bargain with the others. Then it tells you who came out best, and you can play the recordings.</p>
     </div>
     <div class="board">
       <nav id="examples" class="row" aria-label="Examples"></nav>
@@ -178,12 +181,13 @@ dd { padding-bottom:8px }
         </div>
       </form>
       <blockquote id="example"></blockquote>
+      <p id="meaning" class="small"></p>
       <div id="recording" hidden>
         <p id="date"></p>
-        <button id="preview">See the recorded plan</button>
+        <button id="preview">See what it will ask</button>
         <button id="watch" class="main"></button>
       </div>
-      <p id="offline">Live calls are switched off here. Run it yourself with your own key.</p>
+      <p id="offline">This page plays a recording. To try your own request, <a href="https://github.com/ouroboros-labs45/call-around#run-it">run it on your computer</a>.</p>
     </div>
   </section>
   <section id="plan" class="panel" hidden>
@@ -198,7 +202,7 @@ dd { padding-bottom:8px }
     </div>
     <p id="opening"></p>
     <div id="questions"></div>
-    <label id="sharing"><input type="checkbox" id="share"> Share with the places</label>
+    <label id="sharing"><input type="checkbox" id="share"> It may tell them this about you</label>
     <p id="shares"></p>
     <div id="omitted"></div>
     <div id="pickup" hidden>
@@ -230,19 +234,18 @@ dd { padding-bottom:8px }
         <div id="moment" hidden></div>
       </div>
       <div id="comparison"></div>
-      <h3>Call transcripts</h3>
+      <h3>What was said on each call</h3>
     </section>
     <p id="translation" hidden>English under a line is a machine translation.</p>
     <section id="calls" aria-label="Calls"></section>
   </section>
 </main>
 <script type="module">
-import { openMic } from "/mic.js";
 
 const $ = id => document.getElementById(id);
 const languages = {"en-IN":"English", "hi-IN":"Hindi", "te-IN":"Telugu"};
 const notice = message => $("error").textContent = message;
-const ws = path => new WebSocket(location.origin.replace("http","ws") + path);
+const ws = path => new WebSocket(new URL(path,location.href).href.replace("http","ws"));
 const pathId = id => encodeURIComponent(id);
 function element(tag, text, cls) {
   const node = document.createElement(tag);
@@ -275,7 +278,7 @@ $("speak").onclick = async () => {
   if (dictation) return stopSpeaking();
   notice("");
   let before = $("request").value.trim();
-  const socket = dictation = ws("/ws/dictate/" + $("lang").value);
+  const socket = dictation = ws("ws/dictate/" + $("lang").value);
   $("speak").textContent = "Stop";
   $("speak").setAttribute("aria-pressed","true");
   socket.onmessage = event => {
@@ -290,6 +293,7 @@ $("speak").onclick = async () => {
     }
   };
   try {
+    const {openMic} = await import("./mic.js");
     const input = await openMic(pcm => {
       if (socket.readyState === WebSocket.OPEN) socket.send(pcm);
     });
@@ -304,11 +308,13 @@ $("speak").onclick = async () => {
 };
 
 async function loadExamples() {
-  const config = await api("/api/config");
+  const config = await api("config.json");
   $("form").hidden = !config.live;
   $("offline").hidden = config.live;
   $("example").hidden = config.live;
-  for (const example of config.examples) {
+  const examples = config.examples.filter(example => config.live || example.replay);
+  $("examples").hidden = examples.length < 2;
+  for (const example of examples) {
     const button = element("button",example.label);
     button.onclick = async () => {
       stopSpeaking();
@@ -316,18 +322,18 @@ async function loadExamples() {
       selected = example;
       for (const item of $("examples").children) item.setAttribute("aria-pressed",String(item === button));
       $("request").value = $("example").textContent = example.text;
+      $("meaning").textContent = example.note;
       $("recording").hidden = true;
       recording = null;
       if (!example.replay) {
-        if (!config.live) notice("There’s no recording for this example.");
         return;
       }
       try {
-        const data = await api("/api/replay/" + pathId(example.id));
+        const data = await api("replays/" + pathId(example.id) + "/replay.json");
         if (selected !== example) return;
         recording = data;
-        $("date").textContent = "Recorded " + data.recorded;
-        $("watch").textContent = "Watch it make " + data.places.length + " calls";
+        $("date").textContent = "Recorded on " + data.recorded + " with practice places";
+        $("watch").textContent = "Play the " + data.places.length + " calls";
         $("watch").classList.toggle("main",!config.live);
         $("recording").hidden = false;
       } catch (error) {
@@ -360,10 +366,7 @@ function reviewPlan(preview = false) {
   $("edit").textContent = preview ? "Back to examples" : "Edit request";
   $("start").hidden = preview;
   $("title").textContent = plan.title;
-  $("terms").textContent = [
-    plan.budget_text,
-    plan.bargains ? "It will bargain using prices from its other calls." : "It will ask for prices without bargaining."
-  ].filter(Boolean).join(" · ");
+  $("terms").textContent = plan.bargain_text;
   $("questions").replaceChildren();
   checks.clear();
   for (const ask of plan.asks) {
@@ -385,12 +388,12 @@ function reviewPlan(preview = false) {
   $("sharing").hidden = !plan.shares || preview;
   $("share").hidden = preview;
   $("share").checked = Boolean(plan.shares);
-  $("shares").textContent = plan.shares ? (preview ? "Shared with the places · " : "") + plan.shares :
+  $("shares").textContent = plan.shares ? (preview ? "What it may tell them about you: " : "") + plan.shares :
     "It will share nothing about you.";
-  $("omitted").replaceChildren(...plan.left_out.map(item => element("p",item.label + " · " + item.why)));
+  $("omitted").replaceChildren(...plan.left_out.map(item => element("p","Left out: " + item.label + ". " + item.why)));
   $("pickup").hidden = preview || !$("answerIn").value;
   $("copied").textContent = "";
-  $("link").href = "/answer/" + pathId(id);
+  $("link").href = "answer/" + pathId(id);
   $("start").textContent = "Call " + places.length + " practice places";
   show("plan");
   $("title").focus();
@@ -422,7 +425,7 @@ $("form").onsubmit = async event => {
   $("review").disabled = true;
   $("request").readOnly = true;
   try {
-    hunt = await api("/api/hunts",{request,answer_in:$("answerIn").value || null});
+    hunt = await api("api/hunts",{request,answer_in:$("answerIn").value || null});
     reviewPlan();
   } catch (error) {
     notice(error.message);
@@ -481,10 +484,10 @@ function listen(id) {
 $("mute").onclick = () => listen(listening == null ? hunt.places[0].id : null);
 
 function price(node, data) {
-  node.textContent = data.amount_text || "—";
-  if (data.first_text && data.first_text !== data.amount_text) {
-    node.append(element("s",data.first_text));
-  }
+  const [amount,...per] = (data.amount_text || "—").split(" ");
+  node.textContent = amount;
+  if (data.first_text && data.first_text !== data.amount_text) node.append(element("s",data.first_text.split(" ")[0]));
+  if (per.length) node.append(element("span"," " + per.join(" "),"per"));
 }
 function makeCard(place) {
   const box = element("article",null,"card call");
@@ -539,7 +542,7 @@ function caption(card,event) {
     if (event.rival) {
       line.classList.add("deal");
       const source = [...cards.values()].find(item => item.name === event.rival.name);
-      const ref = element(source ? "a" : "span",event.rival.name + " · " + event.rival.amount_text,"rival");
+      const ref = element(source ? "a" : "span","Price from " + event.rival.name + ": " + event.rival.amount_text,"rival");
       if (source) ref.href = "#" + source.box.id;
       line.append(ref);
     }
@@ -548,19 +551,29 @@ function caption(card,event) {
   if (follow) talk.scrollTop = talk.scrollHeight;
 }
 
+const OUTCOMES = {
+  "price agreed":"Said yes", "price not fixed":"Would not promise", "not available":"Can’t do it", "answered":"Answered",
+  "would not give a price":"Gave no price", "would not say what it covers":"Price not clear", "asked us to stop":"Asked us to stop",
+  "could not hear them":"Could not hear them", "would not say":"Gave no clear answer", "in progress":"Call was cut short"
+};
 function outcome(data) {
-  return [data.outcome,data.available === false && data.instead].filter(Boolean).join(" · ");
+  const text = OUTCOMES[data.outcome] || data.outcome;
+  return data.available === false && data.instead ? text + ". Offered " + data.instead : text;
+}
+function extras(data) {
+  if (data.other_charges == null) return ["Other charges not known","small"];
+  return data.other_charges.toLowerCase() === "none" ? ["No other charges","small"] : ["Extra: " + data.other_charges,"extra"];
 }
 function compare(row, winner) {
   const box = element("article",null,"card");
   box.classList.toggle("chosen",row.place.id === winner);
   const badge = row.available === false ? outcome(row) :
-    row.firm && row.trust?.verdict === "supported" ? "Said yes" :
-    row.clear && !row.firm ? "Not promised" : row.outcome;
+    row.firm && row.trust?.verdict === "supported" ? "Said yes" : outcome(row);
   const amount = element("p",null,"price");
   price(amount,row);
   box.append(element("h3",row.place.name),element("p",badge,"badge"),amount,
-    element("p",row.covers_text),element("p",row.other_charges,"extra"));
+    element("p",row.covers_text));
+  if (row.clear) box.append(element("p",...extras(row)));
   const answers = row.answers || {};
   const labels = new Set([...hunt.plan.asks.map(ask => ask.label), ...Object.keys(answers)]);
   const details = element("dl");
@@ -570,7 +583,9 @@ function compare(row, winner) {
   box.append(details);
   if (row.quote) {
     const play = playButton(row.place.name,row.quote.clip,row.trust);
-    box.append(element("blockquote",row.quote.said),play);
+    box.append(element("blockquote",row.quote.said));
+    if (row.quote.en) box.append(element("p",row.quote.en,"small"));
+    box.append(play);
   }
   return box;
 }
@@ -602,11 +617,12 @@ function showMoment(moment) {
   panel.hidden = !moment;
   if (!moment) return;
   const {rival,place} = moment;
-  const offer = element("div",moment.line,"offer");
+  const offer = element("article");
+  offer.append(element("h3","The AI told " + place.name),element("blockquote",moment.line));
   if (moment.line_en) offer.append(element("p",moment.line_en,"small"));
   for (const item of [rival,place]) {
     const title = item === rival ? rival.name + " said " + rival.amount_text :
-      place.name + " · " + place.before_text + " → " + place.after_text;
+      place.name + " went from " + place.before_text + " to " + place.after_text;
     const box = element("article");
     box.append(element("h3",title),element("blockquote",item.said));
     if (item.en) box.append(element("p",item.en,"small"));
@@ -638,18 +654,16 @@ function timeline(event) {
   if (!card) return;
   switch (event.type) {
     case "state":
-      card.state.textContent = {ringing:"Ringing",live:"On the phone",ended:[event.outcome || "Ended",card.instead].filter(Boolean).join(" · ")}[event.state];
+      card.state.textContent = {ringing:"Ringing",live:"On the phone",ended:outcome({outcome:event.outcome || "Ended",available:card.available,instead:card.instead})}[event.state];
       card.box.classList.toggle("live",event.state === "live");
       if (event.state === "ended") card.partial?.remove();
       break;
     case "facts":
       price(card.amount,event);
       card.covers.textContent = event.covers_text || "";
-      if (event.available === false && event.instead) {
-        card.instead = event.instead;
-        card.state.textContent = "Not available · " + event.instead;
-      }
-      card.extra.textContent = event.other_charges || "";
+      card.available = event.available;
+      card.instead = event.instead;
+      card.extra.textContent = event.other_charges && event.other_charges.toLowerCase() !== "none" ? "Extra: " + event.other_charges : "";
       break;
     case "line":
     case "partial":
@@ -678,7 +692,7 @@ function begin(data,isReplay) {
   $("speed").textContent = "1x";
   $("pause").textContent = "Pause";
   $("task").textContent = hunt.plan.title;
-  $("status").textContent = replay ? "Recorded " + data.recorded : "Live practice calls";
+  $("status").textContent = replay ? "Recording from " + data.recorded + ". Practice places, voiced by AI. Choose Listen to switch calls." : "Practice calls, happening now. Choose Listen to switch calls.";
   for (const place of hunt.places) makeCard(place);
   listen(hunt.places[0]?.id);
   show("run");
@@ -728,7 +742,7 @@ $("start").onclick = async () => {
   const leave_out = [...checks.keys()].filter(label => !checks.get(label).checked);
   const share = $("share").checked;
   const path = pathId(hunt.id);
-  const connection = socket = ws("/ws/hunt/" + path);
+  const connection = socket = ws("ws/hunt/" + path);
   try {
     await new Promise((resolve,reject) => {
       connection.onopen = resolve;
@@ -739,7 +753,7 @@ $("start").onclick = async () => {
     connection.onclose = () => {
       if (socket === connection && !finished) notice("The calls disconnected before the answer came back.");
     };
-    await api("/api/hunts/" + path + "/start",{leave_out,share});
+    await api("api/hunts/" + path + "/start",{leave_out,share});
   } catch (error) {
     socket = null;
     connection.close();

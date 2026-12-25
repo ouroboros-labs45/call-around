@@ -2,7 +2,9 @@
 import asyncio
 import copy
 import json
+import re
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -230,6 +232,17 @@ def test_a_claim_or_price_in_the_name_of_the_thing_is_refused():
             model(want=text)
 
 
+def test_wrong_script_and_questions_posing_as_items():
+    brief, _ = model(area_in=dict(hi="మాధాపూర్", te="మాధాపూర్", en="Madhapur"))
+    assert brief.area_in["hi-IN"] == "Madhapur"
+    brief, left_out = model(questions=[question("Is it fresh?", hi="ఇది సరేనా?")])
+    assert not brief.questions and "language" in left_out[0]["why"]
+    brief, _ = model(must_include=[dict(label="1 visit charge", words=[], hi="क्या चार्ज है?", te="ఛార్జ్ ఎంత?", en="Is there a charge?")])
+    assert not brief.must_include
+    with pytest.raises(NeedMore):
+        model(want_in=dict(hi="a cake", te="కేక్", en="a cake"))
+
+
 def test_a_budget_nobody_gave_is_dropped_and_the_budget_is_never_in_about():
     assert model(budget=900)[0].budget is None
     brief, left_out = model(about="They can spend 1500.")
@@ -283,6 +296,11 @@ def test_a_hidden_extra_cannot_win_and_a_promise_beats_a_maybe():
     assert "offered tomorrow" in answer(AC.brief, [late])["detail"]
 
 
+def test_at_the_same_price_nothing_else_to_pay_wins():
+    rows = sorted([done("a", 7500, charges="electricity bill separate"), done("b", 7500), done("c", 7500, charges=None)], key=rank)
+    assert rows[0]["place"]["id"] == "b"
+
+
 def test_the_best_moment_has_both_recordings():
     c = ac(dict(available="yes", price=2600, **BOTH, **REST), dict(price=2200), dict(), board=Board([rival()]))
     asyncio.run(c.hear("2600 all included, nothing else, 6 pm, 30 days", "a1.wav"))
@@ -302,18 +320,33 @@ def test_presets_are_complete():
 
 # ---- the server ----
 
+def published():
+    return json.loads((Path(__file__).parent.parent / "web/config.json").read_text())
+
+
+def test_the_published_page_matches_the_examples_and_its_files_exist():
+    shown = published()
+    assert not shown["live"] and [(e["id"], e["label"], e["text"], e["note"]) for e in shown["examples"]] == [(e.id, e.label, e.text, e.note) for e in EXAMPLES]
+    web = Path(__file__).parent.parent / "web"
+    for e in shown["examples"]:
+        if e["replay"]:
+            tape = (web / "replays" / e["id"] / "replay.json").read_text()
+            clips = set(re.findall(r"replays/[\w/-]+\.mp3", tape))
+            assert clips and all((web / c).exists() for c in clips) and "/clips/" not in tape and "/home/" not in tape
+
+
 def test_nothing_live_without_the_switch(monkeypatch):
     from starlette.testclient import TestClient
 
     import server
-    monkeypatch.delenv("LIVE", raising=False)
+    monkeypatch.setenv("LIVE", "0")
     monkeypatch.setattr(server, "Sarvam", lambda: pytest.fail("no Sarvam client may exist when live is off"))
     with TestClient(server.app) as web:
-        assert web.get("/api/config").json()["live"] is False
-        assert [e["id"] for e in web.get("/api/config").json()["examples"]] == [e.id for e in EXAMPLES]
+        shown = web.get("/config.json").json()
+        assert shown["live"] is False and shown == published()
         assert web.post("/api/hunts", json=dict(request="anything at all")).status_code == 403
         assert web.post("/api/hunts/x/start", json={}).status_code == 403
-        assert web.get("/api/replay/../server").status_code == 404
+        assert web.get("/replays/pg/server.py").status_code == 404
 
 
 def test_the_user_can_take_a_question_and_the_sharing_out(monkeypatch):
@@ -340,6 +373,14 @@ def test_the_user_can_take_a_question_and_the_sharing_out(monkeypatch):
 def test_none_before_we_asked_about_other_charges_is_ignored():
     c = ac(dict(available="yes", price=2300, other_charges="none", **BOTH))
     assert hear(c, "Yes, 2300 all included").move == "charges"
+
+
+def test_an_answer_with_an_amount_is_not_no_other_charges():
+    c = ac(dict(available="yes", price=2300, **BOTH), dict(other_charges="none"), dict(other_charges="lift charge 150"))
+    hear(c, "Yes, 2300 all included")
+    assert hear(c, "Only lift charge 150 if your flat is high").move == "charges" and c.facts.other_charges is None
+    hear(c, "Lift charge 150")
+    assert c.facts.other_charges == "lift charge 150"
 
 
 def test_repeating_the_whole_amount_adds_nothing():
