@@ -24,7 +24,7 @@ from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
 DRAFT = dict(refuse="no", want="stitching of 2 blouses", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
-             ask_price=True, bargain=True, about="", must=["lining"], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
+             ask_price=True, bargain=True, about="", must=["lining"], to_ask=[], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
 WORDS = dict(want_in=dict(hi="शुक्रवार तक 2 blouse की सिलाई", te="శుక్రవారం లోపు 2 blouse కుట్టడం"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
              must=[dict(words=[], hi="lining", te="lining", en="lining")], questions=[dict(kind="yes_no", hi="क्या trial fitting होगी?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
 ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
@@ -60,7 +60,7 @@ class Pretend:
         return "Yes, we can do it" if turn == 1 else f"{max(700, 1100 - 50 * turn)}, lining included, nothing else"
 
     async def decide(self, state, questions):
-        good = ("stated", "gives_it", "firm", "yes", "supported")
+        good = ("stated", "all_in", "gives_it", "firm", "yes", "supported")
         return {k: dict(probability=0.95, probabilities={c: 0.95 if c in good else 0.01 for c in q.get("criteria", {})}) for k, q in questions.items()}
 
     async def speak(self, *_):
@@ -963,3 +963,22 @@ def test_a_call_link_opens_that_call_and_nothing_else(monkeypatch):
         with door.websocket_connect("/c/secret/ws?seat=aaaaaaaa") as off, pytest.raises(WebSocketDisconnect):
             off.receive_text()
     assert served == ["aaaaaaaa", "aaaaaaaa"]
+
+
+@pytest.mark.parametrize("about, told, asked", [("They want to ask about warranty.", "", ["Is there a trial fitting?", "What about warranty?"]), ("They also want to know about the trial fitting.", "", ["Is there a trial fitting?"]),
+                                                ("They know Hindi.", "They know Hindi.", ["Is there a trial fitting?"])])
+def test_a_wish_to_ask_something_becomes_a_question(monkeypatch, about, told, asked):
+    monkeypatch.setitem(DRAFT, "about", about)
+    d = asyncio.run(draft(Pretend(), ASKED))
+    assert (d["about"], d["questions"]) == (told, asked)
+
+
+def test_what_the_request_says_to_ask_is_never_lost(monkeypatch):
+    monkeypatch.setitem(DRAFT, "to_ask", ["warranty", "trial fitting", "price"])
+    assert asyncio.run(draft(Pretend(), ASKED))["questions"] == ["What about warranty?", "Is there a trial fitting?"]
+
+
+@pytest.mark.parametrize("topic, question", [("warranty", "What about warranty?"), ("is it only for girls", "Is it only for girls?"), ("if the gate closes at night", "Can you tell me if the gate closes at night?")])
+def test_a_topic_is_put_as_a_question(monkeypatch, topic, question):
+    monkeypatch.setitem(DRAFT, "to_ask", [topic])
+    assert question in asyncio.run(draft(Pretend(), ASKED))["questions"]

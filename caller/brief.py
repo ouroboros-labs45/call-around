@@ -30,7 +30,7 @@ PER = ("job", "month", "day", "visit", "piece")
 SCHEMA = _obj(
     refuse={"type": "string", "enum": ["no", "medicine", "emergency", "harmful", "not_a_phone_task"]},
     want=_S, kind={"type": "string", "enum": ["service", "thing"]}, place_type=_S, area=_S, when=_S, who=_S, budget=_N, limit=_N, per={"type": "string", "enum": list(PER)},
-    ask_price={"type": "boolean"}, bargain={"type": "boolean"}, about=_S, must=_list(2, _S), questions=_list(3, _S), basics=_list(2, _obj(label=_S, ask=_S)))
+    ask_price={"type": "boolean"}, bargain={"type": "boolean"}, about=_S, must=_list(2, _S), to_ask=_list(3, _S), questions=_list(3, _S), basics=_list(2, _obj(label=_S, ask=_S)))
 PROMPT = """Someone in India wants an everyday thing done and would normally phone several places to ask. Turn their request, in any language or mix, into a short brief in simple English. Use only what the request says. Never change or guess a fact.
 - refuse: "medicine" for any medicine, drug, pharmacy or medical advice; "emergency" for ambulance, blood, hospital beds, fire or police; "harmful" for anything illegal, dangerous, or meant to bother or spy on someone; "not_a_phone_task" if there is nothing to ask a business by phone; otherwise "no".
 - want: what they need, as a noun phrase that fits after "someone who needs". Keep every number, size, count and kind they gave: "stitching of 2 blouses", "a 1 kg eggless chocolate cake", "a 2 BHK house shift from Gachibowli to Uppal", "maths tuition for a class 9 girl, 3 days a week", "repair of a fridge that is not cooling". Leave out the price and the day.
@@ -42,10 +42,11 @@ PROMPT = """Someone in India wants an everyday thing done and would normally pho
 - budget: the price in rupees they hope to pay, or null. "15k" is 15000. limit: the most they would pay, only if they gave a second, higher amount, as in "7500, can go to 8000". Otherwise null.
 - per: what the price is for. "job" is one total price for everything and is usual, also for several of the same thing. "month" for rent, tuition and subscriptions, "day" for hire by the day.
 - ask_price: false only if the request is a plain question where price does not matter, such as "is it open at 5 am?". bargain: false if they say so, or if ask_price is false. Otherwise true.
-- about: other facts from the request a place may be told, one short sentence starting with "They". Empty if it would only repeat want, when or area, which is usual. Never the budget, a phone number or an exact address.
+- about: other facts from the request a place may be told, one short sentence starting with "They". It may be what the person does or how they live, but only if the request says so. Empty if it would only repeat want, when or area, which is usual. Never the budget, a phone number or an exact address, and never something to ask the place: that goes in questions.
 - must: 0 to 2 things that some places charge extra for and that this person needs: "food" in a PG, "visit charge" for a repair at home, "delivery" of a cake, "packing" for a move, "pickup" for a bike. A noun of 1 to 3 words. Never the thing itself, its size or its quality.
-- questions: 0 to 3 short questions to the place, first those the request asks for. Say "you" to the place. Leave out the price, extra charges, anything in must, and whether they can do it, because those are always asked.
-- basics: 0 to 2 facts about the customer or the job that such a place would almost surely ask back before giving a price and that the request does NOT already answer. For a PG: "What do they do?". For movers: "Which floors, and is there a lift?". For a cake: "Any message on the cake?". Read the request again: if it already says it, leave it out. Never the budget, a phone number, an exact address or anything private such as health or religion, and never something only the place knows, such as its timings. label is 1 to 3 words, ask is one short question to the user."""
+- to_ask: everything the request tells you to ask or find out from the place, in any language ("ask about X", "X bhi pooch lena", "X adugu", "does X?"), each in 1 to 5 English words, such as "warranty" or "deposit". Empty only if it tells you nothing to ask.
+- questions: 0 to 3 short questions to the place, first one for each thing in to_ask, then others that matter. Say "you" to the place. Leave out the price, extra charges, anything in must, and whether they can do it, because those are always asked.
+- basics: 0 to 2 facts about the customer or the job that such a place would almost surely ask back before giving a price and that the request does NOT already answer. For a PG: "What do they do?". For movers: "Which floors, and is there a lift?". For a cake: "Any message on the cake?". Read the request again: if it already says it, leave it out. Never the budget, a phone number, an exact address or anything private such as health or religion, and never something only the place knows, such as its timings, or the floor or lift of a room it lets. label is 1 to 3 words, ask is one short question to the user."""
 
 REFUSALS = {
     "medicine": "It doesn't phone about medicines. A drug name misheard on a call could hurt someone, so please ask a pharmacist or doctor yourself.",
@@ -241,8 +242,17 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
     raise NeedMore(trouble)
 
 
-ASKED = re.compile(r"\b(?:price|prices|cost|costs|charges?|fees?|rates?|how much|included?|discount|budget)\b", re.I)          # asked on every call anyway
+ASKED = re.compile(r"\b(?:price|prices|cost|costs|charges?|fees?|rates?|how much|included?|discount|budget|(?:monthly )?rent)\b", re.I)          # asked on every call anyway
+TO_ASK = re.compile(r"^they (?:also )?(?:want|wants|would like|wish|need|are) (?:also )?(?:to )?(?:ask(?:ing)?(?: about)?|know(?: about)?|enquire about|find out(?: about)?) (.+)", re.I)
 ADDRESS = re.compile(r"address|venue|\bname of\b|\bnames?\?|where exactly|exact(?:ly)? (?:where|location)|phone|number to call|budget|price", re.I)
+
+
+def _question(topic: str) -> str:
+    """"warranty", "is it only for girls" or "if the gate closes", as a question."""
+    topic = topic.strip(" .?")
+    if re.match(r"(?:is|are|do|does|can|will|would|what|when|where|which|who|how)\b", topic, re.I):
+        return topic[0].upper() + topic[1:] + "?"
+    return f"Can you tell me {topic}?" if re.match(r"(?:if|whether)\b", topic, re.I) else f"What about {topic}?"
 
 
 async def draft(client, request: str) -> dict:
@@ -268,6 +278,14 @@ async def draft(client, request: str) -> dict:
         covered_ = set()
     about = "" if ASKED.search(got["about"]) or re.search(r"bargain", got["about"], re.I) or not new(re.sub(r"\b(?:They|need|want|would|like)\b", "", got["about"]), covered_) else got["about"].strip()
     about = " ".join(s for s in sentences(about) if not about_money(s, limit))
+    for s in sentences(about):                                  # "They want to ask about warranty" is for the place to answer, not for us to tell
+        if m := TO_ASK.search(s):
+            about = about.replace(s, "").strip()
+            if new(m[1], _telling(" ".join(got["questions"])) | covered_):
+                got["questions"] = [*got["questions"][:2], _question(m[1])]
+    for x in got["to_ask"]:                                     # what the request itself says to ask is never lost
+        if x.strip() and not ASKED.search(x) and new(x, _telling(" ".join(got["questions"])) | covered_):
+            got["questions"] = [_question(x), *got["questions"]][:3]
     if limit and budget and limit > budget:                     # never suggest a detail that gives the private limit away
         for key in ("must", "questions"):
             got[key] = [x for x in got[key] if not reveals(x, limit)]
