@@ -147,7 +147,7 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
 
     def keep(label: str, say: dict, question=False, thing=False) -> bool:
         texts = say.values()
-        why = "It was not in the right language." if len(say) > 1 and not (spoken_mix if thing else right_script)(say) else next((w for t in texts if (w := unsafe(t, allowed, question))), None)
+        why = WRONG_SCRIPT if len(say) > 1 and not (spoken_mix if thing else right_script)(say) else next((w for t in texts if (w := unsafe(t, allowed, question))), None)
         if why:
             left_out.append(dict(label=label[:40], why=why))
         return why is None
@@ -219,19 +219,33 @@ PHRASE = """An assistant will phone places in India. Say these details in simple
 - want_in: translate the text in "want_and_when" as one noun phrase, in hi and te. {day} Translate exactly that text, all of it, and nothing else: no day, number or count that is not there. For a move or a trip keep both places, spelled in that language's script. Never a full sentence.
 - area_in: only the area's name, spelled in Devanagari for hi and in Telugu script for te. Spell the sounds of the name you are given.
 - must: the same things in the same order. hi, te, en are the noun alone. words are up to 4 other ways people say it in any of the three languages.
-- questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. kind is "amount" if the answer is a sum of money, "yes_no" or "text"."""
+- questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. hi is Hindi in Devanagari letters and te is Telugu in Telugu letters, so the two are never the same sentence. kind is "amount" if the answer is a sum of money, "yes_no" or "text"."""
 PHRASES = _obj(want_in=_obj(hi=_S, te=_S), area_in=_obj(hi=_S, te=_S), must=_list(3, _obj(words=_list(4, _S), **_SAY)),
                questions=_list(6, _obj(kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, **_SAY)))
 
 
+class WrongScript(Exception):
+    """A question came back in the letters of another language. `result` is the brief without it."""
+
+    def __init__(self, result):
+        super().__init__("wrong script")
+        self.result = result
+
+
 async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=lambda got: got):
     """A form filled in by the model, and what `use` makes of it. Tried again if it comes back broken or cannot be used."""
+    again = ""
     for temperature in (0, 0.3, 0.6):
-        raw = await client.chat([dict(role="system", content=prompt), dict(role="user", content=text)], schema=schema, temperature=temperature, max_tokens=1800)
+        raw = await client.chat([dict(role="system", content=prompt), dict(role="user", content=text + again)], schema=schema, temperature=temperature, max_tokens=1800)
         try:
             got = json.loads(raw)
             if got.keys() >= set(schema["required"]):
                 return use(got)
+        except WrongScript as error:
+            if temperature == 0.6:                               # say what was left out rather than stop
+                return error.result
+            again = "\n\nYour last answer had a question in the wrong script. hi: Hindi, only in Devanagari letters. te: Telugu, only in Telugu letters."
+            continue
         except NeedMore as error:
             trouble = str(error)
             print("words not usable:", trouble, raw[:300], flush=True)
@@ -243,6 +257,7 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
 
 
 ASKED = re.compile(r"\b(?:price|prices|cost|costs|charges?|fees?|rates?|how much|included?|discount|budget)\b", re.I)
+WRONG_SCRIPT = "It was not in the right language."
 PRICE_ITSELF = re.compile(r"\W*(?:(?:and )?(?:what|how much)(?:'s| is| are| will| would| do| does)? )?(?:(?:the|your|you|it|be|for|any|there|is|are|current|total|monthly|daily|final|usual|extra|other|additional|a|per|month|day|price|cost|costs|charges?|fees?|rates?|rent|take|much) ?)+(?:(?:of|for|in) (?:the |this |a )?(?:job|work|room|service|pg|total|all|month))?\W*", re.I)          # asked on every call anyway
 TO_ASK = re.compile(r"^they (?:also )?(?:want|wants|would like|wish|need|are) (?:also )?(?:to )?(?:ask(?:ing)?(?: about)?|know(?: about)?|enquire about|find out(?: about)?) (.+)", re.I)
 ADDRESS = re.compile(r"address|venue|\bname of\b|\bnames?\?|where exactly|exact(?:ly)? (?:where|location)|phone|number to call|budget|price", re.I)
@@ -388,6 +403,8 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
     spoken = [brief.want, brief.when, brief.area, brief.who, brief.told, *brief.want_in.values(), *brief.area_in.values(), *(s for i in brief.must_include for s in i.say.values()), *(s for q in brief.questions for s in q.ask.values())]
     if any(reveals(text, brief.limit) for text in spoken):       # everything that can be said, in all three languages, once more at the end
         raise NeedMore("Your upper limit came up in what would be said on the calls. Please put the details another way.")
+    if len(brief.questions) < len(d["questions"]) and any(x["why"] == WRONG_SCRIPT for x in left_out):
+        raise WrongScript((brief, left_out))
     return brief, left_out
 
 

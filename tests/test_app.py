@@ -1081,3 +1081,12 @@ def test_a_question_about_a_rise_in_rent_is_kept(monkeypatch):
     for key, value in dict(to_ask=["rent increase"], questions=["Will rent increase yearly?"], want="PG", per="month", budget=7000, limit=8000).items():
         monkeypatch.setitem(DRAFT, key, value)
     assert "Will rent increase yearly?" in asyncio.run(draft(Pretend(), "PG in Kondapur, 7000 max 8000, ask whether rent increases yearly"))["questions"]
+
+
+def test_a_question_in_the_wrong_script_is_asked_for_again():
+    wrong = WORDS | dict(questions=[dict(kind="yes_no", hi="Trial fitting ఉంటుందా?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
+    client = Pretend(wrong, WORDS)
+    brief, left_out = finish_with(client=client)
+    assert len(brief.questions) == 1 and not left_out and "Devanagari" in client.seen[-1]
+    brief, left_out = finish_with(client=Pretend(wrong, wrong, wrong))
+    assert not brief.questions and left_out[0]["why"] == "It was not in the right language."

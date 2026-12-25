@@ -581,3 +581,10 @@ def test_a_statement_about_us_does_not_get_the_price_read_back_again():
     c = call(dict(available="yes", price=7000, item_1="included", other_charges="none"), {}, bargain=False, questions=[], firm=0.1)
     hear(c, "Yes, 7000 with food, nothing else")
     assert "7,000" not in hear(c, "You are an AI.").text
+
+
+def test_the_ai_line_is_not_repeated_on_a_doubt():
+    c = call(dict(available="yes"), dict(asks_who_is_calling=True))
+    c.client.asks = 0.5
+    assert "AI" in hear(c, "Who is this?").text and "AI" not in hear(c, "Yes, 5900 is final").text
+    assert "AI" in hear(c, "Who is this?").text, "asked in plain words it is always said"
