@@ -1,0 +1,264 @@
+"""One search from request to result, kept in a file on this computer so it can be opened again."""
+import json
+import re
+import secrets
+import shutil
+import time
+from dataclasses import asdict, replace
+from pathlib import Path
+
+from . import hunt as hunts
+from .agent import Brief, Cover, Facts, Item, Place, Question
+from .answer import answer, money, rank
+from .board import Quote
+from .brief import NeedMore, plan
+from .lines import LANGUAGES
+from .person import LONGEST, PICK_UP, PersonLine
+from .practice import OWNERS, PracticePlace
+
+FOLDER = Path(__file__).parent.parent / "data" / "searches"
+ID = re.compile(r"[\w-]{6,24}")
+NOTES = {o[0]: o[5] for o in OWNERS}
+links: dict[str, PersonLine] = {}        # the secret part of a call link: the call it opens
+
+
+def load_brief(d: dict) -> Brief:
+    return Brief(**d | dict(must_include=[Item(**i) for i in d["must_include"]], questions=[Question(**q) for q in d["questions"]]))
+
+
+def load_facts(d: dict) -> Facts:
+    return Facts(**d | dict(covers={k: Cover(**c) for k, c in d["covers"].items()}))
+
+
+class Search:
+    def __init__(self, request: str, details: dict):
+        self.id, self.created, self.request = secrets.token_urlsafe(9), time.time(), request
+        self.details = details
+        self.brief: Brief | None = None
+        self.left_out: list[dict] = []
+        self.practice: list[PracticePlace] = []
+        self.saved: list[dict] = []          # real places, for the user to ring themselves. Never part of a round
+        self.rounds: list[dict] = []
+        self.minds: dict[str, list] = {}     # what each practice owner remembers
+        self.hunt: hunts.Hunt | None = None
+        self.watchers: set = set()
+
+    # ---- on disk ----
+
+    @property
+    def folder(self) -> Path:
+        return FOLDER / self.id
+
+    def save(self) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        new = self.folder / "search.new"
+        keep = dict(id=self.id, created=self.created, request=self.request, details=self.details, brief=self.brief and asdict(self.brief),
+                    left_out=self.left_out, practice=[asdict(p) for p in self.practice], saved=self.saved, rounds=self.rounds, minds=self.minds)
+        new.write_text(json.dumps(keep, ensure_ascii=False))
+        new.replace(self.folder / "search.json")
+
+    @classmethod
+    def load(cls, folder: Path) -> "Search":
+        d = json.loads((folder / "search.json").read_text())
+        self = cls(d["request"], d["details"])
+        self.id, self.created, self.left_out, self.saved, self.rounds, self.minds = (d[k] for k in ("id", "created", "left_out", "saved", "rounds", "minds"))
+        self.brief = d["brief"] and load_brief(d["brief"])
+        self.practice = [PracticePlace(**p | dict(place=Place(**p["place"]))) for p in d["practice"]]
+        for r in self.rounds:
+            if not r["done"]:                # the app was closed in the middle
+                r["done"] = True
+                for call in r["calls"].values():
+                    if call["state"] != "ended":
+                        call |= dict(state="ended", outcome="the app was closed during this call", partial="")
+        return self
+
+    def delete(self) -> None:
+        self.stop()
+        shutil.rmtree(self.folder, ignore_errors=True)
+        for r in self.rounds:
+            shutil.rmtree(hunts.RUNS / r["id"], ignore_errors=True)
+
+    # ---- calls ----
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.hunt and self.hunt.task and not self.hunt.task.done())
+
+    def _hunt(self, client, brief: Brief, target: int | None) -> hunts.Hunt:
+        hunt = self.hunt = hunts.Hunt(client, brief)
+        self.rounds.append(dict(id=hunt.id, target=target, at=time.time(), done=False, calls={}, results=[], facts={}, quotes={}))
+        hunt.watcher = self._event
+        return hunt
+
+    def _person(self, hunt, place: Place) -> None:
+        hunt.add_person(place)
+        token = secrets.token_urlsafe(24)
+        links[token] = hunt.lines[place.id][1]
+        self._card(place, "person", link=token)
+
+    def _card(self, place: Place, kind: str, **more) -> None:
+        self.rounds[-1]["calls"][place.id] = dict(id=place.id, name=place.name, lang=place.lang, language=LANGUAGES[place.lang], kind=kind, state="ringing", outcome=None, lines=[], partial="", facts={}, **more)
+
+    def start(self, client, practice: list[str], people: list[dict]) -> None:
+        hunt = self._hunt(client, self.brief, None)
+        for who in self.practice:
+            if who.place.id in practice:
+                hunt.add_text(who)
+                self._card(who.place, "practice")
+        for n, p in enumerate(people, 1):
+            self._person(hunt, Place(f"link{n}", p["name"], p["lang"]))
+
+    def again(self, client, target: int, places: list[str]) -> None:
+        """Ring some of them back and ask for `target`."""
+        known = {k: r for r in self.rounds for k in r["facts"]}          # the latest round each was in
+        chosen = [k for k in known if k in places and self.can_ring_back(k)]
+        if not chosen:
+            raise NeedMore("None of these places can be rung back.")
+        cheapest = min(r["to_compare"] for r in self.results() if r["place"]["id"] in chosen)
+        if not 0 < target < cheapest:
+            raise NeedMore(f"Your new target has to be below {money(self.brief, cheapest)}.")
+        b = self.brief
+        hunt = self._hunt(client, replace(b, budget=target, limit=max(b.limit or 0, b.budget or 0) or None, bargain=True), target)
+        practice = {p.place.id: p for p in self.practice}
+        for key in chosen:
+            old = known[key]
+            if key in practice:
+                hunt.add_text(practice[key], self.minds.get(key))
+                self._card(practice[key].place, "practice")
+            else:
+                card = old["calls"][key]
+                self._person(hunt, Place(key, card["name"], card["lang"]))
+            quote = old["quotes"].get(key)
+            hunt.spoke_before(key, load_facts(old["facts"][key]), quote and Quote(**quote | dict(covers=tuple(quote["covers"]))))
+
+    def can_ring_back(self, key: str) -> bool:
+        return any(r["place"]["id"] == key and r["to_compare"] and r["available"] for r in self.results())
+
+    async def run(self) -> None:
+        hunt, now = self.hunt, self.rounds[-1]
+        try:
+            await hunt.run()
+        finally:
+            for token in [t for t, line in links.items() if line.hunt is hunt]:
+                del links[token]
+            for call in now["calls"].values():
+                call["link"] = None
+            now["done"] = True
+            self.save()
+            self.tell(type="round")
+
+    def stop(self, place_id: str | None = None) -> None:
+        if self.busy:
+            self.hunt.stop(place_id)
+
+    def _event(self, e: dict) -> None:
+        now, key = self.rounds[-1], e["place"]
+        if not key:
+            return
+        card = now["calls"][key]
+        if e["type"] == "partial":
+            card["partial"] = e["text"]
+        elif e["type"] == "line":
+            card["partial"] = ""
+            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival")))
+        elif e["type"] == "gloss":
+            for x in card["lines"]:
+                if x["n"] == e["n"]:
+                    x["en"] = e["en"]
+        elif e["type"] == "facts":
+            card["facts"] = {k: v for k, v in e.items() if k not in ("type", "place")}
+        elif e["type"] == "state":
+            card |= dict(state=e["state"], outcome=e.get("outcome"), partial="")
+            if e["state"] == "live":
+                card["since"] = time.time()
+            if e["state"] == "ended":
+                self._note(key)
+        self.tell(type="call", call=card)
+
+    def _note(self, key: str) -> None:
+        """Keep what one finished call gave."""
+        now, hunt = self.rounds[-1], self.hunt
+        call, line = hunt.calls[key], hunt.lines[key][1]
+        now["facts"][key] = asdict(call.facts)
+        latest = hunt.board_for(key).latest(key)
+        now["quotes"][key] = asdict(latest) if latest else None
+        now["results"] = json.loads(json.dumps(hunt.ending()["results"]))
+        now["calls"][key]["seconds"] = round(time.time() - now["calls"][key].get("since", time.time()))
+        if line.kind == "practice":
+            self.minds[key] = line.mind.messages
+        self.save()
+
+    def tell(self, **message) -> None:
+        for queue in self.watchers:
+            queue.put_nowait(message)
+
+    # ---- what the page shows ----
+
+    def results(self) -> list[dict]:
+        """The latest word from every place, best first."""
+        latest = {}
+        for n, r in enumerate(self.rounds):
+            for row in r["results"]:
+                if r["calls"][row["place"]["id"]]["state"] == "ended":
+                    old = latest.get(row["place"]["id"])
+                    if old and old["to_compare"] and not row["to_compare"]:
+                        continue             # a second call that led nowhere does not wipe the first
+                    first = old or row
+                    latest[row["place"]["id"]] = row | dict(round=n, first_amount=first["first_amount"], first_text=first["first_text"],
+                                                            came_down=bool(row["amount"] and first["first_amount"] and row["amount"] < first["first_amount"]))
+        return sorted(latest.values(), key=rank)
+
+    def best(self) -> dict | None:
+        """The answer comes from real people when any took a call. A practice price is never set against a real one."""
+        rows = self.results()
+        if not rows:
+            return None
+        people, practice = ([r for r in rows if r["kind"] == k] for k in ("person", "practice"))
+        group = people if any(r["available"] for r in people) or not practice else practice
+        return answer(self.brief, group) | dict(kind=group[0]["kind"], mixed=len({r["kind"] for r in rows}) > 1)
+
+    def title(self) -> str:
+        d = self.details
+        return d["want"] + (f" in {d['area']}" if d["area"] and d["area"].lower() not in d["want"].lower() else "")
+
+    def step(self) -> str:
+        return "details" if not self.brief else "who" if not self.rounds else "calls" if self.busy else "result"
+
+    def view(self) -> dict:
+        shown = self.brief and plan(self.brief, self.left_out)
+        return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown,
+                    practice=[dict(id=p.place.id, name=p.place.name, language=LANGUAGES[p.place.lang], note=NOTES.get(p.place.id, "")) for p in self.practice],
+                    saved=self.saved, rounds=[{k: r[k] for k in ("id", "target", "at", "done")} | dict(calls=list(r["calls"].values())) for r in self.rounds],
+                    results=self.results(), best=self.best(), summary=self.summary() if self.rounds else "", minutes=[PICK_UP // 60, LONGEST // 60])
+
+    def card(self) -> dict:
+        """One row of the history."""
+        best = self.best()
+        return dict(id=self.id, created=self.created, title=self.title(), step=self.step(), busy=self.busy, saved=len(self.saved), answer=best["title"] if best else "", kind=best["kind"] if best else "")
+
+    def summary(self) -> str:
+        """Plain text to copy or send."""
+        best, rows = self.best(), self.results()
+        if not best:
+            return ""
+        out = [self.title(), "", best["title"], best["detail"]]
+        for kind, head in (("person", "Real people who took the call"), ("practice", "Practice owners (AI, not real offers)")):
+            mine = [r for r in rows if r["kind"] == kind]
+            if mine:
+                out += ["", head + ":"]
+            for r in mine:
+                said = r["amount_text"] or status(r)
+                extra = f", extra: {r['other_charges']}" if r["amount_text"] and (r["other_charges"] or "none").lower() != "none" else ""
+                out.append(f"- {r['place']['name']}: {said}{extra}{'' if r['firm'] or not r['amount_text'] else ' (not promised)'}")
+        return "\n".join(out).strip()
+
+
+def status(r: dict) -> str:
+    """How a call without a price ended, in a few words."""
+    if r["available"] is False:
+        return f"can't, but offered {r['instead']}" if r["instead"] else "can't do it"
+    return r["outcome"]
+
+
+def stored() -> list[Path]:
+    return [p.parent for p in FOLDER.glob("*/search.json")] if FOLDER.exists() else []

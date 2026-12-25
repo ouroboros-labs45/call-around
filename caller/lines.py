@@ -34,9 +34,9 @@ CAN_YOU = {
 # A list holds different ways to say the same thing. The nth one means the same in every language.
 LINES = {
     "hi-IN": {
-        "open": "नमस्ते जी, {who} के लिए {area} में {want} चाहिए था। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
+        "open": "नमस्ते जी, {who} के लिए {in_area}{want} चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
         "hello_again": "नमस्ते जी, {who} के लिए फिर से call कर रही हूँ। मैं AI assistant हूँ, call record हो रही है।",
-        "available": "जी, {area} में {want} चाहिए। {can_you}",
+        "available": "जी, {in_area}{want} चाहिए। {can_you}",
         "price": ["{how_much}", "अच्छा, और {how_much}"],
         "covers": "{item}, सब इसी में है, या कुछ अलग से?",
         "item": ["{item} इसी में है, या अलग से?", "इसमें {item} भी आ गया ना?"],
@@ -59,6 +59,7 @@ LINES = {
         "am_ai": ["हाँ जी, AI ही हूँ! {who} के लिए पूछ रही हूँ।", "जी हाँ, AI ही हूँ, {who} की तरफ़ से।"],
         "not_person": "नहीं जी, इंसान नहीं, AI हूँ। {who} के लिए पूछ रही हूँ।",
         "dont_know": "ये मुझे नहीं पता, ये तो वही बता पाएँगे।",
+        "no_address": "Address और number वो ख़ुद call करके दे देंगे।",
         "no_booking": "Booking और payment मैं नहीं कर सकती, वो ख़ुद देखेंगे।",
         "ok": ["अच्छा जी।", "ठीक है।", "हाँ जी।"],
         "high": ["अरे, ये तो थोड़ा ज़्यादा है।", "अच्छा, थोड़ा महँगा नहीं है?"],
@@ -68,9 +69,9 @@ LINES = {
         "same": ["अच्छा, समझ गई।", "ठीक है जी।"],
     },
     "te-IN": {
-        "open": "నమస్తే అండి, {who} కోసం {area}లో {want} కావాలి. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
+        "open": "నమస్తే అండి, {who} కోసం {in_area}{want} కావాలి. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
         "hello_again": "నమస్తే అండి, {who} కోసం మళ్ళీ call చేస్తున్నాను. నేను AI assistant-ని, call record అవుతోంది.",
-        "available": "అదే అండి, {area}లో {want} కావాలి. {can_you}",
+        "available": "అదే అండి, {in_area}{want} కావాలి. {can_you}",
         "price": ["{how_much}", "సరే, మరి {how_much}"],
         "covers": "{item}, అన్నీ ఇందులోనేనా, లేక ఏదైనా విడిగానా?",
         "item": ["{item} ఇందులోనేనా, లేక విడిగానా?", "ఇందులో {item} కూడా వచ్చేసినట్టేనా?"],
@@ -93,6 +94,7 @@ LINES = {
         "am_ai": ["అవునండి, AI-నే! {who} కోసం అడుగుతున్నాను.", "అవునండి, నేను AI-నే, {who} తరఫున."],
         "not_person": "కాదండి, మనిషిని కాదు, AI-ని. {who} కోసం అడుగుతున్నాను.",
         "dont_know": "అది నాకు తెలియదు అండి, వాళ్ళే చెప్పగలరు.",
+        "no_address": "Address, number వాళ్ళే call చేసి ఇస్తారు అండి.",
         "no_booking": "Booking, payment నేను చేయలేను అండి, వాళ్ళే చూసుకుంటారు.",
         "ok": ["సరే అండి.", "ఓకే.", "అలాగా అండి."],
         "high": ["అయ్యో, కొంచెం ఎక్కువే అండి.", "అలాగా, కొంచెం ఎక్కువ కదా?"],
@@ -102,13 +104,13 @@ LINES = {
         "same": ["సరే, అర్థమైంది.", "సరే అండి."],
     },
     "en-IN": {
-        "open": "Hi, I'm looking for {want} in {area}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
+        "open": "Hi, I'm looking for {want}{in_area}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
         "hello_again": "Hi, I'm calling again for {who}. I'm the AI assistant, and this call is recorded.",
-        "available": "So, it's {want} in {area}. {can_you}",
-        "price": ["{how_much}", "Okay, and {how_much}"],
+        "available": "So, it's {want}{in_area}. {can_you}",
+        "price": ["{how_much}", "And {how_much}"],
         "covers": "Is {item} all in that, or is some of it extra?",
         "item": ["Is {item} in that, or extra?", "And that includes {item}, right?"],
-        "cost": ["How much more is {item}?", "Okay, and how much do you take for {item}?"],
+        "cost": ["How much more is {item}?", "And how much do you take for {item}?"],
         "charges": ["Anything else on top of that?", "No other charges, right?"],
         "reason": ["{reason} Could you bring it down a bit?", "See, {reason} Can you do something on the price?"],
         "rival": ["See, another place told us {price}, {covers}. Can you do better than that?", "To be honest, another place is saying {price}, {covers}. Will you come down a little more?"],
@@ -127,6 +129,7 @@ LINES = {
         "am_ai": ["Yes, I'm an AI! I'm asking for {who}.", "Yes, I'm an AI all right, calling for {who}."],
         "not_person": "No, not a person, I'm an AI. I'm asking for {who}.",
         "dont_know": "I don't know that one, they'd have to tell you.",
+        "no_address": "They'll give you the address and number themselves when they call.",
         "no_booking": "I can't do the booking or payment, they'll handle that themselves.",
         "ok": ["Okay.", "Alright.", "Got it."],
         "high": ["Oh, that's a bit high.", "Hmm, isn't that a little expensive?"],
@@ -183,12 +186,17 @@ def covers_text(lang: str, inside: list[str], outside: list[str]) -> str:
     return ", ".join(parts)
 
 
+def in_area(lang: str, area: str, needed: bool = True) -> str:
+    """Not said when the thing itself names the place: "a house shift from Gachibowli to Uppal"."""
+    return {"hi-IN": f"{area} में ", "te-IN": f"{area}లో ", "en-IN": f" in {area}"}[lang] if needed else ""
+
+
 def line(lang: str, name: str, pick: int = 0, **blanks) -> str:
     """Fill a fixed line. An empty blank takes its comma with it."""
     text = LINES[lang][name]
     if isinstance(text, list):
         text = text[pick % len(text)]
-    text = text.format_map({"price": "", "covers": "", "reason": "", **blanks})
+    text = text.format_map({"price": "", "covers": "", "reason": "", **blanks} | ({"in_area": in_area(lang, blanks["area"])} if "area" in blanks and "in_area" not in blanks else {}))
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"(?:,\s*)+(?=[.।,])", "", text)
     text = re.sub(r"^[\s,]+", "", text).replace(" ,", ",").strip()

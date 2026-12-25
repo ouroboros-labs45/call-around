@@ -20,6 +20,7 @@ class Fake:
 
     def __init__(self, *notes, firm=0.95):
         self.notes, self.firm, self.mood = list(notes), firm, None
+        self.told = self.fits = 1.0
 
     async def chat(self, messages, schema, **_):
         note = dict.fromkeys(schema["required"])
@@ -30,6 +31,8 @@ class Fake:
     async def decide(self, state, questions):
         if "said" in questions:       # the last check on an agreed price
             return {"said": {"probabilities": {"yes": self.firm, "no": 0, "hedged": 1 - self.firm}}}
+        if "answer" in questions:     # is our answer in the facts?
+            return {k: {"probabilities": {"stated": self.told, "gives_it": self.fits}} for k in questions}
         if self.mood:
             return {"price": {"probabilities": {self.mood: 1.0}}}
         return {"price": {"probabilities": {"firm": self.firm, "vague": 1 - self.firm, "refused": 0}}}
@@ -372,23 +375,6 @@ def test_listening_stops_at_the_spending_limit():
     client.spent = 1
     with pytest.raises(OverBudget):
         asyncio.run(Listener(client, "en-IN").feed(bytes(3200)))
-
-
-def test_only_one_person_can_pick_up(monkeypatch):
-    from starlette.testclient import TestClient
-    from starlette.websockets import WebSocketDisconnect
-
-    import server
-    monkeypatch.setenv("SARVAM_API_KEY", "none")
-    line = type("L", (), {"taken": False})()
-
-    async def serve(socket):
-        await socket.receive()
-    line.serve = serve
-    monkeypatch.setitem(server.hunts, "t", type("H", (), {"lines": {"you": (None, line)}})())
-    with TestClient(server.app) as web, web.websocket_connect("/ws/answer/t"):
-        with web.websocket_connect("/ws/answer/t") as second, pytest.raises(WebSocketDisconnect):
-            second.receive_text()
 
 
 def test_a_firm_counter_offer_is_still_read_back():

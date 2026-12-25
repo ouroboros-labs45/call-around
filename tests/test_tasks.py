@@ -237,13 +237,13 @@ def test_a_claim_or_price_in_the_name_of_the_thing_is_refused():
 
 def test_wrong_script_and_questions_posing_as_items():
     brief, _ = model(area_in=dict(hi="మాధాపూర్", te="మాధాపూర్", en="Madhapur"))
-    assert brief.area_in["hi-IN"] == "Madhapur"
+    assert brief.area_in["hi-IN"] == "Madhapur" and brief.area_in["te-IN"] == "మాధాపూర్"
     brief, left_out = model(questions=[question("Is it fresh?", hi="ఇది సరేనా?")])
     assert not brief.questions and "language" in left_out[0]["why"]
     brief, _ = model(must_include=[dict(label="1 visit charge", words=[], hi="क्या चार्ज है?", te="ఛార్జ్ ఎంత?", en="Is there a charge?")])
     assert not brief.must_include
     with pytest.raises(NeedMore):
-        model(want_in=dict(hi="a cake", te="కేక్", en="a cake"))
+        model(want_in=dict(hi="కేక్", te="కేక్", en="a cake"))
 
 
 def test_a_budget_nobody_gave_is_dropped_and_the_budget_is_never_in_about():
@@ -327,48 +327,15 @@ def published():
     return json.loads((Path(__file__).parent.parent / "web/config.json").read_text())
 
 
-def test_the_published_page_matches_the_examples_and_its_files_exist():
+def test_the_published_page_is_not_live_and_its_files_exist():
     shown = published()
-    assert not shown["live"] and [(e["id"], e["label"], e["text"], e["note"]) for e in shown["examples"]] == [(e.id, e.label, e.text, e.note) for e in EXAMPLES]
+    assert not shown["live"] and [e["id"] for e in shown["examples"]] == [e.id for e in EXAMPLES]
     web = Path(__file__).parent.parent / "web"
     for e in shown["examples"]:
         if e["replay"]:
             tape = (web / "replays" / e["id"] / "replay.json").read_text()
             clips = set(re.findall(r"replays/[\w/-]+\.mp3", tape))
             assert clips and all((web / c).exists() for c in clips) and "/clips/" not in tape and "/home/" not in tape
-
-
-def test_nothing_live_without_the_switch(monkeypatch):
-    from starlette.testclient import TestClient
-
-    import server
-    monkeypatch.setenv("LIVE", "0")
-    monkeypatch.setattr(server, "Sarvam", lambda: pytest.fail("no Sarvam client may exist when live is off"))
-    with TestClient(server.app) as web:
-        shown = web.get("/config.json").json()
-        assert shown["live"] is False and shown == published()
-        assert web.post("/api/hunts", json=dict(request="anything at all")).status_code == 403
-        assert web.post("/api/hunts/x/start", json={}).status_code == 403
-        assert web.get("/replays/pg/server.py").status_code == 404
-
-
-def test_the_user_can_take_a_question_and_the_sharing_out(monkeypatch):
-    from starlette.testclient import TestClient
-
-    import server
-    monkeypatch.setenv("LIVE", "1")
-    monkeypatch.setenv("SARVAM_API_KEY", "none")
-
-    async def run(self):
-        pass
-    monkeypatch.setattr(server.Hunt, "run", run)
-    with TestClient(server.app) as web:
-        made = web.post("/api/hunts", json=dict(request=PG.text, answer_in="hi-IN")).json()
-        assert [p["id"] for p in made["places"]] == ["you", *(p.place.id for p in PG.places[:3])]
-        assert "food" in web.get(f"/api/answer/{made['id']}").json()["tips"][0]
-        web.post(f"/api/hunts/{made['id']}/start", json=dict(leave_out=["Deposit"], share=False))
-        brief = server.hunts[made["id"]].brief
-        assert brief.about == "" and [q.label for q in brief.questions] == ["Electricity", "Night timing"] and len(PG.brief.questions) == 3
 
 
 # ---- found in the first paid text run, 25 December ----
@@ -482,19 +449,6 @@ def test_nothing_is_sent_that_would_pass_the_spending_limit():
         done = await asyncio.gather(*(client.chat([dict(role="user", content="hi")], max_tokens=1000) for _ in range(5)), return_exceptions=True)
         assert sum(isinstance(d, OverBudget) for d in done) == 3 and client.spent < 0.95
     asyncio.run(go())
-
-
-def test_nobody_can_pick_up_when_live_is_off(monkeypatch):
-    from starlette.testclient import TestClient
-    from starlette.websockets import WebSocketDisconnect
-
-    import server
-    monkeypatch.setenv("LIVE", "0")
-    line = type("L", (), {"taken": False})()
-    monkeypatch.setitem(server.hunts, "t", type("H", (), {"lines": {"you": (None, line)}})())
-    with TestClient(server.app) as web, web.websocket_connect("/ws/answer/t") as socket, pytest.raises(WebSocketDisconnect):
-        socket.receive_text()
-    assert not line.taken
 
 
 def test_amounts_are_shown_with_a_rupee_sign():

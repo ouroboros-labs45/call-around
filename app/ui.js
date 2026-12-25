@@ -1,0 +1,79 @@
+// Small helpers. Text always goes in as text, never as HTML.
+export function h(tag, props, ...kids) {
+  const el = tag === "svg" ? null : document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k in el && !["list", "form", "type"].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...kids.flat(9).filter(x => x != null && x !== false));
+  return el;
+}
+
+const PATHS = {
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
+  stop: "M7 7h10v10H7z", x: "M6 6l12 12M18 6L6 18", next: "M9 5l7 7-7 7", back: "M15 5l-7 7 7 7", play: "M8 5l11 7-11 7z", plus: "M12 5v14M5 12h14",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1", share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8", bin: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3", search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+};
+export function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("class", "i"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", PATHS[name]); svg.append(path);
+  return svg;
+}
+
+export class Trouble extends Error {}
+
+export async function api(path, method = "GET", body) {
+  let response;
+  try {
+    response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+  } catch {
+    throw new Trouble("The app is not answering. Is it still running on this computer?");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : "Something in the form is not valid. Please check it.");
+  return data;
+}
+
+let timer;
+export function toast(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text; el.classList.add("show");
+  clearTimeout(timer); timer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+export async function copy(text, done = "Copied") {
+  try { await navigator.clipboard.writeText(text); toast(done); }
+  catch { toast("Couldn’t copy. Select the text and copy it yourself."); }
+}
+
+export function sure(title, detail, yes) {
+  const box = document.getElementById("ask");
+  return new Promise(resolve => {
+    const end = value => { box.close(); resolve(value); };
+    box.replaceChildren(h("div", { class: "stack" }, h("h2", {}, title), h("p", { class: "mute" }, detail),
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { type: "button", onclick: () => end(false) }, "Cancel"), h("button", { type: "button", class: "danger", onclick: () => end(true) }, yes))));
+    box.oncancel = () => resolve(false);
+    box.showModal();
+  });
+}
+
+// Runs `work` with the button showing that it is busy, and any problem written into `where`.
+export async function busy(button, where, work) {
+  const before = button.lastChild?.textContent;
+  button.disabled = true; button.setAttribute("aria-busy", "true"); where.hidden = true;
+  try { return await work(); }
+  catch (error) {
+    if (!(error instanceof Trouble)) console.error(error);
+    where.textContent = error instanceof Trouble ? error.message : "Something went wrong. Please try again.";
+    where.hidden = false; where.scrollIntoView({ block: "center", behavior: "smooth" });
+  } finally { button.disabled = false; button.removeAttribute("aria-busy"); }
+}
+
+export const rupees = n => "₹" + Number(n).toLocaleString("en-IN");
+export function ago(seconds) {
+  const d = new Date(seconds * 1000), today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
