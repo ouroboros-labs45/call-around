@@ -3,6 +3,8 @@
   PYTHONPATH=. python eval/sealed/run.py dev          # the dev set, about ₹1 to ₹3
   PYTHONPATH=. python eval/sealed/run.py dev -v       # also print every call
   PYTHONPATH=. python eval/sealed/run.py dev_ac       # the AC-repair dev places
+  PYTHONPATH=. python eval/sealed/run.py dev --real   # open as on a real call, with the AI and recording line
+The owners here are AI, so by default the calls run in practice mode, as the app runs them.
 The sealed sets (test.json for PG, test_ac.json for AC repair) are scored once, at the freeze.
 Their sha256 are in test.sha256 and test_ac.sha256.
 """
@@ -38,28 +40,30 @@ def load(name: str) -> list[dict]:
     return data["places"] if is_ac(name) else data
 
 
-async def one(client, p, board, ac=False, max_turns=22):
+async def one(client, p, board, ac=False, practice=True, max_turns=22):
     who = ac_score.practice_place(p) if ac else practice_owner(p)
-    call, owner = Call(client, (AC if ac else PG).brief, who.place, board), PretendPlace(client, who)
+    call, owner = Call(client, (AC if ac else PG).brief, who.place, board, practice=practice), PretendPlace(client, who)
     say = call.start()
     while not say.done and call.place_turns < max_turns:
         say = await call.hear(await owner.reply(say.text))
     return p, (call.summary() if ac else pg_view(call.summary()))
 
 
-async def main(name: str, verbose: bool):
+async def main(name: str, verbose: bool, practice: bool = True):
     client, profiles, results, ac = Sarvam(max_rupees=10), load(name), [], is_ac(name)
     for i in range(0, len(profiles), 4):             # four calls at a time, one shared board, like a real search
         board = Board()
-        results += await asyncio.gather(*(one(client, p, board, ac) for p in profiles[i:i + 4]))
+        results += await asyncio.gather(*(one(client, p, board, ac, practice) for p in profiles[i:i + 4]))
     print(ac_score.report(results, [i.id for i in AC.brief.must_include]) if ac else report(results))
     if verbose:
         for p, s in results:
             print(f"\n{p['place']['id'] if ac else p['id']}")
             for h in s["history"]:
                 print(f"  {'US   ' if h['who'] == 'us' else 'THEM '} {h['text']}")
-    print(f"spent about ₹{client.spent:.2f}")
-    (HERE / f"last_{name}.json").write_text(json.dumps([dict(id=p["place"]["id"] if ac else p["id"], summary=s) for p, s in results], ensure_ascii=False, indent=1))
+    print(f"mode: {'practice' if practice else 'real-call opener'}. spent about ₹{client.spent:.2f}")
+    (HERE / f"last_{name}{'' if practice else '_real'}.json").write_text(json.dumps([dict(id=p["place"]["id"] if ac else p["id"], summary=s) for p, s in results], ensure_ascii=False, indent=1))
 
 
-asyncio.run(main(sys.argv[1] if len(sys.argv) > 1 else "dev", "-v" in sys.argv))
+if __name__ == "__main__":
+    names = [a for a in sys.argv[1:] if not a.startswith("-")]
+    asyncio.run(main(names[0] if names else "dev", "-v" in sys.argv, "--real" not in sys.argv))
