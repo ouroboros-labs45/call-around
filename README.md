@@ -31,6 +31,20 @@ One request, four spoken calls of about 90 seconds, costs about ₹9. The server
 
 You can also answer one of the calls yourself: choose a language under "Answer one call yourself", choose "Review the calls", open your phone in a new tab, choose "Pick up", then go back and start the calls. Use headphones. Recordings are saved in `runs/` on your computer, and your voice goes to Sarvam to be transcribed.
 
+### Search places
+
+You can look up real places near you. This is separate from the calls: nothing it finds is phoned, and real places are never shown next to simulated ones. For now it runs in the terminal.
+
+```bash
+.venv/bin/pip install duckdb
+.venv/bin/python scripts/get_places.py                     # about 15 MB, no account needed
+.venv/bin/python -m caller.places "PG room" Ameerpet
+```
+
+It covers Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, distance, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Pharmacies and hospitals are left out.
+
+The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. It stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
+
 ## How it stays honest
 
 These are rules in code, with tests:
