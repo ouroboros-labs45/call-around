@@ -1,4 +1,5 @@
 """Searching the list of places. Every place and number here is made up."""
+import asyncio
 import sqlite3
 import subprocess
 from datetime import date
@@ -6,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from caller.brief import NeedMore
+from caller.brief import NeedMore, make_brief
 from caller.places import credit, number, pasted, search
 from scripts.get_places import fetch, save
 
@@ -15,7 +16,7 @@ TODAY = date(2026, 12, 25)
 
 
 def place(n, name, category, at=HERE, confidence=0.9, address="Old Mill Lane, Ameerpet", updated="2026-12-01T00:00:00Z", source="meta", phone=None):
-    return name, category, [phone or f"+9112345000{n:02}"], address, at[0] + n / 5000, at[1], confidence, source, updated
+    return name, category, [phone or f"+9140000000{n:02}"], address, at[0] + n / 5000, at[1], confidence, source, updated
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def data(tmp_path):
         place(5, "Faraway Hostel", "hostel, lodging", AWAY, address="Lake End"),
         place(6, "Doubtful Hostel", "hostel, lodging", confidence=0.2),
         place(7, "Dusty Hostel", "hostel, lodging", updated="2019-01-01T00:00:00Z"),
-        place(8, "Blue Kite Hostel (new)", "hostel, lodging", confidence=0.75, phone="+911234500001"),
+        place(8, "Blue Kite Hostel (new)", "hostel, lodging", confidence=0.75, phone="+914000000001"),
         place(9, "Tin Drum A/C Repair", "appliance repair service"),
         place(10, "Tin Drum Car AC Service", "automotive repair, automotive service"),
         place(11, "Snail Packers & Movers", "storage facility"),
@@ -81,44 +82,47 @@ def test_without_the_list_it_says_how_to_get_it(tmp_path):
         search("PG", data=tmp_path / "none.sqlite")
 
 
-def test_numbers_are_tidied_and_foreign_or_short_ones_dropped():
-    assert number("+91 12345 00001") == number("0091-12345-00001") == number("012345 00001") == number("1234500001") == "+911234500001"
-    assert number("+1 555 000 0000") is None and number("12345") is None
-
-
-def test_pasted_numbers_keep_their_names():
-    got, _ = pasted("Blue Kite PG - 12345 00001\n+91 12345 00002\nno number here\n1) Paper Boat: 01234500003\nagain 1234500001")
-    assert [(p["name"], p["phone"]) for p in got] == [("Blue Kite PG", "+911234500001"), ("No name given", "+911234500002"), ("Paper Boat", "+911234500003")]
-
-
 def test_the_list_can_not_be_committed():
     root = Path(__file__).parent.parent
     assert "data/" in (root / ".gitignore").read_text().split()
     assert not subprocess.run(["git", "ls-files", "data"], cwd=root, capture_output=True, text=True).stdout
 
 
+MOBILE = "+919999999999"
+
+
+@pytest.mark.parametrize("raw", ["9999999999", "99999 99999", "99999-99999", "999 999 9999", "09999999999", "0 99999 99999", "+919999999999", "+91 99999 99999",
+                                 "+91-9999999999", " \u202a+91 99999 99999\u202c "])
+def test_the_ways_of_writing_a_number_that_are_accepted(raw):
+    assert number(raw) == MOBILE
+    assert number("040-0000 0001") == number("+91 40 00000001") == number("04000000001") == "+914000000001"
+
+
 @pytest.mark.parametrize("raw", [
-    "+91 12345678", "0091 12345678", "123450001 ext 2", "12345 00001 ext 2", "+91 0123456789", "12345 00001 2", "+1 123 450 0001", "abc", ""])
-def test_a_number_that_is_not_plainly_ten_digits_is_dropped_not_guessed(raw):
+    "+91 99999999", "0091 99999999", "0091 99999 99999", "+91 0 99999 99999", "+1 999 999 9999", "+ 1 9999 99999", "+44 99999 99999", "999999999 ext 2", "99999 99999 ext 2",
+    "99999 99999 x42", "99999 99999 2", "1.999999999", "1.9999999999", "12345 00001", "99999.99999", "(99999) 99999", "٩٩٩٩٩٩٩٩٩٩", "919999999999", "1800 000 000", "abc", ""])
+def test_any_other_number_is_refused_not_guessed(raw):
     assert number(raw) is None
+    got, unread = pasted(raw)
+    assert not got and (unread or raw in ("abc", ""))
 
 
-@pytest.mark.parametrize("raw", ["+91 0 12345 00001", "91-12345-00001", "(+91) 12345.00001", "\u202a+91 12345 00001\u202c", "12345\u201100001"])
-def test_usual_ways_of_writing_a_number(raw):
-    assert number(raw) == "+911234500001"
+def test_pasted_places_show_the_number_that_was_read():
+    got, unread = pasted("Blue Kite PG - 99999 99999\n1. 040-0000 0002\n2) 040 00000003 Paper Boat\nhello\n24 Seven Movers: +91 40 0000 0004\nagain 9999999999")
+    assert [(p["name"], p["shown"]) for p in got] == [
+        ("Blue Kite PG", "+91 99999 99999"), ("No name given", "+91 40000 00002"), ("Paper Boat", "+91 40000 00003"), ("24 Seven Movers", "+91 40000 00004")]
+    assert unread == []
 
 
-def test_a_local_number_may_start_with_91():
-    assert number("9112345678") == number("+91 91123 45678") == "+919112345678"
-
-
-def test_pasted_lists_with_numbering_and_lines_that_can_not_be_read():
-    got, unread = pasted("1. 12345 00001\n2) 12345 00002 Paper Boat\n3. Tin Drum 12345 0003\nhello\n12345 00004 / 12345 00005\n12345 00006 2 beds")
-    assert [(p["name"], p["phone"][-2:]) for p in got] == [("No name given", "01"), ("Paper Boat", "02"), ("No name given", "04"), ("No name given", "05")]
-    assert unread == ["Tin Drum 12345 0003", "12345 00006 2 beds"]
+@pytest.mark.parametrize("row", [
+    "Kite +1 99999 99999", "Kite + 1 99999 99999", "Kite 1 99999 99999", "Kite 44-99999 99999", "1 99999 99999", "1.99999 99999", "1)99999 99999", "Kite 99999 99999 x42",
+    "Kite 99999 99999 / 040 00000001", "99999 99999 2 beds", "Kite 99999 9999", "Kite99999 99999", "99999 99999Kite", "Kite 0091 99999 99999"])
+def test_a_pasted_line_that_is_not_plain_is_handed_back_whole(row):
+    assert pasted(row) == ([], [row])
 
 
 @pytest.mark.parametrize("want", [
+    "Dolo650", "paracetamol500", "amoxicillin500", "DOLO-650", "dolo_650", "650dolo", "p\u200baracetamol", "Crocin.", "(crocin)",
     "ibuprofen", "Ibuprofen near me", "Dolo 650", "crocin", "amoxicillin", "azithromycin", "metformin", "atorvastatin", "pantoprazole", "ORS sachets",
     "a chemists", "medical", "drug store", "druggist", "dawai", "दवा", "दवाई की दुकान", "మందులు", "मेडिकल स्टोर", "ayurvedic medicine", "vaccine"])
 def test_medicines_are_refused_by_name_even_when_a_shop_matches(tmp_path, want):
@@ -134,7 +138,7 @@ def test_emergencies_are_refused(data, want):
         search(want, data=data)
 
 
-@pytest.mark.parametrize("want", ["tailor", "april calendar printing", "band for a wedding", "tablet repair", "drum teacher"])
+@pytest.mark.parametrize("want", ["tailor", "april calendar printing", "band for a wedding", "tablet repair", "tablets repair", "pan delivery", "drum teacher"])
 def test_ordinary_requests_are_not_taken_for_medicines(data, want):
     search(want, data=data)
 
@@ -144,7 +148,7 @@ def test_pharmacies_and_hospitals_are_never_kept_or_shown(tmp_path):
     shops = [place(1, "Blue Kite Traders", "pharmacy"), place(2, "Kite Medicals", "shop"), place(3, "Kite Hospital", "clinic"), place(4, "Kite Tailors", "tailor")]
     assert save(shops, path) == 1
     with sqlite3.connect(path) as db:
-        db.execute("insert into places select 'Kite Chemist', category, '[\"+911234500009\"]', address, lat, lon, confidence, source, updated from places")
+        db.execute("insert into places select 'Kite Chemist', category, '[\"+914000000009\"]', address, lat, lon, confidence, source, updated from places")
     assert names("kite", data=path) == ["Kite Tailors"]
 
 
@@ -174,7 +178,7 @@ def test_never_more_than_ten_whatever_is_asked(tmp_path, limit, most):
 def test_places_only_near_an_area_do_not_move_it(tmp_path):
     path = tmp_path / "places.sqlite"
     here = [place(n, f"Here Hostel {n}", "hostel") for n in range(1, 6)]
-    far = [place(n, f"Far Hostel {n}", "hostel", AWAY, address="Lake End, near Ameerpet") for n in range(6, 16)]
+    far = [place(n, f"Far Hostel {n}", "hostel", AWAY, address="Lake End, near the old Ameerpet" if n % 2 else "Lake End, near Ameerpet") for n in range(6, 16)]
     save(here + far, path)
     assert all(n.startswith("Here") for n in names("hostel", "Ameerpet", data=path)) and names("hostel", "Ameerpet", data=path)
 
@@ -194,9 +198,15 @@ def test_the_download_keeps_only_open_hyderabad_places_with_a_phone(tmp_path):
             ("Some Shop", "pharmacy", 78.4, 17.4, 0.9, None, True)]
     db, file = duckdb.connect(), tmp_path / "made.parquet"
     rows = " union all ".join(
-        f"select {{'primary': '{n}'}} as names, {{'primary': '{c}'}} as taxonomy, '{c}' as basic_category, {['+911234500001'] if p else []}::varchar[] as phones, "
+        f"select {{'primary': '{n}'}} as names, {{'primary': '{c}'}} as taxonomy, '{c}' as basic_category, {['+914000000001'] if p else []}::varchar[] as phones, "
         f"[{{'freeform': 'Old Mill Lane'}}] as addresses, {{'xmin': {x}::double, 'ymin': {y}::double}} as bbox, {k}::double as confidence, "
         f"[{{'dataset': 'meta', 'update_time': '2026-12-01'}}] as sources, {repr(s) if s else 'null'}::varchar as operating_status" for n, c, x, y, k, s, p in made)
     db.execute(f"copy ({rows}) to '{file}' (format parquet)")
     rows = fetch(db, str(file))
     assert sorted(r[0] for r in rows) == ["Good Tailor", "Open Tailor", "Some Shop"] and save(rows, tmp_path / "places.sqlite") == 2
+
+
+@pytest.mark.parametrize("request_", ["Get me Dolo650", "paracetamol500 near Ameerpet", "amoxicillin500", "D\u200bolo 650"])
+def test_the_request_itself_is_checked_before_any_model_sees_it(request_):
+    with pytest.raises(NeedMore, match="medicines"):
+        asyncio.run(make_brief(None, request_))          # no client: it would fail if it got as far as asking
