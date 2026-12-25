@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from statistics import median
 
-from .brief import REFUSALS, NeedMore, about_medicine
+from .brief import REFUSALS, NeedMore, about_medicine, clean, hidden
 
 DATA = Path(__file__).parent.parent / "data" / "places.sqlite"
 COLUMNS = "name, category, phones, address, lat, lon, confidence, source, updated"
@@ -51,12 +51,11 @@ START = r"(?:(?:\+91|0)[ -]?)?"
 MOBILE = r"[6-9][0-9]{4}[ -]?[0-9]{5}|[6-9][0-9]{2}[ -][0-9]{3}[ -][0-9]{4}"
 HYDERABAD = r"40[ -]?[0-9]{4}[ -]?[0-9]{4}"
 PHONE = re.compile(rf"{START}({MOBILE}|{HYDERABAD})")
-HIDDEN = re.compile(r"[\u200b-\u200e\u202a\u202c\u2060\u2066\u2069\ufeff]")          # copied along from chat apps. Marks that reorder text are not here, so they make a line unreadable
 
 
 def number(raw: str) -> str | None:
     """An Indian mobile or Hyderabad number as +91 and ten digits, or nothing."""
-    match = PHONE.fullmatch(HIDDEN.sub("", raw).strip())
+    match = None if any(map(hidden, raw)) else PHONE.fullmatch(clean(raw).strip())      # hidden marks can change the order digits are seen in
     return "+91" + re.sub(r"[ -]", "", match.group(1)) if match else None
 
 
@@ -64,13 +63,13 @@ def pasted(text: str) -> tuple[list[dict], list[str]]:
     """One place on each line: a name and a number, either first. `shown` is the number as it was read, for the user to check.
     Also returns every line with a number that is not plainly one of the accepted forms."""
     found, unread = {}, []
-    for row in HIDDEN.sub("", text).splitlines():
-        if len(re.findall(r"\d", row)) < 5:
+    for row in text.splitlines():
+        line = re.sub(r"^\s*[0-9]{1,2}[.)]\s+", "", clean(row))
+        if len(re.findall(r"\d", line)) < 5:
             continue
-        line = re.sub(r"^\s*[0-9]{1,2}[.)]\s+", "", row)
         reads = [m for m in PHONE.finditer(line) if not re.search(r"[\d+][^\w+]*$", line[:m.start()]) and not re.search(r"[\d+]", line[m.end():])]
         before = line[:reads[0].start()] if len(reads) == 1 else ""
-        if len(reads) != 1 or "+" in before or re.search(r"\d{4}|\w$", before) or re.match(r"\w", line[reads[0].end():]):
+        if any(map(hidden, row)) or len(reads) != 1 or "+" in before or re.search(r"\d{4}|\w$", before) or re.match(r"\w", line[reads[0].end():]):
             unread.append(row.strip())
             continue
         ten = re.sub(r"[ -]", "", reads[0].group(1))
@@ -114,6 +113,7 @@ def wanted(want: str) -> tuple[tuple, tuple, tuple, bool]:
 
 def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, today: date | None = None) -> list[dict]:
     """Best match first, never more than ten. Raises NeedMore with a sentence for the user."""
+    want, area = clean(want), clean(area)
     if EMERGENCY.search(want):
         raise NeedMore(REFUSALS["emergency"])
     if about_medicine(want) or NEVER.search(want):

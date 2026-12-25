@@ -57,9 +57,19 @@ MEDICINE = re.compile(DRUGS + r"\bmedicines?\b|\bpharmac|\bchemists?\b|medical (
                       r"\bdawa(?:i|yi|iyan)?\b|दवा|मेडिकल|गोलियाँ|इंजेक्शन|మందులు|మెడికల్|ఫార్మసీ|టాబ్లెట్లు|ఇంజెక్షన్", re.I)
 
 
+def hidden(c: str) -> bool:
+    """Characters nobody sees: zero width, text direction, variation selectors."""
+    return unicodedata.category(c) == "Cf" or "\ufe00" <= c <= "\ufe0f" or "\U000e0100" <= c <= "\U000e01ef" or c == "\u034f"
+
+
+def clean(text: str, keep: str = "") -> str:
+    """What anyone types or pastes goes through this first. `keep`: joiners that Hindi and Telugu spelling needs."""
+    return "".join(c for c in unicodedata.normalize("NFKC", text) if c in keep or not hidden(c))
+
+
 def about_medicine(text: str) -> bool:
-    """Also when the name is stuck to a dose or full of dots: "Dolo650", "dolo-650"."""
-    text = "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf" and not "\ufe00" <= c <= "\ufe0f" and c != "\u034f")
+    """Checked against a list of words, also when a name is stuck to a dose or spelled with dots: "Dolo650", "d.o.l.o". It can miss names."""
+    text = clean(text)
 
     def plain(gap: str) -> str:
         """Punctuation turned into `gap`, letters split from digits, and single letters in a row joined."""
@@ -76,6 +86,7 @@ class NeedMore(ValueError):
 
 async def make_brief(client, request: str) -> tuple[Brief, list[dict]]:
     """The brief, and what we left out of it with the reason."""
+    request = clean(request, keep="\u200c\u200d")
     if about_medicine(request):
         raise NeedMore(REFUSALS["medicine"])
     raw = await client.chat([dict(role="system", content=PROMPT), dict(role="user", content=request)], schema=SCHEMA, temperature=0, max_tokens=2500)
