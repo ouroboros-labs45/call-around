@@ -66,7 +66,7 @@ The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/),
 These are rules in code, with tests:
 
 - The first sentence says it is an AI and that the call is recorded. Practice calls leave that out, because the other side already knows: it is an AI too, or a person who has just read it on the page above the button that takes the call. Every call the app makes today is one of these. In code, the full opening is what you get unless a call is marked as practice.
-- Asked who is calling, whether it is a robot or a real person, or whether the call is recorded, it answers truthfully with a fixed sentence, whatever the model wrote. The questions are recognised by a list of phrases and by a model, so an unusual wording can be missed.
+- Asked who or what is calling, or whether the call is recorded, it says one fixed sentence: that it is an AI assistant, for whom, and that the call is recorded. It does so if either the model that takes notes or a list of phrases sees the question. A wording that both miss would go unanswered.
 - You see and can change everything it will ask and may say about you, before any call.
 - The part that makes the calls is never given your upper price limit. What you write about yourself is told without any sentence that has to do with money, and you see what was left out.
 - An extra charge is added to the price only if it is for the same thing, such as a monthly charge on a monthly rent. If its amount is not clear, the offer is shown as "Not promised".
