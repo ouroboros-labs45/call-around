@@ -427,6 +427,13 @@ async def call_decline(token: str):
     return dict(ok=True)
 
 
+@door.post("/c/{token}/hangup")
+async def call_hangup(token: str, seat: str = ""):
+    if line := links.get(token):
+        line.hang_up(seat)
+    return dict(ok=True)
+
+
 @door.websocket("/c/{token}/ws")
 async def call_socket(socket: WebSocket, token: str, seat: str = ""):
     """`seat` is made by the page that picked up: only that page may come back after a dropped connection."""

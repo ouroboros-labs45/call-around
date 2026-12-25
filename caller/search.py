@@ -13,6 +13,7 @@ from .answer import answer, money, rank
 from .board import Quote
 from .brief import NeedMore, plan
 from .lines import LANGUAGES
+from .money import reveals
 from .person import LONGEST, PICK_UP, PersonLine
 from .practice import OWNERS, PracticePlace
 
@@ -84,6 +85,10 @@ class Search:
     def busy(self) -> bool:
         return bool(self.hunt and self.hunt.task and not self.hunt.task.done())
 
+    def check_names(self, names: list[str]) -> None:
+        if any(reveals(n, self.brief.limit) for n in names):
+            raise NeedMore("A name has your private upper limit in it, and the person would see it.")
+
     def _hunt(self, client, brief: Brief, target: int | None) -> hunts.Hunt:
         hunt = self.hunt = hunts.Hunt(client, brief)
         self.rounds.append(dict(id=hunt.id, target=target, at=time.time(), done=False, calls={}, results=[], facts={}, quotes={}))
@@ -100,6 +105,7 @@ class Search:
         self.rounds[-1]["calls"][place.id] = dict(id=place.id, name=place.name, lang=place.lang, language=LANGUAGES[place.lang], kind=kind, state="ringing", outcome=None, lines=[], partial="", facts={}, **more)
 
     def start(self, client, practice: list[str], people: list[dict]) -> None:
+        self.check_names([p["name"] for p in people])
         hunt = self._hunt(client, self.brief, None)
         for who in self.practice:
             if who.place.id in practice:
@@ -114,11 +120,13 @@ class Search:
         chosen = [k for k in known if k in places and self.can_ring_back(k)]
         if not chosen:
             raise NeedMore("None of these places can be rung back.")
+        b = self.brief
         cheapest = min(r["to_compare"] for r in self.results() if r["place"]["id"] in chosen)
         if not 0 < target < cheapest:
-            raise NeedMore(f"Your new target has to be below {money(self.brief, cheapest)}.")
-        b = self.brief
-        hunt = self._hunt(client, replace(b, budget=target, limit=max(b.limit or 0, b.budget or 0) or None, bargain=True), target)
+            raise NeedMore(f"Your new target has to be below {money(b, cheapest)}.")
+        if b.limit and target >= b.limit:            # the target is said on the call, the limit never is
+            raise NeedMore("Your new target has to be below your upper limit, which stays private.")
+        hunt = self._hunt(client, replace(b, budget=target, bargain=True), target)
         practice = {p.place.id: p for p in self.practice}
         for key in chosen:
             old = known[key]

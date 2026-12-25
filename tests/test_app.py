@@ -14,9 +14,10 @@ from caller import person
 from caller import search as searches
 from caller.agent import Call, Place, Question
 from caller.answer import answer, rank, row
-from caller.board import Board
+from caller.board import Board, Quote
 from caller.brief import NeedMore, draft, finish, same_name
 from caller.examples import PG
+from caller.money import reveals
 from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
@@ -79,7 +80,7 @@ class Ear:
 
     async def feed(self, pcm):
         text = pcm.decode()
-        await self.queue.put(dict(event="transcript.final", text=text, words=[]))
+        await self.queue.put(dict(event="transcript.partial" if text[0] == "~" else "transcript.final", text=text.strip("~"), words=[]))
 
     async def events(self):
         while True:
@@ -368,38 +369,157 @@ def test_a_connection_lost_in_the_middle_of_our_line_is_not_the_end():
 BOOKING = "Booking और payment मैं नहीं कर सकती, वो ख़ुद देखेंगे। तो food मिलाकर ₹7,800 महीना, पक्का ना?"
 
 
-@pytest.mark.parametrize("ours, heard, ends, theirs", [      # heard on a loudspeaker without echo cancelling, 25 December
-    ("तो food मिलाकर ₹8,200 महीना final मान लूँ?", "मिलाकर ₹8200 महीना final मान लूँ? हाँ, ₹7800 final है।", 3.0, "हाँ, ₹7800 final है।"),
-    ("Rahul के लिए पूछ रही हूँ। और महीने का कितना है?", "राहुल के लिए पूछ रही हूँ और महीने का कितना है? 8500 महीना है।", 5.3, "8500 महीना है।"),
-    (BOOKING, "और payment मैं नहीं कर सकती हूं", 9.0, "हूं"),
-    ("तो ₹8,200 महीना final मान लूँ?", "8200 महीना final मान लो", 0.0, "8200 महीना final मान लो"),                # they repeat us after we stopped
-    ("How much in total?", "1100 in total", 4.0, "1100 in total"),
-])
-def test_our_own_voice_is_taken_out_of_what_they_said(ours, heard, ends, theirs):
-    line = person.PersonLine(None, Place("you", "You", "hi-IN"))
-    line.saying, line.quiet_from = ours, ends - person.TRAIL
-    words = [dict(text=w, start=0.5 * n, end=0.5 * n + 0.4) for n, w in enumerate(heard.split())]
-    text, left = line._theirs(heard, words)
-    assert text == theirs and len(left) == len(theirs.split())
+OPEN = "नमस्ते जी, Rahul के लिए Ameerpet में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। आपके यहाँ मिल जाएगा?"
+HIGH = "अरे, ये तो थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?"
+FINAL = "तो food मिलाकर ₹8,200 महीना final मान लूँ?"
+FIXED = "So that's 1500 rupees. Fixed?"
 
 
-@pytest.mark.parametrize("ours, heard, theirs", [            # the same, when the word times are of no use
-    ("नमस्ते जी, Rahul के लिए Ameerpet में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। आपके यहाँ मिल जाएगा?",
-     "नमस्ते जी, राहुल के लिए अमीरपेट में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ। Call record हो रही है, आपके यहाँ मिल जाएगा। नमस्ते, अरे वाह! अब AI phone करेगा?", "नमस्ते, अरे वाह! अब AI phone करेगा?"),
-    ("जी हाँ, AI ही हूँ, Rahul की तरफ़ से। इसमें food भी आ गया ना? बाकी और कोई charge तो नहीं?",
-     "जी हाँ, AIG में Rahul की तरफ से। बाकी और कोई charge तो नहीं? हाँ, खाना included है। बाकी कोई charge नहीं है।", "हाँ, खाना included है। बाकी कोई charge नहीं है।"),
-    ("अरे, ये तो थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?",
-     "थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7500 महीना का था। इतने में कर दीजिए ना। अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।", "अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।"),
-    ("तो food मिलाकर ₹8,200 महीना final मान लूँ?", "मिलाकर ₹8200 महीना final मान लूँ? हाँ, ₹8200 final है।", "हाँ, ₹8200 final है।"),
-    ("तो food मिलाकर ₹8,200 महीना final मान लूँ?", "नहीं भाई, 8500 महीना", "नहीं भाई, 8500 महीना"),
-])
-def test_with_a_loudspeaker_our_whole_line_is_taken_out(ours, heard, theirs):
+def without_echo(ours, heard, echo):
     line = person.PersonLine(None, Place("you", "You", "hi-IN"))
-    line.saying, line.echoing, line.quiet_from = ours, True, 0.0
-    assert line._theirs(heard, [dict(text=w, start=99, end=99) for w in heard.split()])[0] == theirs
-    assert line._theirs(heard, [])[0] == theirs
-    line.echoing = False
-    assert line._theirs(heard, [dict(text=w, start=99, end=99) for w in heard.split()])[0] == heard, "earphones: nothing to take out"
+    line.saying, line.echo = ours, person.tokens(echo)
+    text, left = line._theirs(heard, [dict(text=w, start=0, end=0) for w in heard.split()])
+    assert len(left) == len(text.split())
+    return text
+
+
+@pytest.mark.parametrize("ours, echo, theirs", [      # heard on a loudspeaker without echo cancelling, 25 December
+    (OPEN, "नमस्ते जी, राहुल के लिए अमीरपेट में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ। Call record हो रही है, आपके यहाँ मिल जाएगा।", "नमस्ते, अरे वाह! अब AI phone करेगा?"),
+    ("जी हाँ, AI ही हूँ, Rahul की तरफ़ से। इसमें food भी आ गया ना? बाकी और कोई charge तो नहीं?", "जी हाँ, AIG में Rahul की तरफ से। बाकी और कोई charge तो नहीं?", "हाँ, खाना included है। बाकी कोई charge नहीं है।"),
+    (HIGH, "थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7500 महीना का था। इतने में कर दीजिए ना।", "अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।"),
+    (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", "हाँ, ₹7800 final है।"),
+    (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", "नहीं, ₹8200 नहीं"),
+    (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", ""),
+    (FIXED, "So that's 1500 rupees. Fixed?", "No, 1500 rupees is too much"),
+])
+def test_our_own_voice_is_taken_out_of_what_they_said(ours, echo, theirs):
+    while_speaking = " ".join(echo.split()[:-2])
+    assert without_echo(ours, f"{echo} {theirs}".strip(), while_speaking) == theirs
+
+
+@pytest.mark.parametrize("theirs", ["No, 1500 rupees is too much", "No, 1500 rupees", "1500 rupees is too much", "Yes, 1500 fixed", "So 1500 is too much"])
+@pytest.mark.parametrize("echo", ["", "So that's 1500 rupees", "1500 rupees", "So that's 1500 rupees. Fixed?"])
+def test_their_no_and_their_amount_are_never_taken_out(theirs, echo):
+    """Said on its own, even if we had heard ourselves just before."""
+    left = without_echo(FIXED, theirs, echo)
+    assert "1500" in left and ("No" in left) == ("No" in theirs)
+
+
+def test_only_our_own_words_with_nothing_added_are_not_a_yes():
+    """It could be them repeating us, but also just the loudspeaker. It must not count as agreeing, so we wait and ask again."""
+    assert without_echo(FIXED, "1500 rupees fixed", "1500 rupees") == ""
+
+
+def test_an_echo_cut_short_by_them_keeps_their_words():
+    assert without_echo(HIGH, "अरे ये तो थोड़ा ज़्यादा है नहीं भाई 7500 में नहीं होगा", "अरे ये तो थोड़ा ज़्यादा") == "है नहीं भाई 7500 में नहीं होगा"
+    assert without_echo(HIGH, "अरे ये तो थोड़ा नहीं भाई", "अरे ये तो थोड़ा नहीं") == "नहीं भाई"
+
+
+@pytest.mark.parametrize("way", ["₹1500.00", "Rs 1,500/-", "1 500", "1500.50", "15 hundred", "fifteen hundred", "1.5k", "one thousand five hundred", "one five zero zero", "पंद्रह सौ", "डेढ़ हज़ार", "एक हज़ार पाँच सौ", "పదిహేను వందలు", "१५००", "pandrah sau", "0.015 lakh"])
+def test_the_private_limit_is_refused_in_any_form(way):
+    async def go(**change):
+        client = Pretend()
+        return await finish(client, (await draft(client, ASKED)) | dict(limit=1500) | change)
+    for change in (dict(about=f"They have {way} set aside."), dict(want=f"Stitching of 2 blouses for {way}"), dict(questions=[f"Is {way} fine?"]), dict(basics=[dict(label="Money", ask="?", answer=way)])):
+        with pytest.raises(NeedMore, match="private"):
+            asyncio.run(go(**change))
+    brief, left_out = asyncio.run(go(about="They can stretch a little."))
+    assert not brief.about and "hint" in left_out[0]["why"]
+    c = Call(Fake(), brief, Place("a", "A", "en-IN"), Board())
+    assert not c.may_say(f"They have {way}.") and c.may_say("They need it by Friday.")
+
+
+def test_ordinary_numbers_are_not_mistaken_for_the_limit():
+    assert not any(reveals(t, 1500) for t in ("by the 15th", "15 January at 5 pm", "a 1.5 tonne AC", "150 people", "₹1,200", "15000", "2 blouses", "class 9, 3 days a week", None or ""))
+
+
+def test_a_line_with_the_limit_in_it_is_never_said():
+    c = Call(Fake(), replace(PG.brief, limit=8000), Place("a", "A", "en-IN"), Board())
+    say = c._say("price", prefix=("They can pay eight thousand.", ""))
+    assert "eight" not in say.text and "AI" not in say.text and c.dropped
+    assert "8,000" in c._say("rival", amount=8000, rival=Quote("b", "B", 8000, ("food",), True, "8000", 1, None)).text, "another place's real price is not a secret"
+
+
+def test_ringing_back_never_says_the_limit():
+    async def go():
+        client = Pretend()
+        s = await with_people(client, Phone("Yes, I can", "1500", "nothing else, lining is included", "no, 1500", "yes, 1500 is final", "yes", "yes"))
+        s.brief = replace(s.brief, limit=1300)
+        for target in (1300, 1400):
+            with pytest.raises(NeedMore, match="private") as error:
+                s.again(client, target, ["link1"])
+            assert "1,300" not in str(error.value)
+        assert len(s.rounds) == 1 and "1,300" not in s.summary() and "limit" in s.best()["detail"]
+        s.again(client, 1250, ["link1"])
+        assert s.hunt.brief.limit == 1300
+        with pytest.raises(NeedMore, match="private"):
+            s.start(client, [], [dict(name="Meena 1300", lang="en-IN")])
+    asyncio.run(go())
+
+
+def waiting_link(client=None):
+    line = person.PersonLine(type("H", (), {"client": client or Pretend(), "tell": lambda *_, **__: None})(), Place("you", "You", "en-IN"))
+    line.taken, line.seat = True, "aaaaaaaa"
+    return line
+
+
+def test_a_second_drop_gets_its_own_time_to_come_back(monkeypatch):
+    monkeypatch.setattr(person, "COME_BACK", 0.2)
+
+    async def go():
+        line = waiting_link()
+        for _ in range(2):
+            phone = Phone()
+            phone.inbox.put_nowait(DROP)
+            await line.serve(phone)
+            await asyncio.sleep(0.12)
+            assert not line.gone.is_set()
+        await asyncio.sleep(0.15)
+        assert line.why_gone == "The connection dropped" and line.gone.is_set()
+    asyncio.run(go())
+
+
+def test_hanging_up_works_while_the_connection_is_down():
+    async def go():
+        line = waiting_link()
+        phone = Phone()
+        phone.inbox.put_nowait(DROP)
+        await line.serve(phone)
+        line.hang_up("bbbbbbbb")
+        assert not line.gone.is_set(), "only the page that took the call may end it"
+        line.hang_up("aaaaaaaa")
+        assert line.why_gone == "They hung up"
+        late = Phone()
+        await asyncio.wait_for(line.serve(late), 1)
+        assert late.closed and not line.here.is_set(), "a late reconnect starts nothing"
+    asyncio.run(go())
+
+
+class Slow(Pretend):
+    async def chat(self, messages, schema=None, **more):
+        if "available" in (schema or {}).get("properties", {}):
+            await asyncio.sleep(30)
+        return await super().chat(messages, schema, **more)
+
+
+@pytest.mark.parametrize("client, answers", [(Pretend, ()), (Slow, ("Yes, I can",))], ids=["they talk without a pause", "a model is thinking"])
+def test_the_longest_call_ends_on_time(monkeypatch, client, answers):
+    monkeypatch.setattr(person, "LONGEST", 0.5)
+    phone = Phone(*answers)
+
+    async def talk():
+        while not answers:
+            phone.inbox.put_nowait(dict(type="websocket.receive", bytes=b"~and then I told them"))
+            await asyncio.sleep(0.02)
+
+    async def go():
+        talking, began = asyncio.create_task(talk()), asyncio.get_running_loop().time()
+        s = await with_people(client(), phone)
+        talking.cancel()
+        assert asyncio.get_running_loop().time() - began < 3
+        return s
+    s = asyncio.run(go())
+    assert "time limit" in s.rounds[0]["calls"]["link1"]["outcome"] and phone.closed
 
 
 def test_only_their_own_words_interrupt_us():

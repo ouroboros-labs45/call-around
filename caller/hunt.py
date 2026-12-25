@@ -213,6 +213,22 @@ class Hunt:
                 r["quote"]["clip"] = self.clip(r["quote"]["clip"])
         return dict(results=results, answer=answer(self.brief, results), moment=moment, spent=round(self.client.spent, 2))
 
+    async def _think(self, line, work):
+        """Work out what to say, but no longer than the call itself lasts."""
+        gone = getattr(line, "gone", None)
+        if gone is None:
+            return await work
+        thinking, left = asyncio.ensure_future(work), asyncio.ensure_future(gone.wait())
+        try:
+            await asyncio.wait({thinking, left}, return_when=asyncio.FIRST_COMPLETED)
+            if thinking.done():
+                return thinking.result()
+            raise ConnectionError(line.why_gone)
+        finally:
+            left.cancel()
+            if not thinking.done():
+                thinking.cancel()
+
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
         call = self.calls[place.id] = Call(self.client, self.brief, place, board)
@@ -235,7 +251,7 @@ class Hunt:
                 if words:
                     self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
                 quotes = len(board.quotes)
-                say = await call.hear(words, clip, line.timing)
+                say = await self._think(line, call.hear(words, clip, line.timing))
                 if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
                     self.tell("gloss", place.id, n=n - 1, en=english)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None

@@ -116,7 +116,8 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
     if brief.budget and best["to_compare"] > (brief.limit or brief.budget):
-        detail.append(f"That is over your {'limit' if brief.limit else 'budget'} of {money(brief, brief.limit or brief.budget)}.")
+        # the limit itself is private, and this text can be copied and sent
+        detail.append("That is over your upper limit." if brief.limit else f"That is over your budget of {money(brief, brief.budget)}.")
     return dict(title=title + ("" if title.endswith(".") else "."), detail=" ".join(detail), place=best["place"]["id"])
 
 

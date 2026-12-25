@@ -47,7 +47,8 @@ def _english(match: re.Match) -> str:
 def _plain(text: str) -> str:
     text = unicodedata.normalize("NFC", text).replace("ज़", "ज़").replace("ढ़", "ढ़")
     text = "".join(str(unicodedata.digit(c)) if c.isdigit() and unicodedata.digit(c, None) is not None else c for c in text)
-    return SPOKEN.sub(_english, re.sub(r"(?<=\d),(?=\d)", "", text))
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    return SPOKEN.sub(_english, re.sub(r"(?<![\d.])(\d+)\.0{1,2}(?![\d.])", r"\1", text))      # "1500.00" is 1500
 
 
 def numbers(text: str) -> set[int]:
@@ -66,6 +67,61 @@ def numbers(text: str) -> set[int]:
     rest = AMOUNT.sub(take, PHONE.sub(" ", PERCENT.sub(" ", _plain(text))))
     found.update(int(n) for n in re.findall(r"(?<!\d)(?<!\d\.)\d+(?!\d|\.\d)", rest))
     return found
+
+
+DIGIT = {**VALUE, **SMALL, "double": None, "ज़ीरो": 0, "जीरो": 0, "జీరో": 0, "o": 0, "oh": 0, **{w: n for n, ws in enumerate("ek/do dho/teen tin/char chaar/paanch panch/chhe cheh chah/saat sat/aath aat/nau/das/gyarah/barah".split("/"), 1) for w in ws.split()},
+         "pandrah": 15, "bees": 20, "pachees": 25, "pacchis": 25, "tees": 30, "pachaas": 50, "pachas": 50, "पच्चीस": 25, "पचास": 50}
+SCALE = {"k": 1000, "thousand": 1000, "hazar": 1000, "hazaar": 1000, "हज़ार": 1000, "हजार": 1000, "వేలు": 1000, "వేల": 1000, "వెయ్యి": 1000, "hundred": 100, "sau": 100, "सौ": 100, "వందలు": 100, "వందల": 100, "వంద": 100,
+         "lakh": 100000, "lac": 100000, "लाख": 100000, "లక్ష": 100000, "లక్షల": 100000}
+
+
+def reveals(text: str, private: int | None) -> bool:
+    """Is this amount in the text, in any way we know of writing it? Says yes when unsure: used to keep something from being said."""
+    if not private:
+        return False
+    plain = _plain(text).lower()
+    if private in numbers(text) or private in numbers(plain):
+        return True
+    for run in re.findall(r"\d+(?:[\s,.'’_*/-]+\d+)*", plain):           # "1 500", "1.500", "15-00", "1500.50"
+        digits, parts = re.sub(r"\D", "", run), [int(float(x)) for x in re.findall(r"\d+(?:\.\d+)?", run)]
+        if digits == str(private) or private in parts or re.fullmatch(rf"{private}0{{1,2}}", digits) and "." in run:
+            return True
+    words = re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+(?:[\u0900-\u0d7f]+)*", plain)
+    words = re.findall(r"\d+(?:\.\d+)?|[^\s\d,.;:!?।()\"'₹/_-]+", plain) or words
+    total, part, string, some = 0.0, None, "", False
+    for w in [*words, ""]:                                            # "15 hundred", "fifteen zero zero", "एक हज़ार पाँच सौ", "1.5 thousand"
+        value = float(w) if w[:1].isdigit() else FIXED.get(w, DIGIT.get(w, -1))
+        if w in SCALE:
+            total, part, some = total + (1 if part is None else part) * SCALE[w], None, True
+        elif value is None or w in ("and", "और", "మరియు"):
+            continue
+        elif value >= 0:
+            string += str(int(value))
+            part = value if part is None else part + value
+        elif w in PART:
+            part = PART[w] + (part or 0)
+        else:
+            if some and round(total + (part or 0)) == private or string == str(private):
+                return True
+            total, part, string, some = 0.0, None, "", False
+        if some and round(total + (part or 0)) == private or string == str(private):
+            return True
+    return False
+
+
+def extra_cost(text: str | None) -> int:
+    """Rupees they put on "other charges". "delivery 40" is 40; "2 coats, 300 extra" is 300; "after 10 km" and "15 per km" are not totals."""
+    total = 0
+    for part in re.split(r"[;+]|,(?!\d)|\band\b", PERCENT.sub(" ", _plain(text or ""))):
+        for m in re.finditer(rf"({RUPEE}\s*)?(?<![\d.])(\d+)(?![\d.]|(?:st|nd|rd|th)\b)(\s*(?:/-|{RUPEE}))?", part, re.I):
+            before, after, money = part[:m.start()], part[m.end():], bool(m[1] or m[3])
+            if re.match(r"\s*(?:per|a|an|each|/)\s*(?:km|kms|kilometres?|hours?|hrs?|minutes?|units?|kg|sq)\b", after, re.I):
+                continue
+            if not money and (int(m[2]) < 5 or re.match(r"\s*(?:-\s*)?(?:days?|weeks?|months?|years?|hours?|hrs?|min(?:ute)?s?|km|kms|kg|litres?|floors?|people|persons?|am|pm|o'clock|inch|feet|pieces?|visits?|times)\b", after, re.I)
+                              or re.search(r"\b(?:floor|after|within|by|before|above|beyond|no\.?)\s*$", before, re.I)):
+                continue
+            total += int(m[2])
+    return total
 
 
 def percents(text: str) -> set[float]:
