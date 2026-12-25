@@ -4,7 +4,7 @@ import { openMic, Speaker } from "./mic.js";
 const main = document.getElementById("main"), base = location.pathname.replace(/\/$/, "");
 const seat = (() => { try { return sessionStorage[base] ||= crypto.randomUUID(); } catch { return crypto.randomUUID?.() || String(Math.random()) + Math.random(); } })();
 const LANGS = { "hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "English" };
-let info, mic, speaker, socket, over = false, tries = 0, timer, awake;
+let info, mic, speaker, socket, over = false, ending = false, tries = 0, timer, awake;
 
 const page = (...kids) => main.replaceChildren(...kids.flat().filter(Boolean));
 const closed = (title, text) => page(h("h1", {}, title), h("p", { class: "mute" }, text));
@@ -57,10 +57,10 @@ function connect() {
     const m = JSON.parse(event.data);
     if (m.type === "say") { speaker.hush(); words.replaceChildren(h("p", { class: "small mute" }, "The AI is saying"), h("p", { lang: info.lang, style: "font-size:1.15rem" }, m.text)); }
     if (m.type === "hush") speaker.hush();
-    if (m.type === "ended") setTimeout(() => end("Call over", "Thank you. You can close this page."), Math.max(0, (speaker.at - mic.ctx.currentTime) * 1000));
+    if (m.type === "ended") { ending = true; setTimeout(() => end("Call over", "Thank you. You can close this page."), Math.max(0, (speaker.at - mic.ctx.currentTime) * 1000)); }
   };
   mine.onclose = event => {
-    if (over || socket !== mine) return;
+    if (over || ending || socket !== mine) return;
     if (event.code === 4404) return end("Call over", "You can close this page.");
     if (++tries > 8) return end("The connection was lost", "Check your internet connection. If the call is still open, reload this page to join again.");
     state.textContent = "Connection lost. Trying again…"; speaker.hush();

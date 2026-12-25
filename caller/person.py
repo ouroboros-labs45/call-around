@@ -6,10 +6,13 @@ import time
 import wave
 from pathlib import Path
 
+from starlette.websockets import WebSocketDisconnect
+
 from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
 
+CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
 COME_BACK = 25           # seconds a dropped connection may take to return
 LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
@@ -82,7 +85,7 @@ class PersonLine:
         if old:
             try:
                 await old.close()
-            except RuntimeError:
+            except CLOSED:
                 pass
         hung_up = False
         try:
@@ -155,7 +158,7 @@ class PersonLine:
         if self.socket:
             try:
                 await self.socket.send_text(json.dumps(message, ensure_ascii=False))
-            except RuntimeError:
+            except CLOSED:
                 pass
 
     async def say(self, text: str) -> str | None:
@@ -201,7 +204,7 @@ class PersonLine:
                     started = time.monotonic()
                 sent += len(pcm)
                 self.ends_at = started + sent / 2 / RATE
-        except RuntimeError as error:
+        except CLOSED as error:
             if "Sarvam" in str(error):
                 raise
             async for pcm in voice:          # keep the rest of the line for when they are back
@@ -265,5 +268,5 @@ class PersonLine:
             await self.send(type="ended")
             try:
                 await self.socket.close()
-            except RuntimeError:
+            except CLOSED:
                 pass

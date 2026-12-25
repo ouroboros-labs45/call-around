@@ -94,7 +94,7 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         title = "No one said yes." if not good else f"{_names(good)} said yes." if main.kind == "yes_no" else f"{_names(good)} answered."
         return dict(title=title, detail=" ".join([main.ask["en-IN"], *said]), place=good[0]["place"]["id"] if good else None)
     if not clear:
-        return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but would not name a price on the phone.", place=None)
+        return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but there is no price from the call.", place=None)
     best = clear[0]
     name, detail = best["place"]["name"], []
     price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}"
