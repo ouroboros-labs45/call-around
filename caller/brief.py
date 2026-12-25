@@ -1,6 +1,7 @@
 """Turn one spoken or typed request into what every call needs, and show it before anyone is called."""
 import json
 import re
+import unicodedata
 
 from .agent import Brief, Item, Question
 from .lines import covers_text, line, price_text, unsafe, CAN_YOU, HOW_MUCH, together
@@ -45,8 +46,38 @@ REFUSALS = {
     "harmful": "It can't help with that one.",
     "not_a_phone_task": "Tell me something you would phone a few places about, like a repair, a room or a cake.",
 }
-MEDICINE = re.compile(r"\bmedicines?\b|\bpharmac|\bchemist\b|medical (?:shop|store)|\bparacetamol\b|\binsulin\b|\bantibiotic|\bcough syrup\b|\b(?:tablets|capsules|injections?)\b|\d\s*mg\b|"
-                      r"\bdawai?\b|दवा|मेडिकल|गोलियाँ|इंजेक्शन|మందులు|మెడికల్|ఫార్మసీ|టాబ్లెట్లు|ఇంజెక్షన్", re.I)
+# Common names in India. No list is complete: the model is also asked, and the place search never holds pharmacies.
+DRUGS = (r"\b(?:ibuprofen|brufen|crocin|dolo|calpol|combiflam|aspirin|ecosprin|disprin|diclofenac|voveran|aceclofenac|nimesulide|tramadol|morphine|codeine|"
+         r"augmentin|azithral|azee|cefixime|cephalexin|doxycycline|metronidazole|flagyl|norflox|cetirizine|levocetirizine|montelukast|allegra|avil|benadryl|"
+         r"metformin|glimepiride|glycomet|januvia|ozempic|thyronorm|thyroxine|eltroxin|telma|ramipril|enalapril|clopidogrel|warfarin|heparin|lasix|furosemide|"
+         r"ranitidine|digene|gelusil|eno|omez|pan ?d|ondansetron|loperamide|ors|electral|prednisolone|dexamethasone|betadine|salbutamol|asthalin|inhalers?|"
+         r"alprazolam|clonazepam|sertraline|fluoxetine|gabapentin|pregabalin|sildenafil|viagra|vaccines?|steroids?|drugs?|druggists?|"
+         r"\w+(?:cillin|mycin|floxacin|prazole|sartan|vastatin|dipine|olol|azepam|conazole|mectin))\b|")
+MEDICINE = re.compile(DRUGS + r"\bmedicines?\b|\bpharmac|\bchemists?\b|medical (?:shop|store)|\bparacetamol\b|\binsulin\b|\bantibiotic|\bcough syrup\b|\btablets\b(?! (?:repair|screen|computer|cover))|\b(?:capsules|injections?)\b|\d\s*mg\b|"
+                      r"\bdawa(?:i|yi|iyan)?\b|दवा|मेडिकल|गोलियाँ|इंजेक्शन|మందులు|మెడికల్|ఫార్మసీ|టాబ్లెట్లు|ఇంజెక్షన్", re.I)
+
+
+def hidden(c: str) -> bool:
+    """Characters nobody sees: zero width, text direction, variation selectors."""
+    return unicodedata.category(c) == "Cf" or "\ufe00" <= c <= "\ufe0f" or "\U000e0100" <= c <= "\U000e01ef" or c == "\u034f"
+
+
+def clean(text: str, keep: str = "") -> str:
+    """What anyone types or pastes goes through this first. `keep`: joiners that Hindi and Telugu spelling needs."""
+    return "".join(c for c in unicodedata.normalize("NFKC", text) if c in keep or not hidden(c))
+
+
+def about_medicine(text: str) -> bool:
+    """Checked against a list of words, also when a name is stuck to a dose or spelled with dots: "Dolo650", "d.o.l.o". It can miss names."""
+    text = clean(text)
+
+    def plain(gap: str) -> str:
+        """Punctuation turned into `gap`, letters split from digits, and single letters in a row joined."""
+        bare = "".join(gap if unicodedata.category(c)[0] in "PS" else c for c in text)
+        bare = " ".join(re.sub(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])", " ", bare).split())
+        return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", bare, flags=re.I)
+
+    return any(MEDICINE.search(t) for t in (text, plain(" "), plain("")))
 
 
 class NeedMore(ValueError):
@@ -55,7 +86,8 @@ class NeedMore(ValueError):
 
 async def make_brief(client, request: str) -> tuple[Brief, list[dict]]:
     """The brief, and what we left out of it with the reason."""
-    if MEDICINE.search(request):
+    request = clean(request, keep="\u200c\u200d")
+    if about_medicine(request):
         raise NeedMore(REFUSALS["medicine"])
     raw = await client.chat([dict(role="system", content=PROMPT), dict(role="user", content=request)], schema=SCHEMA, temperature=0, max_tokens=2500)
     try:
@@ -81,7 +113,7 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     """Check everything the model wrote. Nothing it wrote is spoken unless it passes."""
     if got["refuse"] != "no":
         raise NeedMore(REFUSALS[got["refuse"]])
-    if MEDICINE.search(" ".join([got["want"], got["place_type"], *got["want_in"].values()])):
+    if about_medicine(" ".join([got["want"], got["place_type"], *got["want_in"].values()])):
         raise NeedMore(REFUSALS["medicine"])
     if not got["want"].strip():
         raise NeedMore("What do you need?")
