@@ -44,6 +44,7 @@ class PersonLine:
         self.speaking = self.over = self.talking = False
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
+        self.echoing = False                 # we heard our own line while saying it: their loudspeaker is on
         self.quiet_from = float("inf")       # the second of their sound at which our line had ended
         self.recording = bytearray()
         self.fed = 0                         # bytes sent so far: word times count from the start of the call
@@ -127,14 +128,19 @@ class PersonLine:
 
     def _theirs(self, text: str, words: list[dict]) -> tuple[str, list[dict]]:
         """What they said, without our own voice from their loudspeaker in front of it."""
-        if not words:
-            return ("", []) if self.speaking and self._new_words(text) == 0 else (text, words)
-        early = [w["text"] for w in words if w["start"] < self.quiet_from + TRAIL]
-        cut = own_words(early, self.saying)
-        if not cut:
-            return text, words
         plain = text.split()
-        return " ".join(plain[cut:] if len(plain) == len(words) else [w["text"] for w in words[cut:]]), words[cut:]
+        if self.echoing:                     # word times are too rough to tell where our line ends
+            early = plain
+        elif words:
+            early = [w["text"] for w in words if w["start"] < self.quiet_from + TRAIL]
+        else:
+            early = plain if self.speaking else []
+        cut = own_words(early, self.saying)
+        if self.echoing and cut and self._new_words(" ".join(plain[cut:])) == 0 and len(plain) - cut < 2:
+            cut = len(plain)                 # one last word of ours
+        if len(plain) == len(words):
+            return " ".join(plain[cut:]), words[cut:]
+        return " ".join(plain[cut:] if early is plain else [w["text"] for w in words[cut:]] if cut else plain), words[cut:]
 
     async def _read(self, ear) -> None:
         shift = self.before / 2 / RATE
@@ -142,6 +148,7 @@ class PersonLine:
             text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
                 if self.speaking and self._new_words(text) < 2:
+                    self.echoing |= len(tokens(text)) >= 3
                     continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
@@ -174,7 +181,7 @@ class PersonLine:
 
     async def say(self, text: str) -> str | None:
         self.interrupted.clear()
-        self.saying, self.quiet_from, sound = text, float("inf"), bytearray()
+        self.saying, self.quiet_from, self.echoing, sound = text, float("inf"), False, bytearray()
         voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()

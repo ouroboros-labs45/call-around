@@ -383,6 +383,25 @@ def test_our_own_voice_is_taken_out_of_what_they_said(ours, heard, ends, theirs)
     assert text == theirs and len(left) == len(theirs.split())
 
 
+@pytest.mark.parametrize("ours, heard, theirs", [            # the same, when the word times are of no use
+    ("नमस्ते जी, Rahul के लिए Ameerpet में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। आपके यहाँ मिल जाएगा?",
+     "नमस्ते जी, राहुल के लिए अमीरपेट में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ। Call record हो रही है, आपके यहाँ मिल जाएगा। नमस्ते, अरे वाह! अब AI phone करेगा?", "नमस्ते, अरे वाह! अब AI phone करेगा?"),
+    ("जी हाँ, AI ही हूँ, Rahul की तरफ़ से। इसमें food भी आ गया ना? बाकी और कोई charge तो नहीं?",
+     "जी हाँ, AIG में Rahul की तरफ से। बाकी और कोई charge तो नहीं? हाँ, खाना included है। बाकी कोई charge नहीं है।", "हाँ, खाना included है। बाकी कोई charge नहीं है।"),
+    ("अरे, ये तो थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?",
+     "थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7500 महीना का था। इतने में कर दीजिए ना। अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।", "अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।"),
+    ("तो food मिलाकर ₹8,200 महीना final मान लूँ?", "मिलाकर ₹8200 महीना final मान लूँ? हाँ, ₹8200 final है।", "हाँ, ₹8200 final है।"),
+    ("तो food मिलाकर ₹8,200 महीना final मान लूँ?", "नहीं भाई, 8500 महीना", "नहीं भाई, 8500 महीना"),
+])
+def test_with_a_loudspeaker_our_whole_line_is_taken_out(ours, heard, theirs):
+    line = person.PersonLine(None, Place("you", "You", "hi-IN"))
+    line.saying, line.echoing, line.quiet_from = ours, True, 0.0
+    assert line._theirs(heard, [dict(text=w, start=99, end=99) for w in heard.split()])[0] == theirs
+    assert line._theirs(heard, [])[0] == theirs
+    line.echoing = False
+    assert line._theirs(heard, [dict(text=w, start=99, end=99) for w in heard.split()])[0] == heard, "earphones: nothing to take out"
+
+
 def test_only_their_own_words_interrupt_us():
     line = person.PersonLine(None, Place("you", "You", "hi-IN"))
     line.saying = BOOKING
