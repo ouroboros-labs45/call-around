@@ -105,11 +105,11 @@ input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); flex
 .drop { border-radius:4px; animation:drop 2.4s ease-out var(--ago,0ms) } .drop b { color:var(--accent-dark) } @keyframes drop { 0%,55% { background:var(--accent-soft); box-shadow:0 0 0 7px var(--accent-soft) } }
 .agreed { color:var(--accent-dark) } .used { font-size:.86rem; font-weight:500; color:var(--accent-dark) }
 .board { display:grid; gap:14px; margin-bottom:18px } .board .big { display:block; font-size:2.5rem; line-height:1.15; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-.02em }
-.board p > b { font-weight:500; margin-right:4px } .board p > .small { display:block } .board .grow > .small { min-height:1.45em }
+.lead { display:flex; justify-content:space-between; align-items:end; gap:12px } .lead > p { text-align:right; padding-bottom:5px; min-width:0 } .board p > b { font-weight:500; margin-right:4px } .board p > .small { display:block } .board .grow > .small { min-height:1.45em }
 .track { position:relative; height:50px; border-bottom:2px solid var(--line); margin-bottom:8px; transition:height .5s }
 .dot { position:absolute; translate:-50% 0; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:var(--card); border:1.5px solid #b9c0c7; color:var(--mute); font-size:.85rem; font-weight:600; line-height:1; transition:left 1s cubic-bezier(.3,.9,.4,1),bottom .5s,background .4s,color .4s }
 .dot::after { content:""; position:absolute; top:100%; left:50%; width:1.5px; height:6px; background:#b9c0c7 }
-.dot.best { background:var(--accent); border-color:var(--accent); color:#fff; z-index:1 }
+.dot.low { background:var(--accent); border-color:var(--accent); color:#fff; z-index:1 }
 .aim { position:absolute; bottom:-2px; top:0; border-left:2px dashed var(--accent) } .aim span { position:absolute; top:-6px; left:6px; font:500 .8rem/1.2 Hind,sans-serif; color:var(--accent-dark); white-space:nowrap } .aim.left span { left:auto; right:6px }
 .on::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-right:7px; vertical-align:1px; animation:beat 1.4s infinite } @keyframes beat { 50% { opacity:.3 } }
 .talk { display:grid; gap:10px; align-content:start; overflow-y:auto; padding:16px 0 }
@@ -138,11 +138,11 @@ dialog { border:0; border-radius:16px; padding:22px; max-width:min(420px,calc(10
 
 @media (max-width:819px) {
   .calls .one:not(.open) { display:none } .calls.reading .all { display:none }
-  .talk { max-height:none }
+  .talk { max-height:none } .calls.priced .all > .narrow { order:2 } .board { padding:14px 18px 10px; gap:10px } .top.act { grid-template-columns:minmax(0,1fr) auto; align-items:end } .top.act > * { grid-column:1/-1 } .top.act > p { grid-column:1 } .top.act > .acts { grid-column:2; grid-row:auto }
 }
 @media (min-width:640px) { .two { grid-template-columns:1fr 1fr } h1 { font-size:1.9rem } }
 @media (min-width:820px) {
-  .parts { gap:24px } .board { grid-template-columns:minmax(220px,auto) minmax(0,1fr); gap:44px; align-items:center; padding:20px 26px }
+  .parts { gap:24px } .lead { display:block } .lead > p { text-align:left; padding:0 } .board { grid-template-columns:minmax(220px,auto) minmax(0,1fr); gap:44px; align-items:center; padding:20px 26px }
   main { padding-top:36px !important; padding-bottom:64px !important }
   .wrap { padding:0 28px }
   .home.has { grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr); gap:48px; align-items:start } .home:not(.has) { max-width:720px; margin:5vh auto 0 }
