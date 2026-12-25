@@ -368,16 +368,16 @@ function roll() {
 
 // What is happening on a call, in a few words.
 const DOING = { open: "Saying hello", open_practice: "Saying hello", available: "Asking if they can", price: "Asking the price", covers: "Asking what it includes", item: "Asking what it includes", cost: "Asking about extras", charges: "Asking about extras", charge_amount: "Asking about extras", ask: "Asking your questions",
-  reason: "Bargaining", budget: "Asking for your target", best: "Bargaining", waive: "Asking to drop the extra", ease: "Bargaining", confirm: "Reading the price back", confirm_extra: "Reading the price back" };
+  reason: "Bargaining", budget: "Asking for your target", best: "Bargaining", waive: "Asking to drop the extra", ease: "Bargaining", confirm: "Reading the price back", confirm_extra: "Reading the price back", again: "Asking them to repeat", ai_reason: "Saying it is an AI", bye: "Saying goodbye", bye_none: "Saying goodbye", bye_stop: "Saying goodbye", bye_ai: "Saying goodbye" };
 function doing(c) {
   const l = c.lines.findLast(l => l.who === "us");
-  return !l ? null : l.rival ? `Telling them ${l.rival.amount_text.split(" ")[0]} was said elsewhere` : DOING[(l.move || "").split(":")[0]];
+  return !l ? null : l.rival ? `Mentioning another ${l.rival.amount_text.split(" ")[0]}` : DOING[(l.move || "").split(":")[0]];
 }
 
 // The lowest price so far, and where every place stands. Dots slide as prices come down.
 function board() {
   const big = h("b", { class: "big", "data-roll": "low" }), where = h("p", {}), news = h("p", { class: "small mute", role: "status" }), track = h("div", { class: "track", "aria-hidden": "true" }), aim = h("i", { class: "aim" }, h("span", {}));
-  const el = h("section", { class: "card board", hidden: true }, h("div", {}, h("p", { class: "small mute" }, "Lowest so far"), big, where), h("div", { class: "grow" }, track, news)), dots = new Map(), was = {};
+  const el = h("section", { class: "card board", hidden: true }, h("div", { class: "lead" }, h("div", {}, h("p", { class: "small mute" }, "Lowest so far"), big), where), h("div", { class: "grow" }, track, news)), dots = new Map(), was = {};
   const cost = c => c.facts.to_compare ?? c.facts.amount;
   let said = "";
   return { el, draw(calls, target) {
@@ -398,7 +398,7 @@ function board() {
       const at = x(cost(c)); let level = 0;
       while (taken.some(t => t.level === level && Math.abs(t.at - at) < 9)) level++;
       taken.push({ at, level });
-      dot.style.left = at + "%"; dot.style.bottom = 14 + level * 30 + "px"; dot.classList.toggle("best", c === best);
+      dot.style.left = at + "%"; dot.style.bottom = 14 + level * 30 + "px"; dot.classList.toggle("low", c === best);
     }
     track.style.height = 50 + Math.max(...taken.map(t => t.level)) * 30 + "px";
   } };
@@ -433,7 +433,7 @@ function showCalls(open, round) {
       calls.some(c => c.state === "ended") && h("a", { class: "button" + (left ? "" : " main"), href: `#/s/${id}/result` }, left ? "Result so far" : "See the result"),
       left > 0 && h("button", { type: "button", class: "danger", onclick: async e => { if (await sure("Stop all calls?", "What has been said so far is kept.", "Stop all")) { e.target.disabled = true; api(`searches/${id}/stop`, "POST", {}).catch(x => toast(x.message)); } } }, "Stop all")].filter(Boolean));
     if (!what || what.type === "search" || what.call.kind === "person") links.replaceChildren(...calls.filter(c => c.link && c.state === "waiting").map(linkBox));
-    lead.draw(calls, target);
+    lead.draw(calls, target); page.classList.toggle("priced", !lead.el.hidden);
     list.replaceChildren(...calls.map(c => {
       const text = c.state === "ended" ? ended(c.outcome) : c.state === "live" && doing(c) || STATE[c.state], cost = price(c, c.id), live = c.state === "live";
       if (cost && c.facts.amount < amounts[c.id]) dropped[c.id] = performance.now();
