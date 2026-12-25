@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from . import trust
 from .board import Board, Quote
 from .lines import CAN_YOU, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
-from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, said
+from .money import extra_cost, has_spelled_amount, is_price_of, is_range, numbers, percents, reveals, said
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
@@ -293,6 +293,12 @@ class Call:
         if move != "again":
             self.last_amount = amount
         full, english = f"{prefix[0]} {text}".strip(), f"{prefix[1]} {english}".strip()
+        limit, ours = self.brief.limit, {self.amount, rival and rival.amount}      # a price they or another place named is not a secret
+        if limit and limit not in ours and (reveals(full, limit) or reveals(english, limit)):
+            self.dropped.append("a line with the private upper limit in it")
+            safe = move if move in ("bye", "bye_none", "bye_stop", "bye_ai") else "ai_reason" if move == "open" else "best"
+            full, text, english = self._words(lang, safe), self._words(lang, safe), self._words("en-IN", safe)
+            move, moves, amount = safe, (safe,), None
         self.history.append(dict(who="us", text=full, move=move, moves=list(moves), line=text, **({"en": english} if lang != "en-IN" else {})))
         return Say(full, move, done, rival, english if lang != "en-IN" else None)
 
@@ -624,7 +630,7 @@ class Call:
 
     def may_say(self, text: str) -> bool:
         """The only free-written words we speak without showing them first must pass this."""
-        return not SELF.search(text) and unsafe(text, numbers(self.brief.told)) is None
+        return not SELF.search(text) and not reveals(text, self.brief.limit) and unsafe(text, numbers(self.brief.told)) is None
 
     # ---- choosing the next move ----------------------------------------
 

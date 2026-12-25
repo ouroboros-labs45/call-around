@@ -6,7 +6,7 @@ from dataclasses import replace
 
 from .agent import Brief, Item, Question
 from .lines import CAN_YOU, HOW_MUCH, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
-from .money import has_spelled_amount, numbers, said
+from .money import has_spelled_amount, numbers, reveals, said
 from .sounds import same_name
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -266,6 +266,10 @@ async def draft(client, request: str) -> dict:
     if not got["ask_price"]:
         covered_ = set()
     about = "" if ASKED.search(got["about"]) or re.search(r"bargain", got["about"], re.I) or not new(re.sub(r"\b(?:They|need|want|would|like)\b", "", got["about"]), covered_) else got["about"].strip()
+    if limit and budget and limit > budget:                     # never suggest a detail that gives the private limit away
+        about = "" if reveals(about, limit) or HINTS.search(about) else about
+        for key in ("must", "questions"):
+            got[key] = [x for x in got[key] if not reveals(x, limit)]
     return dict(
         want=_heading(got["want"].strip())[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
@@ -288,6 +292,8 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
         raise NeedMore("Give a target price too, below your upper limit.")
     if d["limit"] and d["limit"] <= d["budget"]:
         raise NeedMore("Your upper limit has to be more than your target price.")
+    if where := next((t for t in (*texts, d["area"], d["who"], *(b["label"] for b in basics)) if reveals(t, d["limit"])), None):
+        raise NeedMore(f"Your upper limit is private, but it is written in “{where[:60]}”. Take it out there first.")
     ask = dict(want_and_when=", ".join(x for x in (d["want"], d["when"]) if x)) | {k: d[k] for k in ("area", "must", "questions")}
     day = f'"{d["when"]}" comes first in both.' if d["when"] else "It has no day or date, so there is none in yours."
     return await _form(client, PHRASE.replace("{day}", day), json.dumps(ask, ensure_ascii=False), PHRASES, "I could not put that into Hindi and Telugu. Please say it more simply.", lambda new: _brief(d, basics, texts, new))
@@ -324,11 +330,21 @@ def _brief(d: dict, basics: list[dict], texts: list[str], new: dict) -> tuple[Br
     for label, text in [("About you", d["about"]), *((b["label"], b["answer"]) for b in basics)]:
         if not text:
             continue
-        if why := unsafe(text, numbers(request) - private):
+        why = unsafe(text, numbers(request) - private)
+        if d["limit"] and not why and HINTS.search(text):
+            why = "It would hint that you can pay more than your target."
+        if why:
             left_out.append(dict(label=label, why=why))
         else:
             told.append(text.rstrip(".") + "." if label == "About you" else f"{label}: {text}.")
-    return replace(brief, about=" ".join(told)), left_out
+    brief = replace(brief, about=" ".join(told))
+    spoken = [brief.want, brief.when, brief.area, brief.who, brief.told, *brief.want_in.values(), *brief.area_in.values(), *(s for i in brief.must_include for s in i.say.values()), *(s for q in brief.questions for s in q.ask.values())]
+    if any(reveals(text, brief.limit) for text in spoken):       # everything that can be said, in all three languages, once more at the end
+        raise NeedMore("Your upper limit came up in what would be said on the calls. Please put the details another way.")
+    return brief, left_out
+
+
+HINTS = re.compile(r"\bbudget\b|\blimit\b|\bmax(?:imum)?\b|\bstretch|\b(?:can|could|will|willing to|ready to|able to) (?:pay|spend|afford|go (?:up|higher))|\bat most\b|\bafford\b", re.I)
 
 
 async def make_brief(client, request: str) -> tuple[Brief, list[dict]]:

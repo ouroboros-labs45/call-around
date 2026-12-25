@@ -17,7 +17,7 @@ PICK_UP = 15 * 60        # seconds the link waits for someone
 COME_BACK = 25           # seconds a dropped connection may take to return
 LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
 QUIET = 12               # seconds without an answer before we ask again
-TRAIL = 0.6              # how long our voice may still be in their microphone after we have sent it
+TRAIL = 0.6              # how long after our line its last words may still be on their way back
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
 
 
@@ -44,8 +44,7 @@ class PersonLine:
         self.speaking = self.over = self.talking = False
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
-        self.echoing = False                 # we heard our own line while saying it: their loudspeaker is on
-        self.quiet_from = float("inf")       # the second of their sound at which our line had ended
+        self.echo: list[str] = []            # our own line as we heard it while still saying it: their loudspeaker is on
         self.recording = bytearray()
         self.fed = 0                         # bytes sent so far: word times count from the start of the call
         self.before = 0                      # bytes sent before the current transcription link
@@ -53,6 +52,8 @@ class PersonLine:
         self.timing: list[dict] = []
         self.turn = 0
         self.socket = None
+        self.waiting: asyncio.TimerHandle | None = None      # until a dropped connection counts as gone
+        self.cutoff: asyncio.TimerHandle | None = None       # the end of the longest call
 
     async def connect(self) -> None:
         stops = [asyncio.create_task(self.answered.wait()), asyncio.create_task(self.gone.wait())]
@@ -66,20 +67,39 @@ class PersonLine:
         if not self.answered.is_set():
             self.over = True
             raise ConnectionError("Nobody picked up")
-        self.until = time.monotonic() + LONGEST
+        self.cutoff = asyncio.get_running_loop().call_later(LONGEST, self._leave, "The call reached its time limit")
 
     def decline(self) -> None:
         if not self.answered.is_set():
             self._leave("They declined the call")
+
+    def hang_up(self, seat: str) -> None:
+        """From the page that took the call, also when its connection is down."""
+        if self.taken and seat == self.seat:
+            self._leave("They hung up")
 
     def _leave(self, why: str) -> None:
         if not self.gone.is_set():
             self.why_gone = why
             self.gone.set()
             self.finals.put_nowait("")
+            if self.socket:                  # nothing more is listened to, or paid for
+                closing = asyncio.ensure_future(self._shut(self.socket))
+                closing.add_done_callback(lambda _: None)
+
+    async def _shut(self, socket) -> None:
+        try:
+            await socket.send_text(json.dumps(dict(type="ended")))
+            await socket.close()
+        except CLOSED:
+            pass
 
     async def serve(self, socket) -> None:
         """Runs for as long as the person's page is connected. After a dropped connection the same page comes back here."""
+        if self.over or self.gone.is_set():
+            return await self._shut(socket)
+        if self.waiting:
+            self.waiting.cancel()
         old, self.socket = self.socket, socket
         if old:
             try:
@@ -94,12 +114,12 @@ class PersonLine:
                 self.answered.set()
                 reader = asyncio.create_task(self._read(ear))
                 try:
-                    while not self.over and self.socket is socket:       # once the call ends, stop listening (and paying)
+                    while not self.over and not self.gone.is_set() and self.socket is socket:       # once the call ends, stop listening (and paying)
                         if reader.done():
                             reader.result()
                             raise LostLine("Sarvam transcription stopped early")
                         message = await socket.receive()
-                        if message["type"] == "websocket.disconnect":
+                        if message["type"] == "websocket.disconnect" or self.gone.is_set():
                             break
                         if pcm := message.get("bytes"):
                             self.recording += pcm
@@ -119,7 +139,7 @@ class PersonLine:
                 if hung_up or self.over or self.trouble:
                     self._leave("They hung up")
                 else:
-                    asyncio.get_running_loop().call_later(COME_BACK, lambda: self.here.is_set() or self._leave("The connection dropped"))
+                    self.waiting = asyncio.get_running_loop().call_later(COME_BACK, self._leave, "The connection dropped")
 
     def _new_words(self, text: str) -> int:
         """How many words are not our own line coming back through their microphone."""
@@ -128,27 +148,18 @@ class PersonLine:
 
     def _theirs(self, text: str, words: list[dict]) -> tuple[str, list[dict]]:
         """What they said, without our own voice from their loudspeaker in front of it."""
-        plain = text.split()
-        if self.echoing:                     # word times are too rough to tell where our line ends
-            early = plain
-        elif words:
-            early = [w["text"] for w in words if w["start"] < self.quiet_from + TRAIL]
-        else:
-            early = plain if self.speaking else []
-        cut = own_words(early, self.saying)
-        if self.echoing and cut and self._new_words(" ".join(plain[cut:])) == 0 and len(plain) - cut < 2:
-            cut = len(plain)                 # one last word of ours
-        if len(plain) == len(words):
-            return " ".join(plain[cut:]), words[cut:]
-        return " ".join(plain[cut:] if early is plain else [w["text"] for w in words[cut:]] if cut else plain), words[cut:]
+        plain, heard = text.split(), self.echo
+        self.echo = []
+        cut = own_words(plain, self.saying, heard)
+        return " ".join(plain[cut:]), words[cut:] if len(plain) == len(words) else words
 
     async def _read(self, ear) -> None:
         shift = self.before / 2 / RATE
         async for event in ear.events():
             text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
-                if self.speaking and self._new_words(text) < 2:
-                    self.echoing |= len(tokens(text)) >= 3
+                if (self.speaking or time.monotonic() < self.ends_at + TRAIL and not self.talking) and self._new_words(text) < 2:
+                    self.echo = tokens(text)
                     continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
@@ -181,7 +192,7 @@ class PersonLine:
 
     async def say(self, text: str) -> str | None:
         self.interrupted.clear()
-        self.saying, self.quiet_from, self.echoing, sound = text, float("inf"), False, bytearray()
+        self.saying, self.echo, sound = text, [], bytearray()
         voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()
@@ -192,7 +203,7 @@ class PersonLine:
                     break
             finally:
                 self.speaking = False
-        self.quiet_from = self.fed / 2 / RATE
+                self.ends_at = min(self.ends_at, time.monotonic())
         self._check_line()
         if self.interrupted.is_set():
             await self.send(type="hush")
@@ -246,8 +257,6 @@ class PersonLine:
             raise self.trouble
         if self.gone.is_set():
             raise ConnectionError(self.why_gone)
-        if time.monotonic() > getattr(self, "until", float("inf")):
-            raise ConnectionError("The call reached its time limit")
 
     async def hear(self) -> tuple[str, str | None]:
         words = ""
@@ -283,6 +292,9 @@ class PersonLine:
 
     async def close(self) -> None:
         self.over = True
+        for timer in (self.waiting, self.cutoff):
+            if timer:
+                timer.cancel()
         if self.socket:
             await self.send(type="ended")
             try:

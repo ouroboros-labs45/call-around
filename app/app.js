@@ -97,7 +97,9 @@ async function showHome() {
         box.value = text; if (m.final) said = text;
       };
       ear.onclose = e => { if (!over) fail(e.code === 4402 ? "The spending limit is used up, so speaking is off. You can still type." : "Listening stopped. Check what was written, or try again."); };
-      mic = await openMic(pcm => ear.readyState === 1 && ear.send(pcm));
+      const opened = await openMic(pcm => ear.readyState === 1 && ear.send(pcm));
+      if (over) return opened.stop();                // they left, or it failed, while the permission question was open
+      mic = opened;
       speak.classList.add("live"); speak.replaceChildren(icon("stop"), h("span", {}, "Stop")); meter.hidden = false;
       timer = setInterval(() => level.style.width = mic.level() * 100 + "%", 100);
     } catch (error) { fail(error.message); }
