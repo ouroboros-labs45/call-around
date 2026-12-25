@@ -57,29 +57,29 @@ def ask(prompt: str, default: str = "") -> str:
 
 
 def owner_lines(result: dict, owner_id: str) -> list[dict]:
-    return [h for h in result.get("transcripts", {}).get(owner_id, []) if h.get("who") == "owner"]
+    return [h for h in result.get("transcripts", {}).get(owner_id, []) if h.get("who") == "them"]
 
 
 def log(folder: str) -> None:
     result = json.loads((Path(folder) / "result.json").read_text())
-    mine = [r for r in result["results"] if r["owner"]["id"] == "you"] or result["results"][:1]
+    mine = [r for r in result["results"] if r["place"]["id"] == "you"] or result["results"][:1]
     if not mine:
         sys.exit("no calls in this run")
     r = mine[0]
-    who = r["owner"]["id"]
-    print(f"\nCall with {r['owner']['name']} ({r['owner']['lang']}): outcome '{r['outcome']}'")
+    who = r["place"]["id"]
+    print(f"\nCall with {r['place']['name']} ({r['place']['lang']}): outcome '{r['outcome']}'")
     print("What the caller wrote down:")
     for k, v in r.get("facts", {}).items():
         print(f"  {k}: {v}")
     quote = r.get("quote") or {}
     if quote:
-        print(f"  final price: {quote.get('monthly')} (firm={quote.get('firm')}), from your words: \"{quote.get('said')}\"")
+        print(f"  final price: {quote.get('amount')} (firm={quote.get('firm')}), from your words: \"{quote.get('said')}\"")
         print(f"  proof clip: {quote.get('clip')}")
         # the free code half of the trust check: is the price really in your words, and never taken back?
         lines = owner_lines(result, who)
         turn = next((i for i, h in enumerate(lines) if h.get("clip") == quote.get("clip")), None)
         later = [h["text"] for h in lines[turn + 1:]] if turn is not None else []
-        verdict, why = code_check(int(quote.get("monthly") or 0), quote.get("said") or "", later)
+        verdict, why = code_check(int(quote.get("amount") or 0), quote.get("said") or "", later)
         print(f"  trust (code only): {verdict or 'nothing against it'}{'; ' + ', '.join(why) if why else ''}")
 
     print("\nNow you. Press Enter to skip any question.")
@@ -94,7 +94,7 @@ def log(folder: str) -> None:
     turn_note = ask("Which of your lines did it go wrong on? (quote a few words)")
     score = ask("Would you trust this summary if it were a real PG? 1 (no) to 5 (fully)", "3")
     note = ask("Anything else")
-    entry = dict(at=datetime.now().isoformat(timespec="seconds"), run=Path(folder).name, lang=r["owner"]["lang"], test=test,
+    entry = dict(at=datetime.now().isoformat(timespec="seconds"), run=Path(folder).name, lang=r["place"]["lang"], test=test,
                  outcome=r["outcome"], wrong_fields=wrong, price_ok=price_ok, breaks=picked, where=turn_note,
                  trust=score, note=note)
     with LOG.open("a") as f:

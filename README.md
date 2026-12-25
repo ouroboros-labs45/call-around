@@ -1,85 +1,97 @@
-# PG caller
+# Call Around
 
-Say once what room you need. It phones the PG owners for you, in their language, asks the same questions of each, bargains, and gives you one list to choose from.
+Tell it what you need. It phones several places at the same time, in Hindi, Telugu or English, asks each one the same questions, bargains, and tells you which gave the best price.
 
-> "PG near Ameerpet under 7500 with food. I'm a student, moving in on 5 January. Ask if there is wifi."
+The places are simulated: an AI plays each one, with a real voice that is really transcribed. A person can answer one of the calls from a browser. It is not connected to a phone line, and it does not book or pay.
 
-It then calls four owners **at the same time**. A real price from one call is used to bargain in another. At the end you can press Play and hear each owner say their price.
+**[Play a recorded run](https://ouroboros-labs45.github.io/call-around/)**: four calls about a PG (paying guest) room in Hyderabad.
 
-Built for the Sarvam Year-End Hackathon, track: Stop Procrastinating.
+The English translations in the recording were corrected by hand. The voices and the original words are unchanged.
 
-## Try it
+![The answer page: the best price, and how a price from one call was used to lower another](docs/answer.png)
 
-You need Python 3.11 or newer and a key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
+## Run it
+
+You need Python 3.11 or newer.
 
 ```bash
-git clone https://github.com/ouroboros-labs45/pg-caller && cd pg-caller
+git clone https://github.com/ouroboros-labs45/call-around && cd call-around
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env          # put your key in .env
-.venv/bin/python server.py    # open http://localhost:8000
+.venv/bin/python server.py             # plays the recording at http://localhost:8000
 ```
 
-No real person is phoned. The four owners are pretend, but their voices and the transcription of what they say are real. One search costs about ₹8 to ₹10, and the server stops at `MAX_RUPEES`.
+To try your own request on simulated places, get a key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai):
 
-To play an owner yourself, choose a language under "Answer one call yourself", open the owner's phone in another tab, and pick up. Use headphones.
+```bash
+cp .env.example .env                   # put your key in .env
+LIVE=1 .venv/bin/python server.py
+```
 
-## It cannot make up a price
+One request, four spoken calls of about 90 seconds, costs about ₹9. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
 
-An AI that bargains is only useful if it is honest, so these are rules in code, not requests in a prompt:
+You can also answer one of the calls yourself: choose a language under "Answer one call yourself", choose "Review the calls", open your phone in a new tab, choose "Pick up", then go back and start the calls. Use headphones. Recordings are saved in `runs/` on your computer, and your voice goes to Sarvam to be transcribed.
 
-- **Every sentence about money or another PG is a fixed line** with a blank for the amount. The language model never writes one.
-- **The amount comes from the quote board.** It must be another owner's current, clearly given price, for the same thing (with food or without).
-- **A price counts only if the owner said that number.** Anything the model notes that is not in the transcript is thrown away.
-- **"We'll see" is not a yes.** Sarvam Prism judges whether the owner committed. If not, the list says "Not promised".
-- **A price taken back is dropped**, and so is one from a PG that turns out to be full. Silence is never a yes.
-- It says it is an AI and that the call is recorded in its first line, stops when asked, and never books or pays.
+### Search places
+
+You can look up real places near you. This is separate from the calls: nothing it finds is phoned, and real places are never shown next to simulated ones. For now it runs in the terminal.
+
+```bash
+.venv/bin/pip install duckdb
+.venv/bin/python scripts/get_places.py                     # about 15 MB, no account needed
+.venv/bin/python -m caller.places "PG room" Ameerpet
+```
+
+It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, rough distance from the middle of the area, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
+
+The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. Only Indian mobile numbers and Hyderabad landlines are kept. The list stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
+
+## How it stays honest
+
+These are rules in code, with tests:
+
+- The first sentence says it is an AI and that the call is recorded.
+- You see the questions, and what it may say about you, before any call. You can remove the optional ones.
+- Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
+- Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
+- An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Would not promise".
+- Requests about medicines and emergencies are declined, because a misheard word could hurt someone. The medicine check in code is a list of words, so it can miss names. For a request, a model checks as well.
+
+Models still decide what a sentence means, so a misheard or misread answer can get through. That is why the recordings are there to check.
 
 ## How it works
 
-```
-your request ──> brief ──> 4 calls at once ──> ranked list with recordings
-                             │    ▲
-              owner's words  │    │ next line
-                             ▼    │
-        saaras:v4 ─> sarvam-105b-conversations ─> checks and rules in code ─> bulbul:v4-flash
-        (listens)        (takes notes)                    │    ▲               (speaks)
-                                                          ▼    │
-                                              quote board shared by all calls
-                                              (sarvam-prism: did they commit?)
-```
+| Step | Sarvam model | Code |
+|---|---|---|
+| Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
+| Turn speech into text | `saaras:v4` | `caller/hunt.py` |
+| Take notes | `sarvam-105b-conversations` | `caller/agent.py` |
+| Judge whether a price was promised | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
+| Choose what to say next | none, rules only | `caller/agent.py`, `caller/board.py` |
+| Speak | `bulbul:v4-flash` | `caller/lines.py` |
 
-| File | Job |
-|---|---|
-| `caller/agent.py` | One call: notes, checks, next move |
-| `caller/board.py` | Which prices may be mentioned to whom |
-| `caller/lines.py` | Every fixed line, in Hindi, Telugu and English |
-| `caller/money.py` | Finds amounts in any script: `७५००`, `साढ़े 7 हज़ार`, `nine thousand` |
-| `caller/hunt.py` | Runs calls together; pretend owner or a person at a microphone |
-| `caller/sarvam.py` | Sarvam APIs, rate limits, spending limit |
+## Results
 
-## Tests
+Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. On 25 December 2026 we ran 24 text calls for each example, with random places. In each set two places could not help, which leaves 22 calls with prices. Eight earlier calls for each example were used to find and fix mistakes, and are not counted.
+
+| Passed the number check | PG room | AC repair |
+|---|---|---|
+| First price | 22 of 22 | 22 of 22 |
+| Answers to the questions | 66 of 66 | 44 of 44 |
+| Extra charges | 22 of 22 | 21 of 22 |
+
+The first price had to be exactly right. An answer or extra charge passed if it was written down and contained every number in the hidden one, such as an amount, days or a time. The check does not look at wording or at extra numbers, so "included" would pass for "separate".
+
+It mentioned another place's price 27 times. Each time, the amount matched a firm price written down from that place's call, for the same things.
+
+The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
 
 ```bash
-.venv/bin/python -m pytest                     # rules, no key needed
-PYTHONPATH=. .venv/bin/python eval/score.py 2  # 8 random pretend owners in text, marked against their hidden facts
-PYTHONPATH=. .venv/bin/python eval/try_voice.py  # 4 spoken calls at once
+.venv/bin/python -m pytest                          # no key needed
+PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
 ```
 
+## Limits
 
-Results on 25 December 2026, with pretend owners:
-
-| Check | Result |
-|---|---|
-| Text calls, first 32 | First price, deposit, electricity and night timing right in all 28 calls where a room was free. Two calls ended early because a late "no" was heard as "no room". |
-| Same first 32 | 20 mentions of another PG's price, none of them false. |
-| Text calls, 8 new ones after fixes | Every fact right, 5 mentions of another PG's price, none false, average ₹514 a month off. |
-| Spoken calls, 4 at once in 3 languages | All notes right. Three owners agreed a lower price. The fourth would not commit and was marked "not fixed". |
-
-After these runs, a code review found 12 problems, among them that a price an owner took back could still be quoted to others. All are fixed and have tests that use a stand-in for Sarvam. **The paid runs above have not been repeated since those fixes.**
-
-Pretend owners are easier than real ones, and they are told to come down when shown a better offer, so the savings say nothing about real life yet.
-
-## Not done yet
-
-- Real phone calls. That needs a phone number and identity check on Sarvam, and we will only call people who have agreed to it.
-- The Hindi and Telugu lines need a check by native speakers.
+- Simulated places are easier to talk to than real people. It has not been tested on a phone line.
+- The Hindi and Telugu sentences have not been checked by a native speaker, and the English translations can be wrong.
+- Requests other than the two examples have been tried only a few times.

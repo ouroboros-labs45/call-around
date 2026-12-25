@@ -5,9 +5,9 @@ Every number reported is a count, so small sets are never dressed up as percenta
 """
 from collections import Counter
 
-from caller.agent import Owner
+from caller.agent import Place
 from caller.money import numbers
-from caller.practice import PracticeOwner
+from caller.practice import PracticePlace
 
 BAD_ENDINGS = {"in progress", "could not hear the owner"}
 ALLOWED = {
@@ -18,12 +18,14 @@ ALLOWED = {
 DEFAULT_ALLOWED = {"price agreed", "price not fixed"}
 
 
-def practice_owner(p: dict) -> PracticeOwner:
+def practice_owner(p: dict) -> PracticePlace:
     """Turn a profile into the pretend owner the caller will talk to."""
     charges = f"AC {p['ac_extra']} a month" if p.get("ac_extra") else "none"
-    return PracticeOwner(Owner(p["id"], p["name"], p["lang"]), "", p["asks"], p["lowest"], p["food"], p["food_cost"],
-                         p["deposit"], p["electricity"], p["curfew"], p["manner"], vacancy=p.get("vacancy", True),
-                         other_charges=charges)
+    vacancy = p.get("vacancy", True)
+    food = {"included": "included", "extra": p["food_cost"], "none": None}[p["food"]]
+    truth = {"Deposit": p["deposit"], "Electricity": "included" if p["electricity"] == "included" else "separate", "Night timing": p["curfew"]}
+    return PracticePlace(Place(p["id"], p["name"], p["lang"]), "", "a PG with one bed free" if vacancy else "a PG where everything is full", p["asks"], p["lowest"], "month",
+                         {"food": food}, truth, p["manner"], vacancy, charges, {"food": "food"})
 
 
 def floor(p: dict, with_food: bool) -> int:

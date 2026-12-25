@@ -10,14 +10,16 @@ import json
 import sys
 from pathlib import Path
 
-from caller.agent import Brief, Call
+from caller.agent import Call
 from caller.board import Board
-from caller.practice import PretendOwner
+from caller.examples import PG
+from caller.practice import PretendPlace
 from caller.sarvam import Sarvam
+from eval.sealed.pg_view import pg_view
 from eval.sealed.score import practice_owner, report
 
 HERE = Path(__file__).parent
-BRIEF = Brief("Ameerpet", 7500, True, "A student who will move in on 5 January and stay for a year.")
+BRIEF = PG.brief
 
 
 def load(name: str) -> list[dict]:
@@ -30,11 +32,11 @@ def load(name: str) -> list[dict]:
 
 
 async def one(client, p, board, max_turns=22):
-    call, owner = Call(client, BRIEF, practice_owner(p).owner, board), PretendOwner(client, practice_owner(p))
+    call, owner = Call(client, BRIEF, practice_owner(p).place, board), PretendPlace(client, practice_owner(p))
     say = call.start()
-    while not say.done and call.owner_turns < max_turns:
+    while not say.done and call.place_turns < max_turns:
         say = await call.hear(await owner.reply(say.text))
-    return p, call.summary()
+    return p, pg_view(call.summary())
 
 
 async def main(name: str, verbose: bool):
