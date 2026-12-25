@@ -168,7 +168,7 @@ NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|m
 NOT_IN_IT = re.compile(r"\b(?:without|extra|separate|separately|not includ\w*|no longer|excluding|only)\b|\bno (?:food|meals?)\b|बिना|(?:शामिल|included) नहीं|छोड़|अलग|सिर्फ़|सिर्फ|ऊपर से|లేకుండా|కాకుండా|విడి|మాత్రమే", re.I)
 SELF = re.compile(r"\b(?:we|us|our|I|I'm|me|my)\b|(?<!\w)(?:हम|हमें|हमारे?|मैं|मुझे|मेर[ाेी])(?!\w)|(?<!\w)(?:మేము|మేం|మనం|నేను|నాకు|మాకు|నా)(?!\w)", re.I)
 # They have said this is as far as they go: cheering or thanking them for "a start" would sound deaf.
-LAST_WORD = re.compile(r"\b(?:last|lowest|final|not (?:one|a|even)\b.{0,20}\b(?:less|lower|rupee|word)|can't go|no less|rob(?:bing)?|loot)\b|आख़िरी|आखिरी|फ़ाइनल|फाइनल|लास्ट|(?:कम|नीचे) (?:नहीं|में नहीं|ना)|और (?:मत|कम मत)|लूट|"
+LAST_WORD = re.compile(r"\b(?:last|lowest|final|impossible|not (?:one|a|even)\b.{0,20}\b(?:less|lower|rupee|word)|can't go|no less|rob(?:bing)?|loot)\b|आख़िरी|आखिरी|नामुमकिन|फ़ाइनल|फाइनल|लास्ट|(?:कम|नीचे) (?:नहीं|में नहीं|ना)|और (?:मत|कम मत)|लूट|"
                        r"చివరి|ఫైనల్|లాస్ట్|తగ్గ(?:దు|ించలే|ించను|లే)|ఇంక అడగ|దోచ", re.I)
 # "Are you a person?" needs a no; "oh, an AI is calling me now?" needs a yes.
 PERSON = re.compile(r"\b(?:person|human|real (?:man|woman|girl|lady)|someone real)\b|इंसान|इन्सान|आदमी|असली|మనిష|మనుషు|నిజమైన", re.I)
@@ -369,7 +369,10 @@ class Call:
         asked = move in ("open", "available", "ai_reason")
         other_day = self.brief.for_today and OTHER_DAY.search(words) is not None
         self.said_other_day |= other_day
-        if heard["available"] == "no":
+        offer = heard["price"] or heard["total"]
+        if heard["available"] == "no" and move in HAGGLE and offer in numbers(words) and not other_day:
+            pass                                # "7700, and let's finish this" is an offer, not the end of the room
+        elif heard["available"] == "no":
             haggling = move in HAGGLE         # "can't do that" is about the price here
             if asked or f.available is None or GONE.search(words) or CANNOT_COME.search(words) or other_day:
                 f.available = False
