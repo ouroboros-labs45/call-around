@@ -41,7 +41,7 @@ You can look up real places near you. This is separate from the calls: nothing i
 .venv/bin/python -m caller.places "PG room" Ameerpet
 ```
 
-It covers Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, distance, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Pharmacies and hospitals are left out.
+It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, rough distance from the middle of the area, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for common medicine names are refused. That list of names is not complete.
 
 The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. It stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
 
