@@ -588,3 +588,35 @@ def test_the_ai_line_is_not_repeated_on_a_doubt():
     c.client.asks = 0.5
     assert "AI" in hear(c, "Who is this?").text and "AI" not in hear(c, "Yes, 5900 is final").text
     assert "AI" in hear(c, "Who is this?").text, "asked in plain words it is always said"
+
+
+@pytest.mark.parametrize("answered, missing", [(1, 2), (2, 1)])
+def test_of_two_questions_at_once_the_one_not_answered_is_asked_again(answered, missing):
+    qs = [PLAIN.questions[0], PLAIN.questions[2]]
+    c = call(dict(available="yes", price=7000, item_1="included", other_charges="none"), {f"answer_{answered}": ("5000", "10 pm")[answered - 1]}, bargain=False, questions=qs)
+    hear(c, "Yes, 7000 with food, nothing else")
+    assert c._open_line()["moves"] == [f"ask:{q.label}" for q in qs]
+    hear(c, ("The deposit is 5000", "The gate closes at 10 pm")[answered - 1])
+    assert c._open_line()["moves"] == [f"ask:{qs[missing - 1].label}"]
+    c.client.notes = [{}]
+    assert hear(c, "Hmm, the room is big").move == "confirm", "asked twice, then we go on"
+
+
+def test_two_questions_nobody_answers_are_not_asked_for_ever():
+    c = call(dict(available="yes", price=7000, item_1="included", other_charges="none"), {}, {}, {}, bargain=False, questions=[PLAIN.questions[0], PLAIN.questions[2]])
+    hear(c, "Yes, 7000 with food, nothing else")
+    hear(c, "The room is big")
+    assert hear(c, "It has a window").move == "confirm"
+
+
+def test_the_deposit_in_place_of_a_yes_is_noted_and_the_price_is_read_back_once_more():
+    c = call(dict(available="yes", price=8500, item_1="included", other_charges="none"), {}, {}, dict(answer_1="8500"), dict(agreed_to_our_amount=True), bargain=False, questions=PLAIN.questions[:1])
+    hear(c, "Yes, 8500 with food, nothing else")
+    hear(c, "Big room")
+    while c._open_line()["move"] != "confirm":
+        hear(c, "Big room")
+    c.client.notes, c.client.mood = [dict(answer_1="8500")], "unrelated"
+    say = hear(c, "The deposit will be 8500")
+    assert say.move == "confirm" and c.facts.answers["Deposit"] == "8500" and c.amount == 8500 and c.outcome == "in progress"
+    c.client.notes, c.client.mood = [dict(agreed_to_our_amount=True)], None
+    assert hear(c, "Yes, 8500 is final").done and c.outcome == "price agreed"
