@@ -35,6 +35,7 @@ CAN_YOU = {
 LINES = {
     "hi-IN": {
         "open": "नमस्ते जी, {who} के लिए {area} में {want} चाहिए था। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
+        "hello_again": "नमस्ते जी, {who} के लिए फिर से call कर रही हूँ। मैं AI assistant हूँ, call record हो रही है।",
         "available": "जी, {area} में {want} चाहिए। {can_you}",
         "price": ["{how_much}", "अच्छा, और {how_much}"],
         "covers": "{item}, सब इसी में है, या कुछ अलग से?",
@@ -68,6 +69,7 @@ LINES = {
     },
     "te-IN": {
         "open": "నమస్తే అండి, {who} కోసం {area}లో {want} కావాలి. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
+        "hello_again": "నమస్తే అండి, {who} కోసం మళ్ళీ call చేస్తున్నాను. నేను AI assistant-ని, call record అవుతోంది.",
         "available": "అదే అండి, {area}లో {want} కావాలి. {can_you}",
         "price": ["{how_much}", "సరే, మరి {how_much}"],
         "covers": "{item}, అన్నీ ఇందులోనేనా, లేక ఏదైనా విడిగానా?",
@@ -101,6 +103,7 @@ LINES = {
     },
     "en-IN": {
         "open": "Hi, I'm looking for {want} in {area}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
+        "hello_again": "Hi, I'm calling again for {who}. I'm the AI assistant, and this call is recorded.",
         "available": "So, it's {want} in {area}. {can_you}",
         "price": ["{how_much}", "Okay, and {how_much}"],
         "covers": "Is {item} all in that, or is some of it extra?",

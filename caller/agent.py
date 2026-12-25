@@ -56,6 +56,7 @@ class Brief:
     limit: int | None = None                        # the most they would pay. Never told to a place, nor to the model that listens
     who: str = ""                                   # first name, if the user gave one
     first_ask: dict = field(default_factory=dict)   # "is any bed free?", if there is a better question than the usual one
+    when: str = ""                                  # "from 5 January", "today after 4 pm"
     reason: dict = field(default_factory=dict)      # why a place should want this customer, from the request: a full sentence
 
     @property
@@ -64,8 +65,13 @@ class Brief:
         return f"{self.about} {self.reason.get('en-IN', '')}".strip()
 
     @property
+    def need(self) -> str:
+        """What is wanted and when, in English."""
+        return self.want if not self.when or self.when.lower() in self.want.lower() else f"{self.want}, {self.when}"
+
+    @property
     def for_today(self) -> bool:
-        return re.search(r"\b(?:today|tonight|now)\b", self.want, re.I) is not None
+        return re.search(r"\b(?:today|tonight|now)\b", self.need, re.I) is not None
 
 
 @dataclass
@@ -146,7 +152,7 @@ def listen_prompt(brief: Brief, lang: str) -> str:
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
     kinds = {"yes_no": "yes or no, with any condition", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
-    return (LISTEN.replace("{place_type}", brief.place_type).replace("{want}", brief.want)
+    return (LISTEN.replace("{place_type}", brief.place_type).replace("{want}", brief.need)
             .replace("{per}", {"month": " per month", "day": " per day", "visit": " per visit", "piece": " for one"}.get(brief.per, ""))
             .replace("{items}", items).replace("{questions}", questions).replace("{language}", LANGUAGES[lang])
             .replace("{charge_example}", "AC 1000 a month" if brief.per == "month" else "parts extra, price after checking"))
@@ -202,6 +208,7 @@ class Call:
         self.heard_numbers: set[int] = set()
         self.dropped: list[str] = []      # things the model noted that the words did not support
         self.asked_for_booking = False
+        self.unanswered: list[str] = []         # what they wanted to know about the user and we could not say
         self.price_after_looking = False
         self.said_other_day = False
         self.guessed_all_in = False             # one number in answer to a full price: say it back before relying on it
@@ -286,6 +293,12 @@ class Call:
     def start(self) -> Say:
         return self._say("open")
 
+    def start_again(self, facts: Facts, target: int) -> Say:
+        """Ring back a place we have already spoken to, to ask for a better price. What they told us still stands."""
+        self.facts, self.offered_at = facts, None
+        self.bargained.append("budget")
+        return self._say("budget", amount=target, covers=tuple(sorted(i.id for i in self.brief.must_include)), prefix=self._fixed("hello_again"))
+
     # ---- listening ----------------------------------------------------
 
     async def hear(self, words: str, clip: str | None = None, timing: list[dict] | None = None) -> Say:
@@ -302,6 +315,8 @@ class Call:
         self.place_turns += 1
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
+        if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and self.brief.shared:
+            heard |= await self._look_up(words)
         if self.place.lang != "en-IN" and is_english(heard["english"]):
             self.history[-1]["en"] = heard["english"]
         price_changed = self._note(heard, words)
@@ -354,6 +369,18 @@ class Call:
             except (json.JSONDecodeError, AttributeError):
                 continue
         return dict.fromkeys(self.schema["required"])
+
+    async def _look_up(self, words: str) -> dict:
+        """They asked something and the notes left the answer empty: look once more, at nothing but the question and the facts."""
+        schema = {"type": "object", "properties": {"our_answer": _null("string"), "our_answer_in_english": _null("string")}, "required": ["our_answer", "our_answer_in_english"], "additionalProperties": False}
+        ask = (f"On a phone call someone asked about the customer: {words}\nWhat we may tell them: {self.brief.shared}\n"
+               f"our_answer: one short, polite spoken sentence in {LANGUAGES[self.place.lang]} with the part of this that answers them, speaking about the customer as {self.brief.who or 'they'}. null if none of it does. "
+               "Never add anything. our_answer_in_english: exactly the same in English.")
+        try:
+            got = json.loads(await self.client.chat([dict(role="user", content=ask)], schema=schema, temperature=0, max_tokens=200))
+            return {k: got.get(k) for k in schema["required"]}
+        except (json.JSONDecodeError, AttributeError):
+            return {}
 
     def _supported(self, value: int | None, words: str, base: int | None = None) -> bool:
         """Did they really say this amount (or a cut from a known one)?"""
@@ -560,6 +587,7 @@ class Call:
         if self.may_say(answer) and self.may_say(english):
             return answer, english
         self.dropped.append(f"our_answer={answer}")
+        self.unanswered.append(next((h.get("en") or h["text"] for h in reversed(self.history) if h["who"] == "them"), ""))
         return self._fixed("dont_know")
 
     def _own(self, name: str) -> tuple[str, str]:
@@ -702,4 +730,4 @@ class Call:
                     covers=list(self.covers), covers_all=self.covers_all, clear=self.price_is_clear,
                     firm=self.outcome == "price agreed", first_amount=first.amount if first else None,
                     quote=asdict(latest) if latest else None, trust=asdict(self.trust) if self.trust else None,
-                    history=self.history, dropped=self.dropped)
+                    history=self.history, dropped=self.dropped, unanswered=self.unanswered)

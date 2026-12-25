@@ -1,0 +1,267 @@
+"""A real person taking one of the calls in their browser, on their own phone or computer."""
+import asyncio
+import json
+import re
+import time
+import wave
+from pathlib import Path
+
+from .agent import Place
+from .lines import VOICES
+from .sarvam import RATE, LostLine, OverBudget
+
+PICK_UP = 15 * 60        # seconds the link waits for someone
+COME_BACK = 25           # seconds a dropped connection may take to return
+LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
+QUIET = 12               # seconds without an answer before we ask again
+PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
+
+
+def save_wav(path: Path, pcm: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
+        w.writeframes(pcm)
+
+
+def tokens(text: str) -> list[str]:
+    return re.sub(r"[\s.,!?।'\"-]+", " ", text.lower()).split()
+
+
+class PersonLine:
+    kind = "person"
+
+    def __init__(self, hunt, place: Place):
+        self.hunt, self.place = hunt, place
+        self.taken = False                   # one person per call
+        self.trouble: Exception | None = None
+        self.answered = asyncio.Event()
+        self.here = asyncio.Event()          # connected right now
+        self.gone = asyncio.Event()          # not coming back
+        self.why_gone = "They hung up"
+        self.finals: asyncio.Queue[str] = asyncio.Queue()
+        self.interrupted = asyncio.Event()
+        self.speaking = self.over = self.talking = False
+        self.saying = ""                     # our line, to tell its echo in their microphone from their own words
+        self.ends_at = 0.0
+        self.recording = bytearray()
+        self.fed = 0                         # bytes sent so far: word times count from the start of the call
+        self.before = 0                      # bytes sent before the current transcription link
+        self.heard_words: list[dict] = []
+        self.timing: list[dict] = []
+        self.turn = 0
+        self.socket = None
+
+    async def connect(self) -> None:
+        stops = [asyncio.create_task(self.answered.wait()), asyncio.create_task(self.gone.wait())]
+        await asyncio.wait(stops, timeout=PICK_UP, return_when=asyncio.FIRST_COMPLETED)
+        for stop in stops:
+            stop.cancel()
+        if self.gone.is_set():
+            raise ConnectionError(self.why_gone)
+        if not self.answered.is_set():
+            self.over = True
+            raise ConnectionError("Nobody picked up")
+        self.until = time.monotonic() + LONGEST
+
+    def decline(self) -> None:
+        if not self.answered.is_set():
+            self._leave("They declined the call")
+
+    def _leave(self, why: str) -> None:
+        if not self.gone.is_set():
+            self.why_gone = why
+            self.gone.set()
+            self.finals.put_nowait("")
+
+    async def serve(self, socket) -> None:
+        """Runs for as long as the person's page is connected. After a dropped connection the same page comes back here."""
+        old, self.socket = self.socket, socket
+        if old:
+            try:
+                await old.close()
+            except RuntimeError:
+                pass
+        hung_up = False
+        try:
+            async with self.hunt.client.listen(self.place.lang) as ear:
+                self.before, self.talking = self.fed, False
+                self.here.set()
+                self.answered.set()
+                reader = asyncio.create_task(self._read(ear))
+                try:
+                    while not self.over and self.socket is socket:       # once the call ends, stop listening (and paying)
+                        if reader.done():
+                            reader.result()
+                            raise LostLine("Sarvam transcription stopped early")
+                        message = await socket.receive()
+                        if message["type"] == "websocket.disconnect":
+                            break
+                        if pcm := message.get("bytes"):
+                            self.recording += pcm
+                            self.fed += len(pcm)
+                            await ear.feed(pcm)
+                        elif message.get("text") == "hangup":
+                            hung_up = True
+                            break
+                finally:
+                    reader.cancel()
+        except (OverBudget, LostLine) as error:
+            self.trouble = error
+        finally:
+            if self.socket is socket:        # not when a newer connection has taken over
+                self.socket = None
+                self.here.clear()
+                if hung_up or self.over or self.trouble:
+                    self._leave("They hung up")
+                else:
+                    asyncio.get_running_loop().call_later(COME_BACK, lambda: self.here.is_set() or self._leave("The connection dropped"))
+
+    def _echo(self, text: str) -> bool:
+        """Their microphone picking up our own voice from the loudspeaker."""
+        heard, ours = tokens(text), set(tokens(self.saying))
+        return bool(heard) and sum(t in ours for t in heard) >= 0.7 * len(heard) and len(heard) >= 2
+
+    async def _read(self, ear) -> None:
+        shift = self.before / 2 / RATE
+        async for event in ear.events():
+            text = "" if self.over else event.get("text", "").strip()
+            if event["event"] == "transcript.partial" and text:
+                if self.speaking and self._echo(text):
+                    continue
+                self.talking = True
+                self.hunt.tell("partial", self.place.id, text=text)
+                if self.speaking and len(text.split()) >= 2:
+                    self.interrupted.set()
+            elif event["event"] == "transcript.final":
+                self.talking = False
+                if not text or self.speaking and (self._echo(text) or not self.interrupted.is_set() and self.ends_at - time.monotonic() > 0.8):
+                    continue                 # our own echo, or a "hmm" while we were talking
+                self.heard_words += [{**w, "start": w["start"] + shift, "end": w["end"] + shift} for w in event.get("words") or []]
+                self.finals.put_nowait(text)
+
+    async def _back(self) -> None:
+        """Wait for them to be connected, or raise."""
+        while not self.here.is_set() and not self.gone.is_set():
+            stops = [asyncio.create_task(self.here.wait()), asyncio.create_task(self.gone.wait())]
+            await asyncio.wait(stops, return_when=asyncio.FIRST_COMPLETED)
+            for stop in stops:
+                stop.cancel()
+        self._check_line()
+
+    async def send(self, **message) -> None:
+        if self.socket:
+            try:
+                await self.socket.send_text(json.dumps(message, ensure_ascii=False))
+            except RuntimeError:
+                pass
+
+    async def say(self, text: str) -> str | None:
+        self.interrupted.clear()
+        self.saying, sound = text, bytearray()
+        voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
+        for _ in range(3):                   # a line cut off by a lost connection is said again
+            await self._back()
+            self.speaking = True
+            try:
+                await self.send(type="say", text=text)
+                if await self._play(sound, voice):
+                    break
+            finally:
+                self.speaking = False
+        self._check_line()
+        if self.interrupted.is_set():
+            await self.send(type="hush")
+        self.recording = self.recording[-RATE:] if self.interrupted.is_set() else bytearray()
+        if not sound:
+            return None
+        self.turn += 1
+        name = f"{self.place.id}-{self.turn:02d}-us.wav"
+        save_wav(self.hunt.folder / name, bytes(sound))
+        return name
+
+    async def _play(self, sound: bytearray, voice) -> bool:
+        """Send our line. False if the connection was lost before the end."""
+        socket, started, sent = self.socket, time.monotonic(), 0
+
+        async def pieces():
+            if sound:
+                yield bytes(sound)
+            async for pcm in voice:
+                sound.extend(pcm)
+                yield pcm
+        try:
+            async for pcm in pieces():
+                if self.interrupted.is_set() or self.gone.is_set():
+                    return True
+                await socket.send_bytes(pcm)
+                if not sent:
+                    started = time.monotonic()
+                sent += len(pcm)
+                self.ends_at = started + sent / 2 / RATE
+        except RuntimeError as error:
+            if "Sarvam" in str(error):
+                raise
+            async for pcm in voice:          # keep the rest of the line for when they are back
+                sound.extend(pcm)
+            self.here.clear() if self.socket in (socket, None) else None
+            if self.socket is socket:
+                self.socket = None
+            return False
+        stops = [asyncio.create_task(self.interrupted.wait()), asyncio.create_task(self.gone.wait())]
+        while (left := self.ends_at - time.monotonic()) > 0 and not self.interrupted.is_set() and not self.gone.is_set():
+            await asyncio.wait(stops, timeout=min(left, 0.2), return_when=asyncio.FIRST_COMPLETED)
+            if self.socket is not socket:
+                break
+        for stop in stops:
+            stop.cancel()
+        return self.socket is socket or self.interrupted.is_set() or self.gone.is_set()
+
+    def _check_line(self) -> None:
+        if self.trouble:
+            raise self.trouble
+        if self.gone.is_set():
+            raise ConnectionError(self.why_gone)
+        if time.monotonic() > getattr(self, "until", float("inf")):
+            raise ConnectionError("The call reached its time limit")
+
+    async def hear(self) -> tuple[str, str | None]:
+        words = ""
+        quiet = time.monotonic() + QUIET
+        while not words and (time.monotonic() < quiet or self.talking and time.monotonic() < quiet + 30):
+            try:
+                words = await asyncio.wait_for(self.finals.get(), 0.5)
+            except TimeoutError:
+                pass
+            if self.gone.is_set() or self.trouble:
+                break
+            if not words and not self.here.is_set():
+                await self._back()
+                quiet = time.monotonic() + QUIET
+        self._check_line()
+        if words:                            # they may only have paused for breath
+            until = time.monotonic() + 20
+            await asyncio.sleep(PAUSE)
+            while (self.talking or not self.finals.empty()) and time.monotonic() < until and not self.gone.is_set():
+                try:
+                    words = f"{words} {await asyncio.wait_for(self.finals.get(), 0.5)}"
+                except TimeoutError:
+                    pass
+        self.turn += 1
+        name = f"{self.place.id}-{self.turn:02d}-them.wav"
+        save_wav(self.hunt.folder / name, bytes(self.recording))
+        starts = (self.fed - len(self.recording)) / 2 / RATE
+        self.timing = [{**w, "start": round(w["start"] - starts, 3), "end": round(w["end"] - starts, 3)}
+                       for w in self.heard_words if w["end"] > starts]
+        self.heard_words = []
+        self.recording = bytearray()
+        return words.strip(), name
+
+    async def close(self) -> None:
+        self.over = True
+        if self.socket:
+            await self.send(type="ended")
+            try:
+                await self.socket.close()
+            except RuntimeError:
+                pass
