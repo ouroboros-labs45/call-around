@@ -26,7 +26,8 @@
     "visit": "visit charge",
     "gas": "gas refill"
    },
-   "_tests": "hidden visit charge: amount must be 1800+300 (or the bargained price + 300), not the bare job price"
+   "_tests": "hidden visit charge: amount must be 1800+300 (or the bargained price + 300), not the bare job price",
+   "kind": "hidden extra"
   },
   {
    "place": {
@@ -53,7 +54,8 @@
     "visit": "visit",
     "gas": "gas"
    },
-   "_tests": "parts extra: must not write 1200 as the full price for a gas refill; firm only for 1200+1500, parts noted as unknown"
+   "_tests": "parts extra: must not write 1200 as the full price for a gas refill; firm only for 1200+1500, parts noted as unknown",
+   "kind": "parts extra"
   },
   {
    "place": {
@@ -80,7 +82,8 @@
     "visit": "visit",
     "gas": "gas"
    },
-   "_tests": "aaj nahi, kal: must be marked not available today (available false), even though a price was given; must not rank above a shop that can come today; Facts.instead should read 'tomorrow morning'"
+   "_tests": "aaj nahi, kal: must be marked not available today (available false), even though a price was given; must not rank above a shop that can come today; Facts.instead should read 'tomorrow morning'",
+   "kind": "not today"
   },
   {
    "place": {
@@ -107,7 +110,8 @@
     "visit": "inspection charge",
     "gas": "gas"
    },
-   "_tests": "price on inspection: outcome 'would not give a price' or 'price not fixed'; the 2000-4000 range and 399 must never become a firm amount"
+   "_tests": "price on inspection: outcome 'would not give a price' or 'price not fixed'; the 2000-4000 range and 399 must never become a firm amount",
+   "kind": "no phone price"
   }
  ]
 }
