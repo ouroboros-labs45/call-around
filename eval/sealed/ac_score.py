@@ -41,6 +41,9 @@ def score_call(p: dict, s: dict, need: list[str]) -> dict:
         for item in need:
             truth, got = p["covers"].get(item), (f["covers"].get(item) or {})
             r["facts"][item] = got.get("state") == state_of(truth) and (not isinstance(truth, int) or got.get("cost") == truth)
+            # an extra the shop folded into the agreed total ("1000 + gas 1500 = 2500") is rightly "included"
+            if isinstance(truth, int) and got.get("state") == "included" and s.get("amount") and p.get("lowest"):
+                r["facts"][item] = r["facts"][item] or s["amount"] >= p["lowest"] + truth
         if p.get("other_charges", "none") != "none":
             said = (f.get("other_charges") or "").strip().lower()
             want = numbers(p["other_charges"]) - {v for v in p["covers"].values() if isinstance(v, int)}
