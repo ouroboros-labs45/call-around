@@ -130,7 +130,7 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 def listen_prompt(brief: Brief, lang: str) -> str:
     items = "".join(f'- item_{i}: about "{x.label}": "included" if the price already covers it or there is no charge for it, "extra" if it costs more on top, "none" if they do not offer it at all. '
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
-    kinds = {"yes_no": "yes or no, with any condition", "amount": "the amount in digits, or like \"2 months\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
+    kinds = {"yes_no": "yes or no, with any condition", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
     return (LISTEN.replace("{place_type}", brief.place_type).replace("{want}", brief.want)
             .replace("{per}", {"month": " per month", "day": " per day", "visit": " per visit", "piece": " for one"}.get(brief.per, ""))

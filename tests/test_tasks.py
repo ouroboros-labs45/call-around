@@ -521,6 +521,11 @@ def test_only_stage_directions_are_removed_from_a_practice_place():
 
 def test_notes_are_told_to_keep_conditions():
     assert "keep any limit or condition" in Call(None, AC.brief, Place("a", "A", "hi-IN"), Board()).prompt
+    assert "5000, only for students" in Call(None, PG.brief, Place("a", "A", "hi-IN"), Board()).prompt
+
+
+def test_a_condition_on_an_amount_is_shown():
+    assert shown_answers(PG.brief, {"Deposit": "5000, only for students"}) == {"Deposit": "5000, only for students"}
 
 
 def test_a_silent_turn_does_not_shift_the_translations():

@@ -59,13 +59,13 @@ Models still decide what a sentence means, so a misheard or misread answer can g
 
 Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. On 25 December 2026 we ran 24 text calls for each example, with random places. In each set two places could not help, which leaves 22 calls with prices. Eight earlier calls for each example were used to find and fix mistakes, and are not counted.
 
-| Numbers written down match the hidden ones | PG room | AC repair |
+| Passed the number check | PG room | AC repair |
 |---|---|---|
 | First price | 22 of 22 | 22 of 22 |
 | Answers to the questions | 66 of 66 | 44 of 44 |
 | Extra charges | 22 of 22 | 21 of 22 |
 
-The check compares numbers, such as amounts, days and times. It does not check wording, so a missed "only on the gas" would still pass.
+The first price had to be exactly right. An answer or extra charge passed if it was written down and contained every number in the hidden one, such as an amount, days or a time. The check does not look at wording or at extra numbers, so "included" would pass for "separate".
 
 It mentioned another place's price 27 times. Each time, the amount matched a firm price written down from that place's call, for the same things.
 
