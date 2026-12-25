@@ -255,6 +255,7 @@ class Call:
         self.outcome = "in progress"
         self.place_turns = 0
         self.read_back_unanswered = False
+        self.echo_of_truth = False
         self.confirmed: tuple | None = None      # the amount, what it covers and the other charges, as last read back
         self.news = True                         # did this call change what we know? Not yet, when we ring someone back
         self.trust: trust.Check | None = None
@@ -372,6 +373,7 @@ class Call:
         self.place_turns += 1
         new_numbers = numbers(words) - self.heard_numbers - numbers(before["text"])
         self.heard_numbers |= numbers(words)
+        self.echo_of_truth = mixed and self._fixed("am_ai")[0] in before["text"]
         heard = await self._listen(words)
         if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and not CONTACT.search(words):
             heard |= await self._look_up(words)
@@ -741,8 +743,9 @@ class Call:
         return self._fixed("dont_know")
 
     def _asked_what_we_are(self, heard: dict, words: str) -> bool:
-        """Who or what is calling, or is it recorded? If the notes or the words say so, the one line with both answers is said."""
-        return bool(heard["asks_who_is_calling"] or heard["asks_about_recording"] or ASKS_WHO.search(words) or ASKS_RECORDED.search(words))
+        """Who or what is calling, or is it recorded? If the notes or the words say so, the one line with both answers is said.
+        Not if those words are our own echo of that very line."""
+        return not self.echo_of_truth and bool(heard["asks_who_is_calling"] or heard["asks_about_recording"] or ASKS_WHO.search(words) or ASKS_RECORDED.search(words))
 
     @staticmethod
     def _both(a: tuple[str, str], b: tuple[str, str]) -> tuple[str, str]:

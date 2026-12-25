@@ -37,7 +37,7 @@ PROMPT = """Someone in India wants an everyday thing done and would normally pho
 - kind: "service" if the place does something, "thing" if the place has something (a room, a cake, a hall).
 - place_type: who to phone, singular, 1 to 3 words, such as "tailor", "fridge repair shop", "movers", "sofa cleaning service", "PG".
 - area: the locality as they named it, in English letters, without the city. For a trip or a move, only the starting place. Empty if they named none.
-- when: the day, date or time it is needed: "today", "by Friday", "14 January". Not how long or how often. Empty if they did not say.
+- when: the day, date or time it is needed: "today", "by Friday", "14 January", "from the 5th". Not how long or how often. Empty if they did not say.
 - who: the first name of the person it is for, only if given. Otherwise empty.
 - budget: the price in rupees they hope to pay, or null. "15k" is 15000. limit: the most they would pay, only if they gave a second, higher amount, as in "7500, can go to 8000". Otherwise null.
 - per: what the price is for. "job" is one total price for everything and is usual, also for several of the same thing. "month" for rent, tuition and subscriptions, "day" for hire by the day.

@@ -68,3 +68,26 @@ def echo_of(heard: str, ours: str) -> str:
     if all_ours:
         return "all"
     return "some" if any(alike(w, o) for w in words for o in line) else "none"
+
+
+def after_ours(heard: str, ours: str) -> str:
+    """What is left of what was heard if our line, or the end of it, came back first, up to its very last word, and more was
+    said after it. An echo cannot go on once our line is over, so the rest is theirs. A word in between that is not ours is
+    kept too. If it is not surely the end of our line, everything is kept."""
+    line, words = tokens(ours), heard.split()
+    for start in range(len(line) - 3):
+        at, hits, others = start, 0, []
+        for i, word in enumerate(words, 1):
+            for w in tokens(word):
+                if "₹" in ours and RUPEES.fullmatch(w):
+                    continue
+                near = next((j for j in range(at, min(at + 4, len(line))) if alike(w, line[j])), None)
+                if near is None:
+                    others.append(word)
+                else:
+                    at, hits = near + 1, hits + 1
+            if at == len(line):
+                if hits >= max(4, 0.8 * (len(line) - start)) and len(others) <= 0.2 * hits and len(tokens(" ".join(words[i:]))) > 2:
+                    return " ".join([*others, *words[i:]])
+                break
+    return heard
