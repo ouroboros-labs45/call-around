@@ -12,6 +12,7 @@ class Example:
     text: str               # what the user says
     brief: Brief
     places: list[PracticePlace]
+    note: str = ""          # a word the page has to explain
 
 
 _AC_ITEMS = {"visit": "visit charge", "gas": "gas refill"}
@@ -77,6 +78,7 @@ PG = Example(
         PracticePlace(Place("corner", "Corner House PG", "en-IN"), "simran_en_sales", "a PG with one bed free", 9000, 7800, "month", {"food": "included"},
                       {"Deposit": "10000", "Electricity": "included", "Night timing": "10:30 pm"},
                       "When asked to confirm a price, avoid committing: say come and see the room first, then we will talk.", item_names=_PG_ITEMS),
-    ])
+    ],
+    "PG means paying guest: a room or a bed in a shared house, often with meals.")
 
 EXAMPLES = [PG, AC]       # the order on the page

@@ -21,17 +21,16 @@ from caller.brief import NeedMore, make_brief, plan
 from caller.examples import EXAMPLES
 from caller.hunt import RUNS, Hunt
 from caller.practice import invent_places
-from caller.sarvam import OverBudget, Sarvam
+from caller.sarvam import OverBudget, Sarvam, setting
 
 WEB = Path(__file__).parent / "web"
-REPLAYS = Path(__file__).parent / "replays"
 LANGS = ("hi-IN", "te-IN", "en-IN")
 MAX_AT_ONCE = 2                         # searches running together, on top of the spending limit
 hunts: dict[str, Hunt] = {}
 
 
 def live() -> bool:
-    return os.environ.get("LIVE", "") == "1"
+    return setting("LIVE") == "1"
 
 
 @asynccontextmanager
@@ -61,25 +60,18 @@ class Approval(BaseModel):
     share: bool = True
 
 
-@app.get("/api/config")
+@app.get("/config.json")
 async def config():
-    return dict(live=live(), examples=[dict(id=e.id, label=e.label, text=e.text, replay=(REPLAYS / e.id / "replay.json").exists()) for e in EXAMPLES])
+    """The published page has the same file on disk, with live calls off."""
+    return json.loads((WEB / "config.json").read_text()) | dict(live=live())
 
 
-@app.get("/api/replay/{name}")
-async def replay(name: str):
-    path = REPLAYS / name / "replay.json"
-    if name not in {e.id for e in EXAMPLES} or not path.exists():
-        raise HTTPException(404, "There is no recording of that one.")
-    return FileResponse(path, media_type="application/json")
-
-
-@app.get("/replays/{name}/{clip}")
-async def replay_clip(name: str, clip: str):
-    path = REPLAYS / name / clip
-    if name not in {e.id for e in EXAMPLES} or not re.fullmatch(r"[\w-]+\.mp3", clip) or not path.exists():
+@app.get("/replays/{name}/{file}")
+async def recording(name: str, file: str):
+    path = WEB / "replays" / name / file
+    if not re.fullmatch(r"[a-z]+", name) or not re.fullmatch(r"[\w-]+\.(?:mp3|json)", file) or not path.exists():
         raise HTTPException(404)
-    return FileResponse(path, media_type="audio/mpeg")
+    return FileResponse(path)
 
 
 @app.post("/api/hunts")

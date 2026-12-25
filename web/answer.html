@@ -31,12 +31,12 @@ button.end { background:#c8201d }
 <button id="go" disabled>Pick up</button>
 <label id="level" hidden>Microphone <meter max="1" value="0"></meter></label>
 <script type="module">
-import { openMic, Speaker } from "/mic.js";
+import { openMic, Speaker } from "../mic.js";
 const $ = id => document.getElementById(id);
 const id = location.pathname.split("/").pop();
 let mic, socket, over = false, timer;
 async function load() {
-  const response = await fetch("/api/answer/" + id);
+  const response = await fetch("../api/answer/" + id);
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || "Couldn’t load this call.");
   $("place").textContent = [data.place_type,data.area].filter(Boolean).join(" · ");
@@ -76,7 +76,7 @@ $("go").onclick = async () => {
     return;
   }
   const speaker = new Speaker(mic.ctx);
-  socket = new WebSocket(location.origin.replace("http","ws") + "/ws/answer/" + id);
+  socket = new WebSocket(new URL("../ws/answer/" + id,location.href).href.replace("http","ws"));
   socket.binaryType = "arraybuffer";
   socket.onmessage = event => {
     if (typeof event.data !== "string") return speaker.push(event.data);
