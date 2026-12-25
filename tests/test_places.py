@@ -92,7 +92,7 @@ MOBILE = "+919999999999"
 
 
 @pytest.mark.parametrize("raw", ["9999999999", "99999 99999", "99999-99999", "999 999 9999", "09999999999", "0 99999 99999", "+919999999999", "+91 99999 99999",
-                                 "+91-9999999999", " \u202a+91 99999 99999\u202c "])
+                                 "+91-9999999999", " +91 99999 99999 ", "９９９９９ ９９９９９"])
 def test_the_ways_of_writing_a_number_that_are_accepted(raw):
     assert number(raw) == MOBILE
     assert number("040-0000 0001") == number("+91 40 00000001") == number("04000000001") == "+914000000001"
@@ -100,7 +100,7 @@ def test_the_ways_of_writing_a_number_that_are_accepted(raw):
 
 @pytest.mark.parametrize("raw", [
     "+91 99999999", "0091 99999999", "0091 99999 99999", "+91 0 99999 99999", "+1 999 999 9999", "+ 1 9999 99999", "+44 99999 99999", "999999999 ext 2", "99999 99999 ext 2",
-    "99999 99999 x42", "99999 99999 2", "1.999999999", "1.9999999999", "12345 00001", "99999.99999", "(99999) 99999", "٩٩٩٩٩٩٩٩٩٩", "999999\u202e9999\u202c", "\u206799999 99999\u2069", "99999\u200f99999", "919999999999", "1800 000 000", "abc", ""])
+    "99999 99999 x42", "99999 99999 2", "1.999999999", "1.9999999999", "12345 00001", "99999.99999", "(99999) 99999", "٩٩٩٩٩٩٩٩٩٩", "999999\u202e9999\u202c", "\u206799999 99999\u2069", "\u202a+91 99999 99999\u202c", "99999\ufe0f99999", "99999\u200f99999", "919999999999", "1800 000 000", "abc", ""])
 def test_any_other_number_is_refused_not_guessed(raw):
     assert number(raw) is None
     got, unread = pasted(raw)
@@ -116,6 +116,7 @@ def test_pasted_places_show_the_number_that_was_read():
 
 @pytest.mark.parametrize("row", [
     "Kite +1 99999 99999", "Kite + 1 99999 99999", "Kite 1 99999 99999", "Kite 44-99999 99999", "1 99999 99999", "1.99999 99999", "1)99999 99999", "Kite 99999 99999 x42",
+    "Kite \u206799999 99999\u2069", "\u2067Kite 99999 99999", "Kite 999999\u202e9999\u202c",
     "Kite 99999 99999 / 040 00000001", "99999 99999 2 beds", "Kite 99999 9999", "Kite99999 99999", "99999 99999Kite", "Kite 0091 99999 99999"])
 def test_a_pasted_line_that_is_not_plain_is_handed_back_whole(row):
     assert pasted(row) == ([], [row])
@@ -138,7 +139,7 @@ def test_emergencies_are_refused(data, want):
         search(want, data=data)
 
 
-@pytest.mark.parametrize("want", ["tailor", "april calendar printing", "band for a wedding", "tablet repair", "tablets repair", "pan delivery", "A.C. repair", "a P.G. in S.R. Nagar", "plan b cafe", "2 BHK shift", "drum teacher"])
+@pytest.mark.parametrize("want", ["tailor", "april calendar printing", "band for a wedding", "tablet repair", "tablets repair", "pan delivery", "A.C. repair", "a P.G. in S.R. Nagar", "plan b cafe", "wedding band", "cake (1.5 kg)", "2 BHK shift", "drum teacher"])
 def test_ordinary_requests_are_not_taken_for_medicines(data, want):
     search(want, data=data)
 
