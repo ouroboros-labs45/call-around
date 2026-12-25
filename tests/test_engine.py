@@ -42,7 +42,7 @@ def rival(monthly=7000, firm=True, food=True, owner="b"):
     return Quote(owner, "B PG", monthly, food, firm, "...", 1)
 
 
-ALL = dict(deposit=5000, electricity="included", curfew="10 pm")
+ALL = dict(deposit=5000, other_charges="none", electricity="included", curfew="10 pm")
 KNOWN = "Yes. 9000 with food, deposit 5000, electricity included, back by 10 pm"
 
 
@@ -406,3 +406,16 @@ def test_word_times_count_from_the_start_of_the_clip(tmp_path):
     line.finals.put_nowait("7800")
     assert asyncio.run(line.hear()) == ("7800", "you-01-owner.wav")
     assert line.timing == [dict(text="7800", start=1, end=1.5)]
+
+
+def test_asks_about_other_charges_and_keeps_them_out_of_the_price():
+    c = call(dict(rent=7000, food="included", deposit=5000, electricity="extra"), dict(rent=1000, other_charges="AC 1000 a month"))
+    assert hear(c, "7000 with food, deposit 5000, electricity separate").move == "charges"
+    assert hear(c, "AC is 1000 extra").move == "curfew"
+    assert c.monthly == 7000 and c.facts.other_charges == "AC 1000 a month"
+
+
+def test_a_charge_the_owner_did_not_name_is_dropped():
+    c = call(dict(vacancy="yes", other_charges="water 300 a month"))
+    hear(c, "Yes, there is a room")
+    assert c.facts.other_charges is None and c.dropped
