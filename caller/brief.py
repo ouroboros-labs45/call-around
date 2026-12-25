@@ -242,7 +242,8 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
     raise NeedMore(trouble)
 
 
-ASKED = re.compile(r"\b(?:price|prices|cost|costs|charges?|fees?|rates?|how much|included?|discount|budget|(?:monthly )?rent)\b", re.I)          # asked on every call anyway
+ASKED = re.compile(r"\b(?:price|prices|cost|costs|charges?|fees?|rates?|how much|included?|discount|budget)\b", re.I)
+PRICE_ITSELF = re.compile(r"\W*(?:(?:and )?(?:what|how much)(?:'s| is| are| will| would| do| does)? )?(?:(?:the|your|you|it|be|for|any|there|is|are|current|total|monthly|daily|final|usual|extra|other|additional|a|per|month|day|price|cost|costs|charges?|fees?|rates?|rent|take|much) ?)+(?:(?:of|for|in) (?:the |this |a )?(?:job|work|room|service|pg|total|all|month))?\W*", re.I)          # asked on every call anyway
 TO_ASK = re.compile(r"^they (?:also )?(?:want|wants|would like|wish|need|are) (?:also )?(?:to )?(?:ask(?:ing)?(?: about)?|know(?: about)?|enquire about|find out(?: about)?) (.+)", re.I)
 ADDRESS = re.compile(r"address|venue|\bname of\b|\bnames?\?|where exactly|exact(?:ly)? (?:where|location)|phone|number to call|budget|price", re.I)
 
@@ -284,7 +285,7 @@ async def draft(client, request: str) -> dict:
             if new(m[1], _telling(" ".join(got["questions"])) | covered_):
                 got["questions"] = [*got["questions"][:2], _question(m[1])]
     for x in got["to_ask"]:                                     # what the request itself says to ask is never lost
-        if x.strip() and not ASKED.search(x) and new(x, _telling(" ".join(got["questions"])) | covered_):
+        if x.strip() and not PRICE_ITSELF.fullmatch(x) and new(x, _telling(" ".join(got["questions"])) | covered_):
             got["questions"] = [_question(x), *got["questions"]][:3]
     if limit and budget and limit > budget:                     # never suggest a detail that gives the private limit away
         for key in ("must", "questions"):
@@ -293,7 +294,7 @@ async def draft(client, request: str) -> dict:
         want=_heading(got["want"].strip())[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
         ask_price=got["ask_price"], bargain=got["ask_price"] and got["bargain"], about=about[:200],
-        must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=[q.strip()[:120] for q in got["questions"] if q.strip() and not (got["ask_price"] and ASKED.search(q)) and new(q, covered_)],
+        must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=[q.strip()[:120] for q in got["questions"] if q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)],
         basics=[dict(label=_label(b["label"]), ask=b["ask"].strip()[:200], answer="") for b in got["basics"] if b["ask"].strip() and not ADDRESS.search(b["ask"] + " " + b["label"]) and new(b["ask"], said_)])
 
 
