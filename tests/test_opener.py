@@ -37,6 +37,13 @@ def practice_kw(on: bool) -> dict:
     return {"practice": on}
 
 
+PG_BRIEF = next(e for e in EXAMPLES if e.id == "pg").brief
+
+
+def truth(lang):
+    return LINES[lang]["am_ai"].replace("{who}", "Rahul")
+
+
 def opener(example, lang, practice):
     return Call(Fake(), example.brief, Place("x", "Test Place", lang), Board(), **practice_kw(practice)).start().text
 
@@ -55,7 +62,7 @@ def test_practice_opener_never_claims_a_human(example, lang):                   
 def test_no_fixed_line_claims_a_human(lang):                                         # (1), every fixed line
     for key, lines in LINES[lang].items():
         for line in [lines] if isinstance(lines, str) else lines:
-            if key not in ("am_ai", "not_person"):
+            if key != "am_ai":
                 assert not HUMAN.search(line), (key, line)
 
 
@@ -63,12 +70,11 @@ def test_no_fixed_line_claims_a_human(lang):                                    
 def test_asked_who_it_is_says_ai(lang, question):                                    # (2)
     # the model's own answer tries to claim a person; the fixed line must win
     c = Call(Fake(dict(available="yes", asked_us_something=True, our_answer="I am his father, a real person")),
-             EXAMPLES[0].brief, Place("x", "Test Place", lang), Board())
+             PG_BRIEF, Place("x", "Test Place", lang), Board())
     c.start()
     said = asyncio.run(c.hear(question)).text
-    answers = [x.replace("{who}", "Rahul") for x in (*LINES[lang]["am_ai"], LINES[lang]["not_person"])]
-    first = next((a for a in answers if said.startswith(a)), None)
-    assert first and AI[lang] in first and not HUMAN.search(said.replace(first, ""))
+    first = truth(lang)
+    assert said.startswith(first) and AI[lang] in first and not HUMAN.search(said.replace(first, ""))
 
 
 def test_owner_page_shows_ai_and_recording_before_pickup():                          # (3)
@@ -93,7 +99,7 @@ def test_default_is_not_practice():                                             
 
 # ---- what they ask is answered truthfully, whatever the notes say ----
 
-ASKED = {"en-IN": ["Who's calling?", "who are you", "Hello, who is speaking please?", "Are you a machine?", "Am I talking to a computer?", "Is this a robot or what", "are you real?", "you are a bot, no?", "Is this an AI?", "What is your name?"],
+ASKED = {"en-IN": ["Who's calling?", "Oh wow, are you an AI phoning me?", "who are you", "Hello, who is speaking please?", "Are you a machine?", "Am I talking to a computer?", "Is this a robot or what", "are you real?", "you are a bot, no?", "Is this an AI?", "What is your name?"],
          "hi-IN": ["आप कौन बोल रही हैं?", "आप कौन?", "kaun bol raha hai", "aap robot ho kya", "आप मशीन हो क्या?", "ये कोई रोबोट है क्या", "असली इंसान हो?", "तुम AI हो?", "आपका नाम क्या है?"],
          "te-IN": ["ఎవరండి?", "మీరు ఎవరు?", "మీరు AI నా?", "ఇది రోబోనా?", "మీరు నిజంగా మనిషేనా?", "ఎవరు call చేస్తున్నారు?", "మీ పేరు ఏంటి?"]}
 
@@ -101,11 +107,11 @@ ASKED = {"en-IN": ["Who's calling?", "who are you", "Hello, who is speaking plea
 @pytest.mark.parametrize("practice", [True, False])
 @pytest.mark.parametrize("lang, question", [(g, q) for g in ASKED for q in (*ASKED[g], *WHO[g])])
 def test_the_truth_even_if_the_notes_miss_the_question(lang, question, practice):
-    for note in (dict(available="yes"), dict(available="yes", asked_us_something=True, our_answer="Rahul is calling", our_answer_in_english="Rahul is calling")):
-        c = Call(Fake(note), EXAMPLES[0].brief, Place("x", "Test Place", lang), Board(), practice=practice)
+    for note in (dict(available="yes"), dict(available="yes", wants_no_calls=True), dict(available="yes", asked_us_something=True, our_answer="Rahul is calling", our_answer_in_english="Rahul is calling")):
+        c = Call(Fake(note), PG_BRIEF, Place("x", "Test Place", lang), Board(), practice=practice)
         c.start()
         said = asyncio.run(c.hear(question)).text
-        assert any(said.startswith(x.replace("{who}", "Rahul")) for x in (*LINES[lang]["am_ai"], LINES[lang]["not_person"])), said
+        assert said.startswith(truth(lang)), said
 
 
 @pytest.mark.parametrize("words", ["Who is it for?", "The washing machine is not cooling, right?", "मशीन कौन सी है?", "AC machine कितने टन की है?", "Who will pay?", "मशीन पुरानी है क्या?", "Yes, a person can come today"])
@@ -113,11 +119,35 @@ def test_other_questions_are_not_taken_for_that_one(words):
     assert not ASKS_WHO.search(words)
 
 
-@pytest.mark.parametrize("lang, words", [("en-IN", "Are you recording this?"), ("en-IN", "Is this call being recorded?"), ("hi-IN", "रिकॉर्ड कर रहे हो क्या?"), ("te-IN", "రికార్డ్ చేస్తున్నారా?")])
-def test_asked_about_the_recording_it_says_yes(lang, words):
-    c = Call(Fake(dict(available="yes", asked_us_something=True)), EXAMPLES[0].brief, Place("x", "Test Place", lang), Board(), practice=True)
+RECORDING = {"en-IN": ["Do you record calls?", "Is this a recorded call?", "Are you recording this?", "Are you a real person or a robot? Is this call recorded?"],
+             "hi-IN": ["रिकॉर्ड कर रहे हो क्या?", "ये call record हो रही है?", "आप इंसान हो या मशीन, और रिकॉर्डिंग हो रही है क्या?"],
+             "te-IN": ["ఈ కాల్ రికార్డ్ అవుతుందా?", "రికార్డింగ్ చేస్తున్నారా?", "మీరు రోబోనా, ఈ call record చేస్తున్నారా?"]}
+
+
+@pytest.mark.parametrize("lang, words", [(g, q) for g in RECORDING for q in RECORDING[g]])
+def test_asked_about_the_recording_one_line_answers_both(lang, words):
+    assert "AI" in truth(lang) and "record" in truth(lang)
+    c = Call(Fake(dict(available="yes")), PG_BRIEF, Place("x", "Test Place", lang), Board(), practice=True)
     c.start()
-    assert asyncio.run(c.hear(words)).text.startswith(LINES[lang]["recorded"])
+    said = asyncio.run(c.hear(words)).text
+    assert said.startswith(truth(lang)) and said.count("AI") == 1
+
+
+@pytest.mark.parametrize("flag", ["asks_who_is_calling", "asks_about_recording"])
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_the_notes_alone_are_enough(lang, flag):
+    c = Call(Fake(dict(available="yes", **{flag: True})), PG_BRIEF, Place("x", "Test Place", lang), Board(), practice=True)
+    c.start()
+    assert asyncio.run(c.hear("words nobody listed")).text.startswith(truth(lang))
+
+
+@pytest.mark.parametrize("lang, words", [("en-IN", "Who is this for?"), ("en-IN", "Who are you calling for?"), ("hi-IN", "ये किसके लिए है?"), ("te-IN", "ఇది ఎవరి కోసం?")])
+@pytest.mark.parametrize("note", [{}, dict(asks_who_is_calling=True), dict(asked_us_something=True), dict(asked_us_something=True, our_answer="It is for Rahul.", our_answer_in_english="It is for Rahul.")])
+def test_asked_who_it_is_for_the_name_comes_first(lang, words, note):
+    c = Call(Fake(dict(available="yes") | note), PG_BRIEF, Place("x", "Test Place", lang), Board(), practice=True)
+    c.start()
+    said = asyncio.run(c.hear(words)).text
+    assert "Rahul" in said and ("AI" not in said or said.index("Rahul") < said.index("AI"))
 
 
 def test_the_practice_opening():
