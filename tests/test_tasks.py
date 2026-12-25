@@ -10,6 +10,7 @@ import pytest
 
 from caller.agent import Call, Cover, Place
 from caller.answer import answer, best_moment, rank, row, shown_answers, shown_charges
+from caller.charges import Charge
 from caller.board import Board, Quote
 from caller.brief import NeedMore, from_model, make_brief, plan
 from caller.examples import AC, EXAMPLES, PG
@@ -178,7 +179,7 @@ def test_every_line_is_filled_and_tidy(example, lang):
     ids = [i.id for i in example.brief.must_include]
     moves = [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in example.brief.questions)]
     for move in moves:
-        c.facts.other_charges = "delivery 300" if move == "confirm_extra" else None
+        c.facts.note_charges([Charge("delivery", 300, "once"), Charge("parts")] if move == "confirm_extra" else None, c.brief.per)
         move = "confirm" if move == "confirm_extra" else move
         if move in ("item", "cost", "ease"):
             continue
@@ -360,12 +361,12 @@ def test_an_answer_with_an_amount_is_not_no_other_charges():
     hear(c, "Yes, 2300 all included")
     assert hear(c, "Only lift charge 150 if your flat is high").move == "charges" and c.facts.other_charges is None
     hear(c, "Lift charge 150")
-    assert c.facts.other_charges == "lift charge 150"
+    assert c.facts.other_charges == "lift charge ₹150"
 
 
 def test_repeating_the_whole_amount_adds_nothing():
     c = ac(dict(available="yes", price=2500, item_1="included", item_2="extra", item_2_cost=200, **REST), dict(price=2700), dict(price=2700), board=Board([rival(2600)]))
-    c.facts.other_charges = "none"
+    c.facts.note_charges([], "job")
     assert hear(c, "2500, gas extra 200, visit included, 6 pm, 30 days").move == "rival"
     say = hear(c, "No, not below 2700")
     assert c.amount == 2700 and say.move == "confirm", "no second push after a plain no"

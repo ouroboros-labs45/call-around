@@ -17,7 +17,9 @@ from caller.answer import answer, rank, row
 from caller.board import Board, Quote
 from caller.brief import NeedMore, draft, finish, same_name
 from caller.examples import PG
-from caller.money import extra_cost, reveals
+from caller.charges import Charge, heard_charges, merged
+from caller.money import numbers, reveals
+from caller.private import about_money
 from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
@@ -53,7 +55,7 @@ class Pretend:
             words = json.loads(messages[1]["content"])["Their latest words"]
             amounts = [int(n) for n in re.findall(r"\d{3,}", words)]
             note = dict.fromkeys(fields) | {k: False for k, v in fields.items() if v == {"type": "boolean"}}
-            return json.dumps(note | dict(available="yes", item_1="included", other_charges="none", answer_1="yes", english="Yes, we can") | (dict(price=amounts[0]) if amounts else {}) | dict(agreed_to_our_amount="final" in words))
+            return json.dumps(note | dict(available="yes", item_1="included", other_charges=[], answer_1="yes", english="Yes, we can") | (dict(price=amounts[0]) if amounts else {}) | dict(agreed_to_our_amount="final" in words))
         turn = len(messages) // 2
         return "Yes, we can do it" if turn == 1 else f"{max(700, 1100 - 50 * turn)}, lining included, nothing else"
 
@@ -302,14 +304,13 @@ SAID = ["Yes", "8800 with food", "nothing else"]
 def test_a_charge_named_at_the_end_is_read_back_before_it_counts_as_promised():
     late = dict(agreed_to_our_amount=True, other_charges="delivery 300")
     c, r = finished(*START, late, words=[*SAID, "Yes, 8800, but delivery is 300 extra"])
-    assert not r["firm"] and "₹300 extra on top" in c.history[-1]["text"] and "₹8,800" in c.history[-1]["text"]
+    assert not r["firm"] and "₹300 a month extra on top" in c.history[-1]["text"] and "₹8,800" in c.history[-1]["text"]
     c, r = finished(*START, late, dict(agreed_to_our_amount=True), words=[*SAID, "Yes, 8800, but delivery is 300 extra", "Yes, fixed"])
     assert r["firm"] and r["to_compare"] == 9100 and r["reply"]["said"] == "Yes, fixed"
     assert answer(c.brief, [r])["title"] == "A: ₹8,800 a month plus ₹300 extra."
 
 
-def test_small_charges_count_and_counts_do_not():
-    assert [extra_cost(x) for x in ("delivery 40", "2 coats, 300 extra", "15 per km after 10 km", "maintenance 300 a month and GST 18%", "₹20 bag", "within 30 days", "none", None)] == [40, 300, 0, 300, 20, 0, 0, 0]
+def test_a_small_charge_can_decide_who_is_cheapest():
     rows = [finished(dict(available="yes"), dict(price=p, item_1="included"), dict(other_charges=o), words=["Yes", f"{p} with food", w])[1] for p, o, w in ((100, "delivery 40", "delivery is 40"), (120, "none", "nothing else"))]
     assert [r["to_compare"] for r in sorted(rows, key=rank)] == [120, 140]
 
@@ -481,69 +482,259 @@ FINAL = "तो food मिलाकर ₹8,200 महीना final मान
 FIXED = "So that's 1500 rupees. Fixed?"
 
 
-def without_echo(ours, heard, echo):
+def as_heard(ours, heard, over_us=True):
     line = person.PersonLine(None, Place("you", "You", "hi-IN"))
-    line.saying, line.echo = ours, person.tokens(echo)
-    text, left = line._theirs(heard, [dict(text=w, start=0, end=0) for w in heard.split()])
-    assert len(left) == len(text.split())
-    return text
+    line.saying = ours
+    return line._heard(heard, over_us)
 
 
-@pytest.mark.parametrize("ours, echo, theirs", [      # heard on a loudspeaker without echo cancelling, 25 December
-    (OPEN, "नमस्ते जी, राहुल के लिए अमीरपेट में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ। Call record हो रही है, आपके यहाँ मिल जाएगा।", "नमस्ते, अरे वाह! अब AI phone करेगा?"),
-    ("जी हाँ, AI ही हूँ, Rahul की तरफ़ से। इसमें food भी आ गया ना? बाकी और कोई charge तो नहीं?", "जी हाँ, AIG में Rahul की तरफ से। बाकी और कोई charge तो नहीं?", "हाँ, खाना included है। बाकी कोई charge नहीं है।"),
+ECHOES = [      # heard on a loudspeaker without echo cancelling, 25 December
+    (OPEN, "नमस्ते जी, राहुल के लिए अमीरपेट में 5th से PG room चाहिए।", "नमस्ते, अरे वाह! अब AI phone करेगा?"),
     (HIGH, "थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7500 महीना का था। इतने में कर दीजिए ना।", "अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।"),
-    (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", "हाँ, ₹7800 final है।"),
     (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", "नहीं, ₹8200 नहीं"),
-    (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", ""),
+    (FINAL, "8200 रुपये महीना final", "हाँ, ₹7800 final है।"),
     (FIXED, "So that's 1500 rupees. Fixed?", "No, 1500 rupees is too much"),
-])
-def test_our_own_voice_is_taken_out_of_what_they_said(ours, echo, theirs):
-    while_speaking = " ".join(echo.split()[:-2])
-    assert without_echo(ours, f"{echo} {theirs}".strip(), while_speaking) == theirs
+    (FIXED, "1500 rupees fixed", "is too much"), (FIXED, "1500 rupees fixed", "no"), (FIXED, "Fixed", "not possible"), (FIXED, "that's 1500", "2000"),
+]
 
 
-@pytest.mark.parametrize("theirs", ["No, 1500 rupees is too much", "No, 1500 rupees", "1500 rupees is too much", "Yes, 1500 fixed", "So 1500 is too much"])
-@pytest.mark.parametrize("echo", ["", "So that's 1500 rupees", "1500 rupees", "So that's 1500 rupees. Fixed?"])
-def test_their_no_and_their_amount_are_never_taken_out(theirs, echo):
-    """Said on its own, even if we had heard ourselves just before."""
-    left = without_echo(FIXED, theirs, echo)
-    assert "1500" in left and ("No" in left) == ("No" in theirs)
+@pytest.mark.parametrize("ours, echo, theirs", ECHOES)
+def test_a_line_with_our_echo_in_it_is_kept_whole(ours, echo, theirs):
+    assert as_heard(ours, echo) == ("", False), "only our own words: nothing was said yet"
+    for heard in (f"{echo} {theirs}", f"{theirs} {echo}", f"{echo}, {theirs}".upper()):
+        assert as_heard(ours, heard) == (heard, True)
 
 
-def test_only_our_own_words_with_nothing_added_are_not_a_yes():
-    """It could be them repeating us, but also just the loudspeaker. It must not count as agreeing, so we wait and ask again."""
-    assert without_echo(FIXED, "1500 rupees fixed", "1500 rupees") == ""
+def test_every_order_of_their_words_around_our_echo_is_kept_whole():
+    ours = tuple(person.tokens(FIXED))
+    for start in range(len(ours)):
+        for end in range(start + 1, len(ours) + 1):
+            for theirs in ("no", "nahi", "नहीं", "లేదు", "is too much", "1400", "ok", "wait", "40 extra", "haan", "x"):
+                for at in range(end - start + 1):
+                    words = [*ours[start:end][:at], theirs, *ours[start:end][at:]]
+                    assert as_heard(FIXED, " ".join(words)) == (" ".join(words), True)
 
 
-def test_an_echo_cut_short_by_them_keeps_their_words():
-    assert without_echo(HIGH, "अरे ये तो थोड़ा ज़्यादा है नहीं भाई 7500 में नहीं होगा", "अरे ये तो थोड़ा ज़्यादा") == "है नहीं भाई 7500 में नहीं होगा"
-    assert without_echo(HIGH, "अरे ये तो थोड़ा नहीं भाई", "अरे ये तो थोड़ा नहीं") == "नहीं भाई"
+@pytest.mark.parametrize("theirs", ["No, 1500 rupees is too much", "1500 rupees fixed", "Yes, 1500 fixed", "1500", "Fixed"])
+def test_what_they_say_after_our_line_is_theirs(theirs):
+    assert as_heard(FIXED, theirs, over_us=False) == (theirs, False)
 
 
-@pytest.mark.parametrize("way", ["₹1500.00", "Rs 1,500/-", "1 500", "1500.50", "15 hundred", "fifteen hundred", "1.5k", "one thousand five hundred", "one five zero zero", "पंद्रह सौ", "डेढ़ हज़ार", "एक हज़ार पाँच सौ", "పదిహేను వందలు", "१५००", "pandrah sau", "0.015 lakh"])
-def test_the_private_limit_is_refused_in_any_form(way):
-    async def go(**change):
-        client = Pretend()
-        return await finish(client, (await draft(client, ASKED)) | dict(limit=1500) | change)
-    for change in (dict(about=f"They have {way} set aside."), dict(want=f"Stitching of 2 blouses for {way}"), dict(questions=[f"Is {way} fine?"]), dict(basics=[dict(label="Money", ask="?", answer=way)])):
+def test_our_whole_line_said_back_is_not_a_yes_even_without_an_overlap():
+    assert as_heard(FIXED, FIXED, over_us=False) == (FIXED, True)
+
+
+@pytest.mark.parametrize("words", ["1500 rupees fixed yes", "8800 fixed haan", "including food fixed is too much", "8800 with food fixed no"])
+def test_words_mixed_with_our_echo_are_never_a_yes(words):
+    c, _ = finished(*START, dict(agreed_to_our_amount=True, price=8800), dict(agreed_to_our_amount=True), words=SAID)
+    assert c.history[-1]["move"] == "confirm"
+    assert asyncio.run(c.hear(words, mixed=True)).move == "again" and c.outcome == "in progress"
+    assert asyncio.run(c.hear("Yes, fixed")).done and c.outcome == "price agreed", "said on its own, it counts"
+    c, _ = finished(*START, *[dict(agreed_to_our_amount=True, price=8800)] * 5, words=SAID)
+    for _ in range(4):
+        if asyncio.run(c.hear(words, mixed=True)).done:
+            break
+    assert c.outcome == "price not fixed"
+
+
+def test_mixed_words_can_still_end_the_call_or_name_a_new_price():
+    c, _ = finished(*START, dict(wants_no_calls=True), words=SAID)
+    assert asyncio.run(c.hear("fixed stop calling me", mixed=True)).move == "bye_stop"
+    c, _ = finished(dict(available="yes"), dict(price=8800, other_charges="none", item_1="included"), words=["Yes"])
+    asyncio.run(c.hear("how much 8800 with food nothing else", mixed=True))
+    assert c.facts.price == 8800 and c.facts.charges is None and c.facts.covers["food"].state is None
+
+
+def test_an_echo_and_then_silence_is_asked_about_soon(monkeypatch, tmp_path):
+    monkeypatch.setattr(person, "REPEAT", 0.1)
+
+    async def go():
+        line = waiting_link()
+        line.hunt.folder = tmp_path
+        line.here.set()
+        line.unsure = True
+        return await asyncio.wait_for(line.hear(), 3)
+    assert asyncio.run(go())[0] == ""
+
+
+WAYS = ["₹1500.00", "Rs 1,500/-", "1 500", "1500.50", "15 hundred", "fifteen hundred", "1.5k", "1k5", "one thousand five hundred", "one five zero zero", "पंद्रह सौ", "डेढ़ हज़ार", "एक हज़ार पाँच सौ", "పదిహేను వందలు", "१५००", "pandrah sau", "0.015 lakh",
+        "fifteen double zero", "1.5 grand", "₹01500", "1.50 K", "₹1500.000", "fifteen hundred odd", "a grand and a half", "1400 plus 100", "15 hundreds", "three times five hundred", "15", "fifteen", "1.5", "15 or so", "1,5,0,0", "1-5-0-0", "fifteen-hundred", "१५ सौ", "derh hazaar"]
+SAYING = ["They have {} set aside.", "They can do {}.", "They can go to {} if needed", "It should come under {}, all told.", "{} is fine for them.", "{}"]
+
+
+def finish_with(limit=1500, client=None, **change):
+    async def go():
+        c = client or Pretend()
+        return await finish(c, (await draft(c, ASKED)) | dict(limit=limit) | change)
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_a_sentence_about_money_is_never_told_and_the_user_sees_what_went(way):
+    for saying in SAYING:
+        text = saying.format(way)
+        for about in (text, f"They live nearby. {text} They have a cat."):
+            brief, left_out = finish_with(about=about)
+            assert brief.about in ("", "They live nearby.", "They live nearby. They have a cat."), brief.about
+            assert way in " ".join(x["text"] for x in left_out) or way in "1500.50"
+        brief, left_out = finish_with(basics=[dict(label="Notes", ask="?", answer=text)])
+        assert not brief.about and left_out[0]["label"] == "Notes" and left_out[0]["text"]
+
+
+@pytest.mark.parametrize("text", ["They can stretch a little.", "Price is not a problem.", "They are well off.", "They would go higher for good work.", "उनका बजट ज़्यादा है।", "They got their salary today.", "They can afford it."])
+def test_hints_that_they_can_pay_more_are_left_out_too(text):
+    brief, left_out = finish_with(about=text)
+    assert not brief.about and left_out[0]["text"] == text
+
+
+def test_with_a_private_limit_facts_have_to_be_in_english():
+    brief, left_out = finish_with(about="वो पन्द्रह तक जा सकते हैं। They have a cat.")
+    assert brief.about == "They have a cat." and "English" in left_out[0]["why"]
+    assert finish_with(limit=None, about="उनके पास एक बिल्ली है।")[0].about
+
+
+def test_money_in_words_nobody_listed_is_left_to_a_model():
+    class Sharp(Pretend):
+        async def decide(self, state, questions):
+            return {k: dict(probabilities=dict(money=0.9 if "moolah" in state[f"sentence {k[1:]}"] else 0.1, other=0.5)) for k in questions}
+    brief, left_out = finish_with(client=Sharp(), about="They have plenty of moolah. They have a cat.")
+    assert brief.about == "They have a cat." and left_out[0]["text"] == "They have plenty of moolah."
+
+    class Broken(Pretend):
+        async def decide(self, *_):
+            raise RuntimeError("Sarvam 500")
+    assert finish_with(client=Broken(), about="They have a cat.")[0].about == "", "not checked, so not told"
+
+
+@pytest.mark.parametrize("way", [w for w in WAYS if w not in ("15", "fifteen", "1.5", "15 or so", "1k5", "a grand and a half", "1400 plus 100", "three times five hundred", "derh hazaar")])
+def test_the_limit_in_any_other_detail_stops_before_any_call(way):
+    for change in (dict(want=f"Stitching of 2 blouses for {way}"), dict(questions=[f"Is {way} fine?"]), dict(when=f"Friday, {way}"), dict(must=[f"lining {way}"])):
         with pytest.raises(NeedMore, match="private"):
-            asyncio.run(go(**change))
-    brief, left_out = asyncio.run(go(about="They can stretch a little."))
-    assert not brief.about and "hint" in left_out[0]["why"]
-    c = Call(Fake(), brief, Place("a", "A", "en-IN"), Board())
-    assert not c.may_say(f"They have {way}.") and c.may_say("They need it by Friday.")
+            finish_with(**change)
+
+
+def test_facts_without_money_can_still_be_shared():
+    for t in ("Rahul will stay for a full year.", "Yes, two metres of cotton.", "It is on the 3rd floor and there is a lift.", "They are 34 years old.", "They are a student, moving in on 5 January.", "There are 2 people and 1 dog.",
+              "They are free from 5 to 7 pm.", "It is a 1.5 tonne AC.", "The girl is in class 9.", "They live on floor 4.", "Moving on January 5, 2027."):
+        assert not about_money(t, 1700), t
+        assert finish_with(limit=1700, about=t)[0].about, t
+
+
+def holds(thing, value, seen=None) -> bool:
+    """Is this number anywhere in an object, however deep?"""
+    seen = set() if seen is None else seen
+    if id(thing) in seen or isinstance(thing, (type, bool)):
+        return False
+    seen.add(id(thing))
+    if isinstance(thing, (str, int, float)):
+        return value in numbers(str(thing))
+    if isinstance(thing, dict):
+        return any(holds(x, value, seen) for pair in thing.items() for x in pair)
+    if isinstance(thing, (list, tuple, set, frozenset)):
+        return any(holds(x, value, seen) for x in thing)
+    return holds(vars(thing), value, seen) if hasattr(thing, "__dict__") else False
+
+
+def test_a_call_does_not_know_the_limit_and_no_model_is_told_it():
+    client = Pretend()
+    asked = []
+    chat, decide = client.chat, client.decide
+
+    async def chat_(messages, **more):
+        asked.append(json.dumps(messages, ensure_ascii=False))
+        return await chat(messages, **more)
+
+    async def decide_(state, questions):
+        asked.append(json.dumps([state, questions], ensure_ascii=False))
+        return await decide(state, questions)
+    client.chat, client.decide = chat_, decide_
+    brief, _ = finish_with(limit=1437, client=client, about="They have 1437 set aside. They have a cat.")
+    c = Call(client, brief, Place("a", "A", "en-IN"), Board())
+    said = [c.start().text]
+    for words in ("Yes", "1600, lining included", "nothing else", "no", "no", "no", "1600 fixed", "who is it for?"):
+        said.append(asyncio.run(c.hear(words)).text)
+    assert brief.limit == 1437 and not holds(c, 1437) and holds(brief, 1437)
+    assert not any(reveals(t, 1437) for t in said + asked)
+
+
+def test_an_answer_about_money_is_not_given():
+    c = Call(Fake(), finish_with()[0], Place("a", "A", "en-IN"), Board())
+    assert not c.may_say("They have 1500 set aside.") and c.may_say("They need it by Friday.")
+
+
+# ---- other charges, as a list ----
+
+def note(name="delivery", amount=40, per="once"):
+    return dict(name=name, amount=amount, per=per)
+
+
+JOB = dict(per="job", want="a cupboard")
+ORDERS = ["delivery 40.", "delivery 4", "10 boxes, delivery 40", "delivery is ₹40", "40 for delivery", "40 delivery, 10 boxes", "2 trips, 3rd floor, delivery Rs 40/-", "delivery चालीस नहीं, 40", "డెలివరీ 40", "forty for delivery", "delivery: 40", "40.00 delivery"]
+
+
+@pytest.mark.parametrize("words", ORDERS)
+def test_a_charge_is_counted_and_read_back_however_it_was_said(words):
+    amount = 4 if words == "delivery 4" else 40
+    charge = [note(amount=amount)]
+    late = finished(*START, dict(agreed_to_our_amount=True, other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID, f"Yes, 8800, {words}", "Yes, fixed"], **JOB)
+    early = finished(*START[:2], dict(other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "Yes, fixed"], **JOB)
+    for c, r in (late, early):
+        assert r["to_compare"] == 8800 + amount and r["firm"] and r["reply"]["said"] == "Yes, fixed"
+        assert f"₹{amount} extra on top" in [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
+
+
+@pytest.mark.parametrize("words", ORDERS)
+def test_an_amount_that_was_not_heard_is_not_taken(words):
+    c, r = finished(*START[:2], dict(other_charges=[note(amount=400)]), dict(), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "as I said", "Yes, fixed"], **JOB)
+    assert c.dropped and r["to_compare"] == 8800 and not r["firm"] and "amount unclear" in r["other_charges"]
+    assert "amount unclear" in answer(c.brief, [r])["title"]
+
+
+@pytest.mark.parametrize("charge, words", [(note(amount=None), "delivery is extra"), (note(per="unclear"), "delivery 40"), (note(amount=15, per="unclear"), "15 per km"), (note("parts", None, "unclear"), "parts depend on what he finds")])
+def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words):
+    c, r = finished(*START[:2], dict(other_charges=[charge]), dict(), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "it depends", "Yes, fixed"])
+    moves = [h.get("move") for h in c.history]
+    assert moves.count("charge_amount") == 1 and "one more charge" in c.history[-3]["text"]
+    assert c.outcome == "price not fixed" and not r["firm"] and "extra charge, amount unclear" in r["other_charges"] and r["to_compare"] == 8800
+    c, r = finished(*START[:2], dict(other_charges=[charge]), dict(other_charges=[note("extra charge", 60, "month")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "60 every month", "Yes, fixed"])
+    assert r["firm"] and r["to_compare"] == 8860 and charge["name"] in r["other_charges"]
+
+
+@pytest.mark.parametrize("price_per", ["job", "month", "day", "visit", "piece"])
+@pytest.mark.parametrize("per", ["once", "month", "day", "visit", "piece"])
+def test_only_charges_for_the_same_thing_are_added_and_all_are_read_back(price_per, per):
+    c, r = finished(*START[:2], dict(other_charges=[note("setup", 500, per), note("bag", 20, "once" if price_per == "job" else price_per)]), dict(agreed_to_our_amount=True), words=[*SAID[:2], "setup 500 and bag 20", "Yes, fixed"], per=price_per, want="a thing")
+    same = per == price_per or (per, price_per) == ("once", "job")
+    assert r["to_compare"] == 8820 + 500 * same and r["firm"]
+    asked = c.history[-3]["text"]
+    assert "₹500" in asked and "₹20" in asked and "₹500" in r["other_charges"]
+
+
+def test_a_rate_is_worked_out_from_the_price():
+    c, r = finished(*START[:2], dict(other_charges=[note("GST", 18, "percent")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], "18% GST extra", "Yes, fixed"])
+    assert r["to_compare"] == 8800 + 1584 and "₹1,584" in c.history[-3]["text"] and r["other_charges"] == "GST 18%"
+
+
+def test_a_charge_stays_until_they_say_it_is_dropped():
+    first = [Charge("delivery", 40, "once")]
+    assert merged(first, [Charge("delivery charge")]) == first and merged(first, [Charge("delivery fee", 50, "once")]) == [Charge("delivery fee", 50, "once")]
+    assert merged(first, [Charge("bag", 5, "once")]) == [*first, Charge("bag", 5, "once")] and merged(first, [Charge("delivery", 0, "once")]) == []
+    c, r = finished(*START[:2], dict(other_charges=[note()]), dict(agreed_to_our_amount=True, other_charges=[]), words=[*SAID[:2], "delivery 40", "Yes, fixed, nothing else"], **JOB)
+    assert r["to_compare"] == 8840, "nothing else means nothing besides that"
+
+
+def test_the_price_itself_is_not_an_extra_charge():
+    c, r = finished(*START[:2], dict(other_charges=[note(amount=8800)]), words=[*SAID[:2], "8800, delivery extra"], **JOB)
+    assert r["to_compare"] == 8800 and "amount unclear" in r["other_charges"]
+
+
+def test_a_number_the_notes_missed_at_the_end_is_not_a_promise():
+    c, r = finished(*START, dict(agreed_to_our_amount=True), dict(agreed_to_our_amount=True), words=[*SAID, "Yes, fixed, and 40 for delivery"], **JOB)
+    assert not r["firm"] and c.outcome != "price agreed"
 
 
 def test_ordinary_numbers_are_not_mistaken_for_the_limit():
     assert not any(reveals(t, 1500) for t in ("by the 15th", "15 January at 5 pm", "a 1.5 tonne AC", "150 people", "₹1,200", "15000", "2 blouses", "class 9, 3 days a week", None or ""))
-
-
-def test_a_line_with_the_limit_in_it_is_never_said():
-    c = Call(Fake(), replace(PG.brief, limit=8000), Place("a", "A", "en-IN"), Board())
-    say = c._say("price", prefix=("They can pay eight thousand.", ""))
-    assert "eight" not in say.text and "AI" not in say.text and c.dropped
-    assert "8,000" in c._say("rival", amount=8000, rival=Quote("b", "B", 8000, ("food",), True, "8000", 1, None)).text, "another place's real price is not a secret"
 
 
 def test_ringing_back_never_says_the_limit():

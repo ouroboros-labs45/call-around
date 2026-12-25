@@ -4,6 +4,7 @@ import json
 import secrets
 import time
 from array import array
+from dataclasses import replace
 from pathlib import Path
 
 from .agent import Brief, Call, Facts, Place
@@ -236,7 +237,7 @@ class Hunt:
 
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, self.brief, place, board)
+        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board)
         self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
         try:
             self.begun.add(place.id)
@@ -259,7 +260,7 @@ class Hunt:
                 if words:
                     self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
                 quotes = len(board.quotes)
-                say = await self._think(line, call.hear(words, clip, line.timing))
+                say = await self._think(line, call.hear(words, clip, line.timing, getattr(line, "mixed", False)))
                 if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
                     self.tell("gloss", place.id, n=n - 1, en=english)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None

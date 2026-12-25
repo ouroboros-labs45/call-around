@@ -12,6 +12,7 @@ from . import hunt as hunts
 from .agent import Brief, Cover, Facts, Item, Place, Question
 from .answer import answer, money, rank
 from .board import Quote
+from .charges import Charge
 from .brief import NeedMore, plan
 from .lines import LANGUAGES
 from .money import reveals
@@ -29,7 +30,7 @@ def load_brief(d: dict) -> Brief:
 
 
 def load_facts(d: dict) -> Facts:
-    return Facts(**d | dict(covers={k: Cover(**c) for k, c in d["covers"].items()}))
+    return Facts(**d | dict(covers={k: Cover(**c) for k, c in d["covers"].items()}, charges=None if d.get("charges") is None else [Charge(**c) for c in d["charges"]]))
 
 
 class Search:
