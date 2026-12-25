@@ -400,7 +400,7 @@ function board() {
       taken.push({ at, level });
       dot.style.left = at + "%"; dot.style.bottom = 14 + level * 30 + "px"; dot.classList.toggle("low", c === best);
     }
-    track.style.height = 50 + Math.max(...taken.map(t => t.level)) * 30 + "px";
+    track.style.height = (target ? 72 : 50) + Math.max(...taken.map(t => t.level)) * 30 + "px";
   } };
 }
 
@@ -441,7 +441,7 @@ function showCalls(open, round) {
       if (cost && ago < 2400) { cost.classList.add("drop"); cost.style.setProperty("--ago", `${-Math.round(ago)}ms`); }
       if (c.facts?.amount) amounts[c.id] = c.facts.amount;
       return h("li", {}, h("a", { class: "call", href: `#/s/${id}/calls/${c.id}`, "aria-current": wide && c.id === chosen ? "true" : null, style: "text-decoration:none;color:inherit", onclick: e => { if (wide) { e.preventDefault(); chosen = c.id; draw(); talk.scrollTop = talk.scrollHeight; } } },
-        h("span", { class: "face" + (c.kind === "person" ? " real" : "") }, c.name[0].toUpperCase()), h("span", { class: "grow" }, h("b", {}, c.name), h("span", { class: "small mute" + (live ? " on" : c.outcome === "price agreed" ? " agreed" : "") }, text, live && c.since && [" · ", h("span", { "data-since": c.since }, lasted(c.since))])), cost || (c.kind === "person" ? kindTag(c.kind) : null)));
+        h("span", { class: "face" + (c.kind === "person" ? " real" : "") }, c.name[0].toUpperCase()), h("span", { class: "grow" }, h("b", {}, c.name), h("span", { class: "small mute" + (live ? " on" : c.outcome === "price agreed" ? " agreed" : "") }, text, live && c.since && h("span", { class: cost ? "time" : "" }, " · ", h("span", { "data-since": c.since }, lasted(c.since))))), cost || (c.kind === "person" ? kindTag(c.kind) : null)));
     }));
     if (what?.type === "call" && what.call.id !== chosen) return;
     const c = calls.find(x => x.id === chosen), end = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 60, down = innerHeight + scrollY > document.body.scrollHeight - 80;
