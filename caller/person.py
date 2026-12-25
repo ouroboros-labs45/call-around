@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
-from .sounds import FILLER, alike, echo_of, tokens
+from .sounds import FILLER, alike, echo_of, not_ours, tokens
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
@@ -18,6 +18,8 @@ COME_BACK = 25           # seconds a dropped connection may take to return
 LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
 QUIET = 12               # seconds without an answer before we ask again
 REPEAT = 4               # the same, when all we heard was our own line
+ROOM = 0.1               # how long our voice may still ring in their room after our line
+LAG = 2.5                # how far behind us their loudspeaker can be
 TRAIL = 0.6              # how long after our line its last words may still be on their way back
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
 
@@ -47,6 +49,7 @@ class PersonLine:
         self.speaking = self.over = self.talking = False
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
+        self.loud = False                    # our line is still coming out of their loudspeaker
         self.over_us = False                 # what we are hearing now began while we were still talking
         self.said_from = self.said_to = 0.0  # when our last line was playing, in seconds of their microphone
         self.unsure = False                  # we heard only our own words: them repeating us, or their loudspeaker
@@ -133,6 +136,8 @@ class PersonLine:
                         elif message.get("text") == "hangup":
                             hung_up = True
                             break
+                        elif message.get("text") == "quiet" and not self.speaking:      # their page has played the last of our line. It comes in step with the microphone
+                            self.loud, self.said_to = False, self.fed / 2 / RATE
                 finally:
                     reader.cancel()
         except (OverBudget, LostLine) as error:
@@ -152,15 +157,21 @@ class PersonLine:
         return sum(not any(alike(w, o) for o in ours) for w in tokens(text))
 
     def _heard(self, text: str, over_us: bool) -> tuple[str, bool]:
-        """What they said, whole, and whether our own voice may be in it. Empty if every word was our own line coming back."""
-        echo = echo_of(text, self.saying)
-        if echo == "all" and over_us:
-            self.unsure = True
-            return "", False
-        return text, echo != "none" and over_us or echo == "all" and len(tokens(text)) > 3
+        """What they said, and whether it is unclear. Two voices at once are never taken apart: if anything but our own line
+        is in it, all of it is kept, and unclear. Empty if it was only our line coming back, or a "hmm" while we were talking."""
+        if over_us:
+            if all(FILLER.fullmatch(w) for w in not_ours(text, self.saying)):
+                self.unsure = True
+                return "", False
+            return text, True
+        return text, echo_of(text, self.saying) == "all" and len(tokens(text)) > 3
 
     def _during_ours(self, words: list[dict]) -> bool:
-        return any(w["start"] < self.said_to + 0.1 and w["end"] > self.said_from for w in words)
+        """Did any of it begin before our line was over? Also words from before it: they do not answer it."""
+        return self._still_loud() or any(w["start"] < self.said_to + ROOM for w in words)
+
+    def _still_loud(self) -> bool:
+        return self.speaking or self.loud and time.monotonic() < self.ends_at + LAG       # a page that never says it is quiet
 
     async def _read(self, ear) -> None:
         shift = self.before / 2 / RATE
@@ -169,7 +180,7 @@ class PersonLine:
             if event["event"] == "transcript.partial" and text:
                 if self.speaking or time.monotonic() < self.ends_at + TRAIL and not self.talking:
                     self.over_us = True
-                    if self._new_words(text) < 2:
+                    if self._new_words(text) < max(2, len(tokens(text)) / 4):       # a long echo always has a word or two misheard
                         continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
@@ -177,11 +188,11 @@ class PersonLine:
                     self.interrupted.set()
             elif event["event"] == "transcript.final":
                 words = [{**w, "start": w["start"] + shift, "end": w["end"] + shift} for w in event.get("words") or []]
-                over_us = self.over_us or self.speaking or self._during_ours(words)
+                over_us = self._during_ours(words) or not words and self.over_us
                 self.talking = self.over_us = False
                 said, mixed = self._heard(text, over_us)
-                if not tokens(said) or over_us and all(FILLER.fullmatch(w) or any(alike(w, o) for o in tokens(self.saying)) for w in tokens(said)) and self.speaking and not self.interrupted.is_set():
-                    continue                 # our own voice, or a "hmm" while we were talking
+                if not tokens(said):
+                    continue
                 self.heard_words += words
                 self.finals.put_nowait((said, mixed))
 
@@ -208,7 +219,7 @@ class PersonLine:
         voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()
-            self.speaking = True
+            self.speaking = self.loud = True
             try:
                 await self.send(type="say", text=text)
                 if await self._play(sound, voice):

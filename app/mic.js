@@ -36,7 +36,7 @@ export async function openMic(onChunk) {
   source.connect(node); node.connect(quiet); quiet.connect(ctx.destination); source.connect(meter);        // Safari only runs what is connected to an output
   const samples = new Float32Array(meter.fftSize);
   return {
-    ctx, stream,
+    ctx, stream, echo: stream.getAudioTracks()[0].getSettings?.().echoCancellation === false,
     level() { meter.getFloatTimeDomainData(samples); return muted ? 0 : Math.min(1, 5 * Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)); },
     mute(on) { muted = on; },
     stop() { stream.getTracks().forEach(t => t.stop()); if (ctx.state !== "closed") ctx.close(); },
@@ -44,7 +44,7 @@ export async function openMic(onChunk) {
 }
 
 export class Speaker {
-  constructor(ctx) { this.ctx = ctx; this.at = 0; this.playing = new Set(); }
+  constructor(ctx, onQuiet) { this.ctx = ctx; this.onQuiet = onQuiet; this.at = 0; this.playing = new Set(); }
   push(buffer) {
     const pcm = new Int16Array(buffer);
     if (!pcm.length) return;
@@ -54,7 +54,7 @@ export class Speaker {
     src.buffer = sound; src.connect(this.ctx.destination);
     this.at = Math.max(this.at, this.ctx.currentTime + 0.05);
     src.start(this.at); this.at += sound.duration;
-    this.playing.add(src); src.onended = () => this.playing.delete(src);
+    this.playing.add(src); src.onended = () => { this.playing.delete(src); if (!this.playing.size) this.onQuiet?.(); };
   }
-  hush() { this.playing.forEach(s => s.stop()); this.playing.clear(); this.at = 0; }
+  hush() { const loud = this.playing.size; this.playing.forEach(s => { s.onended = null; s.stop(); }); this.playing.clear(); this.at = 0; if (loud) this.onQuiet?.(); }
 }

@@ -11,11 +11,16 @@ from . import trust
 from .board import Board, Quote
 from .charges import PER, Charge, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
 from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
+from .private import sentences
+from .sounds import not_ours
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, said, tells_money
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
+MAX_UNCLEAR = 3       # times in a row we ask again when both were talking
 MAX_ROUNDS = 4        # times we ask for a better deal
+DEPOSIT = re.compile(r"\b(?:deposit|advance)\b", re.I)
+THE_DEPOSIT = re.compile(r"\W*(?:(?:refundable )?(?:security )?deposit|advance)\W*", re.I)      # the deposit itself, not a fee for handling it
 HAGGLE = ("reason", "rival", "budget", "best", "waive", "ease", "confirm")
 NO_AI = "did not want to talk to an AI"
 
@@ -153,12 +158,12 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
   per: {charge_per} "month", "day", "visit" or "piece" if it is for each of those. "percent" if it is a rate, such as 18% GST: then amount is the rate. "unclear" if they did not make clear what it is for, or it is for something else, such as each kilometre.
 {questions}- agreed_to_our_amount: true only if the assistant's last line named an amount and they clearly accept that amount. "We'll see" is false.
 - wants_no_calls: true if they want the call to stop or are angry about being called. Being too busy to talk counts.
-- asks_who_is_calling: true if they ask who or what is calling or speaking: a name, a person, a company, a machine, a real human. Also if they ask other things too.
-- asks_about_recording: true if they ask whether this call is recorded, or whether we record calls.
+- asks_who_is_calling: true only if they ask in these words who or what is on the phone with them: a name, a person, a company, a machine, a real human. Also if they ask other things too. False if they ask about the thing or the job, such as which company the AC is from, or only repeat that it is an AI.
+- asks_about_recording: true only if they ask in these words whether this call is recorded, or whether we record calls.
 - refuses_ai: true if they will not talk to an AI or a machine: they ask for a human instead, or say the customer should call them directly.
 - wants_booking_or_advance: true if they ask for an advance, a payment or a booking now.
 - asked_us_something: true if they ask the assistant any other question, for example who it is for, or for an address. False if they only invite more questions, such as "what else?", "tell me", "anything else?" or "do you want to ask anything more?", or make a joke.
-- our_answer: if asked_us_something, a short spoken answer in {language}, using ONLY the facts in "the user". Answer only what they asked. Speak about the user by name or as "they", never as "I" or "we". Do not read out field names. null if that does not contain the answer. Never mention prices, other places, booking or promises.
+- our_answer: if asked_us_something, the answer in {language} in one polite sentence of at most 8 words, using ONLY the facts in "the user". Give only the one fact they asked for, such as the day when they ask when, or what the user does when they ask that. Add nothing else about the job. Speak about the user by name or as "they", never as "I" or "we". Do not read out field names. null if that does not contain the answer. Never mention prices, other places, booking or promises.
 - our_answer_in_english: exactly what our_answer says, in English.
 - english: a full, exact English translation of their latest words, with amounts in digits. Always fill this in, unless they spoke only English."""
 
@@ -186,6 +191,7 @@ TODAY = re.compile(r"\btoday\b|\btonight\b|\baaj\b|आज|ఈరోజు|ఈ �
 AFTER_LOOKING = re.compile(r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
                            r"देख(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి\b|చూశాక|చూస్తే|చెక్ చేస", re.I)
 STOP = re.compile(r"(?:don't|do not|stop|never) call|hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
+CLEAR_NO = re.compile(r"(?<!\w)(?:no|nope|stop|nahi+n?|नहीं|नही|मत|बस|బస్|లేదు|వద్దు|చాలు|ఆపండి)(?!\w)", re.I)
 NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|more|additional) (?:charge|cost|fee)|that's all)|और कुछ नहीं|कुछ और नहीं|(?:कोई|कुछ) (?:(?:और|एक्स्ट्रा|extra|अलग) )?(?:(?:चार्ज|charge) )?नहीं|बस इतना|सब (?:कुछ )?(?:इसी में|included|मिला)|ఇంకేమీ (?:ఛార్జీ\S* |చార్జీ\S* |charges? )?లే|(?:వేరే|ఇంకా|ఇంక) (?:ఎటువంటి |ఏ )?(?:ఛార్జీ|చార్జీ|charge)\S* (?:ఏమీ |ఏవీ )?(?:లే|ఉండవ)|ఇంకేం లే|(?:charges?|ఛార్జీ\S*|చార్జీ\S*) (?:ఏమీ |ఏవీ |అస్సలు )?(?:లేవు|ఉండవు)|(?:ఏమీ|అస్సలు) (?:లేవు|ఉండవు|ఉండదు)|వేరే ఛార్జీ\w* (?:ఏమీ )?లే", re.I)
 # Without one of these, talk about the food ("where will you get food like this?") does not mean it is no longer in the price.
 NOT_IN_IT = re.compile(r"\b(?:without|extra|separate|separately|not includ\w*|no longer|excluding|only)\b|\bno (?:food|meals?)\b|बिना|(?:शामिल|included) नहीं|छोड़|अलग|सिर्फ़|सिर्फ|ऊपर से|లేకుండా|కాకుండా|విడి|మాత్రమే", re.I)
@@ -253,6 +259,9 @@ class Call:
         self.guessed_all_in = False             # one number in answer to a full price: say it back before relying on it
         self.outcome = "in progress"
         self.place_turns = 0
+        self.read_back_unanswered = False
+        self.unclear = 0                    # times in a row that both of us were talking
+        self.no_more = False                # a "no" while we were talking: we stop asking for less
         self.confirmed: tuple | None = None      # the amount, what it covers and the other charges, as last read back
         self.news = True                         # did this call change what we know? Not yet, when we ring someone back
         self.trust: trust.Check | None = None
@@ -355,8 +364,7 @@ class Call:
     # ---- listening ----------------------------------------------------
 
     async def hear(self, words: str, clip: str | None = None, timing: list[dict] | None = None, mixed: bool = False) -> Say:
-        """`mixed`: our own voice may be in these words, from their loudspeaker. Such words can end a call or bring something
-        new, but they are never a yes, and an amount we just said ourselves is not theirs."""
+        """`mixed`: we were still talking when these words began, so they are unclear and we ask again."""
         words = words.strip()
         if not words:
             if self.asked.get("again", 0) >= MAX_ASKS:
@@ -365,6 +373,9 @@ class Call:
                     self.board.withdraw(self.place.id)
                 return self._say("bye_none", done=True)
             return self._say("again")
+        if mixed:
+            return await self._unclear(words, clip, timing)
+        self.unclear = 0
         before, was = self._open_line(), self.amount
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
@@ -373,11 +384,12 @@ class Call:
         heard = await self._listen(words)
         if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and not CONTACT.search(words):
             heard |= await self._look_up(words)
-        if heard["asked_us_something"] and (heard["our_answer"] or "").strip() and not IDENTITY.search(heard["our_answer"]) and not await self._is_told(words, heard["our_answer_in_english"] or heard["our_answer"]):
+        heard |= await self._sure_they_ask(heard, words)
+        if heard["asked_us_something"] and not self._asked_what_we_are(heard, words) and not await self._answer_holds(heard, words):
             self.dropped.append(f"our_answer={heard['our_answer']}")
-            heard |= dict(our_answer=None)
-        if mixed:
-            heard = self._without_ours(heard, before)
+            heard |= dict(our_answer=None) | await self._look_up(words)
+            if not await self._answer_holds(heard, words):
+                heard |= dict(our_answer=None)
         if self.place.lang != "en-IN" and is_english(heard["english"]):
             self.history[-1]["en"] = heard["english"]
         price_changed = self._note(heard, words)
@@ -392,7 +404,7 @@ class Call:
                 unsure = has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(words) or trust.WORD_RANGE.search(words)
                 if before["move"] == "confirm":              # "yes, and 40 for delivery": an amount the notes did not place anywhere
                     unsure = unsure or any(n >= 10 for n in new_numbers - self._placed())
-                self._post_quote(words, mood == "firm" and not unsure and not mixed, clip, before["line"])
+                self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
             elif mood in ("vague", "withdrawn") or TAKES_BACK.search(words):
                 self.board.withdraw(self.place.id)
 
@@ -408,14 +420,40 @@ class Call:
             return self._say("ai_reason")          # one honest try, then we leave them alone
         if before["move"] in HAGGLE:
             self.refused = 0 if was and self.amount and self.amount < was else self.refused + 1
-        if mixed and before["move"] == "confirm" and self.facts.available and self.asked.get("again", 0) < MAX_ASKS:
-            return self._say("again", prefix=truth)       # a yes has to be surely theirs
         prefix = self._reply(heard)
         if not any(prefix):
             prefix = self._react(before["move"], was)
         if self._would_agree():
             await self._check_price()
+        else:       # "before that, where are you calling from?": the price still needs its yes
+            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words))
         return self._next(prefix)
+
+    async def _unclear(self, words: str, clip: str | None, timing: list[dict] | None) -> Say:
+        """They spoke while we were speaking, or our own voice came back with theirs. Nothing in it is written down: it can
+        never name, change or agree to a price. Only a clear stop, a no, and a question about who is calling count."""
+        before = self._open_line()
+        self.history.append(dict(who="them", text=words, clip=clip, words=timing or [], unclear=True))
+        self.place_turns += 1
+        self.unclear += 1
+        theirs = " ".join(not_ours(words, before["text"]))
+        asked = any(x.search(theirs) or x.search(words) and not x.search(before["text"]) for x in (ASKS_WHO, ASKS_RECORDED))
+        truth = self._fixed("am_ai") if asked else ("", "")
+        if STOP.search(words) and not STOP.search(before["text"]):
+            self.outcome = "asked us to stop"
+            return self._say("bye_stop", prefix=truth, done=True)
+        self.no_more |= CLEAR_NO.search(theirs) is not None
+        if self.unclear > MAX_UNCLEAR:
+            self.outcome = "could not hear them"
+            if before["move"] == "confirm":
+                self.board.withdraw(self.place.id)
+            return self._say("bye_none", prefix=truth, done=True)
+        if before["move"] == "confirm":     # a yes to "once more?" must be a yes to the price
+            times = self.asked["confirm"]
+            say = self._read_back(self._both(truth, self._fixed("again")))
+            self.asked["confirm"] = times
+            return say
+        return self._say("again", prefix=truth)
 
     async def _listen(self, words: str) -> dict:
         known = {k: v for k, v in asdict(self.facts).items() if v not in (None, {})}
@@ -441,7 +479,7 @@ class Call:
         """They asked something and the notes left the answer empty: look once more, at nothing but the question and the facts."""
         schema = {"type": "object", "properties": {"our_answer": _null("string"), "our_answer_in_english": _null("string")}, "required": ["our_answer", "our_answer_in_english"], "additionalProperties": False}
         ask = (f"On a phone call someone asked about the customer: {words}\nWhat we may tell them: {self.brief.told}\n"
-               f"our_answer: one short, polite spoken sentence in {LANGUAGES[self.place.lang]} with the part of this that answers them, speaking about the customer as {self.brief.who or 'they'}. null if none of it does. "
+               f"our_answer: one polite spoken sentence of at most 8 words in {LANGUAGES[self.place.lang]} with only the one fact that answers them, speaking about the customer as {self.brief.who or 'they'}. null if none of it does. "
                "Never add anything. our_answer_in_english: exactly the same in English.")
         try:
             got = json.loads(await self.client.chat([dict(role="user", content=ask)], schema=schema, temperature=0, max_tokens=200))
@@ -449,15 +487,43 @@ class Call:
         except (json.JSONDecodeError, AttributeError):
             return {}
 
-    async def _is_told(self, words: str, answer: str) -> bool:
-        """Is that answer really in what the user told us? The model likes to be helpful: asked when the cloth will come, it once named a day."""
+    async def _sure_they_ask(self, heard: dict, words: str) -> dict:
+        """The notes say they asked who is calling, but nothing in their words does: check, so that nobody hears the same line after every sentence."""
+        flags = dict(asks_who_is_calling=False, asks_about_recording=False)
+        suspected = heard["asks_who_is_calling"] or heard["asks_about_recording"] or heard["asked_us_something"] and IDENTITY.search(heard["our_answer"] or "")
+        if not suspected or self._asked_what_we_are(flags, words):
+            return {}
+        try:
+            got = await self.client.decide({"the caller said": self._open_line()["text"], "they said": words}, {
+                "who": {"type": "choice", "instructions": "In what they said, do they ask who or what is calling them, or whether the call is recorded?",
+                        "criteria": {"asks": "They ask who is speaking, if it is a person or a machine, where the call is from, or if it is recorded",
+                                     "other": "They ask something else, such as about the job or the customer, or ask nothing"}}})
+            just_said = self._fixed("am_ai")[0] in self._open_line()["text"]
+            asks = got["who"]["probabilities"]["asks"] > (0.8 if just_said else 0.3)         # when in doubt, say it, but not twice in a row
+        except (KeyError, RuntimeError):
+            asks = True
+        return dict(asks_who_is_calling=True) if asks else flags
+
+    async def _answer_holds(self, heard: dict, words: str) -> bool:
+        """Every sentence, in their language and in English, has to be in the facts by itself, and one has to answer them."""
+        spoken, english = sentences(heard["our_answer"] or ""), sentences(heard["our_answer_in_english"] or "")
+        if IDENTITY.search(heard["our_answer"] or ""):
+            return False
+        parts = [" / ".join(dict.fromkeys(pair)) for pair in zip(spoken, english)] if len(spoken) == len(english) else [*spoken, *english]
+        checks = [await self._is_told(words, part) for part in parts]
+        return all(told for told, _ in checks) and (not checks or any(fits for _, fits in checks))
+
+    async def _is_told(self, words: str, answer: str) -> tuple[bool, bool]:
+        """Is that sentence really in what the user told us, and does it answer them? The model likes to be helpful: asked when the cloth will come, it once named a day."""
         got = await self.client.decide({"facts": self.brief.told, "they asked": words, "answer": answer}, {
             "answer": {"type": "choice", "instructions": "Is everything in the answer taken from the facts?",
                        "criteria": {"stated": "The facts plainly say this", "guessed": "The facts do not say this, or say something else"}},
+            "part": {"type": "choice", "instructions": "Look at each claim in the answer on its own: who does what, when, where.",
+                     "criteria": {"all_in": "Every claim is in the facts", "extra": "At least one claim, promise or action is not in the facts"}},
             "fits": {"type": "choice", "instructions": "They asked for one piece of information. Does the answer give it?",
                      "criteria": {"gives_it": "The answer gives the very thing they asked for",
                                   "other": "The answer is about something else, only repeats their question, or gives other details about the job"}}})
-        return all(got[k]["probabilities"][good] > 0.5 for k, good in (("answer", "stated"), ("fits", "gives_it")))
+        return got["answer"]["probabilities"]["stated"] > 0.6 and got["part"]["probabilities"]["all_in"] > 0.55, got["fits"]["probabilities"]["gives_it"] > 0.5
 
     def _supported(self, value: int | None, words: str, base: int | None = None) -> bool:
         """Did they really say this amount (or a cut from a known one)?"""
@@ -566,8 +632,16 @@ class Call:
     def _note_charges(self, heard: dict, words: str) -> None:
         f, line = self.facts, self._open_line()
         asked, form = line["moves"][0] == "charges" == line["moves"][-1], heard["other_charges"]
-        if not form and not heard.get("unsure") and line["move"] == "charges" and NOTHING_ELSE.search(words) and numbers(words) <= {f.price, self.amount}:
+        if not form and not heard.get("unsure") and line["move"] == "charges" and NOTHING_ELSE.search(words) and numbers(words) <= {f.price, self.amount}.union(*(numbers(str(heard.get(f"answer_{i}") or "")) for i in range(1, len(self.brief.questions) + 1))):
             form = []                           # the notes missed a plain "nothing else"
+        answered = [heard.get(f"answer_{i}") or self.facts.answers.get(q.label) for i, q in enumerate(self.brief.questions, 1) if DEPOSIT.search(q.ask["en-IN"])]
+        if form and any(answered):          # a deposit we ask about has its own answer
+            rest = [x for x in form if not (THE_DEPOSIT.fullmatch(str(x.get("name") or "")) and (x.get("amount") is None or x["amount"] in numbers(" ".join(map(str, filter(None, answered))))))]
+            if not rest:
+                if f.charges is None and (asked or NOTHING_ELSE.search(words)):
+                    f.note_charges([], self.brief.per)
+                return
+            form = rest
         if form is None:
             return
         if not form:                            # silence about charges is not "none", nor is an answer with an amount in it
@@ -640,10 +714,6 @@ class Call:
         top = max(chances, key=chances.get)
         return "unsure" if top == "firm" and chances["firm"] < FIRM_ENOUGH else top
 
-    def _without_ours(self, heard: dict, before: dict) -> dict:
-        ours = numbers(before["text"])
-        return heard | dict(agreed_to_our_amount=False, unsure=True) | {k: None for k, v in heard.items() if v in ("yes", "included", []) or k in ("price", "total") and v in ours}
-
     def _placed(self) -> set[int]:
         """Every number we have written down somewhere."""
         f = self.facts
@@ -693,8 +763,6 @@ class Call:
         if not heard["asked_us_something"]:
             return "", ""
         answer = (heard["our_answer"] or "").strip()
-        if IDENTITY.search(answer):
-            return self._fixed("am_ai")
         english = answer if self.place.lang == "en-IN" else (heard["our_answer_in_english"] or "").strip()
         if self.may_say(answer) and self.may_say(english):
             new = _content(english) - self.told_about
@@ -783,17 +851,20 @@ class Call:
         if b.bargain and (say := self._bargain(prefix)):
             return say
         if self._must_read_back():
-            self.confirmed = self.terms
-            say = self._say("confirm", amount=self.amount, prefix=prefix)
-            self.history[-1] |= dict(terms=[self.amount, self.facts.other_charges],       # which price their next words are about
-                                     price_only=self._words(self.place.lang, "confirm", self.amount, self.covers, plain=True))
-            return say
+            return self._read_back(prefix)
         self.outcome = "price agreed" if self._firm_now() and self.trust and self.trust.verdict == trust.SUPPORTED else "price not fixed"
         return self._say("bye", prefix=prefix, done=True)
 
+    def _read_back(self, prefix: tuple[str, str]) -> Say:
+        self.confirmed = self.terms
+        say = self._say("confirm", amount=self.amount, prefix=prefix)
+        self.history[-1] |= dict(terms=[self.amount, self.facts.other_charges],       # which price their next words are about
+                                 price_only=self._words(self.place.lang, "confirm", self.amount, self.covers, plain=True))
+        return say
+
     def _must_read_back(self) -> bool:
-        """Always read the price back, even if it sounded firm. Once more if they corrected it."""
-        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and self.terms != self.confirmed)
+        """Always read the price back, even if it sounded firm. Once more if they corrected it, or asked us something instead of answering."""
+        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.terms != self.confirmed or self.read_back_unanswered))
 
     def _firm_now(self) -> bool:
         latest = self.board.latest(self.place.id)
@@ -807,7 +878,7 @@ class Call:
         """The next thing to try, or None when it is time to stop: a reason, another place's price, the price
         the user hopes for, and if the price will not move, something else."""
         b, done = self.brief, self.bargained
-        if len(done) >= MAX_ROUNDS or self.asked.get("confirm"):
+        if self.no_more or len(done) >= MAX_ROUNDS or self.asked.get("confirm"):
             return None
         rival = self.board.rival_below(self.place.id, self.amount, self.covers)
         if rival and (rival.amount in self.told or self.amount - rival.amount < 0.03 * self.amount):
@@ -828,7 +899,7 @@ class Call:
             move, amount = "rival", rival.amount
         if move is None and self.refused and not {"waive", "ease"} & {m.partition(":")[0] for m in done}:
             eased = next((q for q in b.questions if q.less and numbers(self.facts.answers.get(q.label, ""))), None)
-            if any(c.clear for c in self.facts.charges or ()):
+            if any(c.clear and not THE_DEPOSIT.fullmatch(c.name) for c in self.facts.charges or ()):       # a deposit comes back, nobody drops it
                 move = "waive"
             elif eased:
                 move = f"ease:{eased.label}"
