@@ -3,7 +3,7 @@ import json
 import re
 
 from .agent import Brief, Item, Question
-from .lines import CLAIMS, covers_text, line, price_text, unsafe, CAN_YOU, HOW_MUCH, together
+from .lines import covers_text, line, price_text, unsafe, CAN_YOU, HOW_MUCH, together
 from .money import has_spelled_amount, numbers
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -98,8 +98,8 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     if not right_script(area_in):
         area_in = dict.fromkeys(LANGS.values(), area)
     for text in (got["want"], *got["want_in"].values(), area, *area_in.values()):
-        # "book" and the like are fine in the name of a thing, a claim or a price never is
-        if not text.strip() or len(text) > 120 or CLAIMS.search(text) or not numbers(text) <= allowed or has_spelled_amount(text):
+        # one phrase, not a sentence. "a maths book" is fine, "book it" is not
+        if re.search(r"[.?!।]", text) or len(text) > 120 or unsafe(re.sub(r"\bbooks?\b(?! (?:it|me|this|now|for))", "", text) or " ", allowed):
             raise NeedMore("I could not put that into words I can safely say on a call. Please say it another way.")
     left_out: list[dict] = []
 

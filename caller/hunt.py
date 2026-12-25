@@ -47,13 +47,14 @@ class PracticeLine:
         self.hunt.tell("sound", self.who.place.id, url=f"/clips/{self.hunt.id}/{name}", seconds=round(len(pcm) / 2 / RATE, 2))
         return name
 
-    async def say(self, text: str) -> None:
+    async def say(self, text: str) -> str:
         lang = self.who.place.lang
         pcm = await self.hunt.client.speak_all(text, lang, VOICES[lang])
-        await self._play("us", text, pcm)
+        clip = await self._play("us", text, pcm)
         self._last = text
         if self.hunt.real_time:
             await asyncio.sleep(len(pcm) / 2 / RATE)
+        return clip
 
     async def hear(self) -> tuple[str, str]:
         place = self.who.place
@@ -274,7 +275,11 @@ class Hunt:
         moment = best_moment(self.brief, list(self.calls.values()))
         for side in ("rival", "place") if moment else ():
             moment[side]["clip"] = self.clip(moment[side]["clip"])
+        if moment:
+            moment["line_clip"] = self.clip(moment["line_clip"])
         for r in results:
+            if r["reply"]:
+                r["reply"]["clip"] = self.clip(r["reply"]["clip"])
             if r["quote"]:
                 r["quote"]["en"] = next((h.get("en") for h in self.calls[r["place"]["id"]].history if h.get("clip") == r["quote"]["clip"]), None)
                 r["quote"]["clip"] = self.clip(r["quote"]["clip"])
@@ -291,7 +296,8 @@ class Hunt:
             while True:
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
                 self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival)
-                await line.say(say.text)
+                if clip := await line.say(say.text):
+                    call.history[-1]["clip"] = clip
                 if say.done or call.place_turns >= MAX_TURNS:
                     break
                 words, clip = await line.hear()

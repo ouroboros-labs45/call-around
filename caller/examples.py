@@ -18,7 +18,7 @@ class Example:
 _AC_ITEMS = {"visit": "visit charge", "gas": "gas refill"}
 AC = Example(
     "ac", "AC repair today",
-    "My AC is running but not cooling. Get someone in Kukatpally to come today and fix it, gas refill included, under ₹2,500. I'm home after 4 pm. Ask about warranty.",
+    "My AC is running but not cooling. Get someone in Kukatpally to come today and fix it, gas refill included, for up to ₹2,500. I'm home after 4 pm. Ask about warranty.",
     Brief(
         want="an AC repair with gas refill at home today", area="Kukatpally", budget=2500, per="job", kind="service",
         about="They are at home after 4 pm. The AC runs but does not cool.",
@@ -52,7 +52,7 @@ AC = Example(
 _PG_ITEMS = {"food": "food"}
 PG = Example(
     "pg", "A PG room",
-    "PG near Ameerpet under ₹7,500 with food. I'm a student, moving in on 5 January for a year. Ask about deposit, electricity and night timing.",
+    "I need a PG room in Ameerpet, Hyderabad, with food, for up to ₹7,500 a month. I'm a student, moving in on 5 January for a year. Ask about the deposit, electricity and night timing.",
     Brief(
         want="a PG room", area="Ameerpet", budget=7500, per="month", kind="thing",
         about="They are a student, moving in on 5 January for a year.",
