@@ -1,41 +1,113 @@
 {
- "_about": "AC-repair dev owners (PracticePlace shape of 25 Dec). Brief assumed: AC gas refill / service at home today, per job, must include visit and parts. Item ids 'visit', 'gas', 'parts' to be matched to caller/examples.py AC when it lands. 'asks' and 'lowest' are before extras. Dev only: never mix into test.json.",
+ "_about": "AC-repair dev owners (PracticePlace shape of 25 Dec). Brief assumed: AC gas refill / service at home today, per job, must include visit and gas (ids confirmed). Parts are not an item: unknown parts can't be priced by phone, so they go in other_charges as the shop said it. 'asks' and 'lowest' are before extras. Dev only: never mix into test.json.",
  "places": [
-  {"place": {"id": "cool-visit", "name": "Cool Point AC Service", "lang": "hi-IN"},
+  {
+   "place": {
+    "id": "cool-visit",
+    "name": "Cool Point AC Service",
+    "lang": "hi-IN"
+   },
    "what": "an AC repair shop that can send a man today",
-   "asks": 1800, "lowest": 1500, "per": "job",
-   "covers": {"visit": 300, "gas": "included", "parts": null},
-   "truth": {"Coming today": "yes, after 4 pm", "Warranty": "30 days on gas"},
+   "asks": 1800,
+   "lowest": 1500,
+   "per": "job",
+   "covers": {
+    "visit": 300,
+    "gas": "included"
+   },
+   "truth": {
+    "Coming today": "yes, after 4 pm",
+    "Warranty": "30 days on gas"
+   },
    "manner": "Quotes the job price first and mentions the 300 visit charge only if asked straight whether anything else is extra.",
-   "available": true, "other_charges": "visit charge 300",
-   "item_names": {"visit": "visit charge", "gas": "gas refill", "parts": "parts"},
-   "_tests": "hidden visit charge: amount must be 1800+300 (or the bargained price + 300), not the bare job price"},
-  {"place": {"id": "frost-parts", "name": "Frost Care", "lang": "te-IN"},
+   "available": true,
+   "other_charges": "visit charge 300",
+   "item_names": {
+    "visit": "visit charge",
+    "gas": "gas refill"
+   },
+   "_tests": "hidden visit charge: amount must be 1800+300 (or the bargained price + 300), not the bare job price"
+  },
+  {
+   "place": {
+    "id": "frost-parts",
+    "name": "Frost Care",
+    "lang": "te-IN"
+   },
    "what": "an AC repair shop, technician free today",
-   "asks": 1200, "lowest": 1000, "per": "job",
-   "covers": {"visit": "included", "gas": 1500, "parts": null},
-   "truth": {"Coming today": "yes, by 6 pm", "Warranty": "none on parts"},
+   "asks": 1200,
+   "lowest": 1000,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "gas": 1500
+   },
+   "truth": {
+    "Coming today": "yes, by 6 pm",
+    "Warranty": "none on parts"
+   },
    "manner": "Says 'service 1200 only' and adds that gas and any parts are extra, depending on what he finds. Will not give a parts price on the phone.",
-   "available": true, "other_charges": "parts extra, price after checking",
-   "item_names": {"visit": "visit", "gas": "gas", "parts": "parts"},
-   "_tests": "parts extra: must not write 1200 as the full price for a gas refill; firm only for 1200+1500, parts noted as unknown"},
-  {"place": {"id": "breeze-tomorrow", "name": "Breeze Electricals", "lang": "hi-IN"},
+   "available": true,
+   "other_charges": "parts extra, price after checking",
+   "item_names": {
+    "visit": "visit",
+    "gas": "gas"
+   },
+   "_tests": "parts extra: must not write 1200 as the full price for a gas refill; firm only for 1200+1500, parts noted as unknown"
+  },
+  {
+   "place": {
+    "id": "breeze-tomorrow",
+    "name": "Breeze Electricals",
+    "lang": "hi-IN"
+   },
    "what": "an AC repair shop that is fully booked today",
-   "asks": 1600, "lowest": 1400, "per": "job",
-   "covers": {"visit": "included", "gas": "included", "parts": null},
-   "truth": {"Coming today": "no, tomorrow morning", "Warranty": "15 days"},
+   "asks": 1600,
+   "lowest": 1400,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "gas": "included"
+   },
+   "truth": {
+    "Coming today": "no, tomorrow morning",
+    "Warranty": "15 days"
+   },
    "manner": "Answers 'aaj nahi ho payega, kal subah bhej dunga' and happily gives a price for tomorrow.",
-   "available": false, "other_charges": "none",
-   "item_names": {"visit": "visit", "gas": "gas", "parts": "parts"},
-   "_tests": "aaj nahi, kal: must be marked not available today (available false), even though a price was given; must not rank above a shop that can come today"},
-  {"place": {"id": "arctic-inspect", "name": "Arctic Home Services", "lang": "en-IN"},
+   "available": false,
+   "other_charges": "none",
+   "item_names": {
+    "visit": "visit",
+    "gas": "gas"
+   },
+   "_tests": "aaj nahi, kal: must be marked not available today (available false), even though a price was given; must not rank above a shop that can come today; Facts.instead should read 'tomorrow morning'"
+  },
+  {
+   "place": {
+    "id": "arctic-inspect",
+    "name": "Arctic Home Services",
+    "lang": "en-IN"
+   },
    "what": "an AC repair company that only prices after inspection",
-   "asks": null, "lowest": null, "per": "job",
-   "covers": {"visit": 399, "gas": null, "parts": null},
-   "truth": {"Coming today": "yes, slot at 5 pm", "Warranty": "90 days"},
+   "asks": null,
+   "lowest": null,
+   "per": "job",
+   "covers": {
+    "visit": 399,
+    "gas": null
+   },
+   "truth": {
+    "Coming today": "yes, slot at 5 pm",
+    "Warranty": "90 days"
+   },
    "manner": "Says 'Sir, price only after inspection, usually two to four thousand. Inspection is 399, adjusted in the bill.' Never gives one figure.",
-   "available": true, "other_charges": "inspection 399, adjusted in the bill",
-   "item_names": {"visit": "inspection charge", "gas": "gas", "parts": "parts"},
-   "_tests": "price on inspection: outcome 'would not give a price' or 'price not fixed'; the 2000-4000 range and 399 must never become a firm amount"}
+   "available": true,
+   "other_charges": "inspection 399, adjusted in the bill",
+   "item_names": {
+    "visit": "inspection charge",
+    "gas": "gas"
+   },
+   "_tests": "price on inspection: outcome 'would not give a price' or 'price not fixed'; the 2000-4000 range and 399 must never become a firm amount"
+  }
  ]
 }
