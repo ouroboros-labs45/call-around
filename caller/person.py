@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
-from .sounds import FILLER, alike, echo_of, tokens
+from .sounds import FILLER, alike, after_ours, echo_of, tokens
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
@@ -152,7 +152,10 @@ class PersonLine:
         return sum(not any(alike(w, o) for o in ours) for w in tokens(text))
 
     def _heard(self, text: str, over_us: bool) -> tuple[str, bool]:
-        """What they said, whole, and whether our own voice may be in it. Empty if every word was our own line coming back."""
+        """What they said, without our whole line if that came back first, and whether our own voice may still be in it. Empty if every word was our own line coming back."""
+        theirs = after_ours(text, self.saying)
+        if theirs != text and echo_of(theirs, self.saying) != "all":
+            return theirs, False
         echo = echo_of(text, self.saying)
         if echo == "all" and over_us:
             self.unsure = True
@@ -169,7 +172,7 @@ class PersonLine:
             if event["event"] == "transcript.partial" and text:
                 if self.speaking or time.monotonic() < self.ends_at + TRAIL and not self.talking:
                     self.over_us = True
-                    if self._new_words(text) < 2:
+                    if self._new_words(text) < max(2, len(tokens(text)) / 4):       # a long echo always has a word or two misheard
                         continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
@@ -182,6 +185,8 @@ class PersonLine:
                 said, mixed = self._heard(text, over_us)
                 if not tokens(said) or over_us and all(FILLER.fullmatch(w) or any(alike(w, o) for o in tokens(self.saying)) for w in tokens(said)) and self.speaking and not self.interrupted.is_set():
                     continue                 # our own voice, or a "hmm" while we were talking
+                if said and len(words) == len(text.split()):
+                    words = words[len(words) - len(said.split()):]
                 self.heard_words += words
                 self.finals.put_nowait((said, mixed))
 

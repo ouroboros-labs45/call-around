@@ -482,6 +482,11 @@ FINAL = "तो food मिलाकर ₹8,200 महीना final मान
 FIXED = "So that's 1500 rupees. Fixed?"
 
 
+def nothing_lost(got, heard, theirs):
+    """Kept whole and never a yes, or only our line taken off and every word of theirs still there."""
+    return got == (heard, True) or not got[1] and person.tokens(theirs) == [w for w in person.tokens(got[0]) if w in person.tokens(theirs)]
+
+
 def as_heard(ours, heard, over_us=True):
     line = person.PersonLine(None, Place("you", "You", "hi-IN"))
     line.saying = ours
@@ -499,20 +504,20 @@ ECHOES = [      # heard on a loudspeaker without echo cancelling, 25 December
 
 
 @pytest.mark.parametrize("ours, echo, theirs", ECHOES)
-def test_a_line_with_our_echo_in_it_is_kept_whole(ours, echo, theirs):
+def test_nothing_of_theirs_is_lost_in_our_echo(ours, echo, theirs):
     assert as_heard(ours, echo) == ("", False), "only our own words: nothing was said yet"
     for heard in (f"{echo} {theirs}", f"{theirs} {echo}", f"{echo}, {theirs}".upper()):
-        assert as_heard(ours, heard) == (heard, True)
+        assert nothing_lost(as_heard(ours, heard), heard, theirs)
 
 
-def test_every_order_of_their_words_around_our_echo_is_kept_whole():
+def test_every_order_of_their_words_around_our_echo_is_kept():
     ours = tuple(person.tokens(FIXED))
     for start in range(len(ours)):
         for end in range(start + 1, len(ours) + 1):
             for theirs in ("no", "nahi", "नहीं", "లేదు", "is too much", "1400", "ok", "wait", "40 extra", "haan", "x"):
                 for at in range(end - start + 1):
                     words = [*ours[start:end][:at], theirs, *ours[start:end][at:]]
-                    assert as_heard(FIXED, " ".join(words)) == (" ".join(words), True)
+                    assert nothing_lost(as_heard(FIXED, " ".join(words)), " ".join(words), theirs)
 
 
 @pytest.mark.parametrize("theirs", ["No, 1500 rupees is too much", "1500 rupees fixed", "Yes, 1500 fixed", "1500", "Fixed"])
@@ -982,3 +987,37 @@ def test_what_the_request_says_to_ask_is_never_lost(monkeypatch):
 def test_a_topic_is_put_as_a_question(monkeypatch, topic, question):
     monkeypatch.setitem(DRAFT, "to_ask", [topic])
     assert question in asyncio.run(draft(Pretend(), ASKED))["questions"]
+
+
+WHOLE = "नमस्ते जी, Rahul के लिए Ameerpet में 5th PG room चाहिए था। आपके यहाँ मिल जाएगा?"
+
+
+@pytest.mark.parametrize("ours, echo", [(WHOLE, "नमस्ते जी, राहुल के लिए अमीरपेट में 5th PG room चाहिए था। आपके यहाँ मिल जाएगा?"), (FINAL, FINAL), (FIXED, FIXED)])
+@pytest.mark.parametrize("theirs", ["नमस्ते, अरे वाह! चलो, 1 bed खाली तो है।", "No, I said 1600", "हाँ जी, पक्का है"])
+def test_what_comes_after_our_whole_line_is_theirs(ours, echo, theirs):
+    assert as_heard(ours, f"{echo} {theirs}") == (theirs, False)
+
+
+def test_a_word_of_theirs_inside_our_line_is_kept_with_their_answer():
+    got = as_heard(WHOLE, "नमस्ते जी, राहुल के लिए नहीं अमीरपेट में 5th PG room चाहिए था। आपके यहाँ मिल जाएगा? हमारे यहाँ जगह है")
+    assert got == ("नहीं हमारे यहाँ जगह है", False)
+
+
+@pytest.mark.parametrize("tail", ["हाँ", "हाँ जी"])
+def test_a_word_or_two_after_our_line_is_still_not_sure(tail):
+    assert as_heard(WHOLE, f"{WHOLE} {tail}")[1]
+
+
+def test_our_own_ai_line_coming_back_is_not_a_question():
+    c = Call(Fake(dict(available="yes"), {}, dict(price=1500)), finish_with()[0], Place("a", "A", "en-IN"), Board())
+    c.start()
+    assert "AI" in asyncio.run(c.hear("Who is this?")).text
+    assert "AI" not in asyncio.run(c.hear("assistant calling and this call is recorded. Yes we have", mixed=True)).text
+    assert "AI" in asyncio.run(c.hear("Is it recorded?")).text
+
+
+def test_what_comes_after_the_end_of_our_line_is_theirs():
+    ours = "Thank you जी, कुछ तो कम हुआ। तो खाना मिलाकर ₹8,200 महीना, और उसके ऊपर एक और charge अलग से, पक्का ना?"
+    assert as_heard(ours, "एक और charge अलग से, पक्का ना? हाँ, 7800 final है।") == ("हाँ, 7800 final है।", False)
+    for unsure in ("पक्का ना? हाँ, 7800 final है।", "एक और charge अलग से, हाँ, 7800 final है।"):
+        assert as_heard(ours, unsure) == (unsure, True), "too little of it, or not its end"
