@@ -1,0 +1,19 @@
+{
+ "live": false,
+ "examples": [
+  {
+   "id": "pg",
+   "label": "A PG room",
+   "text": "I need a PG room in Ameerpet, Hyderabad, with food, for up to ₹7,500 a month. I'm a student, moving in on 5 January for a year. Ask about the deposit, electricity and night timing.",
+   "note": "PG means paying guest: a room or a bed in a shared house, often with meals.",
+   "replay": true
+  },
+  {
+   "id": "ac",
+   "label": "AC repair today",
+   "text": "My AC is running but not cooling. Get someone in Kukatpally to come today and fix it, gas refill included, for up to ₹2,500. I'm home after 4 pm. Ask about warranty.",
+   "note": "",
+   "replay": false
+  }
+ ]
+}

@@ -1,47 +1,54 @@
-"""Pretend owners, so the whole thing can be tried without phoning anyone."""
-from dataclasses import dataclass
+"""Pretend places, so the whole thing can be tried without phoning anyone."""
+import json
+import random
+from dataclasses import dataclass, field
 
-from .agent import Owner
+from .agent import Brief, Place
 from .lines import LANGUAGES
 from .sarvam import PRETEND_MODEL
 
+PER = {"month": " a month", "day": " a day", "visit": " a visit", "piece": " each", "job": " for the job"}
+
 
 @dataclass
-class PracticeOwner:
-    owner: Owner
+class PracticePlace:
+    """A pretend place and its hidden truth, which only the pretend person and the scorer see."""
+    place: Place
     voice: str
-    asks: int            # first monthly price
-    lowest: int          # hidden: will not go below this
-    food: str            # included / extra / none
-    food_cost: int | None
-    deposit: int
-    electricity: str
-    curfew: str
-    manner: str
-    vacancy: bool = True
+    what: str                              # "an AC repair shop that can send someone today"
+    asks: int | None                       # first price, before extras. None: never gives one
+    lowest: int | None                     # hidden: will not go below this
+    per: str = "job"
+    covers: dict = field(default_factory=dict)       # {"visit": 300 (extra) | "included" | None (not offered)}
+    truth: dict = field(default_factory=dict)        # {"Warranty": "30 days"}
+    manner: str = ""
+    available: bool = True
     other_charges: str = "none"
+    item_names: dict = field(default_factory=dict)   # {"visit": "the visit charge"}
 
     def prompt(self) -> str:
-        food = {"included": "Food is included in the price.", "extra": f"Food is extra, {self.food_cost} a month.", "none": "There is no food."}[self.food]
-        return f"""You play the owner of {self.owner.name}, a PG in India, answering a phone call. Speak only {LANGUAGES[self.owner.lang]}, the way people really talk on the phone. One or two short sentences. Write amounts as digits.
-Your room: {'one bed is free' if self.vacancy else 'everything is full, no room at all'}. Rent {self.asks} a month. {food} Deposit {self.deposit}. Electricity is {'included' if self.electricity == 'included' else 'separate'}. Other monthly charges: {self.other_charges}. Night rule: {self.curfew}.
-Secret: the lowest rent you accept is {self.lowest}. Never say this is your lowest or that it is secret. Never offer less than {self.lowest}. Start at {self.asks}. If the caller names a cheaper offer or a budget, come down, but only as far as {self.lowest}; if what they ask is below {self.lowest}, offer {self.lowest}. If they only ask for "a little less", come down a small amount.
+        each = PER[self.per]
+        covers = " ".join(f"{self.item_names.get(k, k).capitalize()}: " + ("included in the price." if v == "included" else "you do not offer it." if v is None else f"extra, {v}{each}.")
+                          for k, v in self.covers.items())
+        truth = " ".join(f"{k}: {v}." for k, v in self.truth.items())
+        if self.asks is None:
+            price = "You never give a price on the phone. "
+            secret = ""
+        else:
+            price = f"Your price is {self.asks}{each}. "
+            secret = (f"\nSecret: the lowest price you accept is {self.lowest}. Never say this is your lowest or that it is secret. Never offer less than {self.lowest}. Start at {self.asks}. "
+                      f"If the caller names a cheaper offer or a budget, come down, but only as far as {self.lowest}; if what they ask is below {self.lowest}, offer {self.lowest}. If they only ask for \"a little less\", come down a small amount."
+                      + (" The extras above are never reduced and are always on top of these amounts; if you name one final amount for everything, add them." if any(isinstance(v, int) for v in self.covers.values()) else ""))
+        return f"""You play a person at {self.place.name}, {self.what}, in India, answering a phone call. Speak only {LANGUAGES[self.place.lang]}, the way people really talk on the phone. One or two short sentences. Write amounts as digits.
+{'You can do what the caller needs.' if self.available else 'You can NOT do what the caller needs, not the way they need it.'} {price}{covers} {truth} Other charges: {self.other_charges}.{secret}
 Answer only what is asked. Do not volunteer everything at once. {self.manner}
 Reply with only the words you say."""
 
 
-PRACTICE = [
-    PracticeOwner(Owner("green", "Green Gate PG", "hi-IN"), "shubh_hi_customer", 8500, 7500, "included", None, 8500, "extra", "gate closes at 10 pm", "You are friendly and quick."),
-    PracticeOwner(Owner("teachers", "Teachers Colony PG", "te-IN"), "kavitha_te_conversation", 7800, 7000, "included", None, 5000, "included", "back by 9:30 pm", "You are polite and a little curious: once, ask when the person will move in."),
-    PracticeOwner(Owner("lakeview", "Lakeview Rooms", "hi-IN"), "aparna_hi_customer", 6500, 6000, "extra", 2200, 13000, "extra", "no time limit", "You are busy and brief.", other_charges="water and maintenance, 300 a month"),
-    PracticeOwner(Owner("corner", "Corner House PG", "en-IN"), "simran_en_sales", 9000, 7800, "included", None, 10000, "included", "10:30 pm", "When asked to confirm a price, avoid committing: say come and see the room first, then we will talk."),
-]
+class PretendPlace:
+    """Answers like a person at that place would, in text."""
 
-
-class PretendOwner:
-    """Answers like an owner would, in text."""
-
-    def __init__(self, client, who: PracticeOwner):
+    def __init__(self, client, who: PracticePlace):
         self.client, self.who = client, who
         self.messages = [dict(role="system", content=who.prompt())]
 
@@ -50,3 +57,38 @@ class PretendOwner:
         text = (await self.client.chat(self.messages, temperature=0.4, max_tokens=150, model=PRETEND_MODEL)).strip().strip('"')
         self.messages.append(dict(role="assistant", content=text))
         return text
+
+
+SLOTS = [("p1", "Blue Door", "hi-IN", "shubh_hi_customer"), ("p2", "Neem Tree", "te-IN", "kavitha_te_conversation"),
+         ("p3", "Station Road", "hi-IN", "aparna_hi_customer"), ("p4", "Corner House", "en-IN", "simran_en_sales")]
+MANNERS = ["You are friendly and quick.", "You are polite and a little curious: once, ask who it is for.", "You are busy and brief.",
+           "When asked to confirm a price, avoid committing: say come and talk first, then we will see."]
+
+
+async def invent_places(client, brief: Brief, seed: int | None = None) -> list[PracticePlace]:
+    """Four pretend places for a task nobody prepared. The model suggests what is normal; code draws the hidden numbers."""
+    answers = {f"q{i}": {"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4} for i, _ in enumerate(brief.questions, 1)}
+    fields = {"usual_price": {"type": "integer"}, **answers}
+    schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
+    asks = "\n".join(f"q{i}: four different realistic short answers, in English, to: {q.ask['en-IN']}" for i, q in enumerate(brief.questions, 1))
+    raw = await client.chat([dict(role="user", content=f"For a practice exercise about phoning a {brief.place_type} in India for {brief.want}.\nusual_price: a normal price in rupees{PER[brief.per]}.\n{asks}")],
+                            schema=schema, temperature=0.4, max_tokens=500)
+    got, rng = json.loads(raw), random.Random(seed)
+    usual = max(20, got["usual_price"])
+    if brief.budget:
+        usual = min(max(usual, round(brief.budget * 0.8)), round(brief.budget * 1.3))
+    step = 100 if usual >= 2000 else 10 if usual >= 200 else 1
+
+    def near(low, high):
+        return max(step, round(usual * rng.uniform(low, high) / step) * step)
+
+    places = []
+    for n, (pid, name, lang, voice) in enumerate(SLOTS):
+        asks_, item_names = near(0.95, 1.25), {i.id: i.label for i in brief.must_include}
+        covers = {i.id: "included" for i in brief.must_include}
+        if n == 2 and covers:
+            covers[next(iter(covers))] = near(0.1, 0.15)
+        truth = {q.label: got[f"q{i}"][n] for i, q in enumerate(brief.questions, 1)}
+        places.append(PracticePlace(Place(pid, f"{name} {brief.place_type}", lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
+                                    min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, MANNERS[n], item_names=item_names))
+    return places
