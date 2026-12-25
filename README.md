@@ -1,8 +1,13 @@
 # Call Around
 
-Tell it what you need. It phones several places at the same time, in Hindi, Telugu or English, asks each one the same questions, bargains, and tells you which gave the best price.
+Tell it what you need. It asks several places at the same time, in Hindi, Telugu or English, asks each one the same questions, bargains, and tells you which gave the best price.
 
-The places are simulated: an AI plays each one, with a real voice that is really transcribed. A person can answer one of the calls from a browser. It is not connected to a phone line, and it does not book or pay.
+It is an app you run on your own computer. Two kinds of owner can answer:
+
+- **Practice owners**, played by an AI, in writing. Their prices are made up. They are for trying your request out.
+- **Real people, by link.** Someone opens a link in a browser and takes the call by voice, as the owner.
+
+It is not connected to a phone line, and it does not book or pay. You can also look up real places near you and save them, to ring yourself.
 
 **[Play a recorded run](https://ouroboros-labs45.github.io/call-around/)**: four calls about a PG (paying guest) room in Hyderabad.
 
@@ -17,28 +22,39 @@ You need Python 3.11 or newer.
 ```bash
 git clone https://github.com/ouroboros-labs45/call-around && cd call-around
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python server.py             # plays the recording at http://localhost:8000
+.venv/bin/python server.py             # http://localhost:8000, with the recording under "See an example"
 ```
 
-To try your own request on simulated places, get a key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai):
+For your own requests, get a key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai):
 
 ```bash
-cp .env.example .env                   # put your key in .env
-LIVE=1 .venv/bin/python server.py
+cp .env.example .env                   # put your key in .env, and set LIVE=1
+.venv/bin/python server.py             # the app at http://localhost:8000
 ```
 
-One request, four spoken calls of about 90 seconds, costs about ₹9. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
+1. Type or say what you need, and check the details it understood.
+2. Tick practice owners, or add a call link for each real person.
+3. Watch the calls. You can stop one or all of them.
+4. Compare the offers, copy a summary, or bargain again with a new target.
 
-You can also answer one of the calls yourself: choose a language under "Answer one call yourself", choose "Review the calls", open your phone in a new tab, choose "Pick up", then go back and start the calls. Use headphones. Recordings are saved in `runs/` on your computer, and your voice goes to Sarvam to be transcribed.
+In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
+
+Searches are kept in `data/searches/` and recordings in `runs/`, on your computer, until you delete the search. What you type, and the voice of anyone who takes a call, goes to Sarvam.
+
+### Call links
+
+A link works once, for one person, and waits 15 minutes. Before joining, the person reads that the caller is an AI and that the call is recorded. Links are served on their own port (8001), where nothing but that one call can be reached.
+
+A browser gives a page the microphone only on `localhost` or over https. So for someone else's phone, port 8001 needs an https address: set it as `SHARE_URL`. Never expose port 8000. It has no password, and answers only to this computer.
 
 ### Search places
 
-You can look up real places near you. This is separate from the calls: nothing it finds is phoned, and real places are never shown next to simulated ones. For now it runs in the terminal.
+You can look up real places near you. This is separate from the calls: the app never phones what it finds, and real places are never shown with practice prices. It needs a list on your computer first:
 
 ```bash
 .venv/bin/pip install duckdb
 .venv/bin/python scripts/get_places.py                     # about 15 MB, no account needed
-.venv/bin/python -m caller.places "PG room" Ameerpet
+.venv/bin/python -m caller.places "PG room" Ameerpet     # the same search, in the terminal
 ```
 
 It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, rough distance from the middle of the area, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
@@ -50,10 +66,13 @@ The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/),
 These are rules in code, with tests:
 
 - The first sentence says it is an AI and that the call is recorded.
-- You see the questions, and what it may say about you, before any call. You can remove the optional ones.
+- You see and can change everything it will ask and may say about you, before any call.
+- The part that makes the calls is never given your upper price limit. What you write about yourself is told without any sentence that has to do with money, and you see what was left out.
+- An extra charge is added to the price only if it is for the same thing, such as a monthly charge on a monthly rent. If its amount is not clear, the offer is shown as "Not promised".
+- A real person is never told a practice owner's price. Only prices from other real people in the same search are used with them.
 - Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
-- An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Would not promise".
+- An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Not promised".
 - Requests about medicines and emergencies are declined, because a misheard word could hurt someone. The medicine check in code is a list of words, so it can miss names. For a request, a model checks as well.
 
 Models still decide what a sentence means, so a misheard or misread answer can get through. That is why the recordings are there to check.
@@ -63,7 +82,8 @@ Models still decide what a sentence means, so a misheard or misread answer can g
 | Step | Sarvam model | Code |
 |---|---|---|
 | Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
-| Turn speech into text | `saaras:v4` | `caller/hunt.py` |
+| Turn speech into text | `saaras:v4` | `caller/person.py` |
+| Keep a search, its rounds and its result | none | `caller/search.py` |
 | Take notes | `sarvam-105b-conversations` | `caller/agent.py` |
 | Judge whether a price was promised | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
 | Choose what to say next | none, rules only | `caller/agent.py`, `caller/board.py` |
@@ -92,6 +112,9 @@ PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use a
 
 ## Limits
 
-- Simulated places are easier to talk to than real people. It has not been tested on a phone line.
-- The Hindi and Telugu sentences have not been checked by a native speaker, and the English translations can be wrong.
-- Requests other than the two examples have been tried only a few times.
+- No one has taken a call by link in real life yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
+- Practice owners are easier to talk to than real people. It has not been tested on a phone line.
+- The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read the exact words" shows them before the calls.
+- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes 13 reached a result, some with a must-have nobody asked for, which you can remove on the details page. The other one, a fridge repair, was only tried up to its Hindi and Telugu wording.
+- If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
+- The searches cover Hyderabad only.
