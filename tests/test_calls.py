@@ -546,3 +546,38 @@ def test_nobody_is_asked_to_drop_a_deposit():
     c = call(dict(available="yes", price=7000, item_1="included", other_charges="security deposit 4500"), {}, {}, {}, questions=[])
     said = [hear(c, w).move for w in ("7000 with food, and a 4500 security deposit", "No, fixed", "No, fixed")]
     assert "waive" not in said and c.facts.charges
+
+
+def test_a_fee_for_handling_the_deposit_stays_a_charge():
+    c = call(dict(available="yes", price=7000, item_1="included"), dict(other_charges="deposit 4500; deposit processing fee 300 once", answer_1="4500"), bargain=False, questions=PLAIN.questions[:1])
+    hear(c, "Yes, 7000 with food")
+    say = hear(c, "4500 deposit plus 300 deposit processing fee")
+    assert [(x.name, x.amount) for x in c.facts.charges] == [("deposit processing fee", 300)] and "300" in say.text and "4,500" not in say.text
+
+
+def test_an_advance_that_is_not_the_deposit_we_asked_about_stays():
+    c = call(dict(available="yes", price=7000, item_1="included"), dict(other_charges="deposit 4500; advance 2000", answer_1="4500"), bargain=False, questions=PLAIN.questions[:1])
+    hear(c, "Yes, 7000 with food")
+    hear(c, "deposit 4500 and advance 2000")
+    assert [x.amount for x in c.facts.charges] == [2000]
+
+
+def test_each_sentence_of_an_answer_is_checked():
+    note = dict(our_answer="On 5 January. They will bring cash.", our_answer_in_english="On 5 January. They will bring cash.")
+    c = call(dict(available="yes", asked_us_something=True) | note, note)
+    real, seen = c.client.decide, []
+
+    async def decide(state, questions):
+        if "answer" in questions:
+            seen.append(state["answer"])
+            good = "cash" not in state["answer"]
+            return {k: {"probabilities": dict.fromkeys(("stated", "all_in", "gives_it"), 0.9 if good else 0.1)} for k in questions}
+        return await real(state, questions)
+    c.client.decide = decide
+    assert "cash" not in hear(c, "When do they need it?").text and any("cash" in x for x in seen) and "On 5 January." in seen
+
+
+def test_a_statement_about_us_does_not_get_the_price_read_back_again():
+    c = call(dict(available="yes", price=7000, item_1="included", other_charges="none"), {}, bargain=False, questions=[], firm=0.1)
+    hear(c, "Yes, 7000 with food, nothing else")
+    assert "7,000" not in hear(c, "You are an AI.").text

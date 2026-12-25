@@ -25,7 +25,7 @@ function before(trouble) {
     try { mic = await openMic(pcm => socket?.readyState === 1 && socket.send(pcm)); }
     catch (error) { wrong.textContent = error.message; wrong.hidden = false; join.disabled = no.disabled = false; return; }
     if (left) return mic.stop();
-    speaker = new Speaker(mic.ctx);
+    speaker = new Speaker(mic.ctx, () => socket?.readyState === 1 && socket.send("quiet"));
     during(); connect();
   };
   no.onclick = async () => { await fetch(base + "/decline", { method: "POST" }).catch(() => {}); closed("No problem", "They will see that you didn’t take the call."); };
@@ -33,7 +33,8 @@ function before(trouble) {
     h("div", { class: "card stack" }, h("p", {}, info.again ? "They are calling back to ask for a better price on " : "Someone will ask you about ", h("b", { style: "font-weight:600" }, [info.want, info.area && "in " + info.area, info.when].filter(Boolean).join(", ")), "."),
       h("p", {}, "Have a price in mind, and the lowest you would take. Keep that one to yourself."), h("p", { class: "mute" }, `The call is in ${LANGS[info.lang]} and takes about two minutes.`)),
     h("div", { class: "note stack tight" }, h("b", {}, "The caller is an AI, and the call is recorded."), h("p", {}, "Your voice goes to Sarvam, a speech service, to be turned into text. The recording and the text stay with the person who sent you this link, on their computer, until they delete them.")),
-    wrong, h("div", { class: "two" }, join, no), h("p", { class: "small mute" }, "Your browser will ask to use the microphone. Earphones help."));
+    h("p", {}, h("b", {}, "Please use earphones."), " On a loudspeaker the caller hears its own voice and has to ask again."),
+    wrong, h("div", { class: "two" }, join, no), h("p", { class: "small mute" }, "Your browser will ask to use the microphone."));
 }
 
 const state = h("p", { class: "mute", role: "status" }, "Connecting…"), words = h("div", { class: "stack", id: "words", "aria-live": "polite" }), clock = h("span", { id: "time", class: "mute" }, "0:00"), bar = h("i");
@@ -53,7 +54,7 @@ function connect() {
   if (over || ending) return;
   const mine = socket = new WebSocket((location.origin + base + "/ws?told=ai-recorded&seat=" + encodeURIComponent(seat)).replace(/^http/, "ws"));
   mine.binaryType = "arraybuffer";
-  mine.onopen = () => { tries = 0; state.textContent = "Connected. Speak normally, and interrupt if you like."; };
+  mine.onopen = () => { tries = 0; state.textContent = mic.echo ? "Connected. This browser can’t remove echo, so please use earphones." : "Connected. Answer when the caller has finished speaking."; };
   mine.onmessage = event => {
     if (typeof event.data !== "string") return speaker.push(event.data);
     const m = JSON.parse(event.data);
