@@ -31,6 +31,20 @@ One request, four spoken calls of about 90 seconds, costs about ₹9. The server
 
 You can also answer one of the calls yourself: choose a language under "Answer one call yourself", choose "Review the calls", open your phone in a new tab, choose "Pick up", then go back and start the calls. Use headphones. Recordings are saved in `runs/` on your computer, and your voice goes to Sarvam to be transcribed.
 
+### Search places
+
+You can look up real places near you. This is separate from the calls: nothing it finds is phoned, and real places are never shown next to simulated ones. For now it runs in the terminal.
+
+```bash
+.venv/bin/pip install duckdb
+.venv/bin/python scripts/get_places.py                     # about 15 MB, no account needed
+.venv/bin/python -m caller.places "PG room" Ameerpet
+```
+
+It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, rough distance from the middle of the area, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
+
+The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. Only Indian mobile numbers and Hyderabad landlines are kept. The list stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
+
 ## How it stays honest
 
 These are rules in code, with tests:
@@ -40,7 +54,7 @@ These are rules in code, with tests:
 - Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
 - An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Would not promise".
-- Requests about medicines and emergencies are declined, because a misheard word could hurt someone.
+- Requests about medicines and emergencies are declined, because a misheard word could hurt someone. The medicine check in code is a list of words, so it can miss names. For a request, a model checks as well.
 
 Models still decide what a sentence means, so a misheard or misread answer can get through. That is why the recordings are there to check.
 
