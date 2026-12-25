@@ -3,7 +3,7 @@ import re
 
 from .agent import Brief, Call
 from .lines import covers_text, price_text
-from .money import numbers, rupees
+from .money import rupees
 
 
 def money(brief: Brief, amount: int | None) -> str | None:
@@ -13,11 +13,6 @@ def money(brief: Brief, amount: int | None) -> str | None:
 def covered(brief: Brief, covers) -> str:
     say = [(i.id in covers, i.say["en-IN"]) for i in brief.must_include]
     return covers_text("en-IN", [s for inside, s in say if inside], [s for inside, s in say if not inside])
-
-
-def named_extras(facts: dict) -> int:
-    """Other charges they put a number on. Counted when comparing, so a low price with a big extra cannot win by hiding it."""
-    return sum(n for n in numbers(facts["other_charges"] or "") if n >= 50)
 
 
 def shown_answers(brief: Brief, answers: dict) -> dict:
@@ -35,11 +30,14 @@ def shown_charges(text: str | None) -> str | None:
     return text and re.sub(r"(?<![₹\d.,])(\d{2,6})(?![\d,.]*\d|\s*(?:%|per ?cent|days?|km|hours?|floors?))", lambda m: f"₹{rupees(int(m[1]))}", re.sub(r"(?i)\b(?:rs\.?|rupees)\s*(?=\d)", "", text))
 
 
-def last_reply(history: list[dict]) -> dict | None:
-    """The final price as we read it back, and what they said to that."""
+def last_reply(history: list[dict], terms: list | None = None) -> dict | None:
+    """The final price as we read it back, and what they said to that. `terms`: only a read-back of exactly this amount and these other charges."""
     for i in range(len(history) - 2, -1, -1):
-        if history[i].get("move") == "confirm" and history[i + 1]["who"] == "them":
-            asked, reply = history[i], history[i + 1]
+        if history[i].get("move") == "confirm" and (not terms or history[i].get("terms") in (None, terms)):
+            after = next((h for h in history[i + 1:] if h["who"] == "them" or h.get("move") != "again"), None)      # "could you repeat?" may come between
+            if not after or after["who"] != "them":
+                continue
+            asked, reply = history[i], after
             said = asked.get("en") or asked["text"]
             return dict(asked=said[max(0, said.find("So that's")):],      # without an answer we gave first
                          said=reply["text"], en=reply.get("en"), clip=reply.get("clip"))
@@ -48,20 +46,27 @@ def last_reply(history: list[dict]) -> dict | None:
 
 def row(call: Call) -> dict:
     s, b = call.summary(), call.brief
+    asked = [q for q in s["unanswered"] if q]
     f, amount = s["facts"], s["amount"]
     clear = s["clear"] and f["available"] is True and b.ask_price
-    return dict(place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
+    suits = b.ask_price or not (main := _main_question(b)) or f["answers"].get(main.label, "").lower().startswith("yes")
+    return dict(suits=suits, place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
                 amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
-                fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= b.budget),
-                to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"]) if clear else None)
+                extra_text=s["extra_text"] if clear else "", charges_clear=s["charges_clear"],
+                to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], asked_you=asked)
 
 
 def rank(r: dict) -> tuple:
     """Best first: a clear price for everything asked, that they said yes to, then the lowest once named extras are added.
     At the same price, a place with nothing else to pay comes first."""
-    return (r["available"] is not True, not r["clear"], not r["covers_all"], not r["firm"], r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
+    return (r["available"] is not True, not r.get("suits", True), not r["clear"], not r["covers_all"], not r["firm"], not r.get("charges_clear", True), r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
+
+
+def _main_question(brief: Brief):
+    """When price does not matter, the first yes or no question is what the user wants to know."""
+    return next((q for q in brief.questions if q.kind == "yes_no"), None)
 
 
 def _names(rows: list[dict]) -> str:
@@ -79,17 +84,27 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         title = "None of them can do it." if len(heard) == total else "No one said yes this time."
         return dict(title=title, detail=" ".join(later), place=None)
     if not brief.ask_price:
-        return dict(title=f"{_names(can)} said yes.", detail=f"{len(can)} of {total} said they can.", place=can[0]["place"]["id"])
+        if not brief.questions:
+            return dict(title=f"{_names(can)} said yes.", detail=f"{len(can)} of {total} said they can.", place=can[0]["place"]["id"])
+        main = _main_question(brief) or brief.questions[0]
+        good = [r for r in can if r.get("suits", True) and r["answers"].get(main.label)]
+        said = [f"{r['place']['name']}: {r['answers'].get(main.label, 'did not say').rstrip('.')}." for r in can]
+        title = "No one said yes." if not good else f"{_names(good)} said yes." if main.kind == "yes_no" else f"{_names(good)} answered."
+        return dict(title=title, detail=" ".join([main.ask["en-IN"], *said]), place=good[0]["place"]["id"] if good else None)
     if not clear:
-        return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but would not name a price on the phone.", place=None)
+        return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but there is no price from the call.", place=None)
     best = clear[0]
     name, detail = best["place"]["name"], []
-    price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}"
+    more = f"{best['extra_text']} extra" if best.get("extra_text") else ""
+    if not best.get("charges_clear", True):
+        more += (" and an" if more else "an") + " extra charge, amount unclear"
+    price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}{f', plus {more}' if more else ''}"
+    named = best["amount_text"] + (f" plus {more}" if more else "")
     if best["firm"]:
-        title = f"{name}: {best['amount_text']}"
+        title = f"{name}: {named}"
         detail.append(f"They said yes to {price}, when it was read back.")
     else:
-        title = f"No one promised a price. The lowest named was {best['amount_text']}, at {name}"
+        title = f"No one promised a price. The lowest named was {named}, at {name}"
         detail.append(f"That is {price}.")
     if best["came_down"]:
         detail.append(f"They first asked {best['first_text']}.")
@@ -102,8 +117,9 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
-    if brief.budget and best["to_compare"] > brief.budget:
-        detail.append(f"That is over your budget of {money(brief, brief.budget)}.")
+    if brief.budget and best["to_compare"] > (brief.limit or brief.budget):
+        # the limit itself is private, and this text can be copied and sent
+        detail.append("That is over your upper limit." if brief.limit else f"That is over your budget of {money(brief, brief.budget)}.")
     return dict(title=title + ("" if title.endswith(".") else "."), detail=" ".join(detail), place=best["place"]["id"])
 
 

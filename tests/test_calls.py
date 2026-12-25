@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -10,7 +11,20 @@ from caller.board import Board, Quote
 from caller.examples import PG
 from caller.hunt import PersonLine, PracticeLine
 from caller.lines import LINES
+
+PLAIN = replace(PG.brief, reason={}, limit=None, questions=[replace(q, less={}) for q in PG.brief.questions])     # no reason to offer, nothing else to ask for
 from caller.money import has_spelled_thousand, is_range, numbers, rupees
+
+
+def charges(text):
+    """"delivery 40; maintenance 300 a month" as the notes would have it. Without a unit it is for the same thing as the price."""
+    if not isinstance(text, str):
+        return text
+    out = []
+    for part in text.split(";") if text != "none" else ():
+        amount, per = re.search(r"\d+", part), re.search(r"\b(month|day|visit|piece|once)\b", part)
+        out.append(dict(name=re.split(r"\s\d", part.strip())[0], amount=int(amount[0]) if amount else None, per=per[1] if per else "?" if amount else "unclear"))
+    return out
 
 
 class Fake:
@@ -18,23 +32,31 @@ class Fake:
 
     def __init__(self, *notes, firm=0.95):
         self.notes, self.firm, self.mood = list(notes), firm, None
+        self.told = self.fits = 1.0
 
     async def chat(self, messages, schema, **_):
         note = dict.fromkeys(schema["required"])
         note.update(self.notes.pop(0) if self.notes else {})
+        if "other_charges" in note:
+            monthly = " per month" in str(messages)
+            note["other_charges"] = charges(note["other_charges"])
+            for x in note["other_charges"] or ():
+                x["per"] = x["per"].replace("?", "month" if monthly else "once")
         assert note.keys() == set(schema["required"]), "a test note with a field the form does not have"
         return json.dumps(note)
 
     async def decide(self, state, questions):
         if "said" in questions:       # the last check on an agreed price
             return {"said": {"probabilities": {"yes": self.firm, "no": 0, "hedged": 1 - self.firm}}}
+        if "answer" in questions:     # is our answer in the facts?
+            return {k: {"probabilities": {"stated": self.told, "gives_it": self.fits}} for k in questions}
         if self.mood:
             return {"price": {"probabilities": {self.mood: 1.0}}}
         return {"price": {"probabilities": {"firm": self.firm, "vague": 1 - self.firm, "refused": 0}}}
 
 
 def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
-    c = Call(Fake(*notes, firm=firm), replace(PG.brief, **brief), Place("a", "A PG", lang), board or Board())
+    c = Call(Fake(*notes, firm=firm), replace(PLAIN, **brief), Place("a", "A PG", lang), board or Board())
     c.start()
     return c
 
@@ -80,7 +102,7 @@ def test_every_language_has_every_line():
 def test_says_it_is_an_ai_and_recorded_first():
     for lang, lines in LINES.items():
         assert "AI" in lines["open"]
-        assert any(w in lines["open"] for w in ("recorded", "रिकॉर्ड", "రికార్డ్"))
+        assert any(w in lines["open"] for w in ("recorded", "record हो रही", "record అవుతోంది"))
 
 
 def test_uses_a_real_firm_rival_price():
@@ -162,7 +184,7 @@ def test_unchecked_answer_is_replaced():
 def test_admits_being_an_ai_and_will_not_book():
     c = call(dict(available="yes", asks_if_ai=True), dict(price=7000, wants_booking_or_advance=True))
     assert hear(c, "Are you a robot?").text.startswith("Yes, I'm an AI")
-    assert hear(c, "7000. Pay advance now").text.startswith("I can't book")
+    assert hear(c, "7000. Pay advance now").text.startswith("I can't do the booking")
 
 
 def test_silence_does_not_loop_forever():
@@ -268,7 +290,7 @@ def test_room_alone_is_not_read_as_all_in():
 
 def test_never_claims_to_be_a_person_or_names_a_price_freely():
     c = call(dict(available="yes", asked_us_something=True, our_answer="I am a real person"))
-    assert hear(c, "Yes. Who is this?").text.startswith(LINES["en-IN"]["am_ai"])
+    assert hear(c, "Yes. Who is this?").text.startswith("Yes, I'm an AI")
     c.heard_numbers.add(7000)
     assert not c.may_say("They can pay 7000") and not c.may_say("I am a human")
 
@@ -322,7 +344,7 @@ class Ear:
 
 class Hunting:
     def __init__(self, ear):
-        self.client = type("C", (), {"listen": lambda _, lang: ear})()
+        self.client = type("C", (), {"listen": lambda _, lang, silence_ms=600: ear})()
 
     def tell(self, *_, **__):
         pass
@@ -333,7 +355,7 @@ def test_half_a_sentence_is_not_an_answer():
     half = Ear(dict(event="transcript.final", text="7000"), error=LostLine("gone"))
     line = PracticeLine(Hunting(half), PG.places[0])
     with pytest.raises(LostLine):
-        asyncio.run(line._transcribe(bytes(32000), PG.places[0].place))
+        asyncio.run(line._transcribe(half, bytes(6400), PG.places[0].place))
 
 
 def test_hanging_up_stops_our_line_at_once():
@@ -345,6 +367,9 @@ def test_hanging_up_stops_our_line_at_once():
         class Socket:
             sent = 0
 
+            async def send_text(self, _):
+                pass
+
             async def send_bytes(self, pcm):
                 self.sent += 1
                 line.gone.set()
@@ -353,6 +378,7 @@ def test_hanging_up_stops_our_line_at_once():
         hunt.client.speak = speak
         line = PersonLine(hunt, Place("you", "Your PG", "en-IN"))
         line.socket = Socket()
+        line.here.set()
         with pytest.raises(ConnectionError):
             await asyncio.wait_for(line.say("Hello"), 1)
         assert line.socket.sent == 1
@@ -366,23 +392,6 @@ def test_listening_stops_at_the_spending_limit():
     client.spent = 1
     with pytest.raises(OverBudget):
         asyncio.run(Listener(client, "en-IN").feed(bytes(3200)))
-
-
-def test_only_one_person_can_pick_up(monkeypatch):
-    from starlette.testclient import TestClient
-    from starlette.websockets import WebSocketDisconnect
-
-    import server
-    monkeypatch.setenv("SARVAM_API_KEY", "none")
-    line = type("L", (), {"taken": False})()
-
-    async def serve(socket):
-        await socket.receive()
-    line.serve = serve
-    monkeypatch.setitem(server.hunts, "t", type("H", (), {"lines": {"you": (None, line)}})())
-    with TestClient(server.app) as web, web.websocket_connect("/ws/answer/t"):
-        with web.websocket_connect("/ws/answer/t") as second, pytest.raises(WebSocketDisconnect):
-            second.receive_text()
 
 
 def test_a_firm_counter_offer_is_still_read_back():
@@ -400,7 +409,7 @@ def test_word_times_count_from_the_start_of_the_clip(tmp_path):
     line.hunt.folder = tmp_path
     line.fed, line.recording = 32000 * 10, bytearray(32000 * 4)     # the clip is seconds 6 to 10
     line.heard_words = [dict(text="old", start=2, end=2.5), dict(text="7800", start=7, end=7.5)]
-    line.finals.put_nowait("7800")
+    line.finals.put_nowait(("7800", False))
     assert asyncio.run(line.hear()) == ("7800", "you-01-them.wav")
     assert line.timing == [dict(text="7800", start=1, end=1.5)]
 
@@ -409,10 +418,57 @@ def test_asks_about_other_charges_and_keeps_them_out_of_the_price():
     c = call(dict(price=7000, item_1="included", answer_1="5000", answer_2="separate"), dict(price=1000, other_charges="AC 1000 a month"))
     assert hear(c, "7000 with food, deposit 5000, electricity separate").move == "charges"
     assert hear(c, "AC is 1000 extra").move == "ask:Night timing"
-    assert c.amount == 7000 and c.facts.other_charges == "AC 1000 a month"
+    assert c.amount == 7000 and c.facts.other_charges == "AC ₹1,000 a month"
 
 
-def test_a_charge_the_owner_did_not_name_is_dropped():
+def test_an_amount_the_owner_did_not_name_is_dropped():
     c = call(dict(available="yes", other_charges="water 300 a month"))
     hear(c, "Yes, there is a room")
-    assert c.facts.other_charges is None and c.dropped
+    assert c.extra == 0 and "amount unclear" in c.facts.other_charges and c.dropped
+
+
+def test_we_are_listening_before_they_start_to_speak(tmp_path):
+    """The link once took three seconds to open while they were already talking, which left a long silence after it."""
+    order = []
+
+    class Slow(Ear):
+        async def __aenter__(self):
+            await asyncio.sleep(0.3)
+            order.append("listening")
+            return self
+
+        async def __aexit__(self, *_):
+            order.append("closed")
+
+    class Client:
+        def listen(self, *_):
+            return Slow(dict(event="transcript.final", text="7000"))
+
+        async def speak_all(self, *_):
+            return bytes(6400)
+
+    async def go():
+        hunt = Hunting(None)
+        hunt.client, hunt.folder, hunt.id = Client(), tmp_path, "x"
+        hunt.tell = lambda kind, *_, **__: order.append(kind)
+        line = PracticeLine(hunt, PG.places[0])
+        line._last = "Hello"
+        line.mind.reply = lambda _: asyncio.sleep(0, "7000")
+        with pytest.raises(Exception, match="stopped early"):      # this ear answers before the clip is over
+            await line.hear()
+    asyncio.run(go())
+    assert order == ["listening", "sound", "closed"]
+
+
+def test_last_words_are_not_lost_when_the_first_part_is_written_down_late():
+    loud = b"\x00\x40" * 1600
+
+    class Late(Ear):
+        async def events(self):
+            await asyncio.sleep(1.1)
+            yield dict(event="transcript.final", text="8000 only", words=[dict(text="only", start=0, end=0.2)])
+            await asyncio.sleep(0.2)
+            yield dict(event="transcript.final", text="for students", words=[dict(text="students", start=0.7, end=1.0)])
+
+    line = PracticeLine(Hunting(None), PG.places[0])
+    assert asyncio.run(line._transcribe(Late(), loud * 10, PG.places[0].place)) == "8000 only for students"

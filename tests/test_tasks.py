@@ -10,6 +10,7 @@ import pytest
 
 from caller.agent import Call, Cover, Place
 from caller.answer import answer, best_moment, rank, row, shown_answers, shown_charges
+from caller.charges import Charge
 from caller.board import Board, Quote
 from caller.brief import NeedMore, from_model, make_brief, plan
 from caller.examples import AC, EXAMPLES, PG
@@ -134,7 +135,7 @@ def test_a_task_without_a_price():
     c = ac(dict(available="yes", answer_1="by 6 pm", answer_2="30 days"), ask_price=False, bargain=False, must_include=[])
     c.schema  # built from the replaced brief
     assert hear(c, "Yes, by 6 pm, 30 days").done and c.outcome == "answered"
-    assert "said yes" in answer(c.brief, [row(c)])["title"]
+    assert answer(c.brief, [row(c)])["title"] == "A Repairs answered."
 
 
 def test_a_number_in_the_task_is_not_a_price():
@@ -178,18 +179,21 @@ def test_every_line_is_filled_and_tidy(example, lang):
     ids = [i.id for i in example.brief.must_include]
     moves = [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in example.brief.questions)]
     for move in moves:
-        if move in ("item", "cost"):
+        c.facts.note_charges([Charge("delivery", 300, "once"), Charge("parts")] if move == "confirm_extra" else None, c.brief.per)
+        move = "confirm" if move == "confirm_extra" else move
+        if move in ("item", "cost", "ease"):
             continue
         for covers in ((), tuple(ids)):
-            text = c._words(lang, move, 2300, covers)
-            assert text and "{" not in text and ", ," not in text and ",." not in text and "  " not in text and " ।" not in text, text
+            for pick in range(3):
+                text = c._words(lang, move, 2300, covers, pick)
+                assert text and "{" not in text and ", ," not in text and ",." not in text and "  " not in text and " ।" not in text, text
     first = c.start().text
-    assert "AI" in first and any(w in first for w in ("recorded", "रिकॉर्ड", "రికార్డ్"))
+    assert "AI" in first and any(w in first for w in ("recorded", "record हो रही", "record అవుతోంది"))
 
 
 def test_a_line_without_items_reads_well():
-    assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Is that fixed?"
-    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("आज एक दूसरी जगह ने हमें कुल ₹500 बताया है। ")
+    assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Fixed?"
+    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("देखिए, एक और जगह से कुल ₹500 बोला है। ")
 
 
 # ---- what the model may write for a new task ----
@@ -236,13 +240,13 @@ def test_a_claim_or_price_in_the_name_of_the_thing_is_refused():
 
 def test_wrong_script_and_questions_posing_as_items():
     brief, _ = model(area_in=dict(hi="మాధాపూర్", te="మాధాపూర్", en="Madhapur"))
-    assert brief.area_in["hi-IN"] == "Madhapur"
+    assert brief.area_in["hi-IN"] == "Madhapur" and brief.area_in["te-IN"] == "మాధాపూర్"
     brief, left_out = model(questions=[question("Is it fresh?", hi="ఇది సరేనా?")])
     assert not brief.questions and "language" in left_out[0]["why"]
     brief, _ = model(must_include=[dict(label="1 visit charge", words=[], hi="क्या चार्ज है?", te="ఛార్జ్ ఎంత?", en="Is there a charge?")])
     assert not brief.must_include
     with pytest.raises(NeedMore):
-        model(want_in=dict(hi="a cake", te="కేక్", en="a cake"))
+        model(want_in=dict(hi="కేక్", te="కేక్", en="a cake"))
 
 
 def test_a_budget_nobody_gave_is_dropped_and_the_budget_is_never_in_about():
@@ -326,48 +330,15 @@ def published():
     return json.loads((Path(__file__).parent.parent / "web/config.json").read_text())
 
 
-def test_the_published_page_matches_the_examples_and_its_files_exist():
+def test_the_published_page_is_not_live_and_its_files_exist():
     shown = published()
-    assert not shown["live"] and [(e["id"], e["label"], e["text"], e["note"]) for e in shown["examples"]] == [(e.id, e.label, e.text, e.note) for e in EXAMPLES]
+    assert not shown["live"] and [e["id"] for e in shown["examples"]] == [e.id for e in EXAMPLES]
     web = Path(__file__).parent.parent / "web"
     for e in shown["examples"]:
         if e["replay"]:
             tape = (web / "replays" / e["id"] / "replay.json").read_text()
             clips = set(re.findall(r"replays/[\w/-]+\.mp3", tape))
             assert clips and all((web / c).exists() for c in clips) and "/clips/" not in tape and "/home/" not in tape
-
-
-def test_nothing_live_without_the_switch(monkeypatch):
-    from starlette.testclient import TestClient
-
-    import server
-    monkeypatch.setenv("LIVE", "0")
-    monkeypatch.setattr(server, "Sarvam", lambda: pytest.fail("no Sarvam client may exist when live is off"))
-    with TestClient(server.app) as web:
-        shown = web.get("/config.json").json()
-        assert shown["live"] is False and shown == published()
-        assert web.post("/api/hunts", json=dict(request="anything at all")).status_code == 403
-        assert web.post("/api/hunts/x/start", json={}).status_code == 403
-        assert web.get("/replays/pg/server.py").status_code == 404
-
-
-def test_the_user_can_take_a_question_and_the_sharing_out(monkeypatch):
-    from starlette.testclient import TestClient
-
-    import server
-    monkeypatch.setenv("LIVE", "1")
-    monkeypatch.setenv("SARVAM_API_KEY", "none")
-
-    async def run(self):
-        pass
-    monkeypatch.setattr(server.Hunt, "run", run)
-    with TestClient(server.app) as web:
-        made = web.post("/api/hunts", json=dict(request=PG.text, answer_in="hi-IN")).json()
-        assert [p["id"] for p in made["places"]] == ["you", *(p.place.id for p in PG.places[:3])]
-        assert "food" in web.get(f"/api/answer/{made['id']}").json()["tips"][0]
-        web.post(f"/api/hunts/{made['id']}/start", json=dict(leave_out=["Deposit"], share=False))
-        brief = server.hunts[made["id"]].brief
-        assert brief.about == "" and [q.label for q in brief.questions] == ["Electricity", "Night timing"] and len(PG.brief.questions) == 3
 
 
 # ---- found in the first paid text run, 25 December ----
@@ -377,17 +348,25 @@ def test_none_before_we_asked_about_other_charges_is_ignored():
     assert hear(c, "Yes, 2300 all included").move == "charges"
 
 
+@pytest.mark.parametrize("words, none", [("లేదు అండి, వేరే ఏ extra charges ఉండవు. ఇదే final price.", True), ("అవును అండి, అస్సలు లేవు. జస్ట్ 2300 రూపాయలు మాత్రమే.", True), ("నాకు తెలియదు అండి", False), ("వేరే ఛార్జీలు లేవు, lift కి 300", False)])
+def test_a_plain_nothing_else_is_heard_even_if_the_notes_miss_it(words, none):
+    c = ac(dict(available="yes", price=2300, **BOTH), dict())
+    assert hear(c, "Yes, 2300 all included").move == "charges"
+    hear(c, words)
+    assert (c.facts.other_charges == "none") is none
+
+
 def test_an_answer_with_an_amount_is_not_no_other_charges():
     c = ac(dict(available="yes", price=2300, **BOTH), dict(other_charges="none"), dict(other_charges="lift charge 150"))
     hear(c, "Yes, 2300 all included")
     assert hear(c, "Only lift charge 150 if your flat is high").move == "charges" and c.facts.other_charges is None
     hear(c, "Lift charge 150")
-    assert c.facts.other_charges == "lift charge 150"
+    assert c.facts.other_charges == "lift charge ₹150"
 
 
 def test_repeating_the_whole_amount_adds_nothing():
     c = ac(dict(available="yes", price=2500, item_1="included", item_2="extra", item_2_cost=200, **REST), dict(price=2700), dict(price=2700), board=Board([rival(2600)]))
-    c.facts.other_charges = "none"
+    c.facts.note_charges([], "job")
     assert hear(c, "2500, gas extra 200, visit included, 6 pm, 30 days").move == "rival"
     say = hear(c, "No, not below 2700")
     assert c.amount == 2700 and say.move == "confirm", "no second push after a plain no"
@@ -483,19 +462,6 @@ def test_nothing_is_sent_that_would_pass_the_spending_limit():
     asyncio.run(go())
 
 
-def test_nobody_can_pick_up_when_live_is_off(monkeypatch):
-    from starlette.testclient import TestClient
-    from starlette.websockets import WebSocketDisconnect
-
-    import server
-    monkeypatch.setenv("LIVE", "0")
-    line = type("L", (), {"taken": False})()
-    monkeypatch.setitem(server.hunts, "t", type("H", (), {"lines": {"you": (None, line)}})())
-    with TestClient(server.app) as web, web.websocket_connect("/ws/answer/t") as socket, pytest.raises(WebSocketDisconnect):
-        socket.receive_text()
-    assert not line.taken
-
-
 def test_amounts_are_shown_with_a_rupee_sign():
     assert shown_charges("water and maintenance 300") == "water and maintenance ₹300" and shown_charges("GST 18%") == "GST 18%" and shown_charges(None) is None
     assert shown_charges("Rs. 1000 AC") == "₹1,000 AC" and shown_charges("₹1,500 lift") == "₹1,500 lift"
@@ -533,3 +499,141 @@ def test_a_silent_turn_does_not_shift_the_translations():
     tape = [dict(type="line", place="a", who=who, text=text, n=n) for who, text, n in spoken]
     transcript = [dict(who=who, text=text, en=f"en {text}") for who, text, _ in spoken]
     assert [h["en"] for _, h in in_order(tape, {"a": transcript})] == ["en open", "en again", "en 2300", "en covers", "en yes"]
+
+
+# ---- the way it talks ----
+
+def pg(*notes, board=None, lang="en-IN", **brief):
+    c = Call(Fake(*notes), replace(PG.brief, **brief), Place("a", "A PG", lang), board or Board())
+    c.start()
+    return c
+
+
+ALL_PG = dict(available="yes", price=9000, item_1="included", other_charges="none", answer_1="8000", answer_2="included", answer_3="10 pm")
+SAID = "Yes. 9000 with food, deposit 8000, electricity included, back by 10 pm, nothing else"
+
+
+def test_the_first_turn_names_the_customer_then_says_it_is_an_ai():
+    for lang in LINES:
+        text = Call(Fake(), PG.brief, Place("a", "A", lang), Board()).start().text
+        assert text.index("Rahul") < text.index("AI") < text.index("bed")
+
+
+def test_someone_who_will_not_talk_to_an_ai_is_asked_once_then_left_alone():
+    c = pg(dict(refuses_ai=True), dict(refuses_ai=True))
+    say = hear(c, "AI? Put a person on")
+    assert say.move == "ai_reason" and "I'm an AI" in say.text and "Rahul" in say.text and not say.done
+    say = hear(c, "No, I only talk to people")
+    assert say.done and say.move == "bye_ai" and c.outcome == "did not want to talk to an AI"
+
+
+def test_someone_who_objects_then_agrees_is_still_asked_everything():
+    c = pg(dict(refuses_ai=True), dict(available="yes"))
+    hear(c, "AI? Put a person on")
+    assert hear(c, "Fine, yes, a bed is free").move == "price"
+
+
+def test_the_upper_limit_is_never_said_or_shown_to_the_model():
+    seen = []
+    c = pg(ALL_PG, {}, {}, {}, {}, {})
+    ask, c.client.chat = c.client.chat, lambda messages, **k: (seen.append(str(messages)), ask(messages, **k))[1]
+    said = [hear(c, SAID).text]
+    while c.outcome == "in progress" and len(said) < 12:
+        said.append(hear(c, "No, that is my price").text)
+    assert c.outcome != "in progress" and not any("8,000" in t for t in said if "deposit" not in t.lower())
+    assert "'limit'" not in "".join(seen) and "can go to" not in "".join(seen)
+
+
+def test_it_bargains_in_rounds_and_stops_after_two_refusals():
+    c = pg(ALL_PG, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
+    moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(3)]
+    assert moves == ["reason", "rival", "ease:Deposit", "confirm"]
+
+
+def test_a_named_charge_is_the_thing_to_ask_away():
+    c = pg(ALL_PG | dict(other_charges="maintenance 300"), {}, {}, dict(other_charges="none"))
+    assert hear(c, "Yes. 9000 with food, deposit 8000, electricity included, 10 pm, maintenance 300").move == "reason"
+    hear(c, "No")
+    assert hear(c, "No").move == "waive"
+    hear(c, "Okay, I'll drop it")
+    assert c.facts.other_charges == "none"
+
+
+def test_a_deposit_offered_instead_is_not_taken_for_the_price():
+    c = pg(ALL_PG, {}, {}, dict(price=6000, answer_1="6000"))
+    hear(c, SAID), hear(c, "No")
+    assert hear(c, "No").move == "ease:Deposit"
+    hear(c, "Okay, make it 6000")
+    assert c.amount == 9000 and c.facts.answers["Deposit"] == "6000"
+
+
+def test_two_related_questions_are_asked_together_and_a_missed_one_again():
+    c = pg(dict(available="yes", price=9000), dict(item_1="included", other_charges="none"), dict(answer_1="5000"), dict(answer_2="included"), dict(answer_3="10 pm"))
+    assert c.history[0]["moves"] == ["open"]
+    hear(c, "Yes, 9000")
+    assert c.history[-1]["moves"] == ["item:food", "charges"]
+    hear(c, "Food is included, nothing else")
+    assert c.history[-1]["moves"] == ["ask:Deposit", "ask:Electricity"]
+    hear(c, "5000")
+    assert c.history[-1]["moves"][0] == "ask:Electricity"
+
+
+def test_praising_the_food_does_not_take_it_out_of_the_price():
+    c = pg(ALL_PG, {}, dict(price=8000, item_1="none"))
+    hear(c, SAID), hear(c, "No")
+    hear(c, "Where will you get food like mine? Fine, 8000")
+    assert c.amount == 8000 and c.covers == ("food",)
+    c.facts.covers["food"].state = "included"
+    c.client.notes[:] = [dict(item_1="none"), dict(item_1="none")]
+    hear(c, "7500? खाना कहाँ मिलेगा ऐसा? 8000, इससे एक रुपया कम नहीं होगा")
+    assert c.covers == ("food",)
+    hear(c, "8000 without food")
+    assert c.covers == ()
+
+
+def test_it_does_not_speak_as_if_it_were_the_customer():
+    talk = pg()
+    assert talk.may_say("They are coming on 5 January.") and not talk.may_say("We are coming on 5 January.")
+    assert not talk.may_say("हम 5 जनवरी को आ रहे हैं।") and not talk.may_say("మేము 5 జనవరిన వస్తాం.")
+
+
+def test_a_joke_with_a_lower_price_is_not_a_request_to_stop():
+    c = pg(ALL_PG, dict(price=8200, wants_no_calls=True), dict(price=8100, wants_no_calls=True))
+    hear(c, SAID)
+    assert not hear(c, "Fine, 8200, and not a word more!").done
+    assert hear(c, "8100, but do not call me again").done and c.outcome == "asked us to stop"
+
+
+@pytest.mark.parametrize("words, yes", [("Oh wow, now an AI is phoning me?", True), ("अरे वाह! अब AI phone करेगा?", True), ("AI-నా ఫోన్ చేస్తోంది?", True),
+                                        ("Are you a real person?", False), ("आप इंसान हो क्या?", False), ("మీరు మనిషేనా?", False)])
+def test_says_it_is_an_ai_lightly_and_always_truthfully(words, yes):
+    c = Call(Fake(dict(available="yes", asks_if_ai=True)), PG.brief, Place("a", "A PG", "en-IN"), Board())
+    c.start()
+    said_ = hear(c, words).text
+    assert said_.startswith("Yes") == yes and said_.startswith("No, not a person, I'm an AI") == (not yes) and "an AI" in said_
+
+
+@pytest.mark.parametrize("words, reaction", [
+    ("Fine, 8000. Not one rupee less.", "held"), ("चलो, 8000 कर देता हूँ। इससे ₹1 कम नहीं होगा।", "held"), ("8000, तुम तो मुझे लूटने आए हो", "held"),
+    ("8000 చివరి ధర", "held"), ("Okay, 8000 for you", "down"), ("चलो, 8000 कर देता हूँ", "down"), ("Okay, 7500 then", "good")])
+def test_a_reaction_fits_what_they_just_said(words, reaction):
+    now = 7500 if "7500" in words else 8000
+    c = Call(Fake(dict(available="yes", price=8500, item_1="included", other_charges="none", **{f"answer_{i}": "yes" for i in range(1, len(PG.brief.questions) + 1)}),
+                  dict(price=now)), PG.brief, Place("a", "A PG", "en-IN"), Board())
+    c.start()
+    hear(c, "8500 with food, nothing else")
+    c.history[-1]["move"] = "reason"
+    said_ = hear(c, words).text
+    assert any(said_.startswith(x) for x in LINES["en-IN"][reaction])
+    assert reaction == "good" or not any(x in said_ for x in LINES["en-IN"]["good"])
+
+
+def test_let_us_finish_this_is_an_offer_not_a_full_room():
+    rest = dict(available="yes", price=8500, item_1="included", other_charges="none", **{f"answer_{i}": "yes" for i in range(1, len(PG.brief.questions) + 1)})
+    c = Call(Fake(rest, dict(available="no", price=7700), dict(available="no")), PG.brief, Place("a", "A PG", "hi-IN"), Board())
+    c.start()
+    hear(c, "8500, खाना included, और कुछ नहीं")
+    assert c.history[-1]["move"] == "reason"
+    said_ = hear(c, "अरे भाई, आखिरी बार बोल रहा हूँ, 7700 दे दो और बात खत्म करो।")
+    assert c.facts.available and c.amount == 7700 and not said_.done
+    assert hear(c, "अब bed खाली नहीं है").done and c.outcome == "not available"

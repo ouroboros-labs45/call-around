@@ -1,0 +1,965 @@
+"""The app: details, searches kept on this computer, practice owners and real people in one search, and who can reach what. Sarvam is faked."""
+import asyncio
+import json
+import re
+from dataclasses import replace
+
+import pytest
+from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+import server
+from caller import hunt as hunts
+from caller import person
+from caller import search as searches
+from caller.agent import Call, Place, Question
+from caller.answer import answer, rank, row
+from caller.board import Board, Quote
+from caller.brief import NeedMore, draft, finish, same_name
+from caller.examples import PG
+from caller.charges import Charge, heard_charges, merged
+from caller.money import numbers, reveals
+from caller.private import about_money, odd_amount
+from caller.search import Search, links
+from tests.test_calls import Fake, hear
+
+DRAFT = dict(refuse="no", want="stitching of 2 blouses", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
+             ask_price=True, bargain=True, about="", must=["lining"], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
+WORDS = dict(want_in=dict(hi="शुक्रवार तक 2 blouse की सिलाई", te="శుక్రవారం లోపు 2 blouse కుట్టడం"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
+             must=[dict(words=[], hi="lining", te="lining", en="lining")], questions=[dict(kind="yes_no", hi="क्या trial fitting होगी?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
+ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
+
+
+class Pretend:
+    """Sarvam for a whole search. `ears`: what each person says after each of our lines."""
+    max_rupees, spent = 20, 0.0
+
+    def __init__(self, *words, says=()):
+        self.words, self.says, self.seen = list(words), list(says), []
+
+    class http:
+        @staticmethod
+        async def aclose():
+            pass
+
+    async def chat(self, messages, schema=None, **_):
+        fields = (schema or {}).get("properties", {})
+        self.seen.append(json.dumps(messages, ensure_ascii=False))
+        if "refuse" in fields:
+            return json.dumps(DRAFT)
+        if "want_in" in fields:
+            return json.dumps(self.words.pop(0) if self.words else WORDS)
+        if "usual_price" in fields:
+            return json.dumps(dict(usual_price=1200, q1=["yes"] * 5))
+        if "available" in fields:
+            words = json.loads(messages[1]["content"])["Their latest words"]
+            amounts = [int(n) for n in re.findall(r"\d{3,}", words)]
+            note = dict.fromkeys(fields) | {k: False for k, v in fields.items() if v == {"type": "boolean"}}
+            return json.dumps(note | dict(available="yes", item_1="included", other_charges=[], answer_1="yes", english="Yes, we can") | (dict(price=amounts[0]) if amounts else {}) | dict(agreed_to_our_amount="final" in words))
+        turn = len(messages) // 2
+        return "Yes, we can do it" if turn == 1 else f"{max(700, 1100 - 50 * turn)}, lining included, nothing else"
+
+    async def decide(self, state, questions):
+        good = ("stated", "gives_it", "firm", "yes", "supported")
+        return {k: dict(probability=0.95, probabilities={c: 0.95 if c in good else 0.01 for c in q.get("criteria", {})}) for k, q in questions.items()}
+
+    async def speak(self, *_):
+        yield bytes(640)
+
+    def listen(self, lang, silence_ms=600):
+        return Ear(self)
+
+
+class Ear:
+    def __init__(self, client):
+        self.client, self.queue = client, asyncio.Queue()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        pass
+
+    async def feed(self, pcm):
+        text = pcm.decode()
+        await self.queue.put(dict(event="transcript.partial" if text[0] == "~" else "transcript.final", text=text.strip("~"), words=[]))
+
+    async def events(self):
+        while True:
+            yield await self.queue.get()
+
+
+class Phone:
+    """The page of someone who opened a call link. `answers` are said one by one, each after one of our lines."""
+
+    def __init__(self, *answers):
+        self.answers, self.inbox, self.lines, self.closed = list(answers), asyncio.Queue(), [], False
+
+    async def send_text(self, raw):
+        message = json.loads(raw)
+        if message["type"] == "say":
+            self.lines.append(message["text"])
+            asyncio.get_running_loop().call_later(0.05, self._answer)
+
+    def _answer(self):
+        if self.answers:
+            words = self.answers.pop(0)
+            self.inbox.put_nowait(words if isinstance(words, dict) else dict(type="websocket.receive", bytes=words.encode()))
+
+    async def send_bytes(self, _):
+        if self.closed:
+            raise WebSocketDisconnect(1006)
+
+    async def receive(self):
+        return await self.inbox.get()
+
+    async def close(self):
+        self.closed = True
+        self.inbox.put_nowait(dict(type="websocket.disconnect"))
+
+
+HANG_UP, DROP = dict(type="websocket.receive", text="hangup"), dict(type="websocket.disconnect")
+
+
+@pytest.fixture(autouse=True)
+def folders(tmp_path, monkeypatch):
+    monkeypatch.setattr(searches, "FOLDER", tmp_path / "searches")
+    monkeypatch.setattr(hunts, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(server, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(person, "PAUSE", 0.01)
+    monkeypatch.setattr(person, "QUIET", 0.6)
+    monkeypatch.setattr(server, "open_searches", {})
+    links.clear()
+
+
+@pytest.fixture
+def web(monkeypatch):
+    monkeypatch.setenv("LIVE", "1")
+    monkeypatch.setenv("SARVAM_API_KEY", "none")
+    monkeypatch.setattr(server, "Sarvam", Pretend)
+    with TestClient(server.app, base_url="http://localhost:8000") as client:
+        yield client
+
+
+async def ready(client) -> Search:
+    s = Search(ASKED, await draft(client, ASKED))
+    s.brief, s.left_out = await finish(client, s.details)
+    s.practice = await server.invent_places(client, s.brief, owners=server.OWNERS)
+    return s
+
+
+async def with_people(client, *phones, practice=()):
+    """A search where each phone takes one call link. Returns the finished search."""
+    s = await ready(client)
+    s.start(client, list(practice), [dict(name=f"Person {n}", lang="en-IN") for n, _ in enumerate(phones, 1)])
+    s.hunt.real_time = False
+    lines = list(links.values())
+    s.hunt.task = asyncio.create_task(s.run())
+    talks = [asyncio.create_task(line.serve(phone)) for line, phone in zip(lines, phones)]
+    await asyncio.wait_for(s.hunt.task, 30)
+    for t in talks:
+        t.cancel()
+    return s
+
+
+# ---- details ----
+
+def test_a_request_becomes_details_and_basics_are_told_to_places():
+    async def go():
+        d = await draft(Pretend(), ASKED)
+        assert (d["want"], d["area"], d["when"], d["budget"], d["must"]) == ("Stitching of 2 blouses", "Kondapur", "by Friday", 1200, ["lining"])
+        d["basics"][0]["answer"] = "two metres of cotton"
+        return await finish(Pretend(), d)
+    brief, left_out = asyncio.run(go())
+    assert "Fabric: two metres of cotton." in brief.about and not left_out and brief.want_in["en-IN"] == "stitching of 2 blouses, by Friday"
+
+
+@pytest.mark.parametrize("want_in", [
+    dict(hi="शनिवार को 2 BHK shifting", te="శనివారం 2 BHK shifting"),             # another request altogether
+    dict(hi="शुक्रवार तक 3 blouse की सिलाई", te="శుక్రవారం లోపు 3 blouse కుట్టడం"),         # another number
+    dict(hi="शुक्रवार तक blouse की सिलाई", te="శుక్రవారం లోపు blouse కుట్టడం"),             # the number is gone
+])
+def test_a_translation_that_changes_the_request_is_never_spoken(want_in):
+    wrong = WORDS | dict(want_in=want_in)
+
+    async def go(client):
+        return await finish(client, await draft(client, ASKED))
+    assert "2 blouse" in asyncio.run(go(Pretend(wrong)))[0].want_in["hi-IN"], "a second try may be right"
+    with pytest.raises(NeedMore, match="Hindi and Telugu"):
+        asyncio.run(go(Pretend(wrong, wrong, wrong)))
+
+
+def test_extra_must_haves_go_and_a_wrong_script_becomes_the_english_word():
+    async def go():
+        d = await draft(Pretend(), ASKED)
+        d["when"] = "from the 5th"
+        lining, room = dict(words=[], hi="లైనింగ్", te="లైనింగ్", en="lining"), dict(words=[], hi="room", te="room", en="room")
+        return await finish(Pretend(WORDS | dict(want_in=dict(hi="5th से 2 blouse की सिलाई", te="5th నుండి 2 blouse కుట్టడం"), must=[lining, room])), d)
+    brief, left_out = asyncio.run(go())
+    assert [i.say for i in brief.must_include] == [{"hi-IN": "lining", "te-IN": "లైనింగ్", "en-IN": "lining"}] and not left_out
+
+
+def test_my_becomes_their_and_a_stray_one_goes():
+    d = dict(want="A cake for my mother", place_type="cake shop", area="Kondapur", when="", who="", about="", kind="thing", budget=None, limit=None, per="job", ask_price=True, bargain=True, must=[], questions=[], basics=[])
+    brief, _ = asyncio.run(finish(Pretend(WORDS | dict(want_in=dict(hi="मम्मी के लिए 1 cake", te="అమ్మ కోసం 1 cake"), must=[], questions=[])), d))
+    assert brief.want_in == {"hi-IN": "मम्मी के लिए cake", "te-IN": "అమ్మ కోసం cake", "en-IN": "a cake for their mother"} and not brief.reason
+
+
+@pytest.mark.parametrize("plain, spelled, same", [
+    ("Kondapur", "कोंडापुर", True), ("LB Nagar", "ఎల్బీ నగర్", True), ("Dilsukhnagar", "दिलसुखनगर", True), ("Secunderabad", "సికింద్రాబాద్", True), ("Himayatnagar", "హిమాయత్ నగర్", True),
+    ("Tarnaka", "तार्नाका", True), ("Kukatpally", "కూకట్‌పల్లి", True), ("Jubilee Hills", "జూబ్లీ హిల్స్", True), ("Begumpet", "बेगमपेट", True), ("Miyapur", "మియాపూర్", True), ("Madhapur", "మాధాపూర్", True),
+    ("Gachibowli", "गचीबोली", True), ("Alwal", "ఆల్వాల్", True), ("Uppal", "उप्पल", True), ("Gachibowli", "कोंडापुर", False), ("Gachibowli", "కొండాపూర్", False), ("Tarnaka", "मियापुर", False), ("Alwal", "ఉప్పల్", False)])
+def test_an_area_is_never_swapped_for_another(plain, spelled, same):
+    assert same_name(plain, spelled) is same
+
+
+def test_a_plain_question_is_answered_by_the_answers():
+    async def go():
+        b = replace(PG.brief, ask_price=False, bargain=False, questions=[Question("Open at 5", "yes_no", {g: "Are you open at 5 am?" for g in ("hi-IN", "te-IN", "en-IN")})])
+        rows = []
+        for n, said in (("a", "no, from 6 am"), ("b", "yes, on weekdays"), ("c", None)):
+            c = Call(Fake(), b, Place(n, f"Gym {n}", "en-IN"), Board())
+            c.facts.available = True
+            c.facts.answers = {"Open at 5": said} if said else {}
+            rows.append(row(c))
+        return answer(b, sorted(rows, key=rank)), answer(b, [rows[0]])
+    got, none = asyncio.run(go())
+    assert got["title"] == "Gym b said yes." and got["place"] == "b" and "Gym a: no, from 6 am." in got["detail"] and "Gym c: did not say." in got["detail"]
+    assert none["title"] == "No one said yes." and none["place"] is None
+
+
+@pytest.mark.parametrize("told, fits, spoken", [(1.0, 1.0, True), (0.1, 1.0, False), (1.0, 0.1, False)])
+def test_an_answer_must_be_in_the_facts_and_answer_the_question(told, fits, spoken):
+    c = Call(Fake(dict(available="yes", asked_us_something=True, our_answer="They are a student.", our_answer_in_english="They are a student.")), PG.brief, Place("a", "A", "en-IN"), Board())
+    c.client.told, c.client.fits = told, fits
+    c.start()
+    say = hear(c, "Yes. Which college is it?")
+    assert ("They are a student." in say.text) is spoken
+    assert bool(c.unanswered) is not spoken
+
+
+# ---- searches ----
+
+def test_a_search_is_kept_opened_again_and_deleted(tmp_path):
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p1", "p4"], [])
+        s.hunt.real_time = False
+        await s.run()
+        return s
+    s = asyncio.run(go())
+    again = Search.load(s.folder)
+    assert again.view()["results"] == json.loads(json.dumps(s.view()["results"])) and again.best()["title"] == s.best()["title"] and again.brief == s.brief
+    assert again.can_ring_back("p1") and again.minds["p1"]
+    asyncio.run(again.delete())
+    assert not s.folder.exists() and not list((tmp_path / "runs").glob("*"))
+
+
+def test_an_app_closed_during_a_call_says_so():
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p1"], [])
+        s.save()
+        return s
+    s = Search.load(asyncio.run(go()).folder)
+    call = s.rounds[0]["calls"]["p1"]
+    assert call["state"] == "ended" and "closed" in call["outcome"] and not s.busy
+
+
+def test_bargaining_again_asks_for_the_new_target_and_remembers():
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p4"], [])
+        s.hunt.real_time = False
+        await s.run()
+        first = s.results()[0]
+        with pytest.raises(NeedMore, match="below"):
+            s.again(client, first["to_compare"], ["p4"])
+        assert len(s.rounds) == 1
+        s.again(client, 750, ["p4"])
+        s.hunt.real_time = False
+        await s.run()
+        return s, first
+    s, first = asyncio.run(go())
+    said = " ".join(x["text"] for x in s.rounds[1]["calls"]["p4"]["lines"] if x["who"] == "us")
+    assert "₹750" in said and s.brief.budget == 1200 and s.results()[0]["first_amount"] == first["first_amount"]
+
+
+def finished(*notes, words, firm=0.95, **brief):
+    """One faked call, and how it is shown."""
+    c = Call(Fake(*notes, firm=firm), replace(PG.brief, questions=[], bargain=False, limit=None, **brief), Place("a", "A", "en-IN"), Board())
+    c.start()
+    for w in words:
+        hear(c, w)
+    return c, row(c)
+
+
+START = [dict(available="yes"), dict(price=8800, item_1="included"), dict(other_charges="none")]
+SAID = ["Yes", "8800 with food", "nothing else"]
+
+
+def test_a_charge_named_at_the_end_is_read_back_before_it_counts_as_promised():
+    late = dict(agreed_to_our_amount=True, other_charges="delivery 300")
+    c, r = finished(*START, late, words=[*SAID, "Yes, 8800, but delivery is 300 extra"])
+    assert not r["firm"] and "₹300 a month extra on top" in c.history[-1]["text"] and "₹8,800" in c.history[-1]["text"]
+    c, r = finished(*START, late, dict(agreed_to_our_amount=True), words=[*SAID, "Yes, 8800, but delivery is 300 extra", "Yes, fixed"])
+    assert r["firm"] and r["to_compare"] == 9100 and r["reply"]["said"] == "Yes, fixed"
+    assert answer(c.brief, [r])["title"] == "A: ₹8,800 a month plus ₹300 extra."
+
+
+def test_a_small_charge_can_decide_who_is_cheapest():
+    rows = [finished(dict(available="yes"), dict(price=p, item_1="included"), dict(other_charges=o), words=["Yes", f"{p} with food", w])[1] for p, o, w in ((100, "delivery 40", "delivery is 40"), (120, "none", "nothing else"))]
+    assert [r["to_compare"] for r in sorted(rows, key=rank)] == [120, 140]
+
+
+def test_the_reply_shown_is_about_the_price_shown():
+    down = [dict(price=8700), dict(price=8600)]
+    c, r = finished(*START, *down, words=[*SAID, "8700", "no, 8600"])
+    assert r["amount"] == 8600 and not r["firm"] and r["reply"] is None, "8,600 was never read back"
+    c, r = finished(*START, dict(agreed_to_our_amount=True), words=[*SAID, "", "Yes, fixed"])
+    assert r["firm"] and r["reply"]["said"] == "Yes, fixed", "a silence in between does not hide the answer"
+
+
+DEAL = ("Yes, I can", "1500", "nothing else, lining is included", "no, 1500", "yes, 1500 is final", "yes, 1500 is final", "yes, 1500 is final")
+
+
+@pytest.mark.parametrize("second", [(HANG_UP,), ("hello?", HANG_UP), None], ids=["hung up", "nothing new", "declined"])
+def test_a_second_call_that_brings_nothing_new_keeps_the_promise(second):
+    async def go():
+        client = Pretend()
+        s = await with_people(client, Phone(*DEAL))
+        before = s.results()[0]
+        assert before["firm"] and before["amount"] == 1500
+        for _ in range(2):                                   # a second time too: it must not start from the empty call
+            s.again(client, 800, ["link1"])
+            s.hunt.real_time = False
+            line = next(iter(links.values()))
+            s.hunt.task = asyncio.create_task(s.run())
+            talk = asyncio.create_task(line.serve(Phone(*second))) if second else asyncio.get_running_loop().call_later(0.05, line.decline)
+            await asyncio.wait_for(s.hunt.task, 20)
+            talk.cancel()
+            assert s.results()[0]["firm"] and s.results()[0]["amount"] == 1500 and s.results()[0]["round"] == 0
+        assert "said yes" in s.best()["detail"]
+    asyncio.run(go())
+
+
+def test_taking_the_offer_back_on_a_second_call_counts():
+    async def go():
+        client = Pretend()
+        s = await with_people(client, Phone(*DEAL))
+        s.again(client, 800, ["link1"])
+        s.hunt.real_time = False
+        line = next(iter(links.values()))
+        s.hunt.task = asyncio.create_task(s.run())
+        talk = asyncio.create_task(line.serve(Phone("1700", "1700", "no, 1700", HANG_UP)))
+        await asyncio.wait_for(s.hunt.task, 20)
+        talk.cancel()
+        return s.results()[0]
+    r = asyncio.run(go())
+    assert r["amount"] == 1700 and r["round"] == 1
+
+
+def test_deleting_a_running_search_leaves_nothing(tmp_path):
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p1"], [dict(name="Meena", lang="en-IN")])
+        s.hunt.task = asyncio.create_task(s.run())
+        await asyncio.sleep(0.03)
+        await s.delete()
+        assert s.hunt.task.done() and not s.hunt.task.exception()
+        return s
+    s = asyncio.run(go())
+    assert not s.folder.exists() and not list((tmp_path / "runs").glob("*")) and not links
+
+
+@pytest.mark.parametrize("which, left", [(None, 0), ("link1", 1)])
+def test_stopping_before_a_call_has_begun(which, left):
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p5"], [dict(name="Meena", lang="en-IN")])
+        s.hunt.real_time = False
+        s.hunt.task = asyncio.create_task(s.run())
+        await asyncio.sleep(0)
+        s.stop(which)
+        await asyncio.wait_for(s.hunt.task, 10)
+        calls = {c["id"]: c for c in Search.load(s.folder).view()["rounds"][0]["calls"]}
+        assert all(c["state"] == "ended" and not c["link"] if "link" in c else c["state"] == "ended" for c in calls.values())
+        assert "stopped" in calls["link1"]["outcome"] and sum("stopped" not in c["outcome"] for c in calls.values()) == left
+    asyncio.run(go())
+
+
+# ---- real people on links ----
+
+def test_a_person_takes_a_call_from_start_to_finish():
+    phone = Phone("Yes, I can", "1100", "nothing else, lining is included", "ok 1000", "yes, 1000 is final", "yes", "yes", "yes")
+    s = asyncio.run(with_people(Pretend(), phone))
+    best = s.best()
+    assert "AI" in phone.lines[0] and "recorded" in phone.lines[0]
+    assert best["kind"] == "person" and best["title"].startswith("Person 1: ₹1,000") and not links
+    assert s.rounds[0]["calls"]["link1"]["link"] is None
+
+
+def test_a_person_is_never_told_a_practice_price():
+    """Practice owners go lower than the person, and the person is only ever told what other people said."""
+    talk = ("Yes, I can", "1150", "nothing else, lining is included", "no, 1150", "no, 1150", "no, 1150", "yes, 1150 is final", "yes", "yes", "yes")
+    alone = Phone(*talk)
+    s = asyncio.run(with_people(Pretend(), alone, practice=["p1", "p3", "p4"]))
+    practice = {r["amount"] for r in s.results() if r["kind"] == "practice"}
+    assert practice and min(practice) < 1150
+    assert not any("another place" in x or "Another place" in x for x in alone.lines) and not s.rounds[0]["calls"]["link1"]["lines"][-1].get("rival")
+    assert not any(f"{p:,}" in x for p in practice - {1150, 1200} for x in alone.lines)
+    best = s.best()
+    assert best["kind"] == "person" and best["mixed"] and "Practice owners (AI, not real offers)" in s.summary()
+
+
+def test_hanging_up_declining_and_not_picking_up(monkeypatch):
+    s = asyncio.run(with_people(Pretend(), Phone("Yes, I can", HANG_UP)))
+    assert "hung up" in s.rounds[0]["calls"]["link1"]["outcome"].lower()
+
+    async def alone(act):
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, [], [dict(name="Meena", lang="hi-IN")])
+        s.hunt.task = asyncio.create_task(s.run())
+        await asyncio.sleep(0.05)
+        act(next(iter(links.values())))
+        await asyncio.wait_for(s.hunt.task, 5)
+        return s.rounds[0]["calls"]["link1"]["outcome"].lower()
+    assert "declined" in asyncio.run(alone(lambda line: line.decline()))
+    monkeypatch.setattr(person, "PICK_UP", 0.1)
+    assert "nobody" in asyncio.run(alone(lambda line: None))
+
+
+def test_a_dropped_connection_can_come_back(monkeypatch):
+    async def go(comes_back):
+        monkeypatch.setattr(person, "COME_BACK", 0.4)
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, [], [dict(name="Meena", lang="en-IN")])
+        line = next(iter(links.values()))
+        s.hunt.task = asyncio.create_task(s.run())
+        await line.serve(Phone("Yes, I can", DROP))
+        if comes_back:
+            await asyncio.wait_for(line.serve(Phone("1100", "nothing else, lining is included", "ok 1000", "yes, 1000 is final", "yes", "yes", "yes")), 20)
+        await asyncio.wait_for(s.hunt.task, 20)
+        return s
+    assert "₹1,000" in asyncio.run(go(True)).best()["title"]
+    assert "dropped" in asyncio.run(go(False)).rounds[0]["calls"]["link1"]["outcome"].lower()
+
+
+def test_a_connection_lost_in_the_middle_of_our_line_is_not_the_end():
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, [], [dict(name="Meena", lang="en-IN")])
+        line = next(iter(links.values()))
+        s.hunt.task = asyncio.create_task(s.run())
+        first = Phone()
+        first.closed = True                                  # every sound we send fails, before the page is noticed gone
+        lost = asyncio.create_task(line.serve(first))
+        await asyncio.sleep(0.1)
+        await first.close()
+        await lost
+        phone = Phone("Yes, I can", "1100", "nothing else, lining is included", "ok 1000", "yes, 1000 is final", "yes", "yes", "yes")
+        await asyncio.wait_for(line.serve(phone), 20)
+        await asyncio.wait_for(s.hunt.task, 20)
+        return s, phone
+    s, phone = asyncio.run(go())
+    assert "recorded" in phone.lines[0] and "₹1,000" in s.best()["title"]
+
+
+BOOKING = "Booking और payment मैं नहीं कर सकती, वो ख़ुद देखेंगे। तो food मिलाकर ₹7,800 महीना, पक्का ना?"
+
+
+OPEN = "नमस्ते जी, Rahul के लिए Ameerpet में 5th से PG room चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। आपके यहाँ मिल जाएगा?"
+HIGH = "अरे, ये तो थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?"
+FINAL = "तो food मिलाकर ₹8,200 महीना final मान लूँ?"
+FIXED = "So that's 1500 rupees. Fixed?"
+
+
+def as_heard(ours, heard, over_us=True):
+    line = person.PersonLine(None, Place("you", "You", "hi-IN"))
+    line.saying = ours
+    return line._heard(heard, over_us)
+
+
+ECHOES = [      # heard on a loudspeaker without echo cancelling, 25 December
+    (OPEN, "नमस्ते जी, राहुल के लिए अमीरपेट में 5th से PG room चाहिए।", "नमस्ते, अरे वाह! अब AI phone करेगा?"),
+    (HIGH, "थोड़ा ज़्यादा है। उनका मन food मिलाकर ₹7500 महीना का था। इतने में कर दीजिए ना।", "अरे भाई, अभी तो शुरू किया है। चलो, ₹8200 कर देता हूँ।"),
+    (FINAL, "मिलाकर ₹8200 महीना final मान लूँ?", "नहीं, ₹8200 नहीं"),
+    (FINAL, "8200 रुपये महीना final", "हाँ, ₹7800 final है।"),
+    (FIXED, "So that's 1500 rupees. Fixed?", "No, 1500 rupees is too much"),
+    (FIXED, "1500 rupees fixed", "is too much"), (FIXED, "1500 rupees fixed", "no"), (FIXED, "Fixed", "not possible"), (FIXED, "that's 1500", "2000"),
+]
+
+
+@pytest.mark.parametrize("ours, echo, theirs", ECHOES)
+def test_a_line_with_our_echo_in_it_is_kept_whole(ours, echo, theirs):
+    assert as_heard(ours, echo) == ("", False), "only our own words: nothing was said yet"
+    for heard in (f"{echo} {theirs}", f"{theirs} {echo}", f"{echo}, {theirs}".upper()):
+        assert as_heard(ours, heard) == (heard, True)
+
+
+def test_every_order_of_their_words_around_our_echo_is_kept_whole():
+    ours = tuple(person.tokens(FIXED))
+    for start in range(len(ours)):
+        for end in range(start + 1, len(ours) + 1):
+            for theirs in ("no", "nahi", "नहीं", "లేదు", "is too much", "1400", "ok", "wait", "40 extra", "haan", "x"):
+                for at in range(end - start + 1):
+                    words = [*ours[start:end][:at], theirs, *ours[start:end][at:]]
+                    assert as_heard(FIXED, " ".join(words)) == (" ".join(words), True)
+
+
+@pytest.mark.parametrize("theirs", ["No, 1500 rupees is too much", "1500 rupees fixed", "Yes, 1500 fixed", "1500", "Fixed"])
+def test_what_they_say_after_our_line_is_theirs(theirs):
+    assert as_heard(FIXED, theirs, over_us=False) == (theirs, False)
+
+
+def test_our_whole_line_said_back_is_not_a_yes_even_without_an_overlap():
+    assert as_heard(FIXED, FIXED, over_us=False) == (FIXED, True)
+
+
+@pytest.mark.parametrize("words", ["1500 rupees fixed yes", "8800 fixed haan", "including food fixed is too much", "8800 with food fixed no"])
+def test_words_mixed_with_our_echo_are_never_a_yes(words):
+    c, _ = finished(*START, dict(agreed_to_our_amount=True, price=8800), dict(agreed_to_our_amount=True), words=SAID)
+    assert c.history[-1]["move"] == "confirm"
+    assert asyncio.run(c.hear(words, mixed=True)).move == "again" and c.outcome == "in progress"
+    assert asyncio.run(c.hear("Yes, fixed")).done and c.outcome == "price agreed", "said on its own, it counts"
+    c, _ = finished(*START, *[dict(agreed_to_our_amount=True, price=8800)] * 5, words=SAID)
+    for _ in range(4):
+        if asyncio.run(c.hear(words, mixed=True)).done:
+            break
+    assert c.outcome == "price not fixed"
+
+
+def test_mixed_words_can_still_end_the_call_or_name_a_new_price():
+    c, _ = finished(*START, dict(wants_no_calls=True), words=SAID)
+    assert asyncio.run(c.hear("fixed stop calling me", mixed=True)).move == "bye_stop"
+    c, _ = finished(dict(available="yes"), dict(price=8800, other_charges="none", item_1="included"), words=["Yes"])
+    asyncio.run(c.hear("how much 8800 with food nothing else", mixed=True))
+    assert c.facts.price == 8800 and c.facts.charges is None and c.facts.covers["food"].state is None
+
+
+def test_an_echo_and_then_silence_is_asked_about_soon(monkeypatch, tmp_path):
+    monkeypatch.setattr(person, "REPEAT", 0.1)
+
+    async def go():
+        line = waiting_link()
+        line.hunt.folder = tmp_path
+        line.here.set()
+        line.unsure = True
+        return await asyncio.wait_for(line.hear(), 3)
+    assert asyncio.run(go())[0] == ""
+
+
+WAYS = ["₹1500.00", "Rs 1,500/-", "1 500", "1500.50", "15 hundred", "fifteen hundred", "1.5k", "1k5", "one thousand five hundred", "one five zero zero", "पंद्रह सौ", "डेढ़ हज़ार", "एक हज़ार पाँच सौ", "పదిహేను వందలు", "१५००", "pandrah sau", "0.015 lakh",
+        "fifteen double zero", "1.5 grand", "₹01500", "1.50 K", "₹1500.000", "fifteen hundred odd", "a grand and a half", "1400 plus 100", "15 hundreds", "three times five hundred", "15", "fifteen", "1.5", "15 or so", "1,5,0,0", "1-5-0-0", "fifteen-hundred", "१५ सौ", "derh hazaar"]
+SAYING = ["They have {} set aside.", "They can do {}.", "They can go to {} if needed", "It should come under {}, all told.", "{} is fine for them.", "{}"]
+
+
+def finish_with(limit=1500, client=None, **change):
+    async def go():
+        c = client or Pretend()
+        return await finish(c, (await draft(c, ASKED)) | dict(limit=limit) | change)
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_a_sentence_about_money_is_never_told_and_the_user_sees_what_went(way):
+    for saying in SAYING:
+        text = saying.format(way)
+        for about in (text, f"They live nearby. {text} They have a cat."):
+            brief, left_out = finish_with(about=about)
+            assert brief.about in ("", "They live nearby.", "They live nearby. They have a cat."), brief.about
+            assert way in " ".join(x["text"] for x in left_out) or way in "1500.50"
+        brief, left_out = finish_with(basics=[dict(label="Notes", ask="?", answer=text)])
+        assert not brief.about and left_out[0]["label"] == "Notes" and left_out[0]["text"]
+
+
+@pytest.mark.parametrize("text", ["They can stretch a little.", "Price is not a problem.", "They are well off.", "They would go higher for good work.", "उनका बजट ज़्यादा है।", "They got their salary today.", "They can afford it."])
+def test_hints_that_they_can_pay_more_are_left_out_too(text):
+    brief, left_out = finish_with(about=text)
+    assert not brief.about and left_out[0]["text"] == text
+
+
+def test_with_a_private_limit_facts_have_to_be_in_english():
+    brief, left_out = finish_with(about="वो पन्द्रह तक जा सकते हैं। They have a cat.")
+    assert brief.about == "They have a cat." and "English" in left_out[0]["why"]
+    assert finish_with(limit=None, about="उनके पास एक बिल्ली है।")[0].about
+
+
+def test_money_in_words_nobody_listed_is_left_to_a_model():
+    class Sharp(Pretend):
+        async def decide(self, state, questions):
+            return {k: dict(probabilities=dict(money=0.9 if "moolah" in state[f"sentence {k[1:]}"] else 0.1, other=0.5)) for k in questions}
+    brief, left_out = finish_with(client=Sharp(), about="They have plenty of moolah. They have a cat.")
+    assert brief.about == "They have a cat." and left_out[0]["text"] == "They have plenty of moolah."
+
+    class Broken(Pretend):
+        async def decide(self, *_):
+            raise RuntimeError("Sarvam 500")
+    assert finish_with(client=Broken(), about="They have a cat.")[0].about == "", "not checked, so not told"
+
+
+@pytest.mark.parametrize("way", [w for w in WAYS if w not in ("15", "fifteen", "1.5", "15 or so", "1k5", "a grand and a half", "1400 plus 100", "three times five hundred", "derh hazaar")])
+def test_the_limit_in_any_other_detail_stops_before_any_call(way):
+    for change in (dict(want=f"Stitching of 2 blouses for {way}"), dict(questions=[f"Is {way} fine?"]), dict(when=f"Friday, {way}"), dict(must=[f"lining {way}"])):
+        with pytest.raises(NeedMore, match="private"):
+            finish_with(**change)
+
+
+def test_facts_without_money_can_still_be_shared():
+    for t in ("Rahul will stay for a full year.", "Yes, two metres of cotton.", "It is on the 3rd floor and there is a lift.", "They are 34 years old.", "They are a student, moving in on 5 January.", "There are 2 people and 1 dog.",
+              "They are free from 5 to 7 pm.", "It is a 1.5 tonne AC.", "The girl is in class 9.", "They live on floor 4.", "Moving on January 5, 2027."):
+        assert not about_money(t, 1700), t
+        assert finish_with(limit=1700, about=t)[0].about, t
+
+
+def holds(thing, value, seen=None) -> bool:
+    """Is this number anywhere in an object, however deep?"""
+    seen = set() if seen is None else seen
+    if id(thing) in seen or isinstance(thing, (type, bool)):
+        return False
+    seen.add(id(thing))
+    if isinstance(thing, (str, int, float)):
+        return value in numbers(str(thing))
+    if isinstance(thing, dict):
+        return any(holds(x, value, seen) for pair in thing.items() for x in pair)
+    if isinstance(thing, (list, tuple, set, frozenset)):
+        return any(holds(x, value, seen) for x in thing)
+    return holds(vars(thing), value, seen) if hasattr(thing, "__dict__") else False
+
+
+def test_a_call_does_not_know_the_limit_and_no_model_is_told_it():
+    client = Pretend()
+    asked = []
+    chat, decide = client.chat, client.decide
+
+    async def chat_(messages, **more):
+        asked.append(json.dumps(messages, ensure_ascii=False))
+        return await chat(messages, **more)
+
+    async def decide_(state, questions):
+        asked.append(json.dumps([state, questions], ensure_ascii=False))
+        return await decide(state, questions)
+    client.chat, client.decide = chat_, decide_
+    brief, _ = finish_with(limit=1437, client=client, about="They have 1437 set aside. They have a cat.")
+    c = Call(client, brief, Place("a", "A", "en-IN"), Board())
+    said = [c.start().text]
+    for words in ("Yes", "1600, lining included", "nothing else", "no", "no", "no", "1600 fixed", "who is it for?"):
+        said.append(asyncio.run(c.hear(words)).text)
+    assert brief.limit == 1437 and not holds(c, 1437) and holds(brief, 1437)
+    assert not any(reveals(t, 1437) for t in said + asked)
+
+
+def test_an_answer_about_money_is_not_given():
+    c = Call(Fake(), finish_with()[0], Place("a", "A", "en-IN"), Board())
+    assert not c.may_say("They have 1500 set aside.") and c.may_say("They need it by Friday.")
+
+
+# ---- other charges, as a list ----
+
+def note(name="delivery", amount=40, per="once"):
+    return dict(name=name, amount=amount, per=per)
+
+
+JOB = dict(per="job", want="a cupboard")
+ORDERS = ["delivery 40.", "delivery 4", "10 boxes, delivery 40", "delivery is ₹40", "40 for delivery", "40 delivery, 10 boxes", "2 trips, 3rd floor, delivery Rs 40/-", "delivery चालीस नहीं, 40", "డెలివరీ 40", "forty for delivery", "delivery: 40", "40.00 delivery"]
+
+
+@pytest.mark.parametrize("words", ORDERS)
+def test_a_charge_is_counted_and_read_back_however_it_was_said(words):
+    amount = 4 if words == "delivery 4" else 40
+    charge = [note(amount=amount)]
+    late = finished(*START, dict(agreed_to_our_amount=True, other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID, f"Yes, 8800, {words}", "Yes, fixed"], **JOB)
+    early = finished(*START[:2], dict(other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "Yes, fixed"], **JOB)
+    for c, r in (late, early):
+        assert r["to_compare"] == 8800 + amount and r["firm"] and r["reply"]["said"] == "Yes, fixed"
+        assert f"₹{amount} extra on top" in [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
+
+
+@pytest.mark.parametrize("words", ORDERS)
+def test_an_amount_that_was_not_heard_is_not_taken(words):
+    c, r = finished(*START[:2], dict(other_charges=[note(amount=400)]), dict(), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "as I said", "Yes, fixed"], **JOB)
+    assert c.dropped and r["to_compare"] == 8800 and not r["firm"] and "amount unclear" in r["other_charges"]
+    assert "amount unclear" in answer(c.brief, [r])["title"]
+
+
+@pytest.mark.parametrize("charge, words", [(note(amount=None), "delivery is extra"), (note(per="unclear"), "delivery 40"), (note(amount=15, per="unclear"), "15 per km"), (note("parts", None, "unclear"), "parts depend on what he finds")])
+def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words):
+    c, r = finished(*START[:2], dict(other_charges=[charge]), dict(), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "it depends", "Yes, fixed"])
+    moves = [h.get("move") for h in c.history]
+    assert moves.count("charge_amount") == 1 and "one more charge" in c.history[-3]["text"]
+    assert c.outcome == "price not fixed" and not r["firm"] and "extra charge, amount unclear" in r["other_charges"] and r["to_compare"] == 8800
+    c, r = finished(*START[:2], dict(other_charges=[charge]), dict(other_charges=[note(charge["name"], 60, "month")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "60 every month", "Yes, fixed"])
+    assert r["firm"] and r["to_compare"] == 8860 and charge["name"] in r["other_charges"]
+
+
+@pytest.mark.parametrize("price_per", ["job", "month", "day", "visit", "piece"])
+@pytest.mark.parametrize("per", ["once", "month", "day", "visit", "piece"])
+def test_only_charges_for_the_same_thing_are_added_and_all_are_read_back(price_per, per):
+    c, r = finished(*START[:2], dict(other_charges=[note("setup", 500, per), note("bag", 20, "once" if price_per == "job" else price_per)]), dict(agreed_to_our_amount=True), words=[*SAID[:2], "setup 500 and bag 20", "Yes, fixed"], per=price_per, want="a thing")
+    same = per == price_per or (per, price_per) == ("once", "job")
+    assert r["to_compare"] == 8820 + 500 * same and r["firm"]
+    asked = c.history[-3]["text"]
+    assert "₹500" in asked and "₹20" in asked and "₹500" in r["other_charges"]
+
+
+def test_a_rate_is_worked_out_from_the_price():
+    c, r = finished(*START[:2], dict(other_charges=[note("GST", 18, "percent")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], "18% GST extra", "Yes, fixed"])
+    assert r["to_compare"] == 8800 + 1584 and "₹1,584" in c.history[-3]["text"] and r["other_charges"] == "GST 18%"
+
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("first, second", [("delivery", "delivery insurance"), ("delivery insurance", "delivery"), ("delivery", "insurance"), ("visit", "late visit")])
+def test_two_charges_stay_two_even_if_they_share_a_word(first, second, late):
+    def one(b, words):
+        said, form = f"delivery 40 and {words}", dict(other_charges=[note(first, 40), b])
+        turns = (dict(other_charges="none"), form | dict(agreed_to_our_amount=True)) if late else (form,)
+        return finished(dict(available="yes"), dict(price=100, item_1="included"), *turns, *[dict(agreed_to_our_amount=True)] * 2,
+                        words=["Yes", "100 with food", *(["nothing else", f"yes, {said}"] if late else [said]), "Yes, fixed", "Yes, fixed"], **JOB)
+    c, r = one(note(second, 10), "insurance 10")
+    other = finished(dict(available="yes"), dict(price=120, item_1="included"), dict(other_charges="none"), dict(agreed_to_our_amount=True), words=["Yes", "120 with food", "nothing else", "Yes, fixed"], **JOB)[1]
+    assert r["firm"] and r["to_compare"] == 150 and [x["to_compare"] for x in sorted([r, other], key=rank)] == [120, 150]
+    asked = [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
+    assert "₹40" in asked and "₹10 " in asked
+    for unclear in (note(second, None, "unclear"), note(second, None), note(second, 10, "unclear")):
+        c, r = one(unclear, "insurance varies, maybe 10")
+        assert not r["firm"] and c.outcome != "price agreed" and "amount unclear" in r["other_charges"] and "₹40" in r["other_charges"]
+
+
+def test_a_known_charge_said_again():
+    known = [Charge("delivery", 40, "once")]
+    assert merged(known, heard_charges([note()], "yes with delivery", known)[0]) == known
+    assert not merged(known, [Charge("delivery")])[0].clear, "now it depends"
+    assert merged([Charge("delivery", None, "once")], [Charge("delivery", 40)]) == known
+
+
+@pytest.mark.parametrize("token", ["1k5", "15oo", "l500", "15C", "Rs15h", "1K5", "1k6"])
+def test_an_odd_word_that_could_be_the_limit_is_asked_about(token):
+    for change in (dict(want=f"Stitching of 2 blouses {token}"), dict(questions=[f"Is {token} fine?"]), dict(when=f"Friday, {token}"), dict(must=[f"lining {token}"])):
+        with pytest.raises(NeedMore) as error:
+            finish_with(**change)
+        assert token in str(error.value)
+
+
+@pytest.mark.parametrize("limit", [1000, 1500, 2000, 3000, 5000, 10000, 15000])
+def test_ordinary_words_with_digits_pass(limit):
+    for text in ("by the 5th", "15th January", "a 2BHK flat", "10am to 3pm", "a 1.5 ton AC", "1.5ton", "3rd floor", "1kg cake", "5km", "class 9", "10-12 people", "2nd hand", "500ml", "1st"):
+        assert odd_amount(text, limit) is None, text
+    assert odd_amount("1k5", None) is None
+
+
+def test_a_charge_stays_until_they_say_it_is_dropped():
+    first = [Charge("delivery", 40, "once")]
+    assert merged(first, [Charge("delivery fee", 50, "once")]) == [Charge("delivery fee", 50, "once")]
+    assert merged(first, [Charge("bag", 5, "once")]) == [*first, Charge("bag", 5, "once")] and merged(first, [Charge("delivery", 0, "once")]) == []
+    c, r = finished(*START[:2], dict(other_charges=[note()]), dict(agreed_to_our_amount=True, other_charges=[]), words=[*SAID[:2], "delivery 40", "Yes, fixed, nothing else"], **JOB)
+    assert r["to_compare"] == 8840, "nothing else means nothing besides that"
+
+
+def test_the_price_itself_is_not_an_extra_charge():
+    c, r = finished(*START[:2], dict(other_charges=[note(amount=8800)]), words=[*SAID[:2], "8800, delivery extra"], **JOB)
+    assert r["to_compare"] == 8800 and "amount unclear" in r["other_charges"]
+
+
+def test_a_number_the_notes_missed_at_the_end_is_not_a_promise():
+    c, r = finished(*START, dict(agreed_to_our_amount=True), dict(agreed_to_our_amount=True), words=[*SAID, "Yes, fixed, and 40 for delivery"], **JOB)
+    assert not r["firm"] and c.outcome != "price agreed"
+
+
+def test_ordinary_numbers_are_not_mistaken_for_the_limit():
+    assert not any(reveals(t, 1500) for t in ("by the 15th", "15 January at 5 pm", "a 1.5 tonne AC", "150 people", "₹1,200", "15000", "2 blouses", "class 9, 3 days a week", None or ""))
+
+
+def test_ringing_back_never_says_the_limit():
+    async def go():
+        client = Pretend()
+        s = await with_people(client, Phone("Yes, I can", "1500", "nothing else, lining is included", "no, 1500", "yes, 1500 is final", "yes", "yes"))
+        s.brief = replace(s.brief, limit=1300)
+        for target in (1300, 1400):
+            with pytest.raises(NeedMore, match="private") as error:
+                s.again(client, target, ["link1"])
+            assert "1,300" not in str(error.value)
+        assert len(s.rounds) == 1 and "1,300" not in s.summary() and "limit" in s.best()["detail"]
+        s.again(client, 1250, ["link1"])
+        assert s.hunt.brief.limit == 1300
+        with pytest.raises(NeedMore, match="private"):
+            s.start(client, [], [dict(name="Meena 1300", lang="en-IN")])
+    asyncio.run(go())
+
+
+def waiting_link(client=None):
+    line = person.PersonLine(type("H", (), {"client": client or Pretend(), "tell": lambda *_, **__: None})(), Place("you", "You", "en-IN"))
+    line.taken, line.seat = True, "aaaaaaaa"
+    return line
+
+
+def test_a_second_drop_gets_its_own_time_to_come_back(monkeypatch):
+    monkeypatch.setattr(person, "COME_BACK", 0.2)
+
+    async def go():
+        line = waiting_link()
+        for _ in range(2):
+            phone = Phone()
+            phone.inbox.put_nowait(DROP)
+            await line.serve(phone)
+            await asyncio.sleep(0.12)
+            assert not line.gone.is_set()
+        await asyncio.sleep(0.15)
+        assert line.why_gone == "The connection dropped" and line.gone.is_set()
+    asyncio.run(go())
+
+
+def test_hanging_up_works_while_the_connection_is_down():
+    async def go():
+        line = waiting_link()
+        phone = Phone()
+        phone.inbox.put_nowait(DROP)
+        await line.serve(phone)
+        line.hang_up("bbbbbbbb")
+        assert not line.gone.is_set(), "only the page that took the call may end it"
+        line.hang_up("aaaaaaaa")
+        assert line.why_gone == "They hung up"
+        late = Phone()
+        await asyncio.wait_for(line.serve(late), 1)
+        assert late.closed and not line.here.is_set(), "a late reconnect starts nothing"
+    asyncio.run(go())
+
+
+class Slow(Pretend):
+    async def chat(self, messages, schema=None, **more):
+        if "available" in (schema or {}).get("properties", {}):
+            await asyncio.sleep(30)
+        return await super().chat(messages, schema, **more)
+
+
+@pytest.mark.parametrize("client, answers", [(Pretend, ()), (Slow, ("Yes, I can",))], ids=["they talk without a pause", "a model is thinking"])
+def test_the_longest_call_ends_on_time(monkeypatch, client, answers):
+    monkeypatch.setattr(person, "LONGEST", 0.5)
+    phone = Phone(*answers)
+
+    async def talk():
+        while not answers:
+            phone.inbox.put_nowait(dict(type="websocket.receive", bytes=b"~and then I told them"))
+            await asyncio.sleep(0.02)
+
+    async def go():
+        talking, began = asyncio.create_task(talk()), asyncio.get_running_loop().time()
+        s = await with_people(client(), phone)
+        talking.cancel()
+        assert asyncio.get_running_loop().time() - began < 3
+        return s
+    s = asyncio.run(go())
+    assert "time limit" in s.rounds[0]["calls"]["link1"]["outcome"] and phone.closed
+
+
+def test_only_their_own_words_interrupt_us():
+    line = person.PersonLine(None, Place("you", "You", "hi-IN"))
+    line.saying = BOOKING
+    assert line._new_words("बुकिंग और पेमेंट") == 0 and line._new_words("बुकिंग और") < 2
+    assert line._new_words("रुको भाई, 7800 नहीं") >= 2 and line._new_words("arre bhai suno") >= 2
+
+
+# ---- the server ----
+
+def test_nothing_runs_without_the_switch(monkeypatch):
+    monkeypatch.setenv("LIVE", "0")
+    monkeypatch.setattr(server, "Sarvam", lambda: pytest.fail("no Sarvam client may exist when live is off"))
+    with TestClient(server.app, base_url="http://localhost:8000") as web:
+        assert web.get("/api/status").json()["live"] is False
+        assert web.post("/api/searches", json=dict(request=ASKED)).status_code == 403
+        with web.websocket_connect("ws://localhost:8000/ws/dictate/en-IN") as socket, pytest.raises(WebSocketDisconnect):
+            socket.receive_text()
+
+
+def test_from_request_to_calls_over_http(web):
+    s = web.post("/api/searches", json=dict(request=ASKED)).json()
+    assert s["step"] == "details" and s["details"]["want"] == "Stitching of 2 blouses"
+    url = f"/api/searches/{s['id']}"
+    assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 409, "details first"
+    s = web.put(url + "/details", json=s["details"] | dict(limit=1500)).json()
+    assert s["step"] == "who" and len(s["practice"]) == 5 and "1,500" in s["plan"]["limit_text"]
+    assert web.post(url + "/calls", json={}).status_code == 422
+    s = web.post(url + "/calls", json=dict(practice=["p5"], people=[dict(name="Meena", lang="te-IN")])).json()
+    call = next(c for c in s["rounds"][0]["calls"] if c["kind"] == "person")
+    token = call["link"].split("/c/")[1]
+    assert len(token) >= 32
+    with TestClient(server.door) as door:
+        info = door.get(f"/c/{token}/info")
+        assert info.json()["want"] == "stitching of 2 blouses" and "1500" not in info.text and "1200" not in info.text
+    assert web.delete(url).json() == dict(ok=True) and web.get(url).status_code == 404
+
+
+def test_real_places_are_saved_but_never_called(web):
+    s = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = f"/api/searches/{s['id']}"
+    real = dict(name="Made Up Tailors", phone="+91" + "9" * 10)
+    assert web.put(url + "/saved", json=dict(places=[real])).json()["saved"][0]["name"] == "Made Up Tailors"
+    s = web.put(url + "/details", json=s["details"]).json()
+    assert not s["rounds"] and "Made Up Tailors" not in json.dumps(s["practice"])
+    assert web.post(url + "/calls", json=dict(practice=["Made Up Tailors"])).json()["rounds"][0]["calls"] == []
+
+
+def test_only_this_computer_and_its_own_page_can_use_the_app(web):
+    assert web.get("/api/searches").status_code == 200
+    assert web.get("/api/searches", headers=dict(host="evil.example")).status_code == 403
+    assert web.get("/api/searches", headers=dict(origin="https://evil.example")).status_code == 403
+    url = f"ws://localhost:8000/ws/searches/{web.post('/api/searches', json=dict(request=ASKED)).json()['id']}"
+    with web.websocket_connect(url, headers=dict(origin="http://localhost:8000")) as socket:
+        assert json.loads(socket.receive_text())["type"] == "search"
+    with pytest.raises(WebSocketDisconnect), web.websocket_connect(url, headers=dict(origin="https://evil.example")) as socket:
+        socket.receive_text()
+
+
+def test_no_other_site_can_frame_or_ask_the_app(web):
+    page = web.get("/")
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"] and page.headers["x-frame-options"] == "DENY"
+    for site in ("cross-site", "same-site"):
+        assert web.get("/", headers={"sec-fetch-site": site, "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate"}).status_code == 403
+        assert web.get("/api/searches", headers={"sec-fetch-site": site, "sec-fetch-mode": "no-cors"}).status_code == 403
+        assert web.get("/", headers={"sec-fetch-site": site, "sec-fetch-dest": "document", "sec-fetch-mode": "navigate"}).status_code == 200, "a link to the app"
+    assert web.get("/api/searches", headers={"sec-fetch-site": "same-origin"}).status_code == 200
+
+
+def test_details_that_arrive_after_a_delete_are_dropped(web, monkeypatch):
+    s = web.post("/api/searches", json=dict(request=ASKED)).json()
+
+    async def slow(client, details):
+        server.open_searches.pop(s["id"])
+        return await finish(client, details)
+    monkeypatch.setattr(server, "finish", slow)
+    assert web.put(f"/api/searches/{s['id']}/details", json=s["details"]).status_code == 404
+
+
+def test_a_call_link_opens_that_call_and_nothing_else(monkeypatch):
+    monkeypatch.setenv("LIVE", "1")
+    monkeypatch.setenv("SARVAM_API_KEY", "none")
+    with TestClient(server.door) as door:
+        for path in ("/", "/api/searches", "/api/status", "/example/", "/clips/a/b.wav", "/c/nothing/info", "/app/../server.py", "/app/fonts/../../server.py"):
+            assert door.get(path).status_code == 404, path
+        assert door.get("/c/anything").headers["referrer-policy"] == "no-referrer"
+
+        line = person.PersonLine(None, Place("you", "You", "en-IN"))
+        served = []
+
+        async def serve(socket):
+            served.append(line.seat)
+            await socket.receive()
+        line.serve = serve
+        links["secret"] = line
+        with door.websocket_connect("/c/secret/ws?seat=aaaaaaaa"):
+            for seat in ("bbbbbbbb", ""):
+                with door.websocket_connect(f"/c/secret/ws?seat={seat}") as second, pytest.raises(WebSocketDisconnect):
+                    second.receive_text()
+        with door.websocket_connect("/c/secret/ws?seat=aaaaaaaa"):
+            pass
+        monkeypatch.setenv("LIVE", "0")
+        with door.websocket_connect("/c/secret/ws?seat=aaaaaaaa") as off, pytest.raises(WebSocketDisconnect):
+            off.receive_text()
+    assert served == ["aaaaaaaa", "aaaaaaaa"]
