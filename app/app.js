@@ -249,13 +249,21 @@ function showWho() {
     body.replaceChildren(h("div", { class: "seg", role: "tablist" }, [["calls", "Calls in the app"], ["real", "Real places to ring yourself"]].map(([k, v]) => h("button", { type: "button", role: "tab", "aria-selected": String(tab === k), onclick: () => { tab = k; draw(); } }, v))),
       ...(tab === "calls" ? calls() : [realPlaces()]));
     side.replaceChildren(...(tab === "calls" ? [h("div", { class: "card stack" }, h("h2", {}, "On every call"), h("p", {}, "It says first that it is an AI and that the call is recorded."),
-      h("p", {}, "Asks: ", search.plan.asks.map(a => a.label.toLowerCase()).join(", ") + "."), h("p", {}, search.plan.bargain_text)),
+      h("p", {}, "Asks: ", search.plan.asks.map(a => a.label.toLowerCase()).join(", ") + "."), h("p", {}, search.plan.bargain_text), exactWords()),
       search.plan.left_out.length > 0 && h("div", { class: "note stack tight" }, h("b", {}, "Left out"), search.plan.left_out.map(x => h("p", {}, `${x.label}: ${x.why}`))), wrong, h("div", { class: "dock" }, next)]
       : [h("div", { class: "card stack" }, h("h2", {}, "Why these are separate"), h("p", {}, "The app can’t phone real numbers yet. Save the places you like and ring them yourself. They are kept apart from practice prices."), search.saved.length > 0 && h("a", { class: "button", href: `#/s/${search.id}/places` }, `Saved places (${search.saved.length})`))].filter(Boolean)).filter(Boolean));
   };
   api("status").then(s => { if (status.share !== s.share) { status = s; if (tab === "calls") draw(); } status = s; }).catch(() => {});
   drawPeople(); count(); draw();
   main.replaceChildren(top(`#/s/${search.id}/details`, "Details", "Who should answer?", h("p", { class: "mute" }, search.title)), h("div", { class: "split" }, body, side));
+}
+
+function exactWords() {
+  const p = search.plan, out = h("div", { class: "stack tight" });
+  const show = lang => out.replaceChildren(...[{ text: p.opening }, ...p.asks].map(a => h("p", { lang: lang.slice(0, 2) }, a.text[lang])));
+  const pick = h("select", { "aria-label": "Language", onchange: e => show(e.target.value) }, [["hi-IN", "Hindi"], ["te-IN", "Telugu"], ["en-IN", "English"]].map(([k, v]) => h("option", { value: k }, v)));
+  show("hi-IN");
+  return h("details", {}, h("summary", {}, "Read the exact words"), h("div", { class: "stack", style: "padding-top:12px" }, pick, out, h("p", { class: "small mute" }, "Translated by a model. If something is wrong, go back and put the details more simply.")));
 }
 
 function realPlaces() {

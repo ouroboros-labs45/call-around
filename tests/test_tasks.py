@@ -134,7 +134,7 @@ def test_a_task_without_a_price():
     c = ac(dict(available="yes", answer_1="by 6 pm", answer_2="30 days"), ask_price=False, bargain=False, must_include=[])
     c.schema  # built from the replaced brief
     assert hear(c, "Yes, by 6 pm, 30 days").done and c.outcome == "answered"
-    assert "said yes" in answer(c.brief, [row(c)])["title"]
+    assert answer(c.brief, [row(c)])["title"] == "A Repairs answered."
 
 
 def test_a_number_in_the_task_is_not_a_price():
@@ -343,6 +343,14 @@ def test_the_published_page_is_not_live_and_its_files_exist():
 def test_none_before_we_asked_about_other_charges_is_ignored():
     c = ac(dict(available="yes", price=2300, other_charges="none", **BOTH))
     assert hear(c, "Yes, 2300 all included").move == "charges"
+
+
+@pytest.mark.parametrize("words, none", [("లేదు అండి, వేరే ఏ extra charges ఉండవు. ఇదే final price.", True), ("అవును అండి, అస్సలు లేవు. జస్ట్ 2300 రూపాయలు మాత్రమే.", True), ("నాకు తెలియదు అండి", False), ("వేరే ఛార్జీలు లేవు, lift కి 300", False)])
+def test_a_plain_nothing_else_is_heard_even_if_the_notes_miss_it(words, none):
+    c = ac(dict(available="yes", price=2300, **BOTH), dict())
+    assert hear(c, "Yes, 2300 all included").move == "charges"
+    hear(c, words)
+    assert (c.facts.other_charges == "none") is none
 
 
 def test_an_answer_with_an_amount_is_not_no_other_charges():

@@ -51,7 +51,8 @@ def row(call: Call) -> dict:
     asked = [q for q in s["unanswered"] if q]
     f, amount = s["facts"], s["amount"]
     clear = s["clear"] and f["available"] is True and b.ask_price
-    return dict(place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
+    suits = b.ask_price or not (main := _main_question(b)) or f["answers"].get(main.label, "").lower().startswith("yes")
+    return dict(suits=suits, place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
                 amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
@@ -62,7 +63,12 @@ def row(call: Call) -> dict:
 def rank(r: dict) -> tuple:
     """Best first: a clear price for everything asked, that they said yes to, then the lowest once named extras are added.
     At the same price, a place with nothing else to pay comes first."""
-    return (r["available"] is not True, not r["clear"], not r["covers_all"], not r["firm"], r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
+    return (r["available"] is not True, not r.get("suits", True), not r["clear"], not r["covers_all"], not r["firm"], r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
+
+
+def _main_question(brief: Brief):
+    """When price does not matter, the first yes or no question is what the user wants to know."""
+    return next((q for q in brief.questions if q.kind == "yes_no"), None)
 
 
 def _names(rows: list[dict]) -> str:
@@ -80,7 +86,13 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         title = "None of them can do it." if len(heard) == total else "No one said yes this time."
         return dict(title=title, detail=" ".join(later), place=None)
     if not brief.ask_price:
-        return dict(title=f"{_names(can)} said yes.", detail=f"{len(can)} of {total} said they can.", place=can[0]["place"]["id"])
+        if not brief.questions:
+            return dict(title=f"{_names(can)} said yes.", detail=f"{len(can)} of {total} said they can.", place=can[0]["place"]["id"])
+        main = _main_question(brief) or brief.questions[0]
+        good = [r for r in can if r.get("suits", True) and r["answers"].get(main.label)]
+        said = [f"{r['place']['name']}: {r['answers'].get(main.label, 'did not say').rstrip('.')}." for r in can]
+        title = "No one said yes." if not good else f"{_names(good)} said yes." if main.kind == "yes_no" else f"{_names(good)} answered."
+        return dict(title=title, detail=" ".join([main.ask["en-IN"], *said]), place=good[0]["place"]["id"] if good else None)
     if not clear:
         return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but would not name a price on the phone.", place=None)
     best = clear[0]
