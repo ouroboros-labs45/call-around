@@ -1033,3 +1033,11 @@ def test_a_long_echo_with_one_word_misheard_is_no_answer():
         assert theirs in as_heard(TWICE, f"थोड़ा महंगा {theirs} है बाकी और कोई charge तो नहीं")[0]
     assert as_heard(TWICE, heard, over_us=False)[0], "after our line it is them"
     assert as_heard(TWICE, f"{TWICE} नहीं") == (f"{TWICE} नहीं", True), "our line ends in no, and so does their answer"
+
+
+def test_the_call_address_gives_only_what_the_call_page_loads():
+    outside = TestClient(server.door)
+    page = outside.get("/c/none").text + "".join((server.APP / f).read_text() for f in ("call.js", "mic.js", "ui.js", "style.css"))
+    wanted = set(re.findall(r"/app/([\w./-]+)", page)) | {f for f in re.findall(r"""from "\./([\w.]+)\"""", page)} | {f"fonts/{f}" for f in re.findall(r"fonts/([\w.-]+)", page)}
+    assert len(wanted) >= 5 and all(outside.get(f"/app/{f}").status_code == 200 for f in wanted), wanted
+    assert all(outside.get(f"/app/{f}").status_code == 404 for f in ("app.js", "index.html", "fonts/../app.js", "fonts/%2e%2e/app.js", "fonts/%2e%2e/%2e%2e/server.py", "../server.py"))
