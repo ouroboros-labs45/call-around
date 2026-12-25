@@ -20,6 +20,12 @@ LEAST = 0.4             # Overture's own confidence that the place exists. Below
 SURE = 0.7              # below this it is marked "may be out of date"
 OLD_DAYS = 730          # so is anything its source has not touched for two years
 NEAR_KM, FAR_KM = 1.5, 6
+SPREAD_KM = 3           # an area whose addresses are further apart than this is not one place
+MOST = 10
+NEVER = re.compile(r"pharma|\bdrug|chemist|druggist|medicine|medical|hospital|ambulance|\bblood\b|emergency|vaccin|मेडिकल|दवा|మెడికల్|ఫార్మ|మందుల", re.I)  # not kept, not shown
+EMERGENCY = re.compile(r"\bambulances?\b|\bblood\b|\bhospital|\bicu\b|\boxygen\b|\bfire brigade\b|\bemergency\b|एम्बुलेंस|अस्पताल|అంబులెన్స్|ఆసుపత్రి", re.I)
+WOMEN = re.compile(r" (?:women|woman|womens|ladies|lady|girls?|females?|sister|daughter|wife|mother) ")
+MEN = re.compile(r" (?:men|man|mens|gents?|boys?|males?|brother|son|husband|father) ")
 CREDITS = {"meta": "Meta", "Microsoft": "Microsoft", "Foursquare": "Foursquare"}
 
 # What people ask for: words in a name, words in a category, and words that mean it is something else.
@@ -28,7 +34,7 @@ KINDS = [
      ("college", "school", "education", "university", "place of learning", "real estate")),
     (r"\bpackers?\b|\bmovers?\b|house shift|shift(?:ing)? (?:my |a |the )?(?:house|home|flat)|\b\dbhk shift", ("packers", "movers"), ("mover",),
      ("packing supply store",)),
-    (r"\ba\.?c\.? (?:\w+ )?(?:repair|servic|technician|mechanic)|air condition", ("ac repair", "ac service", "ac services", "air condition", "air conditioner", "air conditioning"),
+    (r"(?<!car )\bac (?:\w+ )?(?:repair|servic|technician|mechanic)|(?<!car )air condition", ("ac repair", "ac service", "ac services", "air condition", "air conditioner", "air conditioning"),
      ("hvac service",), ("automotive", "auto parts store")),
 ]
 SMALL = set("a an the my me for in at on of to and or with near nearby around some someone who can i need want find get call please good cheap best "
@@ -41,25 +47,27 @@ def words(text: str) -> str:
 
 
 def number(raw: str) -> str | None:
-    """An Indian number as +91 and ten digits, or nothing."""
-    digits = re.sub(r"\D", "", raw)
-    if raw.strip().startswith("+") and not digits.startswith("91"):
-        return None
-    digits = digits.lstrip("0")
-    if len(digits) > 10 and digits.startswith("91"):
-        digits = digits[2:].lstrip("0")
-    return f"+91{digits}" if len(digits) == 10 else None
+    """An Indian number as +91 and ten digits. Anything that is not plainly one gives nothing: a guess could ring a stranger."""
+    bare = re.sub(r"[\s().\-\u2010-\u2015\u200b-\u200f\u202a-\u202e\u2060-\u2069]", "", raw)
+    match = re.fullmatch(r"(?:(?:\+|00)910?|910?|0)?([1-9][0-9]{9})", bare)
+    return f"+91{match.group(1)}" if match else None
 
 
-def pasted(text: str) -> list[dict]:
-    """Numbers the user pastes, one place on each line, with or without a name."""
-    found = {}
+def pasted(text: str) -> tuple[list[dict], list[str]]:
+    """Places the user pastes, one on each line, with or without a name. Also the lines whose number could not be read, to show them."""
+    found, unread = {}, []
     for row in text.splitlines():
-        for match in re.finditer(r"\+?\d[\d\s().-]{8,}\d", row):
-            if phone := number(match.group()):
-                name = re.sub(r"^\s*\d{1,2}[.)]\s", "", row[:match.start()] + " " + row[match.end():]).strip(" \t,;:|()-")
-                found.setdefault(phone, dict(name=name or "No name given", phone=phone))
-    return list(found.values())
+        row = re.sub(r"^\s*\d{1,2}[.)]\s+", "", row)
+        runs = [m for m in re.finditer(r"\+?\d[\d\s().\-\u2010-\u2015]*\d", row) if len(re.sub(r"\D", "", m.group())) >= 7]
+        extra = re.search(r"\b(?:ext|extn|extension|x)\b", row, re.I)
+        phones = [number(m.group()) for m in runs]
+        if extra or None in phones:
+            unread.append(row.strip())
+            continue
+        name = re.sub(r"\s+", " ", re.sub(r"\+?\d[\d\s().\-\u2010-\u2015]*\d", lambda m: " " if m.group() in [r.group() for r in runs] else m.group(), row))
+        for phone in phones:
+            found.setdefault(phone, dict(name=name.strip(" \t,;:|/()-") or "No name given", phone=phone))
+    return list(found.values()), unread
 
 
 def km(a: tuple, b: tuple) -> float:
@@ -67,21 +75,27 @@ def km(a: tuple, b: tuple) -> float:
 
 
 def middle(db: sqlite3.Connection, area: str) -> tuple | None:
-    """Where an area is, going by the places that have it in their address."""
+    """Roughly where an area is: the middle of the places with it in their address, not counting "near Ameerpet"."""
     area = words(area).strip()
     if not area or area == "hyderabad":
         return None
-    rows = [(lat, lon) for address, lat, lon in db.execute("select address, lat, lon from places where address like ?", (f"%{area.split()[0]}%",))
-            if f" {area} " in words(address)]
-    if len(rows) < 5:
+    spots = []
+    for address, lat, lon in db.execute("select address, lat, lon from places where instr(lower(address), ?)", (area.split()[0],)):
+        before, found, _ = words(address).partition(f" {area} ")
+        if found and not re.search(r" (?:near|nr|opp|opposite|beside|behind|towards|to|from|off)(?: \w+)?$", before):
+            spots.append((lat, lon))
+    if len(spots) < 5:
         raise NeedMore(f"I don't know where {area.title()} is. Try a bigger area nearby. The list covers Hyderabad only.")
-    return median(r[0] for r in rows), median(r[1] for r in rows)
+    centre = median(s[0] for s in spots), median(s[1] for s in spots)
+    if median(km(centre, s) for s in spots) > SPREAD_KM:
+        raise NeedMore(f"There is more than one {area.title()}, or it is very spread out. Try a smaller area.")
+    return centre
 
 
 def wanted(want: str) -> tuple[tuple, tuple, tuple, bool]:
     """Name words, category words, words that rule it out, and whether any one name word is enough."""
     for asks, names, kinds, never in KINDS:
-        if re.search(asks, want, re.I):
+        if re.search(asks, words(want)):
             return names, kinds, never, True
     plain = tuple(w[:-1] if len(w) > 4 and w.endswith("s") else w for w in words(want).split() if w not in SMALL and len(w) > 1)
     if not plain:
@@ -89,13 +103,16 @@ def wanted(want: str) -> tuple[tuple, tuple, tuple, bool]:
     return plain, (), (), False
 
 
-def search(want: str, area: str = "", limit: int = 10, data: Path = DATA, today: date | None = None) -> list[dict]:
-    """Up to `limit` places, best match first. Raises NeedMore with a sentence for the user."""
-    if MEDICINE.search(want):
+def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, today: date | None = None) -> list[dict]:
+    """Best match first, never more than ten. Raises NeedMore with a sentence for the user."""
+    if EMERGENCY.search(want):
+        raise NeedMore(REFUSALS["emergency"])
+    if MEDICINE.search(want) or NEVER.search(want):
         raise NeedMore(REFUSALS["medicine"])
     if not data.exists():
         raise NeedMore("The list of places is not on this computer yet. Run scripts/get_places.py first.")
     names, kinds, never, any_word = wanted(want)
+    women, men = bool(WOMEN.search(words(want))), bool(MEN.search(words(want)))
     db = sqlite3.connect(f"file:{data}?mode=ro", uri=True)
     try:
         centre = middle(db, area)
@@ -105,7 +122,9 @@ def search(want: str, area: str = "", limit: int = 10, data: Path = DATA, today:
     found = []
     for name, category, phones, address, lat, lon, confidence, source, updated in rows:
         called, kind = words(name), words(category)
-        if any(f" {n} " in kind for n in never):
+        if NEVER.search(f"{name} {category}") or any(f" {n} " in kind for n in never):
+            continue
+        if any_word and women != men and (MEN if women else WOMEN).search(called) and not (WOMEN if women else MEN).search(called):
             continue
         if any_word:
             in_name, in_kind = any(f" {n} " in called for n in names), any(f" {k} " in kind for k in kinds)
@@ -131,7 +150,7 @@ def search(want: str, area: str = "", limit: int = 10, data: Path = DATA, today:
         if place["phone"] not in seen:
             seen.add(place["phone"])
             best.append(place)
-    return best[:limit]
+    return best[:max(0, min(limit, MOST))]
 
 
 def credit(places: list[dict]) -> str:

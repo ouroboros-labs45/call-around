@@ -45,8 +45,15 @@ REFUSALS = {
     "harmful": "It can't help with that one.",
     "not_a_phone_task": "Tell me something you would phone a few places about, like a repair, a room or a cake.",
 }
-MEDICINE = re.compile(r"\bmedicines?\b|\bpharmac|\bchemist\b|medical (?:shop|store)|\bparacetamol\b|\binsulin\b|\bantibiotic|\bcough syrup\b|\b(?:tablets|capsules|injections?)\b|\d\s*mg\b|"
-                      r"\bdawai?\b|दवा|मेडिकल|गोलियाँ|इंजेक्शन|మందులు|మెడికల్|ఫార్మసీ|టాబ్లెట్లు|ఇంజెక్షన్", re.I)
+# Common names in India. No list is complete: the model is also asked, and the place search never holds pharmacies.
+DRUGS = (r"\b(?:ibuprofen|brufen|crocin|dolo|calpol|combiflam|aspirin|ecosprin|disprin|diclofenac|voveran|aceclofenac|nimesulide|tramadol|morphine|codeine|"
+         r"augmentin|azithral|azee|cefixime|cephalexin|doxycycline|metronidazole|flagyl|norflox|cetirizine|levocetirizine|montelukast|allegra|avil|benadryl|"
+         r"metformin|glimepiride|glycomet|januvia|ozempic|thyronorm|thyroxine|eltroxin|telma|ramipril|enalapril|clopidogrel|warfarin|heparin|lasix|furosemide|"
+         r"ranitidine|digene|gelusil|eno|omez|pan ?d|ondansetron|loperamide|ors|electral|prednisolone|dexamethasone|betadine|salbutamol|asthalin|inhalers?|"
+         r"alprazolam|clonazepam|sertraline|fluoxetine|gabapentin|pregabalin|sildenafil|viagra|vaccines?|steroids?|drugs?|druggists?|"
+         r"\w+(?:cillin|mycin|floxacin|prazole|sartan|vastatin|dipine|olol|azepam|conazole|mectin))\b|")
+MEDICINE = re.compile(DRUGS + r"\bmedicines?\b|\bpharmac|\bchemists?\b|medical (?:shop|store)|\bparacetamol\b|\binsulin\b|\bantibiotic|\bcough syrup\b|\b(?:tablets|capsules|injections?)\b|\d\s*mg\b|"
+                      r"\bdawa(?:i|yi|iyan)?\b|दवा|मेडिकल|गोलियाँ|इंजेक्शन|మందులు|మెడికల్|ఫార్మసీ|టాబ్లెట్లు|ఇంజెక్షన్", re.I)
 
 
 class NeedMore(ValueError):
