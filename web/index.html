@@ -3,252 +3,688 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PG caller</title>
+<title>STD · Practice calls</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Devanagari:wght@400;600&family=Anek+Telugu:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* Colours and lettering of a painted STD booth: yellow board, black type, one red. */
-:root { --board:#ffcb05; --ink:#16130a; --paper:#fff; --wall:#eceff1; --quiet:#5a6066; --rule:#cfd5d9; --red:#c8201d; --good:#0b6b3a;
-  font-family:"Anek Latin","Anek Devanagari","Anek Telugu",system-ui,sans-serif; color:var(--ink); background:var(--wall); }
+:root {
+  --yellow:#ffcb05;
+  --ink:#16130a;
+  --red:#b71b17;
+  --rule:#d7d4ca;
+  font-family:"Anek Latin","Anek Devanagari","Anek Telugu",system-ui,sans-serif;
+  color:var(--ink);
+  background:var(--yellow);
+  font-size:17px;
+  line-height:1.4;
+}
 * { box-sizing:border-box; margin:0 }
-body { min-height:100vh; line-height:1.4; font-size:17px }
-button, textarea, select { font:inherit; color:inherit }
-button { cursor:pointer }
-:focus-visible { outline:3px solid var(--ink); outline-offset:3px }
 [hidden] { display:none !important }
-.ask { background:var(--board); padding:clamp(20px,4vw,48px) clamp(16px,4vw,56px) }
-.ask > * { max-width:1240px; margin-inline:auto }
-h1 { font-size:clamp(2rem,5vw,3.6rem); font-weight:800; font-stretch:78%; line-height:1; letter-spacing:-.01em; text-wrap:balance; max-width:18ch; margin-inline:0 }
-.head { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:clamp(20px,4vw,56px); align-items:end }
-.box { background:var(--paper); border:2px solid var(--ink); border-radius:6px; padding:14px 16px }
-.box textarea { width:100%; border:0; resize:none; background:none; font-size:1.2rem; min-height:4.2em; outline:none }
-.box:focus-within { outline:3px solid var(--ink); outline-offset:3px }
+body { padding:0 clamp(16px,5vw,74px) 48px; overflow-wrap:anywhere }
+header, main { max-width:1240px; margin:auto }
+header { padding:20px 0; border-bottom:3px solid }
 .row { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center }
-.row .push { margin-left:auto }
-.btn { border:2px solid var(--ink); border-radius:6px; background:none; padding:8px 16px; font-weight:600; min-height:44px }
-.btn.main { background:var(--ink); color:#fff }
-.btn:disabled { opacity:.5; cursor:default }
-.btn.on { background:var(--red); border-color:var(--red); color:#fff }
-select { border:0; background:none; border-bottom:2px solid var(--ink); padding:6px 2px; font-weight:600; min-height:44px }
-.plan { margin-top:22px; display:grid; gap:12px; border-top:2px solid var(--ink); padding-top:18px }
-.plan b { font-weight:700 }
-.error { margin-top:12px; font-weight:600; color:#8d0f0d }
-main { padding:clamp(18px,3vw,36px) clamp(12px,4vw,56px) 64px }
-main > * { max-width:1240px; margin-inline:auto }
-body.idle { background:var(--board) }
-body.idle .ask { min-height:100vh; display:flex; flex-direction:column; justify-content:center }
-body.idle .ask > * { width:100% }
-body.idle main { display:none }
-.calls { display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr)); gap:14px }
-.call { background:var(--paper); border-radius:6px; display:flex; flex-direction:column; min-height:430px; border-top:6px solid var(--rule) }
+header p { flex:1; font-weight:600; font-size:.94rem }
+.sign {
+  background:var(--red); color:white; padding:2px 12px;
+  font-size:1.55rem; font-weight:800; letter-spacing:.06em; border-radius:6px
+}
+button,select,textarea { font:inherit; color:inherit; background:none }
+button,select { min-height:44px; font-weight:650; cursor:pointer }
+button { padding:7px 14px; border:2px solid var(--ink); border-radius:6px }
+button:disabled { opacity:.55; cursor:default }
+button:hover:enabled:not([aria-pressed=true]) { background:#fff4c9; color:var(--ink) }
+button.main,button[aria-pressed=true] { background:var(--ink); color:white }
+button.main { padding:12px 20px; font-size:1.12rem }
+select { border:0; border-bottom:2px solid }
+:focus-visible { outline:3px solid var(--red); outline-offset:3px }
+a { color:inherit; font-weight:700 }
+#error { color:#850d0a; font-weight:700 }
+#error:not(:empty) { padding-top:16px }
+#home {
+  display:grid; grid-template-columns:1fr 1fr; align-items:center;
+  gap:clamp(24px,5vw,80px); padding:clamp(32px,8vh,108px) 0
+}
+h1,h2,h3 { font-weight:800; line-height:1.06; font-stretch:80%; text-wrap:balance }
+h1 { font-size:clamp(2.45rem,5.5vw,5rem); letter-spacing:-.025em }
+.intro p { margin-top:20px; max-width:44ch; font-size:clamp(1rem,1.6vw,1.32rem) }
+.board,.panel,.card {
+  background:white; border:2px solid var(--ink); border-radius:6px;
+  padding:clamp(16px,2.4vw,32px)
+}
+.board { box-shadow:5px 5px var(--ink) }
+nav { padding-bottom:16px; border-bottom:1px solid var(--rule) }
+blockquote,textarea { font-size:clamp(1.25rem,2vw,1.7rem); line-height:1.3; font-weight:550; margin:22px 0 }
+blockquote::before { content:"“" }
+blockquote::after { content:"”" }
+textarea { width:100%; border:0; min-height:3.9em; field-sizing:content; resize:vertical }
+#date,#offline,#translation,.small { font-size:.92rem; color:#53524c }
+#date { font-weight:600; margin-bottom:8px }
+#recording { display:flex; flex-wrap:wrap; gap:10px; align-items:center }
+#date { width:100% }
+#preview { order:1; padding:6px 0; border:0; text-decoration:underline }
+#offline { margin-top:20px }
+#form + blockquote[hidden] + #recording { margin-top:20px; border-top:1px solid var(--rule); padding-top:16px }
+#plan { max-width:870px; margin:24px auto; display:grid; gap:16px; justify-items:start }
+h2 { font-size:clamp(1.9rem,3.4vw,3.1rem) }
+h3 { font-size:1.35rem }
+#questions { width:100% }
+.question { padding:14px 0; border-top:1px solid var(--rule) }
+.question p { margin-top:5px }
+input { width:20px; height:20px; accent-color:var(--ink); vertical-align:middle; margin-right:6px }
+label { font-weight:650; cursor:pointer }
+#run { padding-top:24px }
+.controls { margin-bottom:22px }
+#playback { margin-left:auto }
+#status,#translation,#detail { margin:10px 0 16px }
+#translation { color:var(--ink) }
+#calls,#comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:14px }
+.card { padding:16px; min-width:0 }
+.call { display:flex; flex-direction:column; border-top-width:7px }
 .call.live { border-top-color:var(--red) }
-.call.best { border-top-color:var(--good) }
-.top { padding:12px 14px 10px; border-bottom:1px solid var(--rule) }
-.top h2 { font-size:1.1rem; font-weight:700; line-height:1.2 }
-.state { font-size:.88rem; color:var(--quiet); display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:34px }
-.price { font-size:2.7rem; font-weight:800; font-stretch:80%; line-height:1; font-variant-numeric:tabular-nums; margin-top:4px; min-height:1em }
-.price s { font-size:1.15rem; font-weight:500; color:var(--quiet); margin-left:8px }
-.price.drop { animation:drop .5s cubic-bezier(.2,.9,.3,1) }
-@keyframes drop { from { transform:translateY(-14px); opacity:.2 } }
-.what { font-size:.88rem; color:var(--quiet); min-height:1.4em }
-.talk { flex:1; overflow-y:auto; max-height:300px; padding:12px 14px; display:flex; flex-direction:column; gap:9px; font-size:.97rem; scrollbar-width:thin }
-.talk p { padding-left:10px; border-left:3px solid var(--rule); overflow-wrap:anywhere }
-.talk p.owner { border-color:var(--board); font-weight:600 }
-.talk p.now { opacity:.6 }
-.talk .rival { display:block; font-size:.84rem; color:var(--good); font-weight:600 }
-.small { border:1px solid var(--rule); border-radius:4px; background:none; padding:3px 10px; font-size:.86rem; min-height:32px }
-.small.on { background:var(--ink); color:#fff; border-color:var(--ink) }
-.result { background:var(--paper); border-radius:6px; padding:clamp(16px,3vw,28px); margin-bottom:18px }
-.result h2 { font-size:clamp(1.5rem,3vw,2.2rem); font-weight:800; font-stretch:82%; line-height:1.1; margin-bottom:14px; text-wrap:balance }
-.scroll { overflow-x:auto }
-table { width:100%; border-collapse:collapse; min-width:680px }
-th { text-align:left; font-weight:500; color:var(--quiet); font-size:.88rem; padding:6px 12px 6px 0 }
-td { border-top:1px solid var(--rule); padding:11px 12px 11px 0; vertical-align:top }
-td.money { font-weight:700; font-size:1.2rem; font-variant-numeric:tabular-nums; white-space:nowrap }
-.extra { color:var(--red); font-size:.88rem; font-weight:600; white-space:normal }
-td.money .what { font-weight:400; white-space:normal }
-.ok { color:var(--good); font-weight:600 } .no { color:var(--red); font-weight:600 }
-.plan a { color:inherit; font-weight:700 }
-td .small { margin-bottom:6px }
-.note { color:var(--quiet); margin-top:14px; max-width:70ch }
-@media (max-width:760px) { .head { grid-template-columns:1fr } .talk { max-height:220px } .call { min-height:0 } }
-@media (prefers-reduced-motion:reduce) { .price.drop { animation:none } }
+.card .row { justify-content:space-between; margin:8px 0 }
+.price { font-size:2rem; font-weight:800; font-stretch:80%; line-height:1.2 }
+s { font-size:1rem; font-weight:500; color:#53524c; margin-left:8px }
+.extra,.rival { color:var(--red); font-weight:650 }
+.talk { overflow:auto; height:265px; padding:12px 0; margin-top:12px; border-top:1px solid var(--rule) }
+.talk p { border-left:4px solid var(--rule); padding-left:10px; margin-bottom:12px }
+.talk .them { border-color:var(--yellow); font-weight:600 }
+.talk span { display:block }
+#comparison { margin:16px 0 28px }
+#result > h3 { margin-bottom:14px }
+.badge { font-weight:700; margin:8px 0 }
+.card dl { margin:14px 0 }
+dt { font-weight:700; border-top:1px solid var(--rule); padding-top:8px }
+dd { padding-bottom:8px }
+.card blockquote { font-size:1rem; margin:12px 0 }
+.chosen { border-width:4px }
+@media (max-width:820px) {
+  #home { grid-template-columns:1fr; padding:24px 0 }
+  .intro p { max-width:65ch; margin-top:12px }
+  #playback { margin-left:0 }
+  .talk { height:205px }
+}
+@media (max-width:480px) {
+  header { padding:12px 0 }
+  header p { font-size:.82rem }
+  h1 { font-size:2.2rem }
+  .row { gap:8px }
+  button { padding:7px 10px }
+  .board { box-shadow:3px 3px var(--ink) }
+  #watch,#start { width:100% }
+  #calls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .call { padding:10px; font-size:.93rem }
+  .call h3 { font-size:1.12rem }
+  .call .row { gap:4px; margin:4px 0 }
+  .call button { width:100% }
+  .call .price { font-size:1.5rem }
+  .call s { font-size:.87rem; margin-left:5px }
+  .call .small,.call .extra { font-size:.84rem }
+  .talk { height:155px; margin-top:6px; padding:6px 0 }
+  .talk p { padding-left:5px }
+  #run { padding-top:14px }
+  .controls { margin-bottom:12px }
+  #status,#translation { margin:6px 0 }
+  #task { font-size:1.5rem }
+}
 </style>
 </head>
-<body class="idle">
-<section class="ask">
-  <div class="head">
-    <h1>Say what room you need. It phones the owners.</h1>
-    <div class="box">
-      <textarea id="request" aria-label="What you need" placeholder="PG near Ameerpet under 7500 with food. I'm a student, moving in on 5 January. Ask if there is wifi."></textarea>
-      <div class="row">
-        <button class="btn" id="speak">Speak</button>
-        <select id="lang" aria-label="Language you will speak"><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="en-IN">English</option></select>
-        <button class="btn main push" id="plan">Read it back</button>
+<body>
+<header>
+  <div class="row">
+    <strong class="sign">STD</strong>
+    <p>Nothing is booked. These are practice places, not real businesses.</p>
+  </div>
+</header>
+<main>
+  <p id="error" role="alert"></p>
+  <section id="home">
+    <div class="intro">
+      <h1>Say what you need.<br>AI calls several places at once.</h1>
+      <p>It speaks Hindi, Telugu and English. It bargains with prices it hears on the other calls, then gives you one answer you can hear for yourself.</p>
+    </div>
+    <div class="board">
+      <nav id="examples" class="row" aria-label="Examples"></nav>
+      <form id="form" hidden>
+        <textarea id="request" aria-label="What you need" required></textarea>
+        <div class="row">
+          <button type="button" id="speak">Speak</button>
+          <select id="lang" aria-label="Language you will speak">
+            <option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="en-IN">English</option>
+          </select>
+          <button class="main" id="review">Review the calls</button>
+        </div>
+        <div class="row">
+          <label>Answer one call yourself
+            <select id="answerIn">
+              <option value="">No</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="en-IN">English</option>
+            </select>
+          </label>
+        </div>
+      </form>
+      <blockquote id="example"></blockquote>
+      <div id="recording" hidden>
+        <p id="date"></p>
+        <button id="preview">See the recorded plan</button>
+        <button id="watch" class="main"></button>
+      </div>
+      <p id="offline">Live calls are switched off here. Run it yourself with your own key.</p>
+    </div>
+  </section>
+  <section id="plan" class="panel" hidden>
+    <button id="edit">Edit request</button>
+    <h2 id="title" tabindex="-1"></h2>
+    <p id="terms"></p>
+    <div class="row">
+      <h3>What it will say</h3>
+      <select id="wording" aria-label="Call wording">
+        <option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option>
+      </select>
+    </div>
+    <p id="opening"></p>
+    <div id="questions"></div>
+    <label id="sharing"><input type="checkbox" id="share"> Share with the places</label>
+    <p id="shares"></p>
+    <div id="omitted"></div>
+    <a id="link" target="_blank" rel="noopener" hidden>Pick up your call in a new tab</a>
+    <button id="start" class="main"></button>
+  </section>
+  <section id="run" hidden>
+    <div class="row controls">
+      <button id="back">Start over</button>
+      <button id="mute" aria-pressed="false">Mute</button>
+      <div id="playback" class="row">
+        <button id="pause">Pause</button>
+        <button id="speed">1x</button>
+        <button id="skip">Skip to the answer</button>
       </div>
     </div>
-  </div>
-  <p class="error" id="error" role="alert" hidden></p>
-  <div class="plan" id="plan-box" hidden>
-    <p id="plan-text"></p>
-    <div class="row">
-      <label for="play">Answer one call yourself, as an owner:</label>
-      <select id="play"><option value="">No</option><option value="hi-IN">In Hindi</option><option value="te-IN">In Telugu</option><option value="en-IN">In English</option></select>
-      <button class="btn main push" id="start">Call 4 practice owners</button>
-    </div>
-    <p id="link" hidden></p>
-  </div>
-</section>
-<main>
-  <section class="result" id="result" hidden aria-live="polite"></section>
-  <section class="calls" id="calls" aria-label="Calls"></section>
+    <h2 id="task" tabindex="-1"></h2>
+    <p id="status" role="status"></p>
+    <section id="result" hidden>
+      <div class="panel">
+        <h2 id="headline" tabindex="-1"></h2>
+        <p id="detail"></p>
+      </div>
+      <div id="comparison"></div>
+      <h3>Call transcripts</h3>
+    </section>
+    <p id="translation" hidden>English under a line is a machine translation.</p>
+    <section id="calls" aria-label="Calls"></section>
+  </section>
 </main>
 <script type="module">
 import { openMic } from "/mic.js";
-const $ = (id) => document.getElementById(id);
-const LANG = { "hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "English" };
-const money = (n) => "₹" + n.toLocaleString("en-IN");
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const cards = {}, sound = new Audio();
-let hunt = null, listening = null, socket = null;
 
-const fail = (message) => { $("error").textContent = message; $("error").hidden = !message; };
+const $ = id => document.getElementById(id);
+const languages = {"en-IN":"English", "hi-IN":"Hindi", "te-IN":"Telugu"};
+const notice = message => $("error").textContent = message;
+const ws = path => new WebSocket(location.origin.replace("http","ws") + path);
+const pathId = id => encodeURIComponent(id);
+function element(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function show(section) {
+  for (const id of ["home","plan","run"]) $(id).hidden = id !== section;
+  notice("");
+}
+async function api(path, data) {
+  const response = await fetch(path, data && {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || "That did not work. Try again.");
+  return body;
+}
 
-// ---- the request ----
-let mic = null, dictation = null, before = "";
-function stopSpeaking() { mic?.stop(); dictation?.close(); mic = dictation = null; $("speak").textContent = "Speak"; $("speak").classList.remove("on"); }
+let recording, hunt, selected, mic, dictation;
+function stopSpeaking() {
+  mic?.stop();
+  dictation?.close();
+  mic = dictation = null;
+  $("speak").textContent = "Speak";
+  $("speak").setAttribute("aria-pressed","false");
+}
 $("speak").onclick = async () => {
-  if (mic) return stopSpeaking();
-  fail("");
-  try {
-    before = $("request").value.trim();
-    dictation = new WebSocket(`${location.origin.replace("http", "ws")}/ws/dictate/${$("lang").value}`);
-    dictation.onmessage = (e) => {
-      const heard = JSON.parse(e.data);
-      $("request").value = `${before} ${heard.text}`.trim();
-      if (heard.final) before = $("request").value;
-    };
-    mic = await openMic((pcm) => dictation?.readyState === 1 && dictation.send(pcm));
-    $("speak").textContent = "Stop"; $("speak").classList.add("on");
-  } catch (error) { stopSpeaking(); fail(error.message); }
-};
-
-async function makePlan() {
-  stopSpeaking(); fail("");
-  const request = $("request").value.trim() || $("request").placeholder;
-  $("request").value = request;
-  $("plan").disabled = true;
-  try {
-    const r = await fetch("/api/hunts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request, play_owner: $("play").value || null }) });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That did not work. Try again.");
-    hunt = data;
-    const b = data.brief, p = $("plan-text");
-    p.replaceChildren(el("b", "", `PG in ${b.area}, up to ${money(b.budget)} a month${b.need_food ? " with food" : ""}.`),
-      ` Owners will be told: ${b.about || "nothing about you"}` + (b.must_ask.length ? ` It will also ask about: ${b.must_ask.map((q) => q.label).join(", ")}.` : ""));
-    $("plan-box").hidden = false;
-    $("start").disabled = false;
-    $("link").hidden = true;
-    if ($("play").value) {
-      const a = el("a", "", "Open the owner's phone"); a.href = `/answer/${data.id}`; a.target = "_blank";
-      $("link").replaceChildren(a, " in another tab, or send that address to a friend. It rings when you start.");
-      $("link").hidden = false;
-    }
-    $("start").textContent = $("play").value ? "Call you and 3 practice owners" : "Call 4 practice owners";
-  } catch (error) { fail(error.message); }
-  $("plan").disabled = false;
-}
-$("plan").onclick = makePlan;
-$("play").onchange = makePlan;
-$("request").oninput = () => { $("plan-box").hidden = true; };
-
-$("start").onclick = async () => {
-  $("start").disabled = true;
-  document.body.classList.remove("idle");
-  $("result").hidden = true;
-  $("calls").replaceChildren();
-  for (const k in cards) delete cards[k];
-  hunt.owners.forEach(addCard);
-  socket?.close();
-  socket = new WebSocket(`${location.origin.replace("http", "ws")}/ws/hunt/${hunt.id}`);
-  socket.onmessage = (e) => onEvent(JSON.parse(e.data));
-  await fetch(`/api/hunts/${hunt.id}/start`, { method: "POST" });
-  $("calls").scrollIntoView({ behavior: "smooth", block: "start" });
-};
-
-// ---- the calls ----
-function addCard(owner) {
-  const card = el("article", "call"), top = el("div", "top"), state = el("div", "state"), status = el("span", "", "Waiting");
-  const listen = el("button", "small", "Listen in");
-  listen.onclick = () => {
-    listening = listening === owner.id ? null : owner.id;
-    if (!listening) sound.pause();
-    for (const id in cards) { const on = id === listening; cards[id].listen.classList.toggle("on", on); cards[id].listen.textContent = on ? "Listening" : "Listen in"; }
+  if (dictation) return stopSpeaking();
+  notice("");
+  let before = $("request").value.trim();
+  const socket = dictation = ws("/ws/dictate/" + $("lang").value);
+  $("speak").textContent = "Stop";
+  $("speak").setAttribute("aria-pressed","true");
+  socket.onmessage = event => {
+    const heard = JSON.parse(event.data);
+    $("request").value = (before + " " + heard.text).trim();
+    if (heard.final) before = $("request").value;
   };
-  state.append(status, listen);
-  const price = el("div", "price"), what = el("div", "what"), talk = el("div", "talk");
-  top.append(el("h2", "", owner.name), state, price, what);
-  card.append(top, talk); $("calls").append(card);
-  cards[owner.id] = { owner, card, status, listen, price, what, talk, first: null, monthly: null, now: null };
-}
-function play(url) { sound.src = url; sound.play().catch(() => {}); }
-function onEvent(e) {
-  if (e.type === "done") return showResult(e);
-  const c = cards[e.owner]; if (!c) return;
-  if (e.type === "state") {
-    c.status.textContent = { ringing: "Ringing", live: `On the phone, in ${LANG[c.owner.lang]}`, ended: e.outcome && e.outcome[0].toUpperCase() + e.outcome.slice(1) }[e.state];
-    c.card.classList.toggle("live", e.state === "live");
-    if (e.state === "ended") { c.listen.hidden = true; c.now?.remove(); }
-  } else if (e.type === "sound") { if (listening === e.owner) play(e.url); }
-  else if (e.type === "partial") {
-    if (!c.now) { c.now = el("p", "owner now"); c.talk.append(c.now); }
-    c.now.textContent = e.text; c.talk.scrollTop = 1e6;
-  } else if (e.type === "line") {
-    c.now?.remove(); c.now = null;
-    const p = el("p", e.who, e.text);
-    if (e.rival) p.append(el("span", "rival", `Real price from ${e.rival.name}`));
-    c.talk.append(p); c.talk.scrollTop = 1e6;
-  } else if (e.type === "facts") {
-    const f = e.facts;
-    if (e.monthly && e.monthly !== c.monthly) {
-      c.first ??= e.monthly; c.monthly = e.monthly;
-      c.price.textContent = money(e.monthly);
-      if (e.monthly < c.first) c.price.append(el("s", "", money(c.first)));
-      c.price.classList.remove("drop"); void c.price.offsetWidth; c.price.classList.add("drop");
+  socket.onclose = () => {
+    if (dictation === socket) {
+      stopSpeaking();
+      notice("Dictation stopped. Try again or type your request.");
     }
-    c.what.textContent = [e.monthly && (e.with_food ? "a month with food" : "a month, no food"), f.deposit && `deposit ${money(f.deposit)}`].filter(Boolean).join(", ");
+  };
+  try {
+    const input = await openMic(pcm => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(pcm);
+    });
+    if (dictation === socket) mic = input;
+    else input.stop();
+  } catch (error) {
+    if (dictation === socket) {
+      stopSpeaking();
+      notice(error.message);
+    }
+  }
+};
+
+async function loadExamples() {
+  const config = await api("/api/config");
+  $("form").hidden = !config.live;
+  $("offline").hidden = config.live;
+  $("example").hidden = config.live;
+  for (const example of config.examples) {
+    const button = element("button",example.label);
+    button.onclick = async () => {
+      stopSpeaking();
+      notice("");
+      selected = example;
+      for (const item of $("examples").children) item.setAttribute("aria-pressed",String(item === button));
+      $("request").value = $("example").textContent = example.text;
+      $("recording").hidden = true;
+      recording = null;
+      if (!example.replay) {
+        if (!config.live) notice("There’s no recording for this example.");
+        return;
+      }
+      try {
+        const data = await api("/api/replay/" + pathId(example.id));
+        if (selected !== example) return;
+        recording = data;
+        $("date").textContent = "Recorded " + data.recorded;
+        $("watch").textContent = "Watch it make " + data.places.length + " calls";
+        $("watch").classList.toggle("main",!config.live);
+        $("recording").hidden = false;
+      } catch (error) {
+        if (selected === example) notice(error.message);
+      }
+    };
+    $("examples").append(button);
+  }
+  $("examples").firstElementChild?.click();
+}
+loadExamples().catch(error => notice(error.message));
+
+const checks = new Map();
+function showWording() {
+  const lang = $("wording").value;
+  const sentences = [$("opening"), ...$("questions").querySelectorAll("p")];
+  const texts = [hunt.plan.opening, ...hunt.plan.asks.map(ask => ask.text)];
+  sentences.forEach((node,index) => {
+    node.lang = lang;
+    node.textContent = texts[index][lang];
+  });
+}
+$("preview").onclick = () => {
+  stopSpeaking();
+  hunt = recording;
+  reviewPlan(true);
+};
+function reviewPlan(preview = false) {
+  const {plan,places,id} = hunt;
+  $("edit").textContent = preview ? "Back to examples" : "Edit request";
+  $("start").hidden = preview;
+  $("title").textContent = plan.title;
+  $("terms").textContent = [
+    plan.budget_text,
+    plan.bargains ? "It will bargain using prices from its other calls." : "It will ask for prices without bargaining."
+  ].filter(Boolean).join(" · ");
+  $("questions").replaceChildren();
+  checks.clear();
+  for (const ask of plan.asks) {
+    const item = element("div",null,"question");
+    if (ask.optional && !preview) {
+      const check = element("input");
+      check.type = "checkbox";
+      check.checked = true;
+      checks.set(ask.label,check);
+      const label = element("label");
+      label.append(check,ask.label);
+      item.append(label);
+    } else item.append(element("strong",ask.label));
+    item.append(element("p"));
+    $("questions").append(item);
+  }
+  $("wording").value = "en-IN";
+  showWording();
+  $("sharing").hidden = !plan.shares || preview;
+  $("share").hidden = preview;
+  $("share").checked = Boolean(plan.shares);
+  $("shares").textContent = plan.shares ? (preview ? "Shared with the places · " : "") + plan.shares :
+    "It will share nothing about you.";
+  $("omitted").replaceChildren(...plan.left_out.map(item => element("p",item.label + " · " + item.why)));
+  $("link").hidden = preview || !$("answerIn").value;
+  $("link").href = "/answer/" + pathId(id);
+  $("start").textContent = "Call " + places.length + " practice places";
+  show("plan");
+  $("title").focus();
+}
+$("wording").onchange = showWording;
+$("edit").onclick = () => {
+  show("home");
+  (hunt === recording ? $("preview") : $("request")).focus();
+};
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  stopSpeaking();
+  notice("");
+  const request = $("request").value.trim();
+  if (!request) return notice("Tell us what you need.");
+  $("review").disabled = true;
+  $("request").readOnly = true;
+  try {
+    hunt = await api("/api/hunts",{request,answer_in:$("answerIn").value || null});
+    reviewPlan();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    $("review").disabled = false;
+    $("request").readOnly = false;
+  }
+};
+
+const cards = new Map();
+const audio = new Audio();
+let proofEnd, proof, listening, queue = [], paused = false, speed = 1, replay = false;
+let timer, socket, finished, elapsed, lastTick, pending;
+function silence() {
+  if (proof) {
+    proof.textContent = "Play";
+    proof.setAttribute("aria-label",proof.dataset.label);
+    proof = null;
+  }
+  queue = [];
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+}
+function playNext() {
+  if (paused || !queue.length || audio.hasAttribute("src")) return;
+  audio.src = queue.shift();
+  audio.playbackRate = speed;
+  audio.play().catch(error => {
+    if (error.name !== "AbortError") notice("Couldn’t play that sound.");
+  });
+}
+audio.ontimeupdate = () => {
+  if (proof && audio.currentTime >= proofEnd) silence();
+};
+audio.onended = () => {
+  if (proof) return silence();
+  audio.removeAttribute("src");
+  playNext();
+  if (finished && !queue.length && !audio.hasAttribute("src")) $("mute").hidden = true;
+};
+audio.onerror = () => {
+  notice("Couldn’t play that sound.");
+  audio.onended();
+};
+function listen(id) {
+  silence();
+  listening = id;
+  for (const [place,card] of cards) {
+    card.listen.setAttribute("aria-pressed",String(place === id));
+  }
+  $("mute").setAttribute("aria-pressed",String(id == null));
+  $("mute").textContent = id == null ? "Unmute" : "Mute";
+  if (finished) $("mute").hidden = true;
+}
+$("mute").onclick = () => listen(listening == null ? hunt.places[0].id : null);
+
+function price(node, data) {
+  node.textContent = data.amount_text || "—";
+  if (data.first_text && data.first_text !== data.amount_text) {
+    node.append(element("s",data.first_text));
+  }
+}
+function makeCard(place) {
+  const box = element("article",null,"card call");
+  const state = element("span","Waiting","small");
+  const button = element("button","Listen");
+  button.setAttribute("aria-label","Listen to " + place.name);
+  button.onclick = () => listen(place.id);
+  const controls = element("div",null,"row");
+  controls.append(state,button);
+  const amount = element("p","—","price");
+  const covers = element("p",null,"small");
+  const extra = element("p",null,"extra");
+  const talk = element("div",null,"talk");
+  talk.tabIndex = 0;
+  talk.setAttribute("aria-label",place.name + " transcript");
+  box.append(element("h3",place.name),element("p",languages[place.lang],"small"),
+    controls,amount,covers,extra,talk);
+  $("calls").append(box);
+  cards.set(place.id,{lang:place.lang,box,state,listen:button,amount,covers,extra,talk,lines:new Map()});
+}
+function translate(line,english) {
+  if (!line || !english) return;
+  $("translation").hidden = false;
+  line.translation.textContent = english;
+}
+function caption(card,event) {
+  const {talk} = card;
+  const follow = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 30;
+  if (event.type === "partial") {
+    if (!card.partial) {
+      card.partial = element("p",null,"small");
+      talk.append(card.partial);
+    }
+    card.partial.textContent = event.text;
+  } else if (event.type === "gloss") {
+    translate(card.lines.get(event.n),event.en);
+  } else {
+    if (event.who === "them") {
+      card.partial?.remove();
+      card.partial = null;
+    }
+    const line = element("p",null,event.who);
+    const words = element("span",event.text);
+    words.lang = card.lang;
+    const translation = element("span",null,"small");
+    translation.lang = "en-IN";
+    line.append(element("strong",event.who === "us" ? "AI" : "Place","small"),words,translation);
+    card.lines.set(event.n,{translation});
+    translate(card.lines.get(event.n),event.en);
+    if (event.rival) {
+      line.append(element("span",event.rival.name + " · " + event.rival.amount_text,"rival"));
+    }
+    talk.append(line);
+  }
+  if (follow) talk.scrollTop = talk.scrollHeight;
+}
+
+function compare(row, winner) {
+  const box = element("article",null,"card");
+  box.classList.toggle("chosen",row.place.id === winner);
+  const badge = row.available === false ? row.outcome :
+    row.firm && row.trust?.verdict === "supported" ? "Said yes" :
+    row.clear && !row.firm ? "Not promised" : row.outcome;
+  const amount = element("p",null,"price");
+  price(amount,row);
+  box.append(element("h3",row.place.name),element("p",badge,"badge"),amount,
+    element("p",row.covers_text),element("p",row.other_charges,"extra"));
+  const answers = row.answers || {};
+  const labels = new Set([...hunt.plan.asks.map(ask => ask.label), ...Object.keys(answers)]);
+  const details = element("dl");
+  for (const label of labels) {
+    if (Object.hasOwn(answers,label)) details.append(element("dt",label),element("dd",answers[label]));
+  }
+  box.append(details);
+  if (row.quote) {
+    const play = element("button","Play");
+    play.setAttribute("aria-label","Play " + row.place.name);
+    play.dataset.label = play.getAttribute("aria-label");
+    play.onclick = () => {
+      const stopping = proof === play;
+      silence();
+      if (stopping) return;
+      proof = play;
+      play.textContent = "Stop";
+      play.setAttribute("aria-label","Stop " + row.place.name);
+      const start = Math.max(0,(row.trust?.start ?? 0) - 0.5);
+      proofEnd = row.trust?.end == null ? Infinity : row.trust.end + 1;
+      const end = row.trust?.end == null ? "" : "," + (row.trust.end + 1);
+      audio.src = row.quote.clip + "#t=" + start + end;
+      audio.playbackRate = 1;
+      audio.play().catch(error => {
+        if (error.name !== "AbortError") notice("Couldn’t play that quote.");
+      });
+    };
+    box.append(element("blockquote",row.quote.said),play);
+  }
+  return box;
+}
+function finish(event) {
+  finished = true;
+  clearInterval(timer);
+  $("playback").hidden = $("task").hidden = true;
+  $("mute").hidden = !audio.hasAttribute("src");
+  $("status").textContent = "";
+  $("headline").textContent = event.answer.title;
+  $("detail").textContent = event.answer.detail;
+  const winner = event.answer.place?.id ?? event.answer.place;
+  $("comparison").replaceChildren(...event.results.map(row => compare(row,winner)));
+  $("result").hidden = false;
+  for (const card of cards.values()) card.listen.hidden = true;
+  $("headline").focus();
+  window.scrollTo(0,0);
+}
+function timeline(event) {
+  if (finished) return;
+  if (event.type === "done") return finish(event);
+  const card = cards.get(event.place);
+  if (!card) return;
+  switch (event.type) {
+    case "state":
+      card.state.textContent = {ringing:"Ringing",live:"On the phone",ended:event.outcome || "Ended"}[event.state];
+      card.box.classList.toggle("live",event.state === "live");
+      if (event.state === "ended") card.partial?.remove();
+      break;
+    case "facts":
+      price(card.amount,event);
+      card.covers.textContent = event.covers_text || "";
+      card.extra.textContent = event.other_charges || "";
+      break;
+    case "line":
+    case "partial":
+    case "gloss":
+      caption(card,event);
+      break;
+    case "sound":
+      if (event.place === listening) {
+        queue.push(event.url);
+        playNext();
+      }
+      break;
   }
 }
 
-function showResult(e) {
-  const box = $("result"), good = e.results.filter((r) => r.clear), best = good[0];
-  box.replaceChildren(); box.hidden = false;
-  if (!best) { box.append(el("h2", "", "No one gave a clear price this time.")); return; }
-  cards[best.owner.id]?.card.classList.add("best");
-  const cut = best.first_monthly - best.monthly;
-  box.append(el("h2", "", `${best.owner.name}: ${money(best.monthly)} a month${best.with_food ? " with food" : ""}${cut > 0 ? `, down from ${money(best.first_monthly)}` : ""}`));
-  const table = el("table"), head = el("tr"), wrap = el("div", "scroll");
-  ["Owner", "Per month", "Is it fixed?", "Deposit", "Electricity", "Night timing", "In their words"].forEach((t) => head.append(el("th", "", t)));
-  table.append(head);
-  for (const r of e.results) {
-    const tr = el("tr"), f = r.facts, name = el("td", "", r.owner.name);
-    for (const [k, v] of Object.entries(f.extra)) name.append(el("div", "what", `${k}: ${v}`));
-    const fixed = el("td"); fixed.append(el("span", r.firm ? "ok" : "no", r.clear ? (r.firm ? "Said yes" : "Not promised") : r.outcome));
-    if (r.clear && !r.fits_budget) fixed.append(el("div", "what", "over your budget"));
-    const cost = el("td", "money", r.clear ? money(r.monthly) : "–");
-    if (f.other_charges && f.other_charges.toLowerCase() !== "none") cost.append(el("div", "extra", `plus ${f.other_charges}`));
-    else if (r.clear && !f.other_charges) cost.append(el("div", "what", "other charges not known"));
-    const say = el("td");
-    if (r.quote) { const b = el("button", "small", "Play"); b.setAttribute("aria-label", `Hear ${r.owner.name} say the price`); b.onclick = () => play(`/clips/${hunt.id}/${r.quote.clip}`); say.append(b, el("div", "what", r.quote.answering ? `“${r.quote.said}”, to: ${r.quote.answering}` : r.quote.said)); }
-    tr.append(name, cost, fixed, el("td", "", f.deposit ? money(f.deposit) : "–"),
-      el("td", "", { included: "Included", extra: "Separate" }[f.electricity] || "–"), el("td", "", f.curfew || "–"), say);
-    table.append(tr);
-  }
-  wrap.append(table);
-  box.append(wrap, el("p", "note", "Nothing is booked. Visit first, then talk to the owner yourself. These are practice owners, not real PGs."));
-  box.scrollIntoView({ behavior: "smooth", block: "start" });
+function begin(data,isReplay) {
+  hunt = data;
+  replay = isReplay;
+  finished = paused = false;
+  speed = 1;
+  cards.clear();
+  $("calls").replaceChildren();
+  $("result").hidden = $("translation").hidden = true;
+  $("task").hidden = $("mute").hidden = false;
+  $("playback").hidden = !replay;
+  $("speed").textContent = "1x";
+  $("pause").textContent = "Pause";
+  $("task").textContent = hunt.plan.title;
+  $("status").textContent = replay ? "Recorded " + data.recorded : "Live practice calls";
+  for (const place of hunt.places) makeCard(place);
+  listen(hunt.places[0]?.id);
+  show("run");
+  $("task").focus();
+  window.scrollTo(0,0);
 }
+function advance() {
+  const now = performance.now();
+  elapsed += (now - lastTick) * speed / 1000;
+  lastTick = now;
+  while (pending.length && pending[0].at <= elapsed) timeline(pending.shift());
+}
+$("watch").onclick = () => {
+  begin(recording,true);
+  pending = recording.events.slice();
+  elapsed = 0;
+  lastTick = performance.now();
+  timer = setInterval(advance,40);
+  advance();
+};
+$("pause").onclick = () => {
+  paused = !paused;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  if (paused) {
+    clearInterval(timer);
+    audio.pause();
+  } else {
+    lastTick = performance.now();
+    timer = setInterval(advance,40);
+    if (audio.hasAttribute("src")) audio.play().catch(() => notice("Couldn’t resume sound."));
+    else playNext();
+  }
+};
+$("speed").onclick = () => {
+  if (!paused) advance();
+  speed = speed === 1 ? 2 : 1;
+  $("speed").textContent = speed + "x";
+  audio.playbackRate = speed;
+};
+$("skip").onclick = () => {
+  listen(null);
+  for (const event of pending) timeline(event);
+  pending = [];
+};
+$("start").onclick = async () => {
+  $("start").disabled = $("edit").disabled = true;
+  const leave_out = [...checks.keys()].filter(label => !checks.get(label).checked);
+  const share = $("share").checked;
+  const path = pathId(hunt.id);
+  const connection = socket = ws("/ws/hunt/" + path);
+  try {
+    await new Promise((resolve,reject) => {
+      connection.onopen = resolve;
+      connection.onclose = () => reject(new Error("Couldn’t connect to the calls."));
+    });
+    begin(hunt,false);
+    connection.onmessage = event => timeline(JSON.parse(event.data));
+    connection.onclose = () => {
+      if (socket === connection && !finished) notice("The calls disconnected before the answer came back.");
+    };
+    await api("/api/hunts/" + path + "/start",{leave_out,share});
+  } catch (error) {
+    socket = null;
+    connection.close();
+    show("plan");
+    notice(error.message);
+  } finally {
+    $("start").disabled = $("edit").disabled = false;
+  }
+};
+$("back").onclick = () => {
+  clearInterval(timer);
+  silence();
+  const connection = socket;
+  socket = null;
+  connection?.close();
+  show("home");
+  $("examples").querySelector('[aria-pressed="true"]')?.focus();
+};
 </script>
 </body>
 </html>
