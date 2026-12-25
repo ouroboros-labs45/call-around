@@ -32,7 +32,7 @@ class Fake:
 
     def __init__(self, *notes, firm=0.95):
         self.notes, self.firm, self.mood = list(notes), firm, None
-        self.told = self.fits = 1.0
+        self.told = self.all_in = self.fits = self.asks = 1.0
 
     async def chat(self, messages, schema, **_):
         note = dict.fromkeys(schema["required"])
@@ -49,7 +49,9 @@ class Fake:
         if "said" in questions:       # the last check on an agreed price
             return {"said": {"probabilities": {"yes": self.firm, "no": 0, "hedged": 1 - self.firm}}}
         if "answer" in questions:     # is our answer in the facts?
-            return {k: {"probabilities": {"stated": self.told, "gives_it": self.fits}} for k in questions}
+            return {k: {"probabilities": {"stated": self.told, "all_in": self.all_in, "gives_it": self.fits}} for k in questions}
+        if "who" in questions:        # did they really ask who is calling?
+            return {"who": {"probabilities": {"asks": self.asks}}}
         if self.mood:
             return {"price": {"probabilities": {self.mood: 1.0}}}
         return {"price": {"probabilities": {"firm": self.firm, "vague": 1 - self.firm, "refused": 0}}}
@@ -472,3 +474,75 @@ def test_last_words_are_not_lost_when_the_first_part_is_written_down_late():
 
     line = PracticeLine(Hunting(None), PG.places[0])
     assert asyncio.run(line._transcribe(Late(), loud * 10, PG.places[0].place)) == "8000 only for students"
+
+
+# ---- the line that says it is an AI, only when asked ----
+
+@pytest.mark.parametrize("words, note", [("No, 5900 is fixed", dict(asks_who_is_calling=True)), ("Nothing else, just the deposit", dict(asks_about_recording=True)),
+                                         ("Which company is your AC?", dict(asked_us_something=True, our_answer="I am an AI assistant.", our_answer_in_english="I am an AI assistant."))])
+def test_the_ai_line_is_not_said_when_nobody_asked(words, note):
+    c = call(dict(available="yes"), note)
+    c.client.asks = 0.05
+    hear(c, "Yes")
+    assert "AI" not in hear(c, words).text
+
+
+def test_if_that_cannot_be_checked_it_says_what_it_is():
+    c = call(dict(available="yes", asks_who_is_calling=True))
+    real = c.client.decide
+
+    async def decide(state, questions):
+        if "who" in questions:
+            raise RuntimeError("no answer")
+        return await real(state, questions)
+    c.client.decide = decide
+    assert "AI" in hear(c, "And you would be?").text
+
+
+def test_an_answer_with_an_extra_promise_is_not_said():
+    note = dict(available="yes", asked_us_something=True, our_answer="They will bring it today.", our_answer_in_english="They will bring it today.")
+    c = call(note)
+    c.client.all_in = 0.1
+    assert "bring" not in hear(c, "When should we come?").text
+    c = call(note, dict(our_answer="Today.", our_answer_in_english="Today."))
+    holds = iter((0.1, 1.0))
+    real = c.client.decide
+
+    async def decide(state, questions):
+        if "answer" in questions:
+            c.client.all_in = next(holds)
+        return await real(state, questions)
+    c.client.decide = decide
+    assert hear(c, "When should we come?").text.startswith("Today."), "a second look at only the facts finds it"
+
+
+def test_a_question_in_place_of_a_yes_gets_an_answer_and_the_price_is_asked_once_more():
+    c = call(dict(available="yes", price=7000, item_1="included", other_charges="none"), dict(asks_who_is_calling=True), bargain=False, questions=[])
+    assert "7,000" in hear(c, "Yes, 7000 with food, nothing else").text
+    c.client.firm = 0.1
+    say = hear(c, "Where are you calling from, a robot?")
+    assert "AI" in say.text and "7,000" in say.text and not say.done
+    c.client.firm = 0.95
+    assert hear(c, "Yes, 7000 is fixed").done and c.outcome == "price agreed"
+
+
+def test_the_price_is_not_read_back_for_ever():
+    c = call(dict(available="yes", price=7000, item_1="included", other_charges="none"), bargain=False, questions=[], firm=0.1)
+    hear(c, "Yes, 7000 with food, nothing else")
+    assert not hear(c, "Who is this?").done
+    assert hear(c, "Who is this?").done and c.outcome == "price not fixed"
+
+
+@pytest.mark.parametrize("words, note", [("Nothing else, just a 4500 security deposit", dict(other_charges="security deposit 4500", answer_1="4500")), ("Nothing else, deposit 4500", dict(answer_1="4500"))])
+def test_a_deposit_that_is_its_own_question_is_not_a_charge(words, note):
+    c = call(dict(available="yes", price=7000, item_1="included"), note, bargain=False, questions=PLAIN.questions[:1])
+    hear(c, "Yes, 7000 with food")
+    assert c._open_line()["move"] == "charges"
+    say = hear(c, words)
+    assert c.facts.charges == [] and c.facts.answers == {"Deposit": "4500"} and "extra" not in say.text
+
+
+def test_nobody_is_asked_to_drop_a_deposit():
+    c = call(dict(available="yes", price=7000, item_1="included", other_charges="security deposit 4500"), {}, {}, {}, questions=[])
+    said = [hear(c, w).move for w in ("7000 with food, and a 4500 security deposit", "No, fixed", "No, fixed")]
+    assert "waive" not in said and c.facts.charges
