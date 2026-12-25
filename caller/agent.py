@@ -144,6 +144,7 @@ OTHER_DAY = re.compile(r"\btomorrow\b|day after|next week|\bkal\b|(?<!\w)कल(
 TODAY = re.compile(r"\btoday\b|\btonight\b|\baaj\b|आज|ఈరోజు|ఈ రోజు|ఇవాళ|ఇవ్వాళ", re.I)
 AFTER_LOOKING = re.compile(r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
                            r"देख(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి\b|చూశాక|చూస్తే|చెక్ చేస", re.I)
+NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|more|additional) (?:charge|cost|fee)|that's all)|और कुछ नहीं|कुछ और नहीं|कोई (?:और|एक्स्ट्रा) (?:चार्ज )?नहीं|ఇంకేమీ లే|ఇంకేం లే|వేరే ఛార్జీ\w* (?:ఏమీ )?లే", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
 
@@ -162,6 +163,7 @@ class Call:
         self.asked: dict[str, int] = {}
         self.bargained: list[str] = []
         self.last_amount: int | None = None
+        self.offered_at: int | None = None      # what they asked when we last bargained
         self.heard_numbers: set[int] = set()
         self.dropped: list[str] = []      # things the model noted that the words did not support
         self.asked_for_booking = False
@@ -333,7 +335,7 @@ class Call:
         self._note_available(heard, words)
         charges = heard["other_charges"]
         if charges and numbers(charges) <= numbers(words) and percents(charges) <= percents(words):
-            if charges.lower() != "none" or move == "charges" or f.other_charges is None:
+            if charges.lower() != "none" or move == "charges" or NOTHING_ELSE.search(words):   # silence about charges is not "none"
                 f.other_charges = charges
         elif charges:
             self.dropped.append(f"other_charges={charges}")
@@ -355,9 +357,14 @@ class Call:
             if not self.price_after_looking:
                 self.dropped.append(f"price={price} (only after a look)")
             price = total = None
+        elif price is not None and self.has_extras and price == self.amount != f.price:
+            price = None                        # they repeated the whole amount: nothing new
         elif price is not None and self._is_all_in(price, items, words):
             total, price = price, None
 
+        costs = sum(cost for state, cost in items.values() if state == "extra" and cost)
+        if price and costs and price - costs in numbers(words):
+            price -= costs                      # "2000 in total: 1800 for the repair and 200 for the gas"
         named_price = False
         if total is not None and total != self.amount:
             if self._supported(total, words, self.amount):
@@ -539,17 +546,19 @@ class Call:
     def _bargain(self, prefix: tuple[str, str]) -> Say | None:
         if len(self.bargained) >= 2 or self.asked.get("confirm"):
             return None
+        stuck = "rival" in self.bargained and self.amount == self.offered_at     # they just said no to a named amount
         rival = self.board.rival_below(self.place.id, self.amount, self.covers)
         if rival and "rival" not in self.bargained:
             move, amount = "rival", rival.amount
-        elif self.brief.budget and self.amount > self.brief.budget and self.covers_all and "budget" not in self.bargained:
+        elif self.brief.budget and self.amount > self.brief.budget and self.covers_all and "budget" not in self.bargained and not stuck:
             move, amount = "budget", self.brief.budget
         elif not self.bargained:
             move, amount = "best", None
         else:
             return None
         self.bargained.append(move)
-        if self.has_extras and self.covers and amount:
+        fresh, self.offered_at = self.amount != self.offered_at, self.amount
+        if self.has_extras and self.covers and amount and fresh:
             ours = [self._words(lang, "your_total", self.amount, self.covers) for lang in (self.place.lang, "en-IN")]
             prefix = tuple(f"{p} {o}".strip() for p, o in zip(prefix, ours))
         say = self._say(move, amount=amount, prefix=prefix, rival=rival if move == "rival" else None)

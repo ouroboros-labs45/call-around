@@ -79,4 +79,4 @@ PG = Example(
                       "When asked to confirm a price, avoid committing: say come and see the room first, then we will talk.", item_names=_PG_ITEMS),
     ])
 
-EXAMPLES = [AC, PG]       # the order on the page
+EXAMPLES = [PG, AC]       # the order on the page

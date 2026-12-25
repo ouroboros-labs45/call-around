@@ -48,7 +48,7 @@ def rival(monthly=7000, firm=True, food=True, owner="b"):
 
 
 ALL = dict(answer_1="5000", other_charges="none", answer_2="included", answer_3="10 pm")
-KNOWN = "Yes. 9000 with food, deposit 5000, electricity included, back by 10 pm"
+KNOWN = "Yes. 9000 with food, deposit 5000, electricity included, back by 10 pm, nothing else"
 
 
 def test_numbers_in_every_script():
@@ -182,21 +182,21 @@ EXTRA = dict(price=7000, item_1="extra", item_1_cost=2500, **ALL)
 
 def test_one_number_against_an_all_in_price_is_all_in():
     c = call(EXTRA, dict(price=8200))
-    assert hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm").move == "budget"
+    assert hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm, nothing else").move == "budget"
     hear(c, "Not that low. Give 8200.")
     assert c.amount == 8200 and c.facts.covers["food"].state == "included"
 
 
 def test_a_cut_in_the_rent_alone_keeps_food_on_top():
     c = call(EXTRA, dict(price=6500))
-    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
+    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm, nothing else")
     say = hear(c, "I can do 6500")
     assert c.amount == 9000 and say.move == "confirm" and "9,000" in say.text
 
 
 def test_a_correction_is_read_back_again():
     c = call(EXTRA, dict(price=6500), dict(price=6500))
-    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
+    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm, nothing else")
     hear(c, "I can do 6500")
     c.client.firm = 0.1
     say = hear(c, "No, 6500 with food")
@@ -261,7 +261,7 @@ def test_other_talk_does_not_undo_a_price():
 
 def test_room_alone_is_not_read_as_all_in():
     c = call(EXTRA, dict(price=6500, item_1="extra"))
-    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
+    hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm, nothing else")
     hear(c, "6500 for the room, food is extra")
     assert c.amount == 9000
 

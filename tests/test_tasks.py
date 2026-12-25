@@ -95,7 +95,7 @@ def test_late_we_cannot_come_ends_the_price_too():
 
 def test_no_to_a_lower_price_is_not_not_available():
     c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(available="no"))
-    assert hear(c, "Yes 2300 all included, 6 pm, 30 days").move == "best"
+    assert hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days").move == "best"
     assert hear(c, "Can't do less").move == "confirm" and c.facts.available
 
 
@@ -103,19 +103,19 @@ def test_no_to_a_lower_price_is_not_not_available():
 
 def test_a_rival_must_cover_the_same_things():
     start = dict(available="yes", price=2600, **BOTH, **REST)
-    assert hear(ac(start, board=Board([rival()])), "2600 all included, 6 pm, 30 days").move == "rival"
+    assert hear(ac(start, board=Board([rival()])), "2600 all included, nothing else, 6 pm, 30 days").move == "rival"
     for bad in (rival(covers=("gas",)), rival(covers=()), rival(firm=False), rival(place="a"), rival(2700)):
-        assert hear(ac(start, board=Board([bad])), "2600 all included, 6 pm, 30 days").move == "budget"
+        assert hear(ac(start, board=Board([bad])), "2600 all included, nothing else, 6 pm, 30 days").move == "budget"
 
 
 def test_no_bargaining_when_the_task_has_none():
     c = ac(dict(available="yes", price=2600, **BOTH, **REST), board=Board([rival()]), bargain=False)
-    assert hear(c, "2600 all included, 6 pm, 30 days").move == "confirm"
+    assert hear(c, "2600 all included, nothing else, 6 pm, 30 days").move == "confirm"
 
 
 def test_no_budget_is_fine():
     c = ac(dict(available="yes", price=2600, **BOTH, **REST), budget=None)
-    assert hear(c, "2600 all included, 6 pm, 30 days").move == "best"
+    assert hear(c, "2600 all included, nothing else, 6 pm, 30 days").move == "best"
 
 
 def test_percent_extra_is_worked_out_and_follows_the_price():
@@ -151,7 +151,7 @@ def test_an_answer_with_a_number_nobody_said_is_dropped():
 def test_the_final_check_can_undo_a_yes_but_not_make_one():
     def ending(yes):
         c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(), dict())
-        hear(c, "Yes 2300 all included, 6 pm, 30 days")
+        hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days")
         hear(c, "No less")
         c.client.decide_said, real = yes, c.client.decide
 
@@ -210,7 +210,7 @@ def test_a_new_task_works_end_to_end():
     assert not left_out and brief.budget == 1500 and brief.questions[0].ask["en-IN"] == "Can it be eggless?"
     c = Call(Fake(dict(available="yes", price=1400, item_1="included", other_charges="none", answer_1="yes")), brief, Place("a", "A", "te-IN"), Board())
     assert "చాక్లెట్ కేక్" in c.start().text
-    assert hear(c, "అవును, 1400, డెలివరీ కలిపి").move == "best"
+    assert hear(c, "అవును, 1400, డెలివరీ కలిపి, ఇంకేమీ లేదు").move == "best"
 
 
 @pytest.mark.parametrize("bad", [
@@ -285,7 +285,7 @@ def test_a_hidden_extra_cannot_win_and_a_promise_beats_a_maybe():
 
 def test_the_best_moment_has_both_recordings():
     c = ac(dict(available="yes", price=2600, **BOTH, **REST), dict(price=2200), dict(), board=Board([rival()]))
-    asyncio.run(c.hear("2600 all included, 6 pm, 30 days", "a1.wav"))
+    asyncio.run(c.hear("2600 all included, nothing else, 6 pm, 30 days", "a1.wav"))
     asyncio.run(c.hear("OK, 2200", "a2.wav"))
     asyncio.run(c.hear("Yes", "a3.wav"))
     m = best_moment(c.brief, [c])
@@ -333,3 +333,26 @@ def test_the_user_can_take_a_question_and_the_sharing_out(monkeypatch):
         web.post(f"/api/hunts/{made['id']}/start", json=dict(leave_out=["Deposit"], share=False))
         brief = server.hunts[made["id"]].brief
         assert brief.about == "" and [q.label for q in brief.questions] == ["Electricity", "Night timing"] and len(PG.brief.questions) == 3
+
+
+# ---- found in the first paid text run, 25 December ----
+
+def test_none_before_we_asked_about_other_charges_is_ignored():
+    c = ac(dict(available="yes", price=2300, other_charges="none", **BOTH))
+    assert hear(c, "Yes, 2300 all included").move == "charges"
+
+
+def test_repeating_the_whole_amount_adds_nothing():
+    c = ac(dict(available="yes", price=2500, item_1="included", item_2="extra", item_2_cost=200, **REST), dict(price=2700), dict(price=2700), board=Board([rival(2600)]))
+    c.facts.other_charges = "none"
+    assert hear(c, "2500, gas extra 200, visit included, 6 pm, 30 days").move == "rival"
+    say = hear(c, "No, not below 2700")
+    assert c.amount == 2700 and say.move == "confirm", "no second push after a plain no"
+    hear(c, "Yes, 2700 in total")
+    assert c.amount == 2700 and c.outcome == "price agreed"
+
+
+def test_a_total_with_its_parts_is_not_added_twice():
+    c = ac(dict(available="yes", price=2000, item_2="extra", item_2_cost=200))
+    hear(c, "Total will be 2000. 1800 for repair and 200 for gas refill")
+    assert (c.facts.price, c.amount) == (1800, 2000)
