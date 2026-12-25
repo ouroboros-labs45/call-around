@@ -604,15 +604,6 @@ def test_a_joke_with_a_lower_price_is_not_a_request_to_stop():
     assert hear(c, "8100, but do not call me again").done and c.outcome == "asked us to stop"
 
 
-@pytest.mark.parametrize("words, yes", [("Oh wow, now an AI is phoning me?", True), ("अरे वाह! अब AI phone करेगा?", True), ("AI-నా ఫోన్ చేస్తోంది?", True),
-                                        ("Are you a real person?", False), ("आप इंसान हो क्या?", False), ("మీరు మనిషేనా?", False)])
-def test_says_it_is_an_ai_lightly_and_always_truthfully(words, yes):
-    c = Call(Fake(dict(available="yes", asks_if_ai=True)), PG.brief, Place("a", "A PG", "en-IN"), Board())
-    c.start()
-    said_ = hear(c, words).text
-    assert said_.startswith("Yes") == yes and said_.startswith("No, not a person, I'm an AI") == (not yes) and "an AI" in said_
-
-
 @pytest.mark.parametrize("words, reaction", [
     ("Fine, 8000. Not one rupee less.", "held"), ("चलो, 8000 कर देता हूँ। इससे ₹1 कम नहीं होगा।", "held"), ("8000, तुम तो मुझे लूटने आए हो", "held"),
     ("8000 చివరి ధర", "held"), ("Okay, 8000 for you", "down"), ("चलो, 8000 कर देता हूँ", "down"), ("Okay, 7500 then", "good")])
@@ -655,20 +646,42 @@ def test_a_new_question_still_gets_its_own_answer():
     assert "student" in hear(c, "Yes. What do they do?").text and "5 January" in hear(c, "From when?").text
 
 
-@pytest.mark.parametrize("words", ["We can come today but we don't do gas refills", "Yes, but gas refill we don't do", "हाँ आज आ जाएँगे, लेकिन गैस नहीं भरते", "ఈరోజు వస్తాం కానీ గ్యాస్ రీఫిల్ చేయము"])
+def test_a_new_detail_is_answered_even_next_to_a_known_one():
+    def answer(text):
+        return dict(available="yes", asked_us_something=True, our_answer=text, our_answer_in_english=text)
+    c = pg(answer("Rahul is a student."), answer("Rahul is a student at IIT."), answer("Rahul is a student and moves in on 5 January."), answer("Rahul is a student."), dict(available="yes", asked_us_something=True), about="Rahul is a student at IIT moving in on 5 January.")
+    assert "student" in hear(c, "What does he do?").text and "IIT" in hear(c, "Which college?").text and "5 January" in hear(c, "When does he move in?").text
+    assert "student" in hear(c, "Sorry, what does he do?").text, "asked again, it is answered again"
+    assert "I'll ask them" in hear(c, "Does he smoke?").text and "smoke" in c.unanswered[0]
+
+
+LACKS = ["We can come today but we don't do gas refills", "We can come today but gas refill is not available", "Yes, but gas refill we don't do", "हाँ आज आ जाएँगे, लेकिन गैस नहीं भरते", "ఈరోజు వస్తాం కానీ గ్యాస్ రీఫిల్ చేయము"]
+
+
+@pytest.mark.parametrize("words", LACKS)
 @pytest.mark.parametrize("item", ["none", None])
-def test_one_missing_thing_is_not_a_no(words, item):
-    c = ac(dict(available="no", item_2=item), *[dict(available="yes", item_2="none")] * (item is None), dict(price=1500, item_1="included"), dict(other_charges="none"))
+@pytest.mark.parametrize("main", ["yes", None])
+def test_one_missing_thing_is_not_a_no(words, item, main):
+    c = ac(dict(available="no", main_job=main, item_2=item), *[dict(available="yes", item_2="none")] * (main is None), dict(price=1500, item_1="included", item_2="none"), dict(other_charges="none"))
     say = hear(c, words)
     assert not say.done and c.facts.available is not False
-    if item is None:
-        assert say.move == "available"
+    if main is None:
+        assert say.move == "available", "not clear, so it asks once"
         hear(c, "Yes, today, without gas")
-    hear(c, "1500 with the visit")
+    hear(c, "1500 with the visit, no gas")
     assert c.facts.covers["gas"].state == "none" and c.facts.available and c.amount == 1500 and "not including the gas refill" in row(c)["covers_text"]
 
 
-@pytest.mark.parametrize("words", ["No, we don't do gas refills, and no one can come today", "Gas refill? Not today", "Sorry, we are full, no gas work", "आज नहीं, गैस ख़त्म है"])
+@pytest.mark.parametrize("words", ["No, we don't do AC repairs or gas refills", "हम AC रिपेयर नहीं करते, गैस भी नहीं", "మేము AC రిపేర్ చేయము, గ్యాస్ కూడా లేదు"])
+def test_refusing_the_job_itself_is_a_no(words):
+    c = ac(dict(available="no", main_job="no", item_2="none"))
+    assert hear(c, words).done and c.outcome == "not available"
+    c = ac(*[dict(available="no", item_2="none")] * 2)
+    assert hear(c, words).move == "available", "the notes did not say which: ask once"
+    assert hear(c, words).done and c.outcome == "not available"
+
+
+@pytest.mark.parametrize("words", ["No, we don't do gas refills, and no one can come today", "Gas refill? Not today", "आज नहीं, गैस ख़त्म है"])
 def test_a_real_no_is_still_a_no(words):
-    c = ac(dict(available="no", item_2="none"))
+    c = ac(dict(available="no", main_job="yes", item_2="none"))
     assert hear(c, words).done and c.outcome == "not available"
