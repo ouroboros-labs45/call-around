@@ -1,0 +1,124 @@
+"""The one honest answer: which place came out best, in sentences made only from what was heard."""
+import re
+
+from .agent import Brief, Call
+from .lines import covers_text, price_text
+from .money import numbers, rupees
+
+
+def money(brief: Brief, amount: int | None) -> str | None:
+    return price_text("en-IN", amount, brief.per) if amount is not None else None
+
+
+def covered(brief: Brief, covers) -> str:
+    say = [(i.id in covers, i.say["en-IN"]) for i in brief.must_include]
+    return covers_text("en-IN", [s for inside, s in say if inside], [s for inside, s in say if not inside])
+
+
+def named_extras(facts: dict) -> int:
+    """Other charges they put a number on. Counted when comparing, so a low price with a big extra cannot win by hiding it."""
+    return sum(n for n in numbers(facts["other_charges"] or "") if n >= 50)
+
+
+def shown_answers(brief: Brief, answers: dict) -> dict:
+    """'5000' for a deposit is shown as '₹5,000'."""
+    amounts = {q.label for q in brief.questions if q.kind == "amount"}
+    return {k: f"₹{rupees(int(v))}" if k in amounts and v.isdigit() else v for k, v in answers.items()}
+
+
+def shown_charges(text: str | None) -> str | None:
+    """'maintenance 300' is shown as 'maintenance ₹300'."""
+    return text and re.sub(r"(?<![₹\d.,])(\d{2,6})(?![\d,.]*\d|\s*(?:%|per ?cent|days?|km|hours?|floors?))", lambda m: f"₹{rupees(int(m[1]))}", re.sub(r"(?i)\b(?:rs\.?|rupees)\s*(?=\d)", "", text))
+
+
+def last_reply(history: list[dict]) -> dict | None:
+    """The final price as we read it back, and what they said to that."""
+    for i in range(len(history) - 2, -1, -1):
+        if history[i].get("move") == "confirm" and history[i + 1]["who"] == "them":
+            asked, reply = history[i], history[i + 1]
+            said = asked.get("en") or asked["text"]
+            return dict(asked=said[max(0, said.find("So that's")):],      # without an answer we gave first
+                         said=reply["text"], en=reply.get("en"), clip=reply.get("clip"))
+    return None
+
+
+def row(call: Call) -> dict:
+    s, b = call.summary(), call.brief
+    f, amount = s["facts"], s["amount"]
+    clear = s["clear"] and f["available"] is True and b.ask_price
+    return dict(place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
+                amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
+                came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
+                covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
+                fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= b.budget),
+                to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"]) if clear else None)
+
+
+def rank(r: dict) -> tuple:
+    """Best first: a clear price for everything asked, that they said yes to, then the lowest once named extras are added.
+    At the same price, a place with nothing else to pay comes first."""
+    return (r["available"] is not True, not r["clear"], not r["covers_all"], not r["firm"], r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
+
+
+def _names(rows: list[dict]) -> str:
+    names = [r["place"]["name"] for r in rows]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def answer(brief: Brief, rows: list[dict]) -> dict:
+    """title and detail for the top of the page. rows must be ranked."""
+    can, total = [r for r in rows if r["available"]], len(rows)
+    clear = [r for r in can if r["clear"]]
+    if not can:
+        later = [f"{r['place']['name']} offered {r['instead']}." for r in rows if r["instead"]]
+        heard = [r for r in rows if r["available"] is False]
+        title = "None of them can do it." if len(heard) == total else "No one said yes this time."
+        return dict(title=title, detail=" ".join(later), place=None)
+    if not brief.ask_price:
+        return dict(title=f"{_names(can)} said yes.", detail=f"{len(can)} of {total} said they can.", place=can[0]["place"]["id"])
+    if not clear:
+        return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but would not name a price on the phone.", place=None)
+    best = clear[0]
+    name, detail = best["place"]["name"], []
+    price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}"
+    if best["firm"]:
+        title = f"{name}: {best['amount_text']}"
+        detail.append(f"They said yes to {price}, when it was read back.")
+    else:
+        title = f"No one promised a price. The lowest named was {best['amount_text']}, at {name}"
+        detail.append(f"That is {price}.")
+    if best["came_down"]:
+        detail.append(f"They first asked {best['first_text']}.")
+    if best["other_charges"] and best["other_charges"].lower() != "none":
+        detail.append(f"Extra: {best['other_charges']}.")
+    elif best["other_charges"] is None:
+        detail.append("They did not say whether there are other charges.")
+    for r in clear[1:]:
+        if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
+            detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
+    if not best["covers_all"]:
+        detail.append("No one covered everything you asked for.")
+    if brief.budget and best["to_compare"] > brief.budget:
+        detail.append(f"That is over your budget of {money(brief, brief.budget)}.")
+    return dict(title=title + ("" if title.endswith(".") else "."), detail=" ".join(detail), place=best["place"]["id"])
+
+
+def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
+    """A price drop right after we named another place's real price, with both recordings.
+
+    One that ended in a yes is shown before one that did not; then the biggest."""
+    found = []
+    for call in calls:
+        for i, h in enumerate(call.history):
+            if h.get("move") != "rival" or i + 1 >= len(call.history):
+                continue
+            rival, reply, quotes = h["rival"], call.history[i + 1], [q for q in call.board.quotes if q.place_id == call.place.id]
+            before = h["ours"]
+            source, english = next(((c, x.get("en")) for c in calls for x in c.history if x.get("clip") and x["clip"] == rival["clip"]), (None, None))
+            after = next((q for q in quotes if q.turn == h["turn"] + 1), None)
+            if after and after.amount < before and call.facts.available:
+                found.append(((call.outcome == "price agreed", before - after.amount), dict(
+                    rival=dict(name=rival["name"], amount_text=money(brief, rival["amount"]), said=rival["said"], en=english, clip=rival["clip"], other_charges=source and shown_charges(source.facts.other_charges)),
+                    place=dict(name=call.place.name, before_text=money(brief, before), after_text=money(brief, after.amount), said=reply["text"], en=reply.get("en"), clip=reply.get("clip"), other_charges=shown_charges(call.facts.other_charges)),
+                    line=h["text"], line_en=h.get("en"), line_clip=h.get("clip"))))
+    return max(found, key=lambda x: x[0])[1] if found else None

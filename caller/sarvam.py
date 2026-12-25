@@ -21,15 +21,22 @@ CHAT_PRICE = {LISTEN_MODEL: (10 / 1e6, 25 / 1e6), PRETEND_MODEL: (35 / 1e6, 90 /
 PRISM_IN = 4 / 1e6
 
 
-def load_key() -> str:
-    if key := os.environ.get("SARVAM_API_KEY"):
-        return key
+def setting(name: str, default: str = "") -> str:
+    """From the environment, or else from .env."""
+    if value := os.environ.get(name):
+        return value
     for path in (Path(".env"), Path.home() / ".config/sarvam/env"):
         if path.exists():
             for line in path.read_text().splitlines():
-                name, _, value = line.partition("=")
-                if name.strip() == "SARVAM_API_KEY" and value.strip():
+                key, _, value = line.partition("=")
+                if key.strip() == name and value.strip():
                     return value.strip().strip("'\"")
+    return default
+
+
+def load_key() -> str:
+    if key := setting("SARVAM_API_KEY"):
+        return key
     raise RuntimeError("Set SARVAM_API_KEY, or put it in .env")
 
 
@@ -59,17 +66,19 @@ class Sarvam:
     def __init__(self, key: str | None = None, max_rupees: float | None = None):
         self._headers = {"api-subscription-key": key or load_key()}
         self.http = httpx.AsyncClient(base_url=BASE, headers=self._headers, timeout=30)
-        self.max_rupees = max_rupees if max_rupees is not None else float(os.environ.get("MAX_RUPEES", 20))
+        self.max_rupees = max_rupees if max_rupees is not None else float(setting("MAX_RUPEES", "20"))
         self.spent = 0.0
         # Pay-as-you-go limits: 60 a minute for sarvam-105b, 50 for hosted open models, 120 for Prism
         self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110)}
 
-    def _check(self) -> None:
-        if self.spent >= self.max_rupees:
+    def _check(self, cost: float = 0) -> None:
+        """Called before anything is sent, with what it will cost at most."""
+        if self.spent >= self.max_rupees or self.spent + cost > self.max_rupees:
             raise OverBudget(f"Stopped: spent about ₹{self.spent:.2f} of the ₹{self.max_rupees:.0f} limit")
 
-    async def _post(self, path: str, body: dict) -> dict:
-        self._check()
+    async def _post(self, path: str, body: dict, paid: bool = False) -> dict:
+        if not paid:
+            self._check()
         for attempt in range(5):
             await self.pace[body["model"]].wait()
             r = await self.http.post(path, json=body)
@@ -86,10 +95,17 @@ class Sarvam:
         body = dict(model=model, messages=messages, temperature=temperature, max_tokens=max_tokens, **more)
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
-        out = await self._post("/v2/chat/completions", body)
-        use = out.get("usage") or {}
         price_in, price_out = CHAT_PRICE[model]
-        self.spent += use.get("prompt_tokens", 0) * price_in + use.get("completion_tokens", 0) * price_out
+        held = len(json.dumps(body, ensure_ascii=False)) * price_in + max_tokens * price_out     # at least one character a token
+        self._check(held)
+        self.spent += held                      # so that calls running together cannot pass the limit between them
+        real = 0
+        try:
+            out = await self._post("/v2/chat/completions", body, paid=True)
+            use = out.get("usage") or {}
+            real = use.get("prompt_tokens", 0) * price_in + use.get("completion_tokens", 0) * price_out
+        finally:
+            self.spent += real - held
         return out["choices"][0]["message"]["content"] or ""
 
     async def decide(self, state, questions: dict) -> dict:
@@ -100,7 +116,7 @@ class Sarvam:
 
     async def speak(self, text: str, lang: str, voice: str):
         """Yield PCM as it is made."""
-        self._check()
+        self._check(len(text) * TTS_PER_CHAR)
         self.spent += len(text) * TTS_PER_CHAR
         body = dict(text=text, language_code=lang, model="bulbul:v4-flash", speaker=voice,
                     speech_sample_rate=RATE, output_audio_codec="linear16", enable_preprocessing=True)
@@ -141,8 +157,9 @@ class Listener:
         await self.ws.close()
 
     async def feed(self, pcm: bytes) -> None:
-        self.client._check()
-        self.client.spent += len(pcm) / 2 / RATE * STT_PER_SECOND
+        cost = len(pcm) / 2 / RATE * STT_PER_SECOND
+        self.client._check(cost)
+        self.client.spent += cost
         await self.ws.send(json.dumps(dict(event="audio_input", audio=base64.b64encode(pcm).decode())))
 
     async def events(self):
