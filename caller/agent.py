@@ -246,7 +246,7 @@ class Call:
         self.bargained: list[str] = []
         self.told: set[int] = set()       # other places' prices we have already mentioned here
         self.refused = 0                  # times in a row they did not come down
-        self.paired: set[str] = set()     # questions asked as the second half of a turn: worth asking again if missed
+        self.paired: set[str] = set()     # questions asked two at a time: worth asking again if only one was answered
         self.last_amount: int | None = None
         self.offered_at: int | None = None      # what they asked when we last bargained
         self.heard_numbers: set[int] = set()
@@ -342,7 +342,7 @@ class Call:
                 part.append(self._words(g, m, amount, covers, pick))
             self.asked[m] = self.asked.get(m, 0) + 1
         text, english = map(" ".join, texts)
-        self.paired = (self.paired - set(moves)) | set(moves[1:])
+        self.paired = (self.paired - set(moves)) | (set(moves) if len(moves) > 1 else set())
         if move != "again":
             self.last_amount = amount
         full, english = f"{prefix[0]} {text}".strip(), f"{prefix[1]} {english}".strip()
@@ -395,6 +395,7 @@ class Call:
         price_changed = self._note(heard, words)
         self.news |= price_changed or before["move"] == "confirm" or self.facts.available is False or TAKES_BACK.search(words) is not None
 
+        mood = None
         if self.facts.available is False or (price_changed and not self.price_is_clear):
             self.board.withdraw(self.place.id)
         elif self.price_is_clear:
@@ -425,8 +426,8 @@ class Call:
             prefix = self._react(before["move"], was)
         if self._would_agree():
             await self._check_price()
-        else:       # "before that, where are you calling from?": the price still needs its yes
-            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words))
+        else:       # "before that, where are you calling from?": or "the deposit is 8500": the price still needs its yes
+            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
         return self._next(prefix)
 
     async def _unclear(self, words: str, clip: str | None, timing: list[dict] | None) -> Say:
@@ -808,7 +809,7 @@ class Call:
         """What to ask next: one thing, or two that go together."""
         f, b = self.facts, self.brief
         first = self._price_question() if b.ask_price else None
-        open_ = [m for q in b.questions if q.label not in f.answers and (not self.asked.get(m := f"ask:{q.label}") or m in self.paired)]
+        open_ = [m for q in b.questions if q.label not in f.answers and (not self.asked.get(m := f"ask:{q.label}") or m in self.paired and self.asked[m] < MAX_ASKS)]
         if first and first.startswith("item:") and f.charges is None and not self.asked.get("charges"):
             return [first, "charges"]
         return [first] if first else open_[:2]
@@ -863,7 +864,7 @@ class Call:
         return say
 
     def _must_read_back(self) -> bool:
-        """Always read the price back, even if it sounded firm. Once more if they corrected it, or asked us something instead of answering."""
+        """Always read the price back, even if it sounded firm. Once more if they corrected it, or said something else instead of answering."""
         return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.terms != self.confirmed or self.read_back_unanswered))
 
     def _firm_now(self) -> bool:
