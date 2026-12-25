@@ -6,10 +6,11 @@ import time
 import wave
 from pathlib import Path
 
-from .agent import Brief, Call, Owner
+from .agent import Brief, Call, Place
+from .answer import answer, best_moment, money, rank, row
 from .board import Board
 from .lines import VOICES
-from .practice import PracticeOwner, PretendOwner
+from .practice import PracticePlace, PretendPlace
 from .sarvam import RATE, LostLine, OverBudget, Sarvam
 
 RUNS = Path("runs")
@@ -24,11 +25,11 @@ def save_wav(path: Path, pcm: bytes) -> None:
 
 
 class PracticeLine:
-    """A pretend owner with a real voice: their speech is made, then really transcribed."""
+    """A pretend place with a real voice: their speech is made, then really transcribed."""
 
-    def __init__(self, hunt: "Hunt", who: PracticeOwner):
+    def __init__(self, hunt: "Hunt", who: PracticePlace):
         self.hunt, self.who = hunt, who
-        self.mind = PretendOwner(hunt.client, who)
+        self.mind = PretendPlace(hunt.client, who)
         self.turn = 0
         self.timing: list[dict] = []         # [{text, start, end}] in seconds, for the latest clip
 
@@ -41,13 +42,13 @@ class PracticeLine:
     async def _play(self, who: str, text: str, pcm: bytes) -> str:
         """Save one spoken line and show it. The page plays it if this call is being listened to."""
         self.turn += 1
-        name = f"{self.who.owner.id}-{self.turn:02d}-{who}.wav"
+        name = f"{self.who.place.id}-{self.turn:02d}-{who}.wav"
         save_wav(self.hunt.folder / name, pcm)
-        self.hunt.tell("sound", self.who.owner.id, url=f"/clips/{self.hunt.id}/{name}")
+        self.hunt.tell("sound", self.who.place.id, url=f"/clips/{self.hunt.id}/{name}", seconds=round(len(pcm) / 2 / RATE, 2))
         return name
 
     async def say(self, text: str) -> None:
-        lang = self.who.owner.lang
+        lang = self.who.place.lang
         pcm = await self.hunt.client.speak_all(text, lang, VOICES[lang])
         await self._play("us", text, pcm)
         self._last = text
@@ -55,16 +56,16 @@ class PracticeLine:
             await asyncio.sleep(len(pcm) / 2 / RATE)
 
     async def hear(self) -> tuple[str, str]:
-        owner = self.who.owner
+        place = self.who.place
         reply = await self.mind.reply(self._last)
-        pcm = await self.hunt.client.speak_all(reply, owner.lang, self.who.voice)
-        clip = await self._play("owner", reply, pcm)
-        return await self._transcribe(pcm, owner), clip
+        pcm = await self.hunt.client.speak_all(reply, place.lang, self.who.voice)
+        clip = await self._play("them", reply, pcm)
+        return await self._transcribe(pcm, place), clip
 
-    async def _transcribe(self, pcm: bytes, owner: Owner) -> str:
+    async def _transcribe(self, pcm: bytes, place: Place) -> str:
         finals: list[str] = []
         self.timing = []
-        async with self.hunt.client.listen(owner.lang) as ear:
+        async with self.hunt.client.listen(place.lang) as ear:
             step = RATE // 10 * 2  # a tenth of a second
 
             all_said = asyncio.Event()
@@ -81,7 +82,7 @@ class PracticeLine:
             async def read():
                 async for event in ear.events():
                     if event["event"] == "transcript.partial":
-                        self.hunt.tell("partial", owner.id, text=" ".join([*finals, event.get("text", "")]))
+                        self.hunt.tell("partial", place.id, text=" ".join([*finals, event.get("text", "")]))
                     elif event["event"] == "transcript.final":
                         finals.append(event.get("text", ""))
                         self.timing += event.get("words") or []
@@ -101,10 +102,10 @@ class PracticeLine:
 
 
 class PersonLine:
-    """A real person playing the owner from a browser, with their own microphone."""
+    """A real person playing one of the places from a browser, with their own microphone."""
 
-    def __init__(self, hunt: "Hunt", owner: Owner):
-        self.hunt, self.owner = hunt, owner
+    def __init__(self, hunt: "Hunt", place: Place):
+        self.hunt, self.place = hunt, place
         self.taken = False                   # one person per call
         self.trouble: Exception | None = None
         self.answered = asyncio.Event()
@@ -128,7 +129,7 @@ class PersonLine:
     async def serve(self, socket) -> None:
         """Runs for as long as the person's page is connected."""
         self.socket = socket
-        async with self.hunt.client.listen(self.owner.lang) as self.ear:
+        async with self.hunt.client.listen(self.place.lang) as self.ear:
             self.answered.set()
             reader = asyncio.create_task(self._read())
             try:
@@ -154,7 +155,7 @@ class PersonLine:
         async for event in self.ear.events():
             text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
-                self.hunt.tell("partial", self.owner.id, text=text)
+                self.hunt.tell("partial", self.place.id, text=text)
                 if self.speaking and len(text.split()) >= 2:
                     self.interrupted.set()
             elif event["event"] == "transcript.final" and text:
@@ -166,7 +167,7 @@ class PersonLine:
         self.interrupted.clear()
         started, sent = None, 0
         try:
-            async for pcm in self.hunt.client.speak(text, self.owner.lang, VOICES[self.owner.lang]):
+            async for pcm in self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang]):
                 started = started or time.monotonic()
                 if self.interrupted.is_set() or self.gone.is_set():
                     break
@@ -183,7 +184,7 @@ class PersonLine:
         except RuntimeError as error:
             if "Sarvam" in str(error):
                 raise
-            raise ConnectionError("The owner hung up") from error
+            raise ConnectionError("They hung up") from error
         finally:
             self.speaking = False
         self.recording = self.recording[-RATE:] if self.interrupted.is_set() else bytearray()
@@ -192,7 +193,7 @@ class PersonLine:
         if self.trouble:
             raise self.trouble
         if self.gone.is_set():
-            raise ConnectionError("The owner hung up")
+            raise ConnectionError("They hung up")
 
     async def hear(self) -> tuple[str, str]:
         try:
@@ -203,7 +204,7 @@ class PersonLine:
         while not self.finals.empty():
             words = f"{words} {self.finals.get_nowait()}"
         self.turn += 1
-        name = f"{self.owner.id}-{self.turn:02d}-owner.wav"
+        name = f"{self.place.id}-{self.turn:02d}-them.wav"
         save_wav(self.hunt.folder / name, bytes(self.recording))
         starts = (self.fed - len(self.recording)) / 2 / RATE
         self.timing = [{**w, "start": round(w["start"] - starts, 3), "end": round(w["end"] - starts, 3)}
@@ -229,83 +230,91 @@ class Hunt:
         self.folder = RUNS / self.id
         self.folder.mkdir(parents=True, exist_ok=True)
         self.board = Board()
-        self.lines: dict[str, tuple[Owner, PracticeLine | PersonLine]] = {}
+        self.lines: dict[str, tuple[Place, PracticeLine | PersonLine]] = {}
         self.calls: dict[str, Call] = {}
         self.log: list[dict] = []            # everything so far, so a late page can catch up
+        self.tape: list[dict] = []           # the same with sounds, captions and times, to replay later
+        self.began: float | None = None
         self.watchers: set[asyncio.Queue] = set()
         self.task: asyncio.Task | None = None
 
-    def add_practice(self, who: PracticeOwner) -> None:
-        self.lines[who.owner.id] = (who.owner, PracticeLine(self, who))
+    def add_practice(self, who: PracticePlace) -> None:
+        self.lines[who.place.id] = (who.place, PracticeLine(self, who))
 
-    def add_person(self, owner: Owner) -> None:
-        self.lines[owner.id] = (owner, PersonLine(self, owner))
+    def add_person(self, place: Place) -> None:
+        self.lines[place.id] = (place, PersonLine(self, place))
 
-    def tell(self, kind: str, owner: str | None = None, **more) -> None:
-        event = dict(type=kind, owner=owner, **more)
+    def tell(self, kind: str, place: str | None = None, **more) -> None:
+        event = dict(type=kind, place=place, **more)
+        self.began = self.began or time.monotonic()
+        self.tape.append(dict(at=round(time.monotonic() - self.began, 2), **event))
         if kind not in ("partial", "sound"):
             self.log.append(event)
         for queue in self.watchers:
             queue.put_nowait(event)
 
+    def clip(self, name: str | None) -> str | None:
+        return f"/clips/{self.id}/{name}" if name else None
+
     async def run(self) -> None:
-        async def later(delay, owner, line):
+        async def later(delay, place, line):
             await asyncio.sleep(delay)   # connections opened in one burst can be refused
-            await self._one(owner, line)
+            await self._one(place, line)
 
-        await asyncio.gather(*(later(i * 0.4, o, l) for i, (o, l) in enumerate(self.lines.values())))
-        results = self.results()
+        await asyncio.gather(*(later(i * 0.4, p, l) for i, (p, l) in enumerate(self.lines.values())))
+        self.tell("done", **self.ending())
         (self.folder / "result.json").write_text(json.dumps(
-            dict(area=self.brief.area, budget=self.brief.budget, results=results, quotes=self.board.as_dicts(),
-                 transcripts={owner: call.history for owner, call in self.calls.items()}, spent=round(self.client.spent, 2)),
+            dict(want=self.brief.want, area=self.brief.area, budget=self.brief.budget, results=[row(c) | {"facts": c.summary()["facts"]} for c in self.calls.values()],
+                 quotes=self.board.as_dicts(), transcripts={k: c.history for k, c in self.calls.items()}, spent=round(self.client.spent, 2)),
             ensure_ascii=False, indent=1))
-        self.tell("done", results=results, spent=round(self.client.spent, 2))
+        (self.folder / "tape.json").write_text(json.dumps(self.tape, ensure_ascii=False))
 
-    async def _one(self, owner: Owner, line) -> None:
-        call = self.calls[owner.id] = Call(self.client, self.brief, owner, self.board)
-        self.tell("state", owner.id, state="ringing")
+    def ending(self) -> dict:
+        results = self.results()
+        moment = best_moment(self.brief, list(self.calls.values()))
+        for side in ("rival", "place") if moment else ():
+            moment[side]["clip"] = self.clip(moment[side]["clip"])
+        for r in results:
+            if r["quote"]:
+                r["quote"]["clip"] = self.clip(r["quote"]["clip"])
+        return dict(results=results, answer=answer(self.brief, results), moment=moment, spent=round(self.client.spent, 2))
+
+    async def _one(self, place: Place, line) -> None:
+        call = self.calls[place.id] = Call(self.client, self.brief, place, self.board)
+        self.tell("state", place.id, state="ringing")
         try:
             await line.connect()
-            self.tell("state", owner.id, state="live")
+            self.tell("state", place.id, state="live")
             say = call.start()
+            n = 0
             while True:
-                rival = say.rival and dict(name=say.rival.owner_name, monthly=say.rival.monthly, clip=say.rival.clip)
-                self.tell("line", owner.id, who="us", text=say.text, move=say.move, rival=rival)
+                rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
+                self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival)
                 await line.say(say.text)
-                if say.done or call.owner_turns >= MAX_TURNS:
+                if say.done or call.place_turns >= MAX_TURNS:
                     break
                 words, clip = await line.hear()
+                n += 2
                 if words:
-                    self.tell("line", owner.id, who="owner", text=words, clip=clip)
+                    self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
                 quotes = len(self.board.quotes)
                 say = await call.hear(words, clip, line.timing)
-                latest = self.board.latest(owner.id) if len(self.board.quotes) > quotes else None
-                self.tell("facts", owner.id, facts=call.summary()["facts"], monthly=call.monthly if call.price_is_clear else None,
-                          with_food=call.with_food, firm=latest.firm if latest else None)
-        except ConnectionError as error:
-            call.outcome = str(error)
-        except OverBudget as error:
+                if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
+                    self.tell("gloss", place.id, n=n - 1, en=english)
+                latest = self.board.latest(place.id) if len(self.board.quotes) > quotes else None
+                now = row(call)
+                self.tell("facts", place.id, firm=latest.firm if latest else None, **{k: now[k] for k in (
+                    "available", "instead", "amount", "amount_text", "first_amount", "first_text", "covers_text", "other_charges", "answers")})
+        except (ConnectionError, OverBudget) as error:
             call.outcome = str(error)
         except Exception as error:  # one bad call must not end the others
             call.outcome = f"The call broke: {type(error).__name__}"
-            print("call failed", owner.id, repr(error)[:400], flush=True)
+            print("call failed", place.id, repr(error)[:400], flush=True)
         finally:
+            if call.outcome != "price agreed":
+                self.board.withdraw(place.id)       # a call that broke or never settled backs no quote
             await line.close()
-            self.tell("state", owner.id, state="ended", outcome=call.outcome)
+            self.tell("state", place.id, state="ended", outcome=call.outcome)
 
     def results(self) -> list[dict]:
-        rows = []
-        for call in self.calls.values():
-            row = call.summary()
-            row["fits_budget"] = bool(row["monthly"] and row["monthly"] <= self.brief.budget and (row["with_food"] or not self.brief.need_food))
-            row["clear"] = call.price_is_clear and row["outcome"] != "no room"
-            del row["history"], row["dropped"]
-            rows.append(row)
-        return sorted(rows, key=rank)
-
-
-def rank(row: dict) -> tuple:
-    """Best first. Same price: electricity included wins, then the smaller deposit."""
-    facts = row["facts"]
-    return (not row["clear"], not row["fits_budget"], not row["firm"], row["monthly"] or 0,
-            facts["electricity"] != "included", facts["deposit"] if facts["deposit"] is not None else 10**9)
+        return sorted((row(call) for call in self.calls.values()), key=rank)

@@ -3,9 +3,12 @@ import json
 
 import pytest
 
-from caller.agent import HEARD, Brief, Call, Owner
+from dataclasses import replace
+
+from caller.agent import Call, Place, heard_schema
 from caller.board import Board, Quote
-from caller.hunt import PersonLine, PracticeLine, rank
+from caller.examples import PG
+from caller.hunt import PersonLine, PracticeLine
 from caller.lines import LINES
 from caller.money import has_spelled_thousand, is_range, numbers, rupees
 
@@ -16,20 +19,22 @@ class Fake:
     def __init__(self, *notes, firm=0.95):
         self.notes, self.firm, self.mood = list(notes), firm, None
 
-    async def chat(self, messages, **_):
-        note = dict.fromkeys(HEARD["required"])
+    async def chat(self, messages, schema, **_):
+        note = dict.fromkeys(schema["required"])
         note.update(self.notes.pop(0) if self.notes else {})
+        assert note.keys() == set(schema["required"]), "a test note with a field the form does not have"
         return json.dumps(note)
 
     async def decide(self, state, questions):
+        if "said" in questions:       # the last check on an agreed price
+            return {"said": {"probabilities": {"yes": self.firm, "no": 0, "hedged": 1 - self.firm}}}
         if self.mood:
             return {"price": {"probabilities": {self.mood: 1.0}}}
         return {"price": {"probabilities": {"firm": self.firm, "vague": 1 - self.firm, "refused": 0}}}
 
 
 def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
-    brief = {"area": "Ameerpet", "budget": 7500, **brief}
-    c = Call(Fake(*notes, firm=firm), Brief(**brief), Owner("a", "A PG", lang), board or Board())
+    c = Call(Fake(*notes, firm=firm), replace(PG.brief, **brief), Place("a", "A PG", lang), board or Board())
     c.start()
     return c
 
@@ -39,10 +44,10 @@ def hear(c, words):
 
 
 def rival(monthly=7000, firm=True, food=True, owner="b"):
-    return Quote(owner, "B PG", monthly, food, firm, "...", 1)
+    return Quote(owner, "B PG", monthly, ("food",) if food else (), firm, "...", 1)
 
 
-ALL = dict(deposit=5000, other_charges="none", electricity="included", curfew="10 pm")
+ALL = dict(answer_1="5000", other_charges="none", answer_2="included", answer_3="10 pm")
 KNOWN = "Yes. 9000 with food, deposit 5000, electricity included, back by 10 pm"
 
 
@@ -79,52 +84,52 @@ def test_says_it_is_an_ai_and_recorded_first():
 
 
 def test_uses_a_real_firm_rival_price():
-    c = call(dict(rent=9000, food="included", **ALL), board=Board([rival(7000)]))
+    c = call(dict(price=9000, item_1="included", **ALL), board=Board([rival(7000)]))
     say = hear(c, KNOWN)
-    assert say.move == "rival" and "7,000" in say.text and say.rival.owner_id == "b"
+    assert say.move == "rival" and "7,000" in say.text and say.rival.place_id == "b"
 
 
 def test_never_uses_a_vague_rival_or_one_without_food_or_its_own():
     for bad in (rival(firm=False), rival(food=False), rival(owner="a"), rival(9500)):
-        c = call(dict(rent=9000, food="included", **ALL), board=Board([bad]))
+        c = call(dict(price=9000, item_1="included", **ALL), board=Board([bad]))
         assert hear(c, KNOWN).move == "budget"
 
 
 def test_rival_who_took_the_price_back_is_not_used():
-    c = call(dict(rent=9000, food="included", **ALL), board=Board([rival(7000), rival(7000, firm=False)]))
+    c = call(dict(price=9000, item_1="included", **ALL), board=Board([rival(7000), rival(7000, firm=False)]))
     assert hear(c, KNOWN).move == "budget"
 
 
 def test_price_the_owner_never_said_is_dropped():
-    c = call(dict(vacancy="yes", rent=6000))
+    c = call(dict(available="yes", price=6000))
     hear(c, "Yes, come and see")
-    assert c.facts.rent is None and c.dropped == ["rent=6000"]
+    assert c.facts.price is None and c.dropped == ["price=6000"]
 
 
 def test_a_cut_is_worked_out_from_the_known_price():
-    c = call(dict(rent=9000, food="included", **ALL), dict(rent=8500))
+    c = call(dict(price=9000, item_1="included", **ALL), dict(price=8500))
     hear(c, KNOWN)
     hear(c, "I can reduce 500")
-    assert c.monthly == 8500
+    assert c.amount == 8500
 
 
 def test_extra_food_counts_in_the_monthly_price():
-    c = call(dict(rent=6500, food="extra"), dict(food_cost=2000))
-    assert hear(c, "6500, food is extra").move == "food_cost"
+    c = call(dict(price=6500, item_1="extra"), dict(item_1_cost=2000))
+    assert hear(c, "6500, food is extra").move == "cost:food"
     assert not c.board.quotes, "no quote until we know what the price covers"
     hear(c, "2000")
-    assert c.monthly == 8500 and c.board.latest("a").monthly == 8500
+    assert c.amount == 8500 and c.board.latest("a").amount == 8500
 
 
 def test_agreeing_to_the_budget_sets_the_price():
-    c = call(dict(rent=9000, food="included", **ALL), dict(agreed_to_our_amount=True))
+    c = call(dict(price=9000, item_1="included", **ALL), dict(agreed_to_our_amount=True))
     assert hear(c, KNOWN).move == "budget"
     hear(c, "Okay fine")
-    assert c.monthly == 7500 and c.board.latest("a").firm
+    assert c.amount == 7500 and c.board.latest("a").firm
 
 
 def test_vague_owner_ends_not_fixed():
-    c = call(dict(rent=7000, food="included", **ALL), firm=0.2)
+    c = call(dict(price=7000, item_1="included", **ALL), firm=0.2)
     assert hear(c, KNOWN.replace("9000", "around 7000")).move == "best"
     assert hear(c, "Come and see").move == "confirm"
     assert hear(c, "We will see").done
@@ -138,8 +143,8 @@ def test_stops_when_asked():
 
 
 def test_full_pg_ends_politely():
-    c = call(dict(vacancy="no"))
-    assert hear(c, "No, full").done and c.outcome == "no room"
+    c = call(dict(available="no"))
+    assert hear(c, "No, full").done and c.outcome == "not available"
 
 
 def test_free_written_answers_are_checked():
@@ -150,12 +155,12 @@ def test_free_written_answers_are_checked():
 
 
 def test_unchecked_answer_is_replaced():
-    c = call(dict(vacancy="yes", asked_us_something=True, our_answer="They will pay 9999"))
+    c = call(dict(available="yes", asked_us_something=True, our_answer="They will pay 9999"))
     assert hear(c, "Yes. Who is it for?").text.startswith(LINES["en-IN"]["dont_know"])
 
 
 def test_admits_being_an_ai_and_will_not_book():
-    c = call(dict(vacancy="yes", asks_if_ai=True), dict(rent=7000, wants_booking_or_advance=True))
+    c = call(dict(available="yes", asks_if_ai=True), dict(price=7000, wants_booking_or_advance=True))
     assert hear(c, "Are you a robot?").text.startswith("Yes, I'm an AI")
     assert hear(c, "7000. Pay advance now").text.startswith("I can't book")
 
@@ -172,25 +177,25 @@ def test_owner_who_answers_nothing_still_ends():
         assert n < 25
 
 
-EXTRA = dict(rent=7000, food="extra", food_cost=2500, **ALL)
+EXTRA = dict(price=7000, item_1="extra", item_1_cost=2500, **ALL)
 
 
 def test_one_number_against_an_all_in_price_is_all_in():
-    c = call(EXTRA, dict(rent=8200))
+    c = call(EXTRA, dict(price=8200))
     assert hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm").move == "budget"
     hear(c, "Not that low. Give 8200.")
-    assert c.monthly == 8200 and c.facts.food == "included"
+    assert c.amount == 8200 and c.facts.covers["food"].state == "included"
 
 
 def test_a_cut_in_the_rent_alone_keeps_food_on_top():
-    c = call(EXTRA, dict(rent=6500))
+    c = call(EXTRA, dict(price=6500))
     hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
     say = hear(c, "I can do 6500")
-    assert c.monthly == 9000 and say.move == "confirm" and "9,000" in say.text
+    assert c.amount == 9000 and say.move == "confirm" and "9,000" in say.text
 
 
 def test_a_correction_is_read_back_again():
-    c = call(EXTRA, dict(rent=6500), dict(rent=6500))
+    c = call(EXTRA, dict(price=6500), dict(price=6500))
     hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
     hear(c, "I can do 6500")
     c.client.firm = 0.1
@@ -199,37 +204,30 @@ def test_a_correction_is_read_back_again():
 
 
 def test_a_late_no_does_not_mean_full():
-    c = call(dict(vacancy="yes"), dict(vacancy="no", curfew="no limit"), dict(vacancy="no"))
+    c = call(dict(available="yes"), dict(available="no", answer_3="no limit"), dict(available="no"))
     hear(c, "Yes")
     assert not hear(c, "No, no limit").done
     assert hear(c, "Sorry, it is full now").done
 
 
 def test_an_amount_in_words_is_not_used_against_others_until_confirmed():
-    c = call(dict(rent=7000, food="included", **ALL))
+    c = call(dict(price=7000, item_1="included", **ALL))
     hear(c, "सात हज़ार, खाना शामिल, 5000 deposit" .replace("5000 deposit", ""))
-    assert c.monthly == 7000 and not c.board.latest("a").firm
+    assert c.amount == 7000 and not c.board.latest("a").firm
 
 
 def test_play_button_has_the_line_with_the_price():
-    c = call(dict(rent=7000, food="included", **ALL), dict(), dict())
+    c = call(dict(price=7000, item_1="included", **ALL), dict(), dict())
     asyncio.run(c.hear(KNOWN.replace("9000", "7000"), "price.wav"))
     asyncio.run(c.hear("No less", "no.wav"))
     asyncio.run(c.hear("Yes, fixed", "yes.wav"))
     assert c.board.latest("a").clip == "price.wav" and c.board.latest("a").firm
 
 
-def test_same_price_ranks_by_electricity_then_deposit():
-    def row(electricity, deposit, monthly=7500):
-        return dict(clear=True, fits_budget=True, firm=True, monthly=monthly, facts=dict(electricity=electricity, deposit=deposit))
-    best, second, third, last = row("included", 9000), row("extra", 5000), row("extra", 8500), row("included", 0, 7600)
-    assert sorted([last, third, second, best], key=rank) == [best, second, third, last]
-
-
 # ---- found in review, 25 December ----
 
 def priced(*later, **brief):
-    c = call(dict(rent=7000, food="included"), *later, **brief)
+    c = call(dict(price=7000, item_1="included"), *later, **brief)
     hear(c, "Yes, 7000 with food")
     assert c.board.latest("a").firm
     return c
@@ -239,44 +237,44 @@ def test_a_price_taken_back_is_not_quoted_to_others():
     c = priced(dict())
     c.client.mood = "vague"
     hear(c, "7000 is only an estimate, we will see")
-    assert c.board.rival_below("b", 9000, True) is None
+    assert c.board.rival_below("b", 9000, ("food",)) is None
 
 
 def test_a_room_that_is_now_full_is_not_quoted():
-    c = priced(dict(vacancy="no"))
+    c = priced(dict(available="no"))
     assert hear(c, "Sorry, it is full now").done
-    assert c.board.rival_below("b", 9000, True) is None
+    assert c.board.rival_below("b", 9000, ("food",)) is None
 
 
 def test_a_price_that_no_longer_covers_food_is_not_quoted():
-    c = priced(dict(rent=8000, food="extra"))
-    assert hear(c, "8000 without food, food is extra").move == "food_cost"
-    assert c.board.rival_below("b", 9000, True) is None
+    c = priced(dict(price=8000, item_1="extra"))
+    assert hear(c, "8000 without food, food is extra").move == "cost:food"
+    assert c.board.rival_below("b", 9000, ("food",)) is None
 
 
 def test_other_talk_does_not_undo_a_price():
-    c = priced(dict(deposit=5000))
+    c = priced(dict(answer_1="5000"))
     c.client.mood = "unrelated"
     hear(c, "Deposit is 5000")
     assert c.board.latest("a").firm
 
 
 def test_room_alone_is_not_read_as_all_in():
-    c = call(EXTRA, dict(rent=6500, food="extra"))
+    c = call(EXTRA, dict(price=6500, item_1="extra"))
     hear(c, "7000, food extra 2500, deposit 5000, back by 10 pm")
     hear(c, "6500 for the room, food is extra")
-    assert c.monthly == 9000
+    assert c.amount == 9000
 
 
 def test_never_claims_to_be_a_person_or_names_a_price_freely():
-    c = call(dict(vacancy="yes", asked_us_something=True, our_answer="I am a real person"))
+    c = call(dict(available="yes", asked_us_something=True, our_answer="I am a real person"))
     assert hear(c, "Yes. Who is this?").text.startswith(LINES["en-IN"]["am_ai"])
     c.heard_numbers.add(7000)
     assert not c.may_say("They can pay 7000") and not c.may_say("I am a human")
 
 
 def test_silence_at_the_confirm_step_is_not_a_yes():
-    c = call(dict(rent=7000, food="included", **ALL), dict())
+    c = call(dict(price=7000, item_1="included", **ALL), dict())
     hear(c, KNOWN.replace("9000", "7000"))
     assert hear(c, "No less").move == "confirm"
     assert [hear(c, "").done for _ in range(3)] == [False, False, True]
@@ -284,12 +282,12 @@ def test_silence_at_the_confirm_step_is_not_a_yes():
 
 
 def test_an_answer_after_could_you_repeat_still_counts():
-    c = call(dict(rent=9000, food="included", **ALL), dict(agreed_to_our_amount=True))
+    c = call(dict(price=9000, item_1="included", **ALL), dict(agreed_to_our_amount=True))
     assert hear(c, KNOWN).move == "budget"
     assert hear(c, "").move == "again"
     hear(c, "Yes okay")
     quote = c.board.latest("a")
-    assert quote.monthly == 7500 and "7,500" in quote.answering
+    assert quote.amount == 7500 and "7,500" in quote.answering
 
 
 def test_ranges_phone_numbers_and_plain_words():
@@ -297,7 +295,7 @@ def test_ranges_phone_numbers_and_plain_words():
     assert numbers("98765 43210") == set() and numbers("call +91 9876543210") == set()
     assert not has_spelled_thousand("OK, come back")
     assert numbers("7 వేల 5 వందలు") == {7500}
-    c = call(dict(rent=7000, food="included"))
+    c = call(dict(price=7000, item_1="included"))
     hear(c, "7 to 8 thousand with food")
     assert not c.board.latest("a").firm
 
@@ -331,12 +329,11 @@ class Hunting:
 
 
 def test_half_a_sentence_is_not_an_answer():
-    from caller.practice import PRACTICE
     from caller.sarvam import LostLine
     half = Ear(dict(event="transcript.final", text="7000"), error=LostLine("gone"))
-    line = PracticeLine(Hunting(half), PRACTICE[0])
+    line = PracticeLine(Hunting(half), PG.places[0])
     with pytest.raises(LostLine):
-        asyncio.run(line._transcribe(bytes(32000), PRACTICE[0].owner))
+        asyncio.run(line._transcribe(bytes(32000), PG.places[0].place))
 
 
 def test_hanging_up_stops_our_line_at_once():
@@ -354,7 +351,7 @@ def test_hanging_up_stops_our_line_at_once():
 
         hunt = Hunting(None)
         hunt.client.speak = speak
-        line = PersonLine(hunt, Owner("you", "Your PG", "en-IN"))
+        line = PersonLine(hunt, Place("you", "Your PG", "en-IN"))
         line.socket = Socket()
         with pytest.raises(ConnectionError):
             await asyncio.wait_for(line.say("Hello"), 1)
@@ -382,14 +379,14 @@ def test_only_one_person_can_pick_up(monkeypatch):
     async def serve(socket):
         await socket.receive()
     line.serve = serve
-    server.hunts["t"] = type("H", (), {"lines": {"you": (None, line)}})()
-    with TestClient(server.app) as web, web.websocket_connect("/ws/owner/t"):
-        with web.websocket_connect("/ws/owner/t") as second, pytest.raises(WebSocketDisconnect):
+    monkeypatch.setitem(server.hunts, "t", type("H", (), {"lines": {"you": (None, line)}})())
+    with TestClient(server.app) as web, web.websocket_connect("/ws/answer/t"):
+        with web.websocket_connect("/ws/answer/t") as second, pytest.raises(WebSocketDisconnect):
             second.receive_text()
 
 
 def test_a_firm_counter_offer_is_still_read_back():
-    c = call(dict(rent=9000, food="included", **ALL), dict(rent=7800), dict())
+    c = call(dict(price=9000, item_1="included", **ALL), dict(price=7800), dict())
     assert hear(c, KNOWN).move == "budget"
     say = hear(c, "I can do seven thousand eight hundred")
     assert say.move == "confirm" and "7,800" in say.text
@@ -399,23 +396,23 @@ def test_a_firm_counter_offer_is_still_read_back():
 
 
 def test_word_times_count_from_the_start_of_the_clip(tmp_path):
-    line = PersonLine(Hunting(None), Owner("you", "Your PG", "en-IN"))
+    line = PersonLine(Hunting(None), Place("you", "Your PG", "en-IN"))
     line.hunt.folder = tmp_path
     line.fed, line.recording = 32000 * 10, bytearray(32000 * 4)     # the clip is seconds 6 to 10
     line.heard_words = [dict(text="old", start=2, end=2.5), dict(text="7800", start=7, end=7.5)]
     line.finals.put_nowait("7800")
-    assert asyncio.run(line.hear()) == ("7800", "you-01-owner.wav")
+    assert asyncio.run(line.hear()) == ("7800", "you-01-them.wav")
     assert line.timing == [dict(text="7800", start=1, end=1.5)]
 
 
 def test_asks_about_other_charges_and_keeps_them_out_of_the_price():
-    c = call(dict(rent=7000, food="included", deposit=5000, electricity="extra"), dict(rent=1000, other_charges="AC 1000 a month"))
+    c = call(dict(price=7000, item_1="included", answer_1="5000", answer_2="separate"), dict(price=1000, other_charges="AC 1000 a month"))
     assert hear(c, "7000 with food, deposit 5000, electricity separate").move == "charges"
-    assert hear(c, "AC is 1000 extra").move == "curfew"
-    assert c.monthly == 7000 and c.facts.other_charges == "AC 1000 a month"
+    assert hear(c, "AC is 1000 extra").move == "ask:Night timing"
+    assert c.amount == 7000 and c.facts.other_charges == "AC 1000 a month"
 
 
 def test_a_charge_the_owner_did_not_name_is_dropped():
-    c = call(dict(vacancy="yes", other_charges="water 300 a month"))
+    c = call(dict(available="yes", other_charges="water 300 a month"))
     hear(c, "Yes, there is a room")
     assert c.facts.other_charges is None and c.dropped

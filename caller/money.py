@@ -19,6 +19,15 @@ VALUE = {w: i for i, w in enumerate(ONES)} | {w: 20 + 10 * i for i, w in enumera
 SPOKEN = re.compile(rf"\b(?:{'|'.join(VALUE)})(?:[\s-]+(?:and\s+)?(?:{'|'.join(VALUE)}|hundred|thousand))*\b", re.I)
 
 
+# Small numbers said as words, for checking times and counts ("10 pm", "2 months"). Never used as a price.
+SMALL = {w: i for i, w in enumerate("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह".split())}
+SMALL |= {"पांच": 5, "पाच": 5, "छः": 6, "छे": 6, "पंद्रह": 15, "बीस": 20, "तीस": 30, "पैंतालीस": 45, "साठ": 60, "नब्बे": 90}
+SMALL |= {w: i for i, w in enumerate("సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది పదకొండు పన్నెండు".split())}
+SMALL |= {"ఒక": 1, "రెండున్నర": 2, "పదిహేను": 15, "ఇరవై": 20, "ముప్పై": 30, "అరవై": 60}
+PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b|प्रतिशत|परसेंट|पर्सेंट|శాతం|పర్సెంట్)", re.I)
+RUPEE = r"(?:₹|\brs\.?|\binr\b|rupees?|रुपय[ेो]|रुपए|रू\.?|रु\.?|రూపాయ\w*|రూ\.?)"
+
+
 def _english(match: re.Match) -> str:
     """'nine thousand five hundred' to '9500'. 'ten thirty' stays two numbers."""
     words = re.split(r"[\s-]+", match[0].lower())
@@ -54,15 +63,46 @@ def numbers(text: str) -> set[int]:
             found.add(round(float(match["low"]) * unit))
         return " "
 
-    rest = AMOUNT.sub(take, PHONE.sub(" ", _plain(text)))
+    rest = AMOUNT.sub(take, PHONE.sub(" ", PERCENT.sub(" ", _plain(text))))
     found.update(int(n) for n in re.findall(r"(?<!\d)(?<!\d\.)\d+(?!\d|\.\d)", rest))
     return found
+
+
+def percents(text: str) -> set[float]:
+    """'18% GST' is a rate, not eighteen rupees."""
+    return {float(n) for n in PERCENT.findall(_plain(text))}
+
+
+def said(text: str) -> set[int]:
+    """Every number in the words, small spoken ones and clock halves too. For checking answers, not prices."""
+    plain = _plain(text)
+    words = re.findall(r"[^\s,.;:!?।()\"']+", plain.lower())
+    found = numbers(text) | {round(p) for p in percents(text)}
+    found |= {VALUE[w] for w in words if w in VALUE} | {SMALL[w] for w in words if w in SMALL}
+    if "half" in words or any(w in PART and PART[w] == 0.5 for w in words) or re.search(r"న్నర|అర\b", plain):
+        found.add(30)
+    if "quarter" in words or "सवा" in words:
+        found.add(15)
+    if {"quarter", "पौने"} & set(words):
+        found |= {45} | {n - 1 for n in found if 1 < n <= 12}
+    return found
+
+
+def is_price_of(value: int, text: str) -> bool:
+    """The words call this number rupees: '₹650', '650 रुपये'."""
+    plain = _plain(text)
+    return re.search(rf"{RUPEE}\s*{value}(?!\d)|(?<!\d){value}\s*(?:/-|{RUPEE})", plain, re.I) is not None
+
+
+def has_spelled_amount(text: str) -> bool:
+    """True for 'सात हज़ार' and 'पाँच सौ'."""
+    return has_spelled_thousand(text) or re.search(rf"(?<!\w){HUNDRED}(?!\w)", AMOUNT.sub(" ", _plain(text)), re.I) is not None
 
 
 def is_range(text: str) -> bool:
     """'7 to 8 thousand' or '7000-8000' is not one price."""
     text = PHONE.sub(" ", _plain(text))
-    return any(m["low"] for m in AMOUNT.finditer(text)) or re.search(r"\d{4,}\s*(?:-|to|से|నుంచి|నుండి)\s*\d{4,}", text) is not None
+    return any(m["low"] for m in AMOUNT.finditer(text)) or re.search(r"(?<!\d)\d{3,}\s*(?:-|to|से|నుంచి|నుండి)\s*\d{3,}", text) is not None
 
 
 def has_spelled_thousand(text: str) -> bool:

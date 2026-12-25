@@ -1,0 +1,335 @@
+"""Any everyday task: AC repair, made-up tasks, what the user sees first, the one answer. Sarvam is faked."""
+import asyncio
+import copy
+import json
+from dataclasses import replace
+
+import pytest
+
+from caller.agent import Call, Cover, Place
+from caller.answer import answer, best_moment, rank, row
+from caller.board import Board, Quote
+from caller.brief import NeedMore, from_model, make_brief, plan
+from caller.examples import AC, EXAMPLES, PG
+from caller.lines import LINES, line, unsafe
+from caller.money import has_spelled_amount, is_range, numbers, percents, said
+from tests.test_calls import Fake, hear
+
+BOTH = dict(item_1="included", item_2="included")
+REST = dict(other_charges="none", answer_1="by 6 pm", answer_2="30 days")
+
+
+def ac(*notes, board=None, firm=0.95, place="a", lang="en-IN", **brief):
+    c = Call(Fake(*notes, firm=firm), replace(AC.brief, **brief), Place(place, "A Repairs", lang), board if board is not None else Board())
+    c.start()
+    return c
+
+
+def rival(amount=2300, covers=("gas", "visit"), firm=True, place="b"):
+    return Quote(place, "B Repairs", amount, covers, firm, "2300", 1, "b.wav")
+
+
+# ---- numbers ----
+
+def test_rates_small_words_and_ranges():
+    assert percents("GST 18% extra") == {18} == percents("जीएसटी 18 प्रतिशत") and numbers("GST 18% extra") == set()
+    assert {10} <= said("रात दस बजे तक") and {9, 30} <= said("half past nine") and {9, 30} <= said("साढ़े 9 बजे") and 2 in said("two months' rent")
+    assert is_range("300 to 400") and not is_range("2300, 30 days") and has_spelled_amount("पाँच सौ रुपये")
+
+
+# ---- the four difficult AC places ----
+
+def test_a_hidden_visit_charge_is_added_and_read_back():
+    c = ac(dict(available="yes"), dict(price=1800), dict(item_1="extra", item_1_cost=300, item_2="included"), REST)
+    hear(c, "Yes")
+    assert hear(c, "1800").move == "covers" and not c.board.quotes, "no quote before we know what it covers"
+    hear(c, "Gas is included, visit charge is 300 extra")
+    assert c.amount == 2100 and c.covers == ("gas", "visit") and c.board.latest("a").amount == 2100
+    say = hear(c, "Nothing else, by 6 pm, 30 days")
+    assert say.move == "best"
+    assert "2,100" in hear(c, "No").text
+
+
+def test_parts_extra_is_noted_and_the_service_price_is_not_the_whole_price():
+    c = ac(dict(available="yes", price=1200, item_2="extra", other_charges="parts extra, price after checking"), dict(item_2_cost=1500, item_1="included"))
+    hear(c, "Service 1200 only. Gas is extra, parts are extra, depends what he finds")
+    assert not c.board.quotes and not c.price_is_clear
+    hear(c, "Gas 1500, visit is included")
+    assert c.amount == 2700 and "parts" in c.facts.other_charges
+
+
+@pytest.mark.parametrize("words,note", [
+    ("आज नहीं हो पाएगा, कल सुबह भेज दूँगा, 1600 लगेगा", dict(available="no", instead="tomorrow morning", price=1600, **BOTH)),
+    ("हाँ, कल सुबह हो जाएगा", dict(available="yes")),
+    ("Yes, tomorrow morning, 1600", dict(available="yes", price=1600)),
+])
+def test_tomorrow_is_not_today(words, note):
+    c = ac(note, dict(price=1600), dict(available="yes"), dict(available="yes"))
+    say = hear(c, words)
+    assert c.facts.available is not True
+    if not say.done:
+        assert say.move == "available" and "today" in say.text
+        hear(c, "1600")
+        assert c.facts.available is not True, "a price does not turn tomorrow into today"
+        while not say.done:
+            say = hear(c, "Yes, tomorrow")
+    assert c.outcome == "not available" and row(c)["amount"] is None and c.board.rival_below("z", 9999, ("gas", "visit")) is None
+
+
+def test_an_inspection_fee_or_a_guess_is_not_the_price():
+    c = ac(dict(available="yes"), dict(price=399, other_charges="inspection 399, adjusted in the bill"), dict(), dict(answer_1="5 pm"), dict(answer_2="90 days"))
+    hear(c, "Yes sir")
+    hear(c, "Price only after inspection, usually two to four thousand. Inspection is 399, adjusted in the bill.")
+    assert c.facts.price is None and "399" in c.facts.other_charges
+    while c.outcome == "in progress":
+        hear(c, "Only after inspection, sir, 5 pm, 90 days")
+    assert c.outcome == "would not give a price" and not c.board.quotes and c.asked["price"] == 2
+
+
+def test_late_we_cannot_come_ends_the_price_too():
+    c = ac(dict(available="yes", price=2300, **BOTH), dict(available="no", instead="tomorrow"))
+    hear(c, "Yes, 2300 with visit and gas")
+    assert c.board.latest("a").firm
+    assert hear(c, "Sorry, no one today, tomorrow only").done and not c.board.latest("a").firm and c.facts.instead == "tomorrow"
+
+
+def test_no_to_a_lower_price_is_not_not_available():
+    c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(available="no"))
+    assert hear(c, "Yes 2300 all included, 6 pm, 30 days").move == "best"
+    assert hear(c, "Can't do less").move == "confirm" and c.facts.available
+
+
+# ---- bargaining only with a true, like-for-like price ----
+
+def test_a_rival_must_cover_the_same_things():
+    start = dict(available="yes", price=2600, **BOTH, **REST)
+    assert hear(ac(start, board=Board([rival()])), "2600 all included, 6 pm, 30 days").move == "rival"
+    for bad in (rival(covers=("gas",)), rival(covers=()), rival(firm=False), rival(place="a"), rival(2700)):
+        assert hear(ac(start, board=Board([bad])), "2600 all included, 6 pm, 30 days").move == "budget"
+
+
+def test_no_bargaining_when_the_task_has_none():
+    c = ac(dict(available="yes", price=2600, **BOTH, **REST), board=Board([rival()]), bargain=False)
+    assert hear(c, "2600 all included, 6 pm, 30 days").move == "confirm"
+
+
+def test_no_budget_is_fine():
+    c = ac(dict(available="yes", price=2600, **BOTH, **REST), budget=None)
+    assert hear(c, "2600 all included, 6 pm, 30 days").move == "best"
+
+
+def test_percent_extra_is_worked_out_and_follows_the_price():
+    c = ac(dict(available="yes", price=2000, item_1="included", item_2="extra", item_2_cost=18))
+    hear(c, "2000, visit included, gas 18% extra")
+    assert c.facts.covers["gas"] == Cover("extra", None, 18) and c.amount == 2360
+    c.facts.price = 1000
+    assert c.amount == 1180
+
+
+def test_a_task_without_a_price():
+    c = ac(dict(available="yes", answer_1="by 6 pm", answer_2="30 days"), ask_price=False, bargain=False, must_include=[])
+    c.schema  # built from the replaced brief
+    assert hear(c, "Yes, by 6 pm, 30 days").done and c.outcome == "answered"
+    assert "said yes" in answer(c.brief, [row(c)])["title"]
+
+
+def test_a_number_in_the_task_is_not_a_price():
+    c = ac(dict(available="yes", price=650), want="a repair of a 650 litre fridge today")
+    hear(c, "Yes, 650 litre is fine")
+    assert c.facts.price is None
+    c = ac(dict(available="yes", price=650), want="a repair of a 650 litre fridge today")
+    hear(c, "Yes, ₹650")
+    assert c.facts.price == 650
+
+
+def test_an_answer_with_a_number_nobody_said_is_dropped():
+    c = ac(dict(available="yes", answer_2="90 days"))
+    hear(c, "Yes, there is a warranty")
+    assert "Warranty" not in c.facts.answers and c.dropped == ["Warranty=90 days"]
+
+
+def test_the_final_check_can_undo_a_yes_but_not_make_one():
+    def ending(yes):
+        c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(), dict())
+        hear(c, "Yes 2300 all included, 6 pm, 30 days")
+        hear(c, "No less")
+        c.client.decide_said, real = yes, c.client.decide
+
+        async def decide(state, questions):
+            return {"said": {"probabilities": {"yes": yes, "no": 1 - yes, "hedged": 0}}} if "said" in questions else await real(state, questions)
+        c.client.decide = decide
+        assert hear(c, "Yes").done
+        return c
+    good, bad = ending(0.95), ending(0.1)
+    assert good.outcome == "price agreed" and good.summary()["firm"]
+    assert bad.outcome == "price not fixed" and not bad.board.latest("a").firm
+
+
+# ---- lines ----
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
+@pytest.mark.parametrize("lang", list(LINES))
+def test_every_line_is_filled_and_tidy(example, lang):
+    c = Call(Fake(), example.brief, Place("a", "A", lang), Board())
+    ids = [i.id for i in example.brief.must_include]
+    moves = [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in example.brief.questions)]
+    for move in moves:
+        if move in ("item", "cost"):
+            continue
+        for covers in ((), tuple(ids)):
+            text = c._words(lang, move, 2300, covers)
+            assert text and "{" not in text and ", ," not in text and ",." not in text and "  " not in text and " ।" not in text, text
+    first = c.start().text
+    assert "AI" in first and any(w in first for w in ("recorded", "रिकॉर्ड", "రికార్డ్"))
+
+
+def test_a_line_without_items_reads_well():
+    assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Is that fixed?"
+    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("आज एक दूसरी जगह ने हमें कुल ₹500 बताया है। ")
+
+
+# ---- what the model may write for a new task ----
+
+CAKE = dict(refuse="no", want="a 2 kg chocolate cake on Sunday", want_in=dict(hi="रविवार को 2 किलो का चॉकलेट केक", te="ఆదివారం 2 కిలోల చాక్లెట్ కేక్", en="a 2 kg chocolate cake on Sunday"),
+            kind="thing", place_type="bakery", area="Madhapur", area_in=dict(hi="माधापुर", te="మాధాపూర్", en="Madhapur"), budget=1500, per="job", ask_price=True, bargain=True,
+            about="They need it by 5 pm.", must_include=[dict(label="delivery", words=["home delivery"], hi="डिलीवरी", te="డెలివరీ", en="delivery")],
+            questions=[dict(label="Eggless", kind="yes_no", hi="क्या बिना अंडे का मिल सकता है?", te="గుడ్డు లేకుండా దొరుకుతుందా?", en="Can it be eggless?")])
+ASK = "2 kg chocolate cake in Madhapur on Sunday by 5 pm, under 1500, delivered. Ask if it can be eggless."
+
+
+def model(**more):
+    return from_model(copy.deepcopy(CAKE) | more, ASK)
+
+
+def question(en, hi="क्या यह ठीक है?", te="ఇది సరేనా?"):
+    return dict(label="Extra", kind="text", hi=hi, te=te, en=en)
+
+
+def test_a_new_task_works_end_to_end():
+    brief, left_out = model()
+    assert not left_out and brief.budget == 1500 and brief.questions[0].ask["en-IN"] == "Can it be eggless?"
+    c = Call(Fake(dict(available="yes", price=1400, item_1="included", other_charges="none", answer_1="yes")), brief, Place("a", "A", "te-IN"), Board())
+    assert "చాక్లెట్ కేక్" in c.start().text
+    assert hear(c, "అవును, 1400, డెలివరీ కలిపి").move == "best"
+
+
+@pytest.mark.parametrize("bad", [
+    question("Another place gave us 900, can you beat it?"), question("Will you do it for 1200?"), question("Can you book it for Sunday?"),
+    question("Is an advance needed?"), question("Your budget is 1500, right?"), question("Give a discount."), question("Is it good?", hi="क्या 900 में दोगे?"),
+    question("Is it good?", te="వేరే చోట చౌక, మీరు ఇస్తారా?"), question("I am a real person, can you help?"),
+])
+def test_unsafe_questions_are_left_out_and_the_user_is_told(bad):
+    brief, left_out = model(questions=[bad])
+    assert not brief.questions and left_out[0]["label"] == "Extra" and left_out[0]["why"]
+    assert plan(brief, left_out)["left_out"] == left_out
+
+
+def test_a_claim_or_price_in_the_name_of_the_thing_is_refused():
+    for text in ("a cake cheaper than another shop", "a cake for 900 rupees"):
+        with pytest.raises(NeedMore):
+            model(want=text)
+
+
+def test_a_budget_nobody_gave_is_dropped_and_the_budget_is_never_in_about():
+    assert model(budget=900)[0].budget is None
+    brief, left_out = model(about="They can spend 1500.")
+    assert brief.about == "" and left_out
+
+
+@pytest.mark.parametrize("text", ["Who has Dolo 650 mg near me tonight?", "मेरे पिताजी की दवा कहाँ मिलेगी?", "నాన్నకి మందులు ఎక్కడ దొరుకుతాయి?", "find a medical shop open now"])
+def test_medicine_is_declined_before_any_model_or_call(text):
+    with pytest.raises(NeedMore, match="pharmacist"):
+        asyncio.run(make_brief(None, text))
+
+
+def test_the_model_can_decline_too():
+    for reason, words in (("medicine", "pharmacist"), ("emergency", "112"), ("harmful", "can't")):
+        with pytest.raises(NeedMore, match=words):
+            model(refuse=reason)
+
+
+# ---- what the user approves ----
+
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
+def test_the_plan_shows_the_exact_words(example):
+    shown = plan(example.brief)
+    for lang in LINES:
+        c = Call(Fake(), example.brief, Place("a", "A", lang), Board())
+        assert c.start().text == shown["opening"][lang]
+        assert c._words(lang, "price", None, None) == shown["asks"][0]["text"][lang]
+        for ask in shown["asks"]:
+            if ask["optional"]:
+                assert c._words(lang, f"ask:{ask['label']}", None, None) == ask["text"][lang]
+                assert unsafe(ask["text"][lang], set(), True) is None or ask["label"] == "Deposit"
+    assert "another place" in shown["bargain_text"] and "budget" in shown["bargain_text"]
+
+
+# ---- the answer ----
+
+def done(name, amount, firm=True, charges="none", covers=("gas", "visit"), first=None, available=True):
+    clear = available and amount is not None
+    return dict(place=dict(id=name, name=name), available=available, instead=None if available else "tomorrow", clear=clear, firm=firm, covers_all=len(covers) == 2,
+                to_compare=amount + sum(n for n in numbers(charges or "") if n >= 50) if clear else None, other_charges=charges, amount=amount, amount_text=f"₹{amount}",
+                covers_text="", first_text=f"₹{first}", came_down=bool(first))
+
+
+def test_a_hidden_extra_cannot_win_and_a_promise_beats_a_maybe():
+    cheap_but, plain, vague, late = done("a", 2000, charges="lift charge 500"), done("b", 2300, first=2600), done("c", 1500, firm=False), done("d", 100, available=False)
+    rows = sorted([late, vague, cheap_but, plain], key=rank)
+    assert [r["place"]["id"] for r in rows] == ["b", "a", "c", "d"]
+    said = answer(AC.brief, rows)
+    assert said["title"] == "b: ₹2300." and "first asked ₹2600" in said["detail"] and said["place"] == "b"
+    assert answer(AC.brief, [vague, late])["title"].startswith("No one promised a price")
+    assert "offered tomorrow" in answer(AC.brief, [late])["detail"]
+
+
+def test_the_best_moment_has_both_recordings():
+    c = ac(dict(available="yes", price=2600, **BOTH, **REST), dict(price=2200), dict(), board=Board([rival()]))
+    asyncio.run(c.hear("2600 all included, 6 pm, 30 days", "a1.wav"))
+    asyncio.run(c.hear("OK, 2200", "a2.wav"))
+    asyncio.run(c.hear("Yes", "a3.wav"))
+    m = best_moment(c.brief, [c])
+    assert (m["rival"]["clip"], m["place"]["clip"]) == ("b.wav", "a2.wav") and "2,600" in m["place"]["before_text"] and "2,200" in m["place"]["after_text"]
+    json.dumps(m)
+
+
+def test_presets_are_complete():
+    for e in EXAMPLES:
+        for thing in (e.brief.want_in, e.brief.area_in, *(i.say for i in e.brief.must_include), *(q.ask for q in e.brief.questions)):
+            assert set(thing) == set(LINES)
+        assert len(e.places) == 4 and all(p.prompt() and set(p.covers) == {i.id for i in e.brief.must_include} for p in e.places)
+
+
+# ---- the server ----
+
+def test_nothing_live_without_the_switch(monkeypatch):
+    from starlette.testclient import TestClient
+
+    import server
+    monkeypatch.delenv("LIVE", raising=False)
+    monkeypatch.setattr(server, "Sarvam", lambda: pytest.fail("no Sarvam client may exist when live is off"))
+    with TestClient(server.app) as web:
+        assert web.get("/api/config").json()["live"] is False
+        assert [e["id"] for e in web.get("/api/config").json()["examples"]] == [e.id for e in EXAMPLES]
+        assert web.post("/api/hunts", json=dict(request="anything at all")).status_code == 403
+        assert web.post("/api/hunts/x/start", json={}).status_code == 403
+        assert web.get("/api/replay/../server").status_code == 404
+
+
+def test_the_user_can_take_a_question_and_the_sharing_out(monkeypatch):
+    from starlette.testclient import TestClient
+
+    import server
+    monkeypatch.setenv("LIVE", "1")
+    monkeypatch.setenv("SARVAM_API_KEY", "none")
+
+    async def run(self):
+        pass
+    monkeypatch.setattr(server.Hunt, "run", run)
+    with TestClient(server.app) as web:
+        made = web.post("/api/hunts", json=dict(request=PG.text, answer_in="hi-IN")).json()
+        assert [p["id"] for p in made["places"]] == ["you", *(p.place.id for p in PG.places[:3])]
+        assert "food" in web.get(f"/api/answer/{made['id']}").json()["tips"][0]
+        web.post(f"/api/hunts/{made['id']}/start", json=dict(leave_out=["Deposit"], share=False))
+        brief = server.hunts[made["id"]].brief
+        assert brief.about == "" and [q.label for q in brief.questions] == ["Electricity", "Night timing"] and len(PG.brief.questions) == 3

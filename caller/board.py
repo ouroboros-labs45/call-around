@@ -1,16 +1,16 @@
-"""What every owner has really said. All calls share one board."""
+"""What every place has really said about its price. All calls share one board."""
 from dataclasses import asdict, dataclass, field, replace
 
 
 @dataclass
 class Quote:
-    owner_id: str
-    owner_name: str
-    monthly: int          # everything the renter pays each month, food included if with_food
-    with_food: bool
-    firm: bool            # False for "we'll see", "around", "maybe"
-    said: str             # the owner's own words
-    turn: int             # which owner turn, so we can play the recording
+    place_id: str
+    place_name: str
+    amount: int               # everything the user would pay for what we asked, extras we need included
+    covers: tuple[str, ...]   # ids of the must-have items this amount includes, sorted
+    firm: bool                # False for "we'll see", "around", "maybe"
+    said: str                 # their own words
+    turn: int                 # which of their turns, so we can play the recording
     clip: str | None = None
     answering: str | None = None   # our line, when they only said "yes" to it
 
@@ -22,24 +22,24 @@ class Board:
     def add(self, quote: Quote) -> None:
         self.quotes.append(quote)
 
-    def withdraw(self, owner_id: str) -> None:
+    def withdraw(self, place_id: str) -> None:
         """They took it back, or it no longer holds. Nobody else may be told this price."""
-        last = self.latest(owner_id)
+        last = self.latest(place_id)
         if last and last.firm:
             self.add(replace(last, firm=False))
 
-    def latest(self, owner_id: str) -> Quote | None:
-        return next((q for q in reversed(self.quotes) if q.owner_id == owner_id), None)
+    def latest(self, place_id: str) -> Quote | None:
+        return next((q for q in reversed(self.quotes) if q.place_id == place_id), None)
 
-    def rival_below(self, owner_id: str, monthly: int, with_food: bool) -> Quote | None:
-        """The cheapest price we may truthfully mention to this owner.
+    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...]) -> Quote | None:
+        """The cheapest price we may truthfully mention to this place.
 
-        It has to be another owner's current price, firmly given, for the same
-        thing (with food or without), and lower than what this owner asks.
+        It has to be another place's current price, firmly given, covering
+        exactly the same things, and lower than what this place asks.
         """
-        current = [self.latest(o) for o in {q.owner_id for q in self.quotes} if o != owner_id]
-        usable = [q for q in current if q and q.firm and q.with_food == with_food and q.monthly < monthly]
-        return min(usable, key=lambda q: q.monthly, default=None)
+        current = [self.latest(p) for p in {q.place_id for q in self.quotes} if p != place_id]
+        usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount]
+        return min(usable, key=lambda q: q.amount, default=None)
 
     def as_dicts(self) -> list[dict]:
         return [asdict(q) for q in self.quotes]
