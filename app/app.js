@@ -164,13 +164,20 @@ function lines(title, hint, values, most, placeholder, addText) {
   };
   values.forEach(line);
   add.onclick = () => line("").focus();
-  return { el: h("div", { class: "stack" }, h("div", { class: "stack tight" }, h("h2", {}, title), h("p", { class: "small mute" }, hint)), box, add), values: () => [...box.querySelectorAll("input")].map(x => x.value.trim()).filter(Boolean) };
+  return { el: h("div", { class: "stack" }, h("p", { class: "small mute" }, hint), box, add), values: () => [...box.querySelectorAll("input")].map(x => x.value.trim()).filter(Boolean) };
+}
+
+// A part of the form. On a phone it is one line with what is filled in, and opens when tapped.
+function part(title, short, body, open) {
+  if (matchMedia("(min-width:820px)").matches) return { el: h("section", { class: "card stack" }, h("h2", {}, title), body), sum() {} };
+  const text = h("span", { class: "small mute" });
+  return { el: h("details", { class: "fold", open }, h("summary", {}, h("span", { class: "grow" }, h("b", {}, title), text), icon("next")), h("div", { class: "stack" }, body)), sum() { text.textContent = short(); } };
 }
 
 function showDetails() {
   const d = search.details, wrong = problem();
   const f = {
-    want: input({ value: d.want, maxLength: 120, required: true }), place_type: input({ value: d.place_type, maxLength: 80 }), area: input({ value: d.area, maxLength: 80, required: true, placeholder: "For example Ameerpet" }),
+    want: input({ value: d.want, maxLength: 120 }), place_type: input({ value: d.place_type, maxLength: 80 }), area: input({ value: d.area, maxLength: 80, placeholder: "For example Ameerpet" }),
     when: input({ value: d.when, maxLength: 120, placeholder: "Any time" }), who: input({ value: d.who, maxLength: 20, placeholder: "First name only, if you like" }), about: input({ value: d.about, maxLength: 200 }),
     budget: input({ type: "number", min: 1, inputMode: "numeric", value: d.budget ?? "", placeholder: "Not set" }), limit: input({ type: "number", min: 1, inputMode: "numeric", value: d.limit ?? "", placeholder: "Not set" }),
     per: h("select", { id: "per" }, Object.entries(PER).map(([k, v]) => h("option", { value: k }, v))),
@@ -186,13 +193,28 @@ function showDetails() {
   const preview = () => {
     const say = [f.want.value, f.area.value && "in " + f.area.value, f.when.value].filter(Boolean).join(", ");
     const facts = [f.who.value && `It is for ${f.who.value}`, f.about.value, ...basics.map(b => b.el.value && `${b.label}: ${b.el.value}`)].filter(Boolean);
-    told.replaceChildren(h("h2", {}, "What places may hear"), h("p", {}, say || "Nothing yet"), facts.length > 0 && h("p", {}, facts.join(". ")),
+    told.replaceChildren(h("p", {}, say || "Nothing yet"), facts.length > 0 && h("p", {}, facts.join(". ")),
       d.ask_price && num(f.budget) && f.bargain.checked && h("p", {}, `Your target, ${rupees(num(f.budget))} ${PER[f.per.value]}, while bargaining`),
       num(f.limit) && h("p", { class: "note row", style: "flex-wrap:nowrap;align-items:flex-start" }, icon("lock"), h("span", {}, `Your upper limit of ${rupees(num(f.limit))} is never told to anyone.`)));
   };
-  const form = h("form", { class: "split", oninput: preview, onsubmit: event => {
+  const list = x => x.values().join(", ");
+  const parts = [
+    basics.length > 0 && { el: h("section", { class: "card stack" }, h("div", { class: "stack tight" }, h("h2", {}, "Places will probably ask"), h("p", { class: "small mute" }, "Answer what you can, so the call doesn’t get stuck.")), basics.map(b => field(b.ask, b.el))), sum() {} },
+    part("What and where", () => [f.want.value, f.area.value || "area missing", f.when.value].filter(Boolean).join(" · "), [field("What you need", f.want), h("div", { class: "two" }, field("Area", f.area), field("When", f.when)), field("Kind of place to call", f.place_type)], !d.area),
+    d.ask_price && part("Price", () => (num(f.budget) ? `Aim for ${rupees(num(f.budget))} ${PER[f.per.value]}` : "No target") + (num(f.limit) ? `, limit ${rupees(num(f.limit))}, private` : "") + (f.bargain.checked ? "" : ", no bargaining"),
+      [h("div", { class: "two" }, field("Target price", f.budget, "What you hope to pay."), field("Upper limit", f.limit, "Private. Never told to a place.")),
+        h("div", { class: "two" }, field("The price is", f.per), h("label", { class: "row", htmlFor: "bargain", style: "align-self:end;min-height:46px;font-weight:400" }, f.bargain, "Bargain for a lower price"))]),
+    d.ask_price && part("Must be in the price", () => list(must) || "Nothing", must.el),
+    part("Ask every place", () => list(questions) || (d.ask_price ? "Only the price" : "Nothing yet"), questions.el),
+    part("About you", () => [f.who.value, f.about.value].filter(Boolean).join(" · ") || "Nothing", [h("p", { class: "small mute" }, "Places may be told this. Leave out phone numbers, prices and your exact address."), h("div", { class: "two" }, field("Who it is for", f.who), field("Something useful to mention", f.about))]),
+  ].filter(Boolean);
+  const heard = part("What places may hear", () => "Read it before going on", told);
+  const update = () => { preview(); [...parts, heard].forEach(p => p.sum()); };
+  const missing = (el, text) => { wrong.textContent = text; wrong.hidden = false; const fold = el.closest("details"); if (fold) fold.open = true; el.focus(); };
+  const form = h("form", { class: "split", oninput: update, onclick: () => setTimeout(update), onsubmit: event => {
     event.preventDefault();
-    if (!f.area.value.trim()) { wrong.textContent = "Say which area to call in."; wrong.hidden = false; return f.area.focus(); }
+    if (!f.want.value.trim()) return missing(f.want, "Say what you need.");
+    if (!f.area.value.trim()) return missing(f.area, "Say which area to call in.");
     busy(next, wrong, async () => {
       next.lastChild.textContent = "Getting ready";
       try {
@@ -203,15 +225,10 @@ function showDetails() {
       } finally { next.lastChild.textContent = "Continue"; }
     });
   } },
-    h("div", { class: "stack big" },
-      basics.length > 0 && h("section", { class: "card stack" }, h("div", { class: "stack tight" }, h("h2", {}, "Places will probably ask"), h("p", { class: "small mute" }, "Answer what you can, so the call doesn’t get stuck.")), basics.map(b => field(b.ask, b.el))),
-      h("section", { class: "card stack" }, h("h2", {}, "What and where"), field("What you need", f.want), h("div", { class: "two" }, field("Area", f.area), field("When", f.when)), field("Kind of place to call", f.place_type)),
-      d.ask_price && h("section", { class: "card stack" }, h("h2", {}, "Price"), h("div", { class: "two" }, field("Target price", f.budget, "What you hope to pay."), field("Upper limit", f.limit, "Private. Never told to a place.")),
-        h("div", { class: "two" }, field("The price is", f.per), h("label", { class: "row", htmlFor: "bargain", style: "align-self:end;min-height:46px;font-weight:400" }, f.bargain, "Bargain for a lower price"))),
-      d.ask_price && h("section", { class: "card" }, must.el), h("section", { class: "card" }, questions.el),
-      h("section", { class: "card stack" }, h("div", { class: "stack tight" }, h("h2", {}, "About you"), h("p", { class: "small mute" }, "Places may be told this. Leave out phone numbers and your exact address.")), h("div", { class: "two" }, field("Who it is for", f.who), field("Something useful to mention", f.about)))),
-    h("aside", { class: "side stack" }, h("div", { class: "card" }, told), wrong, h("div", { class: "dock" }, next)));
-  preview();
+    h("div", { class: "parts" }, parts.map(p => p.el)),
+    h("aside", { class: "side stack" }, heard.el, wrong, h("div", { class: "dock" }, next)));
+  form.addEventListener("invalid", e => { const fold = e.target.closest("details"); if (fold) fold.open = true; }, true);       // a closed part cannot show what is wrong in it
+  update();
   main.replaceChildren(top("#/", "New search", "Check the details", h("p", { class: "mute" }, `You said: “${search.request}”`)), form);
 }
 
@@ -330,8 +347,62 @@ function playButton(clip, label = "Play") {
   return b;
 }
 
-const says = (l, now) => h("div", { class: "say" + (l.who === "us" ? " us" : "") + (now ? " now" : ""), lang: "mul" }, h("p", { class: "who" }, l.who === "us" ? "Call Around" : l.name), l.text, l.en && h("small", { lang: "en" }, l.en), l.clip && h("div", {}, playButton(l.clip)));
-const price = c => c.facts?.amount_text && h("span", { class: "price" }, c.facts.first_amount > c.facts.amount && h("span", { class: "was" }, rupees(c.facts.first_amount)), " ", h("b", {}, rupees(c.facts.amount)));
+const says = (l, now) => h("div", { class: "say" + (l.who === "us" ? " us" : "") + (now ? " now" : ""), lang: "mul" }, h("p", { class: "who" }, l.who === "us" ? "Call Around" : l.name), l.rival && h("p", { class: "used" }, `Using ${l.rival.amount_text}, said by ${l.rival.name}`), l.text, l.en && h("small", { lang: "en" }, l.en), l.clip && h("div", {}, playButton(l.clip)));
+const price = (c, key) => c.facts?.amount_text && h("span", { class: "price" }, c.facts.first_amount > c.facts.amount && h("span", { class: "was" }, rupees(c.facts.first_amount)), " ", h("b", key ? { "data-roll": key } : {}, rupees(key ? rolled(key, c.facts.amount) : c.facts.amount)));
+
+// Prices roll down to the new one instead of jumping. Kept outside the page, which is redrawn while they move.
+const rolls = new Map(), calm = matchMedia("(prefers-reduced-motion:reduce)");
+let rolling = 0;
+function rolled(key, to) {
+  const now = performance.now(), r = rolls.get(key);
+  if (!r || calm.matches) { rolls.set(key, { from: to, to, at: now }); return to; }
+  const at = Math.min(1, (now - r.at) / 900), shown = Math.round(r.from + (r.to - r.from) * (1 - (1 - at) ** 3));
+  if (r.to !== to) { rolls.set(key, { from: shown, to, at: now }); rolling ||= requestAnimationFrame(roll); }
+  return shown;
+}
+function roll() {
+  rolling = 0;
+  for (const el of document.querySelectorAll("[data-roll]")) { const r = rolls.get(el.dataset.roll); if (r) el.textContent = rupees(rolled(el.dataset.roll, r.to)); }
+  if ([...rolls.values()].some(r => performance.now() - r.at < 950 && r.from !== r.to)) rolling = requestAnimationFrame(roll);
+}
+
+// What is happening on a call, in a few words.
+const DOING = { open: "Saying hello", open_practice: "Saying hello", available: "Asking if they can", price: "Asking the price", covers: "Asking what it includes", item: "Asking what it includes", cost: "Asking about extras", charges: "Asking about extras", charge_amount: "Asking about extras", ask: "Asking your questions",
+  reason: "Bargaining", budget: "Asking for your target", best: "Bargaining", waive: "Asking to drop the extra", ease: "Bargaining", confirm: "Reading the price back", confirm_extra: "Reading the price back" };
+function doing(c) {
+  const l = c.lines.findLast(l => l.who === "us");
+  return !l ? null : l.rival ? `Telling them ${l.rival.amount_text.split(" ")[0]} was said elsewhere` : DOING[(l.move || "").split(":")[0]];
+}
+
+// The lowest price so far, and where every place stands. Dots slide as prices come down.
+function board() {
+  const big = h("b", { class: "big", "data-roll": "low" }), where = h("p", {}), news = h("p", { class: "small mute", role: "status" }), track = h("div", { class: "track", "aria-hidden": "true" }), aim = h("i", { class: "aim" }, h("span", {}));
+  const el = h("section", { class: "card board", hidden: true }, h("div", {}, h("p", { class: "small mute" }, "Lowest so far"), big, where), h("div", { class: "grow" }, track, news)), dots = new Map(), was = {};
+  const cost = c => c.facts.to_compare ?? c.facts.amount;
+  let said = "";
+  return { el, draw(calls, target) {
+    const priced = calls.filter(c => c.facts?.amount && c.facts.available !== false), real = priced.filter(c => c.kind === "person"), set = real.length ? real : priced;      // practice prices never compete with a real one
+    el.hidden = !set.length;
+    if (!set.length) return;
+    const best = [...set].sort((a, b) => cost(a) - cost(b))[0], first = c => Math.max(c.facts.first_amount || 0, cost(c));
+    big.textContent = rupees(rolled("low", cost(best)));
+    where.replaceChildren(h("b", {}, best.name), " ", kindTag(best.kind), h("span", { class: "small mute" }, best.outcome === "price agreed" ? "They said yes to it" : best.facts.charges_clear === false ? "Plus an extra, amount unclear" : best.state === "ended" ? "Not promised" : "Not promised yet"));
+    for (const c of set) { const now = cost(c); if (was[c.id] > now) said = `${c.name} came down ${rupees(was[c.id] - now)}.`; was[c.id] = now; }
+    news.textContent = said;
+    const all = [...set.map(cost), ...set.map(first), target].filter(Boolean), low = Math.min(...all), high = Math.max(...all), room = Math.max(high - low, high * .04), x = n => 4 + (n - low) / room * 92;
+    if (target) { aim.style.left = x(target) + "%"; aim.firstChild.textContent = `Your target ${rupees(target)}`; aim.className = "aim" + (x(target) > 60 ? " left" : ""); track.append(aim); } else aim.remove();
+    const taken = [];
+    for (const c of [...set].sort((a, b) => cost(a) - cost(b))) {
+      let dot = dots.get(c.id);
+      if (!dot) { dots.set(c.id, dot = h("span", { class: "dot" }, c.name[0].toUpperCase())); dot.style.left = x(first(c)) + "%"; track.append(dot); dot.getBoundingClientRect(); }
+      const at = x(cost(c)); let level = 0;
+      while (taken.some(t => t.level === level && Math.abs(t.at - at) < 9)) level++;
+      taken.push({ at, level });
+      dot.style.left = at + "%"; dot.style.bottom = 14 + level * 30 + "px"; dot.classList.toggle("best", c === best);
+    }
+    track.style.height = 50 + Math.max(...taken.map(t => t.level)) * 30 + "px";
+  } };
+}
 
 function linkBox(c) {
   const box = h("input", { type: "text", readOnly: true, value: c.link, "aria-label": "Call link", onfocus: e => e.target.select() });
@@ -344,8 +415,12 @@ function showCalls(open, round) {
   const id = search.id, list = h("ul", { class: "list" }), talk = h("div", { class: "talk", tabindex: 0, "aria-label": "Transcript" }), head = h("div", { class: "stack tight" }), foot = h("div", { class: "row" }), links = h("div", { class: "stack narrow" });
   const line = h("p", { class: "mute", role: "status" }), actions = h("div", { class: "row" });
   const one = h("section", { class: "one card" }, h("div", {}, h("a", { class: "back shut", href: `#/s/${id}/calls` }, "‹ All calls"), head), talk, foot);
+  const lead = board(), current = search.rounds[round] || search.rounds.at(-1), target = current.target || search.details.budget, dropped = {};
+  rolls.clear();
   const page = h("div", { class: "calls" + (open ? " reading" : "") }, h("section", { class: "all stack" }, links, list), one);
   let chosen = open, amounts = {};
+  const tick = setInterval(() => document.querySelectorAll("[data-since]").forEach(x => x.textContent = lasted(x.dataset.since)), 1000);
+  const lasted = since => { const s = Math.max(0, Math.round(Date.now() / 1000 - since)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   one.classList.toggle("open", !!open);
   const wide = matchMedia("(min-width:820px)").matches;
 
@@ -358,12 +433,15 @@ function showCalls(open, round) {
       calls.some(c => c.state === "ended") && h("a", { class: "button" + (left ? "" : " main"), href: `#/s/${id}/result` }, left ? "Result so far" : "See the result"),
       left > 0 && h("button", { type: "button", class: "danger", onclick: async e => { if (await sure("Stop all calls?", "What has been said so far is kept.", "Stop all")) { e.target.disabled = true; api(`searches/${id}/stop`, "POST", {}).catch(x => toast(x.message)); } } }, "Stop all")].filter(Boolean));
     if (!what || what.type === "search" || what.call.kind === "person") links.replaceChildren(...calls.filter(c => c.link && c.state === "waiting").map(linkBox));
+    lead.draw(calls, target);
     list.replaceChildren(...calls.map(c => {
-      const said = c.lines.at(-1), text = c.state === "ended" ? ended(c.outcome) : c.partial || said && (said.en || said.text) || STATE[c.state], cost = price(c);
-      if (cost && amounts[c.id] && amounts[c.id] !== c.facts.amount && c.facts.amount < amounts[c.id]) cost.classList.add("drop");
+      const text = c.state === "ended" ? ended(c.outcome) : c.state === "live" && doing(c) || STATE[c.state], cost = price(c, c.id), live = c.state === "live";
+      if (cost && c.facts.amount < amounts[c.id]) dropped[c.id] = performance.now();
+      const ago = performance.now() - dropped[c.id];
+      if (cost && ago < 2400) { cost.classList.add("drop"); cost.style.setProperty("--ago", `${-Math.round(ago)}ms`); }
       if (c.facts?.amount) amounts[c.id] = c.facts.amount;
       return h("li", {}, h("a", { class: "call", href: `#/s/${id}/calls/${c.id}`, "aria-current": wide && c.id === chosen ? "true" : null, style: "text-decoration:none;color:inherit", onclick: e => { if (wide) { e.preventDefault(); chosen = c.id; draw(); talk.scrollTop = talk.scrollHeight; } } },
-        h("span", { class: "face" + (c.kind === "person" ? " real" : "") }, c.name[0].toUpperCase()), h("span", { class: "grow" }, h("b", {}, c.name), h("span", { class: "small mute" + (c.state === "live" ? " on" : "") }, text)), cost || (c.kind === "person" ? kindTag(c.kind) : null)));
+        h("span", { class: "face" + (c.kind === "person" ? " real" : "") }, c.name[0].toUpperCase()), h("span", { class: "grow" }, h("b", {}, c.name), h("span", { class: "small mute" + (live ? " on" : c.outcome === "price agreed" ? " agreed" : "") }, text, live && c.since && [" · ", h("span", { "data-since": c.since }, lasted(c.since))])), cost || (c.kind === "person" ? kindTag(c.kind) : null)));
     }));
     if (what?.type === "call" && what.call.id !== chosen) return;
     const c = calls.find(x => x.id === chosen), end = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 60, down = innerHeight + scrollY > document.body.scrollHeight - 80;
@@ -378,8 +456,8 @@ function showCalls(open, round) {
   };
   const moved = e => draw(e.detail);
   addEventListener("moved", moved);
-  leave = () => { removeEventListener("moved", moved); player?.end(); };
-  main.replaceChildren(top(search.rounds.length > 1 || !search.busy ? `#/s/${id}/result` : null, "Result", search.title, line, (search.rounds[round] || search.rounds.at(-1)).target && h("p", { class: "mute" }, `Bargaining again for ${rupees((search.rounds[round] || search.rounds.at(-1)).target)}`), h("div", { class: "acts", style: "margin-top:8px" }, actions)), page);
+  leave = () => { removeEventListener("moved", moved); clearInterval(tick); player?.end(); };
+  main.replaceChildren(...[top(search.rounds.length > 1 || !search.busy ? `#/s/${id}/result` : null, "Result", search.title, line, (search.rounds[round] || search.rounds.at(-1)).target && h("p", { class: "mute" }, `Bargaining again for ${rupees((search.rounds[round] || search.rounds.at(-1)).target)}`), h("div", { class: "acts", style: "margin-top:8px" }, actions)), !open && lead.el, page].filter(Boolean));
   main.firstChild.classList.add("act");
   draw(); talk.scrollTop = talk.scrollHeight;
 }
