@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -15,6 +16,17 @@ PLAIN = replace(PG.brief, reason={}, limit=None, questions=[replace(q, less={}) 
 from caller.money import has_spelled_thousand, is_range, numbers, rupees
 
 
+def charges(text):
+    """"delivery 40; maintenance 300 a month" as the notes would have it. Without a unit it is for the same thing as the price."""
+    if not isinstance(text, str):
+        return text
+    out = []
+    for part in text.split(";") if text != "none" else ():
+        amount, per = re.search(r"\d+", part), re.search(r"\b(month|day|visit|piece|once)\b", part)
+        out.append(dict(name=re.split(r"\s\d", part.strip())[0], amount=int(amount[0]) if amount else None, per=per[1] if per else "?" if amount else "unclear"))
+    return out
+
+
 class Fake:
     """Stands in for Sarvam: returns prepared notes and prepared firmness."""
 
@@ -25,6 +37,11 @@ class Fake:
     async def chat(self, messages, schema, **_):
         note = dict.fromkeys(schema["required"])
         note.update(self.notes.pop(0) if self.notes else {})
+        if "other_charges" in note:
+            monthly = " per month" in str(messages)
+            note["other_charges"] = charges(note["other_charges"])
+            for x in note["other_charges"] or ():
+                x["per"] = x["per"].replace("?", "month" if monthly else "once")
         assert note.keys() == set(schema["required"]), "a test note with a field the form does not have"
         return json.dumps(note)
 
@@ -392,7 +409,7 @@ def test_word_times_count_from_the_start_of_the_clip(tmp_path):
     line.hunt.folder = tmp_path
     line.fed, line.recording = 32000 * 10, bytearray(32000 * 4)     # the clip is seconds 6 to 10
     line.heard_words = [dict(text="old", start=2, end=2.5), dict(text="7800", start=7, end=7.5)]
-    line.finals.put_nowait("7800")
+    line.finals.put_nowait(("7800", False))
     assert asyncio.run(line.hear()) == ("7800", "you-01-them.wav")
     assert line.timing == [dict(text="7800", start=1, end=1.5)]
 
@@ -401,13 +418,13 @@ def test_asks_about_other_charges_and_keeps_them_out_of_the_price():
     c = call(dict(price=7000, item_1="included", answer_1="5000", answer_2="separate"), dict(price=1000, other_charges="AC 1000 a month"))
     assert hear(c, "7000 with food, deposit 5000, electricity separate").move == "charges"
     assert hear(c, "AC is 1000 extra").move == "ask:Night timing"
-    assert c.amount == 7000 and c.facts.other_charges == "AC 1000 a month"
+    assert c.amount == 7000 and c.facts.other_charges == "AC ₹1,000 a month"
 
 
-def test_a_charge_the_owner_did_not_name_is_dropped():
+def test_an_amount_the_owner_did_not_name_is_dropped():
     c = call(dict(available="yes", other_charges="water 300 a month"))
     hear(c, "Yes, there is a room")
-    assert c.facts.other_charges is None and c.dropped
+    assert c.extra == 0 and "amount unclear" in c.facts.other_charges and c.dropped
 
 
 def test_we_are_listening_before_they_start_to_speak(tmp_path):

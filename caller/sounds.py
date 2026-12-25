@@ -46,37 +46,25 @@ def alike(a: str, b: str) -> bool:
     return len(x) > 1 and x == y
 
 
+RUPEES = re.compile(r"rs|rupees?|रुपय[ेो]|रुपए|रुपये|రూపాయ\S*|రూ", re.I)
+FILLER = re.compile(r"h+m+|u+h+|u+m+|a+h+|o+h+|हम्म*|हूँ|अच्छा|ఆహా|ఊ+|mm+", re.I)
 
 
-def _align(heard: list[str], line: list[str]) -> tuple[int, int, int]:
-    """The longest run at the start of `heard` that follows our line: words covered, words matched, and where in the line it ended.
-    It must begin with a word of ours. An amount or a "no" that is not in the line at that point is theirs, and ends it."""
-    best = (0, 0, 0)
-    for start in range(len(line)):
-        if not heard or not alike(heard[0], line[start]):
-            continue
-        at, wrong, matched, found = start, 0, 0, (0, 0, 0)
-        for n, word in enumerate(heard, 1):
-            hit = next((i for i in range(at, min(at + 8, len(line))) if alike(word, line[i])), None)
-            if hit is not None:
-                at, matched = hit + 1, matched + 1
-                found = (n, matched, at)
-            elif any(c.isdigit() for c in word) or NO.fullmatch(word) or (wrong := wrong + 1) > 2:
-                break
-        best = max(best, found, key=lambda x: x[1])
-    return best
+def echo_of(heard: str, ours: str) -> str:
+    """Is this our own line coming back through their microphone? "all": every word is ours, in our order. "some": words of
+    ours and something else too. "none": nothing of ours.
 
-
-def own_words(heard: list[str], ours: str, while_speaking: list[str]) -> int:
-    """How many words at the start of `heard` are surely our own line, coming back through their microphone.
-
-    `while_speaking`: what we had already heard while we were still talking. Without it nothing is taken out.
-    When it is not clear, the words stay: better to ask again than to lose what the person said."""
-    line, words = tokens(ours), [(tokens(w) or [""])[0] for w in heard]
-    if len(while_speaking) < 2 or not words or not alike(words[0], while_speaking[0]):
-        return 0                             # a new sentence, not the one we heard ourselves in
-    covered, matched, ended = _align(words, line)
-    if matched >= 3 and ended >= len(line) - 1:
-        return covered                       # our line, through to its end. What follows is theirs
-    known, matched, _ = _align(while_speaking, line)
-    return known if matched >= 3 and [*map(alike, words[:known], while_speaking[:known])].count(False) <= 1 else 0
+    Nothing is ever cut out of what was heard. One word that is not in our line makes the whole of it theirs."""
+    line, words = tokens(ours), tokens(heard)
+    if "₹" in ours:
+        words = [w for w in words if not RUPEES.fullmatch(w)] or words
+        line = [w for w in line if not RUPEES.fullmatch(w)]
+    at, all_ours = 0, bool(words)
+    for w in words:
+        at = next((i + 1 for i in range(at, len(line)) if alike(w, line[i])), 0)
+        if not at:
+            all_ours = False
+            break
+    if all_ours:
+        return "all"
+    return "some" if any(alike(w, o) for w in words for o in line) else "none"

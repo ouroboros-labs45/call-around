@@ -22,6 +22,12 @@ HOW_MUCH = {
     "te-IN": {"month": "నెలకి ఎంత అండి?", "day": "రోజుకు ఎంత అవుతుంది అండి?", "visit": "ఒక విజిట్‌కి ఎంత అవుతుంది అండి?", "piece": "ఒక్కోటి ఎంత అండి?", "job": "మొత్తం ఎంత అండి?"},
     "en-IN": {"month": "how much is it a month?", "day": "how much is it a day?", "visit": "how much is one visit?", "piece": "how much is one?", "job": "how much in total?"},
 }
+# What an extra charge is for, as a question
+CHARGE_PER = {
+    "hi-IN": {"month": "एक बार का है या हर महीने का", "day": "एक बार का है या हर दिन का", "visit": "एक बार का है या हर विज़िट का", "piece": "एक बार का है या हर एक का", "job": "एक ही बार का है ना"},
+    "te-IN": {"month": "ఒకసారేనా, ప్రతి నెలా", "day": "ఒకసారేనా, ప్రతి రోజూ", "visit": "ఒకసారేనా, ప్రతి విజిట్‌కీ", "piece": "ఒకసారేనా, ఒక్కోదానికీ", "job": "ఒకసారే కదా"},
+    "en-IN": {"month": "is it one time or every month", "day": "is it one time or every day", "visit": "is it one time or every visit", "piece": "is it one time or for each one", "job": "is it just one time"},
+}
 WITH = {"hi-IN": "{0} मिलाकर", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
@@ -42,6 +48,7 @@ LINES = {
         "item": ["{item} इसी में है, या अलग से?", "इसमें {item} भी आ गया ना?"],
         "cost": ["{item} का अलग से कितना?", "और {item} का कितना लेंगे?"],
         "charges": ["और ऊपर से कुछ लगता है?", "बाकी और कोई charge तो नहीं?"],
+        "charge_amount": "वो अलग वाला charge ठीक-ठीक कितना है, और {charge_per}?",
         "reason": ["{reason} थोड़ा कम कर दीजिए ना?", "देखिए, {reason} कुछ तो कम कीजिए?"],
         "rival": ["देखिए, एक और जगह से {covers} {price} बोला है। आप उससे कम में कर पाएँगे?", "सच बताऊँ, दूसरी जगह वाले {covers} {price} बोल रहे हैं। आप थोड़ा और कम करेंगे?"],
         "your_total": "{covers} आपका {price} पड़ रहा है।",
@@ -78,6 +85,7 @@ LINES = {
         "item": ["{item} ఇందులోనేనా, లేక విడిగానా?", "ఇందులో {item} కూడా వచ్చేసినట్టేనా?"],
         "cost": ["{item} విడిగా ఎంత అండి?", "మరి {item} కి ఎంత తీసుకుంటారు?"],
         "charges": ["ఇంకా పైన ఏమైనా ఉంటుందా?", "ఇంకేమీ charges లేవు కదా?"],
+        "charge_amount": "ఆ విడి charge సరిగ్గా ఎంత అండి, {charge_per}?",
         "reason": ["{reason} కొంచెం తగ్గించండి అండి?", "చూడండి, {reason} కొంచెమైనా తగ్గించరా?"],
         "rival": ["చూడండి, ఇంకో చోట {covers} {price} చెప్పారు. మీరు అంతకంటే తక్కువకి ఇవ్వగలరా?", "నిజం చెప్పాలంటే, వేరే చోట {covers} {price} అంటున్నారు. మీరు ఇంకొంచెం తగ్గిస్తారా?"],
         "your_total": "{covers} మీది {price} పడుతోంది.",
@@ -114,6 +122,7 @@ LINES = {
         "item": ["Is {item} in that, or extra?", "And that includes {item}, right?"],
         "cost": ["How much more is {item}?", "And how much do you take for {item}?"],
         "charges": ["Anything else on top of that?", "No other charges, right?"],
+        "charge_amount": "That extra charge, how much is it exactly, and {charge_per}?",
         "reason": ["{reason} Could you bring it down a bit?", "See, {reason} Can you do something on the price?"],
         "rival": ["See, another place told us {price}, {covers}. Can you do better than that?", "To be honest, another place is saying {price}, {covers}. Will you come down a little more?"],
         "your_total": "Yours is coming to {price}, {covers}.",

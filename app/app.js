@@ -252,7 +252,7 @@ function showWho() {
       ...(tab === "calls" ? calls() : [realPlaces()]));
     side.replaceChildren(...(tab === "calls" ? [h("div", { class: "card stack" }, h("h2", {}, "On every call"), h("p", {}, "It says first that it is an AI and that the call is recorded."),
       h("p", {}, "Asks: ", search.plan.asks.map(a => a.label.toLowerCase()).join(", ") + "."), h("p", {}, search.plan.bargain_text), exactWords()),
-      search.plan.left_out.length > 0 && h("div", { class: "note stack tight" }, h("b", {}, "Left out"), search.plan.left_out.map(x => h("p", {}, `${x.label}: ${x.why}`))), wrong, h("div", { class: "dock" }, next)]
+      search.plan.left_out.length > 0 && h("div", { class: "note stack tight" }, h("b", {}, "Left out"), search.plan.left_out.map(x => h("p", {}, x.text ? `${x.label}: “${x.text}” ${x.why}` : `${x.label}: ${x.why}`))), wrong, h("div", { class: "dock" }, next)]
       : [h("div", { class: "card stack" }, h("h2", {}, "Why these are separate"), h("p", {}, "The app can’t phone real numbers yet. Save the places you like and ring them yourself. They are kept apart from practice prices."), search.saved.length > 0 && h("a", { class: "button", href: `#/s/${search.id}/places` }, `Saved places (${search.saved.length})`))].filter(Boolean)).filter(Boolean));
   };
   api("status").then(s => { if (status.share !== s.share) { status = s; if (tab === "calls") draw(); } status = s; }).catch(() => {});

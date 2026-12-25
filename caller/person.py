@@ -10,13 +10,14 @@ from starlette.websockets import WebSocketDisconnect
 from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
-from .sounds import alike, own_words, tokens
+from .sounds import FILLER, alike, echo_of, tokens
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
 COME_BACK = 25           # seconds a dropped connection may take to return
 LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
 QUIET = 12               # seconds without an answer before we ask again
+REPEAT = 4               # the same, when all we heard was our own line
 TRAIL = 0.6              # how long after our line its last words may still be on their way back
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
 
@@ -39,12 +40,15 @@ class PersonLine:
         self.here = asyncio.Event()          # connected right now
         self.gone = asyncio.Event()          # not coming back
         self.why_gone = "They hung up"
-        self.finals: asyncio.Queue[str] = asyncio.Queue()
+        self.finals: asyncio.Queue[tuple[str, bool]] = asyncio.Queue()      # what they said, and if our own voice may be in it
+        self.mixed = False                   # the same for the whole of their last turn
         self.interrupted = asyncio.Event()
         self.speaking = self.over = self.talking = False
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
-        self.echo: list[str] = []            # our own line as we heard it while still saying it: their loudspeaker is on
+        self.over_us = False                 # what we are hearing now began while we were still talking
+        self.said_from = self.said_to = 0.0  # when our last line was playing, in seconds of their microphone
+        self.unsure = False                  # we heard only our own words: them repeating us, or their loudspeaker
         self.recording = bytearray()
         self.fed = 0                         # bytes sent so far: word times count from the start of the call
         self.before = 0                      # bytes sent before the current transcription link
@@ -82,7 +86,7 @@ class PersonLine:
         if not self.gone.is_set():
             self.why_gone = why
             self.gone.set()
-            self.finals.put_nowait("")
+            self.finals.put_nowait(("", False))
             if self.socket:                  # nothing more is listened to, or paid for
                 closing = asyncio.ensure_future(self._shut(self.socket))
                 closing.add_done_callback(lambda _: None)
@@ -146,33 +150,39 @@ class PersonLine:
         ours = tokens(self.saying)
         return sum(not any(alike(w, o) for o in ours) for w in tokens(text))
 
-    def _theirs(self, text: str, words: list[dict]) -> tuple[str, list[dict]]:
-        """What they said, without our own voice from their loudspeaker in front of it."""
-        plain, heard = text.split(), self.echo
-        self.echo = []
-        cut = own_words(plain, self.saying, heard)
-        return " ".join(plain[cut:]), words[cut:] if len(plain) == len(words) else words
+    def _heard(self, text: str, over_us: bool) -> tuple[str, bool]:
+        """What they said, whole, and whether our own voice may be in it. Empty if every word was our own line coming back."""
+        echo = echo_of(text, self.saying)
+        if echo == "all" and over_us:
+            self.unsure = True
+            return "", False
+        return text, echo != "none" and over_us or echo == "all" and len(tokens(text)) > 3
+
+    def _during_ours(self, words: list[dict]) -> bool:
+        return any(w["start"] < self.said_to + 0.1 and w["end"] > self.said_from for w in words)
 
     async def _read(self, ear) -> None:
         shift = self.before / 2 / RATE
         async for event in ear.events():
             text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
-                if (self.speaking or time.monotonic() < self.ends_at + TRAIL and not self.talking) and self._new_words(text) < 2:
-                    self.echo = tokens(text)
-                    continue
+                if self.speaking or time.monotonic() < self.ends_at + TRAIL and not self.talking:
+                    self.over_us = True
+                    if self._new_words(text) < 2:
+                        continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
                 if self.speaking:
                     self.interrupted.set()
             elif event["event"] == "transcript.final":
-                self.talking = False
                 words = [{**w, "start": w["start"] + shift, "end": w["end"] + shift} for w in event.get("words") or []]
-                text, words = self._theirs(text, words)
-                if not tokens(text) or self.speaking and not self.interrupted.is_set() and self.ends_at - time.monotonic() > 0.8:
-                    continue                 # our own echo, or a "hmm" while we were talking
+                over_us = self.over_us or self.speaking or self._during_ours(words)
+                self.talking = self.over_us = False
+                said, mixed = self._heard(text, over_us)
+                if not tokens(said) or over_us and all(FILLER.fullmatch(w) or any(alike(w, o) for o in tokens(self.saying)) for w in tokens(said)) and self.speaking and not self.interrupted.is_set():
+                    continue                 # our own voice, or a "hmm" while we were talking
                 self.heard_words += words
-                self.finals.put_nowait(text)
+                self.finals.put_nowait((said, mixed))
 
     async def _back(self) -> None:
         """Wait for them to be connected, or raise."""
@@ -192,7 +202,8 @@ class PersonLine:
 
     async def say(self, text: str) -> str | None:
         self.interrupted.clear()
-        self.saying, self.echo, sound = text, [], bytearray()
+        self.saying, self.over_us, self.unsure, sound = text, False, False, bytearray()
+        self.said_from = self.fed / 2 / RATE
         voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()
@@ -204,6 +215,7 @@ class PersonLine:
             finally:
                 self.speaking = False
                 self.ends_at = min(self.ends_at, time.monotonic())
+                self.said_to = self.fed / 2 / RATE
         self._check_line()
         if self.interrupted.is_set():
             await self.send(type="hush")
@@ -259,13 +271,15 @@ class PersonLine:
             raise ConnectionError(self.why_gone)
 
     async def hear(self) -> tuple[str, str | None]:
-        words = ""
+        words, self.mixed = "", False
         quiet = time.monotonic() + QUIET
         while not words and (time.monotonic() < quiet or self.talking and time.monotonic() < quiet + 30):
             try:
-                words = await asyncio.wait_for(self.finals.get(), 0.5)
+                words, self.mixed = await asyncio.wait_for(self.finals.get(), 0.5)
             except TimeoutError:
                 pass
+            if self.unsure and not words:    # if that was them repeating us, they are waiting for an answer
+                self.unsure, quiet = False, min(quiet, time.monotonic() + REPEAT)
             if self.gone.is_set() or self.trouble:
                 break
             if not words and not self.here.is_set():
@@ -277,7 +291,8 @@ class PersonLine:
             await asyncio.sleep(PAUSE)
             while (self.talking or not self.finals.empty()) and time.monotonic() < until and not self.gone.is_set():
                 try:
-                    words = f"{words} {await asyncio.wait_for(self.finals.get(), 0.5)}"
+                    more, mixed = await asyncio.wait_for(self.finals.get(), 0.5)
+                    words, self.mixed = f"{words} {more}", self.mixed or mixed
                 except TimeoutError:
                     pass
         self.turn += 1
