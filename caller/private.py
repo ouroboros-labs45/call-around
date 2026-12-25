@@ -59,3 +59,20 @@ def about_money(text: str, limit: int | None = None) -> bool:
             return True
         i = end
     return False
+
+
+def odd_amount(text: str, limit: int | None) -> str | None:
+    """A word that mixes digits and letters and could be an amount near the limit: "1k5" or "15oo", but not "5th", "2BHK" or "10am"."""
+    for token in re.split(r"[\s/()\[\],;:!?।\"'“”‘’–-]+", unicodedata.normalize("NFKC", text)) if limit else ():
+        word = token.strip(".").lower()
+        if not re.search(r"\d", word) or not re.search(r"[^\W\d_]", word):
+            continue
+        unit = re.fullmatch(r"\d+(?:\.\d+)?(.+)", word)
+        if unit and (unit[1] in COUNTED or unit[1] in ("st", "nd", "rd", "th", "x")):
+            continue
+        digits = int("0" + re.sub(r"\D", "", re.sub(r"[li](?=[\doli])|(?<=\d)[li]", "1", re.sub(r"(?<=[\dol])o", "0", word))))
+        while digits and digits < limit * 0.7:
+            digits *= 10
+        if digits and digits <= limit * 1.3:
+            return token.strip(".")
+    return None
