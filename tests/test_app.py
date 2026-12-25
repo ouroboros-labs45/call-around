@@ -105,7 +105,7 @@ class Phone:
 
     async def send_bytes(self, _):
         if self.closed:
-            raise RuntimeError("closed")
+            raise WebSocketDisconnect(1006)
 
     async def receive(self):
         return await self.inbox.get()
@@ -332,6 +332,27 @@ def test_a_dropped_connection_can_come_back(monkeypatch):
         return s
     assert "₹1,000" in asyncio.run(go(True)).best()["title"]
     assert "dropped" in asyncio.run(go(False)).rounds[0]["calls"]["link1"]["outcome"].lower()
+
+
+def test_a_connection_lost_in_the_middle_of_our_line_is_not_the_end():
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, [], [dict(name="Meena", lang="en-IN")])
+        line = next(iter(links.values()))
+        s.hunt.task = asyncio.create_task(s.run())
+        first = Phone()
+        first.closed = True                                  # every sound we send fails, before the page is noticed gone
+        lost = asyncio.create_task(line.serve(first))
+        await asyncio.sleep(0.1)
+        await first.close()
+        await lost
+        phone = Phone("Yes, I can", "1100", "nothing else, lining is included", "ok 1000", "yes, 1000 is final", "yes", "yes", "yes")
+        await asyncio.wait_for(line.serve(phone), 20)
+        await asyncio.wait_for(s.hunt.task, 20)
+        return s, phone
+    s, phone = asyncio.run(go())
+    assert "recorded" in phone.lines[0] and "₹1,000" in s.best()["title"]
 
 
 def test_our_own_voice_coming_back_is_not_an_answer():
