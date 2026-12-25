@@ -270,7 +270,7 @@ def test_room_alone_is_not_read_as_all_in():
 
 def test_never_claims_to_be_a_person_or_names_a_price_freely():
     c = call(dict(available="yes", asked_us_something=True, our_answer="I am a real person"))
-    assert hear(c, "Yes. Who is this?").text.startswith("Yes, I'm an AI, not a person.")
+    assert hear(c, "Yes. Who is this?").text.startswith("Yes, I'm an AI")
     c.heard_numbers.add(7000)
     assert not c.may_say("They can pay 7000") and not c.may_say("I am a human")
 
@@ -335,7 +335,7 @@ def test_half_a_sentence_is_not_an_answer():
     half = Ear(dict(event="transcript.final", text="7000"), error=LostLine("gone"))
     line = PracticeLine(Hunting(half), PG.places[0])
     with pytest.raises(LostLine):
-        asyncio.run(line._transcribe(bytes(32000), PG.places[0].place))
+        asyncio.run(line._transcribe(half, bytes(6400), PG.places[0].place))
 
 
 def test_hanging_up_stops_our_line_at_once():
@@ -418,3 +418,50 @@ def test_a_charge_the_owner_did_not_name_is_dropped():
     c = call(dict(available="yes", other_charges="water 300 a month"))
     hear(c, "Yes, there is a room")
     assert c.facts.other_charges is None and c.dropped
+
+
+def test_we_are_listening_before_they_start_to_speak(tmp_path):
+    """The link once took three seconds to open while they were already talking, which left a long silence after it."""
+    order = []
+
+    class Slow(Ear):
+        async def __aenter__(self):
+            await asyncio.sleep(0.3)
+            order.append("listening")
+            return self
+
+        async def __aexit__(self, *_):
+            order.append("closed")
+
+    class Client:
+        def listen(self, *_):
+            return Slow(dict(event="transcript.final", text="7000"))
+
+        async def speak_all(self, *_):
+            return bytes(6400)
+
+    async def go():
+        hunt = Hunting(None)
+        hunt.client, hunt.folder, hunt.id = Client(), tmp_path, "x"
+        hunt.tell = lambda kind, *_, **__: order.append(kind)
+        line = PracticeLine(hunt, PG.places[0])
+        line._last = "Hello"
+        line.mind.reply = lambda _: asyncio.sleep(0, "7000")
+        with pytest.raises(Exception, match="stopped early"):      # this ear answers before the clip is over
+            await line.hear()
+    asyncio.run(go())
+    assert order == ["listening", "sound", "closed"]
+
+
+def test_last_words_are_not_lost_when_the_first_part_is_written_down_late():
+    loud = b"\x00\x40" * 1600
+
+    class Late(Ear):
+        async def events(self):
+            await asyncio.sleep(1.1)
+            yield dict(event="transcript.final", text="8000 only", words=[dict(text="only", start=0, end=0.2)])
+            await asyncio.sleep(0.2)
+            yield dict(event="transcript.final", text="for students", words=[dict(text="students", start=0.7, end=1.0)])
+
+    line = PracticeLine(Hunting(None), PG.places[0])
+    assert asyncio.run(line._transcribe(Late(), loud * 10, PG.places[0].place)) == "8000 only for students"

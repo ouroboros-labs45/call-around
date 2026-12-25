@@ -167,6 +167,11 @@ NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|m
 # Without one of these, talk about the food ("where will you get food like this?") does not mean it is no longer in the price.
 NOT_IN_IT = re.compile(r"\b(?:without|extra|separate|separately|not includ\w*|no longer|excluding|only)\b|\bno (?:food|meals?)\b|बिना|(?:शामिल|included) नहीं|छोड़|अलग|सिर्फ़|सिर्फ|ऊपर से|లేకుండా|కాకుండా|విడి|మాత్రమే", re.I)
 SELF = re.compile(r"\b(?:we|us|our|I|I'm|me|my)\b|(?<!\w)(?:हम|हमें|हमारे?|मैं|मुझे|मेर[ाेी])(?!\w)|(?<!\w)(?:మేము|మేం|మనం|నేను|నాకు|మాకు|నా)(?!\w)", re.I)
+# They have said this is as far as they go: cheering or thanking them for "a start" would sound deaf.
+LAST_WORD = re.compile(r"\b(?:last|lowest|final|not (?:one|a|even)\b.{0,20}\b(?:less|lower|rupee|word)|can't go|no less|rob(?:bing)?|loot)\b|आख़िरी|आखिरी|फ़ाइनल|फाइनल|लास्ट|(?:कम|नीचे) (?:नहीं|में नहीं|ना)|और (?:मत|कम मत)|लूट|"
+                       r"చివరి|ఫైనల్|లాస్ట్|తగ్గ(?:దు|ించలే|ించను|లే)|ఇంక అడగ|దోచ", re.I)
+# "Are you a person?" needs a no; "oh, an AI is calling me now?" needs a yes.
+PERSON = re.compile(r"\b(?:person|human|real (?:man|woman|girl|lady)|someone real)\b|इंसान|इन्सान|आदमी|असली|మనిష|మనుషు|నిజమైన", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
 
@@ -536,8 +541,10 @@ class Call:
             self.trust.start, self.trust.end, self.trust.clip = *span, quote.clip       # where to press Play
 
     def _reply(self, heard: dict) -> tuple[str, str]:
+        words = next((h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
+        what = "not_person" if PERSON.search(words) else "am_ai"
         if heard["asks_if_ai"]:
-            return self._fixed("am_ai")
+            return self._own(what)
         if heard["wants_booking_or_advance"] and not self.asked_for_booking:
             self.asked_for_booking = True
             return self._fixed("no_booking")
@@ -545,12 +552,17 @@ class Call:
             return "", ""
         answer = (heard["our_answer"] or "").strip()
         if IDENTITY.search(answer):
-            return self._fixed("am_ai")
+            return self._own(what)
         english = answer if self.place.lang == "en-IN" else (heard["our_answer_in_english"] or "").strip()
         if self.may_say(answer) and self.may_say(english):
             return answer, english
         self.dropped.append(f"our_answer={answer}")
         return self._fixed("dont_know")
+
+    def _own(self, name: str) -> tuple[str, str]:
+        """What it is, said lightly and never the same way twice in a row."""
+        self.asked[name] = self.asked.get(name, 0) + 1
+        return self._fixed(name, pick=self.asked[name] - 1)
 
     def may_say(self, text: str) -> bool:
         """The only free-written words we speak without showing them first must pass this."""
@@ -585,11 +597,11 @@ class Call:
 
     def _react(self, move: str, was: int | None) -> tuple[str, str]:
         """The small word a person says before going on. It only comments on what they just told us."""
-        now, b = self.amount, self.brief
+        now, b, words = self.amount, self.brief, self.history[-1]["text"]
         if self.facts.available is not True:
             return "", ""
         if was and now and now < was:
-            name = "down"
+            name = "held" if LAST_WORD.search(words) else "good" if b.budget and now <= b.budget else "down"
         elif move in HAGGLE and move != "confirm":
             name = "same"
         elif b.budget and self.facts.price and not self.bargained and not self.asked.get("high") and self.facts.price > b.budget * 1.05:

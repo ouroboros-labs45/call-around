@@ -637,3 +637,27 @@ def test_a_joke_with_a_lower_price_is_not_a_request_to_stop():
     hear(c, SAID)
     assert not hear(c, "Fine, 8200, and not a word more!").done
     assert hear(c, "8100, but do not call me again").done and c.outcome == "asked us to stop"
+
+
+@pytest.mark.parametrize("words, yes", [("Oh wow, now an AI is phoning me?", True), ("अरे वाह! अब AI phone करेगा?", True), ("AI-నా ఫోన్ చేస్తోంది?", True),
+                                        ("Are you a real person?", False), ("आप इंसान हो क्या?", False), ("మీరు మనిషేనా?", False)])
+def test_says_it_is_an_ai_lightly_and_always_truthfully(words, yes):
+    c = Call(Fake(dict(available="yes", asks_if_ai=True)), PG.brief, Place("a", "A PG", "en-IN"), Board())
+    c.start()
+    said_ = hear(c, words).text
+    assert said_.startswith("Yes") == yes and said_.startswith("No, not a person, I'm an AI") == (not yes) and "an AI" in said_
+
+
+@pytest.mark.parametrize("words, reaction", [
+    ("Fine, 8000. Not one rupee less.", "held"), ("चलो, 8000 कर देता हूँ। इससे ₹1 कम नहीं होगा।", "held"), ("8000, तुम तो मुझे लूटने आए हो", "held"),
+    ("8000 చివరి ధర", "held"), ("Okay, 8000 for you", "down"), ("चलो, 8000 कर देता हूँ", "down"), ("Okay, 7500 then", "good")])
+def test_a_reaction_fits_what_they_just_said(words, reaction):
+    now = 7500 if "7500" in words else 8000
+    c = Call(Fake(dict(available="yes", price=8500, item_1="included", other_charges="none", **{f"answer_{i}": "yes" for i in range(1, len(PG.brief.questions) + 1)}),
+                  dict(price=now)), PG.brief, Place("a", "A PG", "en-IN"), Board())
+    c.start()
+    hear(c, "8500 with food, nothing else")
+    c.history[-1]["move"] = "reason"
+    said_ = hear(c, words).text
+    assert any(said_.startswith(x) for x in LINES["en-IN"][reaction])
+    assert reaction == "good" or not any(x in said_ for x in LINES["en-IN"]["good"])
