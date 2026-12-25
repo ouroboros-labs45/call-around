@@ -66,7 +66,7 @@ textarea { width:100%; border:0; min-height:3.9em; field-sizing:content; resize:
 #date { width:100% }
 #preview { order:1; padding:6px 0; border:0; text-decoration:underline }
 #offline { margin-top:20px }
-#meaning { margin:-10px 0 18px }
+#meaning { margin:14px 0 18px }
 #meaning:empty { display:none }
 #form + blockquote[hidden] + #recording { margin-top:20px; border-top:1px solid var(--rule); padding-top:16px }
 #plan { max-width:870px; margin:24px auto; display:grid; gap:16px; justify-items:start }
@@ -207,7 +207,7 @@ dd { padding-bottom:8px }
     <p id="shares"></p>
     <div id="omitted"></div>
     <div id="pickup" hidden>
-      <p>Your phone rings when you start the calls.</p>
+      <p>You are one of the places. Open your phone, choose Pick up, then come back and start the calls. Use headphones.</p>
       <div class="row">
         <a id="link" target="_blank" rel="noopener">Open your phone in a new tab</a>
         <button id="copy">Copy link</button>
@@ -396,7 +396,7 @@ function reviewPlan(preview = false) {
   $("pickup").hidden = preview || !$("answerIn").value;
   $("copied").textContent = "";
   $("link").href = "answer/" + pathId(id);
-  $("start").textContent = "Call " + places.length + " practice places";
+  $("start").textContent = $("answerIn").value ? "Call you and " + (places.length - 1) + " practice places" : "Call " + places.length + " practice places";
   show("plan");
   $("title").focus();
 }

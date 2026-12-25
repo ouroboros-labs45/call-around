@@ -1,6 +1,7 @@
 """Pretend places, so the whole thing can be tried without phoning anyone."""
 import json
 import random
+import re
 from dataclasses import dataclass, field
 
 from .agent import Brief, Place
@@ -45,6 +46,10 @@ Answer only what is asked. Do not volunteer everything at once. {self.manner}
 Reply with only the words you say."""
 
 
+# "(laughs)" is not speech, but "(plus parts)" is
+STAGE = re.compile(r"[(*\[]\s*(?:(?:laughs?|laughing|smiles?|smiling|sighs?|pauses?|thinking|thinks|nods|coughs|silence)(?:\s+(?:softly|briefly|politely|warmly))?)\s*[)*\]]", re.I)
+
+
 class PretendPlace:
     """Answers like a person at that place would, in text."""
 
@@ -54,7 +59,8 @@ class PretendPlace:
 
     async def reply(self, caller_line: str) -> str:
         self.messages.append(dict(role="user", content=caller_line))
-        text = (await self.client.chat(self.messages, temperature=0.4, max_tokens=150, model=PRETEND_MODEL)).strip().strip('"')
+        text = (await self.client.chat(self.messages, temperature=0.4, max_tokens=150, model=PRETEND_MODEL))
+        text = STAGE.sub("", text).strip().strip('"')
         self.messages.append(dict(role="assistant", content=text))
         return text
 

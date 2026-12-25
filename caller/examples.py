@@ -28,7 +28,7 @@ AC = Example(
             Item("gas", "gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ["gas", "गैस", "గ్యాస్"]),
         ],
         questions=[
-            Question("Coming today", "text", {"hi-IN": "आज कितने बजे तक कोई आ सकता है?", "te-IN": "ఈరోజు ఎన్ని గంటలకు రాగలరు అండి?", "en-IN": "What time can someone come today?"}),
+            Question("Coming today", "text", {"hi-IN": "आज कितने बजे तक कोई आ सकता है?", "te-IN": "ఈరోజు ఎన్ని గంటలకు రాగలరు అండి?", "en-IN": "By what time can someone come today?"}),
             Question("Warranty", "text", {"hi-IN": "काम पर कितने दिन की वारंटी है?", "te-IN": "పని మీద ఎన్ని రోజుల వారంటీ ఉంటుంది?", "en-IN": "How long is the warranty on the work?"}),
         ],
         want_in={"hi-IN": "आज ही घर पर AC रिपेयर और गैस रिफ़िल", "te-IN": "ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్", "en-IN": "an AC repair with gas refill at home today"},
