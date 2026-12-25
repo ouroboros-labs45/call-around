@@ -67,7 +67,8 @@ These are rules in code, with tests:
 
 - The first sentence says it is an AI and that the call is recorded.
 - You see and can change everything it will ask and may say about you, before any call.
-- Your upper price limit is never told to a place.
+- The part that makes the calls is never given your upper price limit. What you write about yourself is told without any sentence that has to do with money, and you see what was left out.
+- An extra charge is added to the price only if it is for the same thing, such as a monthly charge on a monthly rent. If its amount is not clear, the offer is shown as "Not promised".
 - A real person is never told a practice owner's price. Only prices from other real people in the same search are used with them.
 - Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
@@ -114,5 +115,6 @@ PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use a
 - No one has taken a call by link in real life yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
 - Practice owners are easier to talk to than real people. It has not been tested on a phone line.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read the exact words" shows them before the calls.
-- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. All reached a result after fixes, some with a must-have nobody asked for, which you can remove on the details page.
+- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes 13 reached a result, some with a must-have nobody asked for, which you can remove on the details page. The other one, a fridge repair, was only tried up to its Hindi and Telugu wording.
+- If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
 - The searches cover Hyderabad only.

@@ -7,7 +7,7 @@ from dataclasses import replace
 from .agent import Brief, Item, Question
 from .lines import CAN_YOU, HOW_MUCH, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
-from .private import AFFORD, about_money, sentences
+from .private import AFFORD, about_money, odd_amount, sentences
 from .sounds import same_name
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -297,6 +297,8 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
     texts = [d["want"], d["place_type"], d["when"], *d["must"], *d["questions"], *told]
     if where := next((t for t in (*texts, d["area"], d["who"], *(b["label"] for b in basics)) if d["limit"] and (reveals(t, d["limit"]) or tells_money(t) or AFFORD.search(t) and t in (d["want"], d["when"]))), None):
         raise NeedMore(f"Your upper limit is private, but it is written in “{where[:60]}”. Take it out there first.")
+    if token := next((x for t in (*texts, d["area"], *(b["label"] for b in basics)) if (x := odd_amount(t, d["limit"]))), None):
+        raise NeedMore(f"“{token}” could be read as an amount near your private upper limit. Please write it another way.")
     ask = dict(want_and_when=", ".join(x for x in (d["want"], d["when"]) if x)) | {k: d[k] for k in ("area", "must", "questions")}
     day = f'"{d["when"]}" comes first in both.' if d["when"] else "It has no day or date, so there is none in yours."
     return await _form(client, PHRASE.replace("{day}", day), json.dumps(ask, ensure_ascii=False), PHRASES, "I could not put that into Hindi and Telugu. Please say it more simply.", lambda new: _brief(d, told, removed, texts, new))
