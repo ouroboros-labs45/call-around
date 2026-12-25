@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The owner's phone</title>
+<title>Call Around · Answer a call</title>
 <link rel="icon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -11,38 +11,88 @@
 * { box-sizing:border-box; margin:0 }
 body { min-height:100vh; display:grid; place-content:center; justify-items:start; gap:18px; padding:28px; max-width:560px; margin:auto; font-size:1.15rem; line-height:1.4 }
 h1 { font-size:clamp(2.4rem,9vw,4rem); font-weight:800; font-stretch:78%; line-height:1 }
-button { font:inherit; font-weight:700; color:#fff; background:#0b6b3a; border:0; border-radius:6px; padding:14px 30px; min-height:52px; cursor:pointer }
+button { font:inherit; font-weight:700; color:#fff; background:#16130a; border:0; border-radius:6px; padding:14px 30px; min-height:52px; cursor:pointer }
+strong { font-weight:800 }
+ul { padding-left:20px }
+meter { width:100%; height:24px }
+button { font-size:1.4rem; min-height:64px }
+button:disabled { opacity:.6 }
 button.end { background:#c8201d }
 :focus-visible { outline:3px solid #16130a; outline-offset:3px }
 </style>
 </head>
 <body>
-<h1 id="title">You own a PG</h1>
-<p id="note">Decide your rent, food, deposit and night timing. Pick up, then talk as an owner would. Your voice goes to Sarvam to be written down, and a recording stays on the computer running this page.</p>
-<button id="go">Pick up</button>
+<strong>Call Around</strong>
+<h1 id="title">You run the place</h1>
+<p id="place"></p>
+<p id="want"></p>
+<ul id="tips"></ul>
+<p id="note" role="status">Loading the request…</p>
+<button id="go" disabled>Pick up</button>
+<label id="level" hidden>Microphone <meter max="1" value="0"></meter></label>
 <script type="module">
 import { openMic, Speaker } from "/mic.js";
-const $ = (id) => document.getElementById(id);
-let mic, socket, over = false;
-const finish = (title, note) => { if (over) return; over = true; $("title").textContent = title; $("note").textContent = note; $("go").hidden = true; setTimeout(() => mic?.stop(), 1500); socket?.close(); };
+const $ = id => document.getElementById(id);
+const id = location.pathname.split("/").pop();
+let mic, socket, over = false, timer;
+async function load() {
+  const response = await fetch("/api/answer/" + id);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Couldn’t load this call.");
+  $("place").textContent = [data.place_type,data.area].filter(Boolean).join(" · ");
+  $("want").textContent = data.want;
+  for (const tip of data.tips) {
+    const item = document.createElement("li");
+    item.textContent = tip;
+    $("tips").append(item);
+  }
+  $("note").textContent = "Your voice goes to Sarvam for transcription. A recording stays on the computer running this page.";
+  $("go").disabled = false;
+}
+load().catch(error => $("note").textContent = error.message);
+
+function finish(title,note) {
+  if (over) return;
+  over = true;
+  clearInterval(timer);
+  $("level").hidden = $("go").hidden = true;
+  $("title").textContent = title;
+  $("note").textContent = note;
+  socket?.close();
+  mic?.stop();
+}
 $("go").onclick = async () => {
-  if (socket) return finish("You hung up", "The other calls carry on.");
+  if (socket) return finish("You hung up","The other calls carry on.");
+  $("go").disabled = true;
   try {
-    let speaker;
-    mic = await openMic((pcm) => socket?.readyState === 1 && socket.send(pcm));
-    speaker = new Speaker(mic.ctx);
-    socket = new WebSocket(`${location.origin.replace("http", "ws")}/ws/owner/${location.pathname.split("/").pop()}`);
-    socket.binaryType = "arraybuffer";
-    socket.onmessage = (e) => {
-      if (typeof e.data !== "string") return speaker.push(e.data);
-      const m = JSON.parse(e.data);
-      if (m.type === "hush") speaker.hush();
-      if (m.type === "ended") finish("Call over", "Go back to the search page to see what it wrote down.");
-    };
-    socket.onclose = () => finish("Call over", "Go back to the search page to see what it wrote down.");
-    $("title").textContent = "On the phone"; $("note").textContent = "It speaks first, once the search has started. You can interrupt it.";
-    $("go").textContent = "Hang up"; $("go").classList.add("end");
-  } catch (error) { mic?.stop(); $("note").textContent = error.message; }
+    mic = await openMic(pcm => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(pcm);
+    });
+  } catch (error) {
+    $("note").textContent = error.name === "NotAllowedError" ?
+      "Microphone blocked. Allow microphone access in your browser, then pick up again." :
+      "Couldn’t open the microphone. " + error.message;
+    $("go").disabled = false;
+    return;
+  }
+  const speaker = new Speaker(mic.ctx);
+  socket = new WebSocket(location.origin.replace("http","ws") + "/ws/answer/" + id);
+  socket.binaryType = "arraybuffer";
+  socket.onmessage = event => {
+    if (typeof event.data !== "string") return speaker.push(event.data);
+    const message = JSON.parse(event.data);
+    if (message.type === "hush") speaker.hush();
+    if (message.type === "ended") finish("Call over","Go back to Call Around to see what it wrote down.");
+  };
+  socket.onerror = () => finish("Connection failed","Reload this page to try again.");
+  socket.onclose = () => finish("Call over","Go back to Call Around to see what it wrote down.");
+  $("title").textContent = "On the phone";
+  $("note").textContent = "It speaks when the calls start. You can interrupt it.";
+  $("go").textContent = "Hang up";
+  $("go").classList.add("end");
+  $("go").disabled = $("level").hidden = false;
+  const meter = document.querySelector("meter");
+  timer = setInterval(() => meter.value = mic.level(),100);
 };
 </script>
 </body>
