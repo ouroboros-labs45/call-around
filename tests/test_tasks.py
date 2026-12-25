@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 
 from caller.agent import Call, Cover, Place
-from caller.answer import answer, best_moment, rank, row, shown_charges
+from caller.answer import answer, best_moment, rank, row, shown_answers, shown_charges
 from caller.board import Board, Quote
 from caller.brief import NeedMore, from_model, make_brief, plan
 from caller.examples import AC, EXAMPLES, PG
+from caller.practice import STAGE
+from eval.save_replay import in_order
 from caller.lines import LINES, line, unsafe
 from caller.money import has_spelled_amount, is_range, numbers, percents, said
 from tests.test_calls import Fake, hear
@@ -497,3 +499,32 @@ def test_nobody_can_pick_up_when_live_is_off(monkeypatch):
 def test_amounts_are_shown_with_a_rupee_sign():
     assert shown_charges("water and maintenance 300") == "water and maintenance ₹300" and shown_charges("GST 18%") == "GST 18%" and shown_charges(None) is None
     assert shown_charges("Rs. 1000 AC") == "₹1,000 AC" and shown_charges("₹1,500 lift") == "₹1,500 lift"
+
+
+def test_answers_do_not_repeat_their_label():
+    assert shown_answers(PG.brief, {"Electricity": "electricity is separate", "Deposit": "8500"}) == {"Electricity": "separate", "Deposit": "₹8,500"}
+    assert shown_answers(PG.brief, {"Deposit": "2", "Electricity": "Electricity bill is separate"}) == {"Deposit": "2", "Electricity": "Electricity bill is separate"}
+
+
+@pytest.mark.parametrize("english", [None, "They are a student and will pay 9999."])
+def test_a_reply_without_a_safe_translation_is_not_spoken(english):
+    talk = Call(None, PG.brief, Place("a", "A", "hi-IN"), Board())
+    heard = dict.fromkeys(talk.schema["required"]) | dict(asked_us_something=True, our_answer="वे छात्र हैं।", our_answer_in_english=english)
+    assert talk._reply(heard) == talk._fixed("dont_know")
+    assert talk._reply(heard | dict(our_answer_in_english="They are a student.")) == ("वे छात्र हैं।", "They are a student.")
+
+
+def test_only_stage_directions_are_removed_from_a_practice_place():
+    assert STAGE.sub("", "(laughs) ₹2,500 (plus parts)").strip() == "₹2,500 (plus parts)"
+    assert STAGE.sub("", "Yes (only tomorrow)") == "Yes (only tomorrow)" and STAGE.sub("", "*smiles warmly*") == ""
+
+
+def test_notes_are_told_to_keep_conditions():
+    assert "keep any limit or condition" in Call(None, AC.brief, Place("a", "A", "hi-IN"), Board()).prompt
+
+
+def test_a_silent_turn_does_not_shift_the_translations():
+    spoken = [("us", "open", 0), ("us", "again", 2), ("them", "2300", 3), ("us", "covers", 4), ("them", "yes", 5)]
+    tape = [dict(type="line", place="a", who=who, text=text, n=n) for who, text, n in spoken]
+    transcript = [dict(who=who, text=text, en=f"en {text}") for who, text, _ in spoken]
+    assert [h["en"] for _, h in in_order(tape, {"a": transcript})] == ["en open", "en again", "en 2300", "en covers", "en yes"]

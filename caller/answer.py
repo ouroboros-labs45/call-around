@@ -23,7 +23,11 @@ def named_extras(facts: dict) -> int:
 def shown_answers(brief: Brief, answers: dict) -> dict:
     """'5000' for a deposit is shown as '₹5,000'."""
     amounts = {q.label for q in brief.questions if q.kind == "amount"}
-    return {k: f"₹{rupees(int(v))}" if k in amounts and v.isdigit() else v for k, v in answers.items()}
+    shown = {}
+    for label, text in answers.items():
+        text = re.sub(rf"^{re.escape(label)}(?: is|:) (?=\S)", "", text, flags=re.I)       # "electricity is separate"
+        shown[label] = f"₹{rupees(int(text))}" if label in amounts and text.isdigit() and int(text) >= 100 else text
+    return shown
 
 
 def shown_charges(text: str | None) -> str | None:

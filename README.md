@@ -6,6 +6,8 @@ The places are simulated: an AI plays each one, with a real voice that is really
 
 **[Play a recorded run](https://ouroboros-labs45.github.io/call-around/)**: four calls about a PG (paying guest) room in Hyderabad.
 
+The English translations in the recording were corrected by hand. The voices and the original words are unchanged.
+
 ![The answer page: the best price, and how a price from one call was used to lower another](docs/answer.png)
 
 ## Run it
@@ -27,7 +29,7 @@ LIVE=1 .venv/bin/python server.py
 
 One request, four spoken calls of about 90 seconds, costs about ₹9. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
 
-You can also answer one of the calls yourself: choose a language under "Answer one call yourself" and open the link it gives you in another tab. Use headphones. Recordings are saved in `runs/` on your computer, and your voice goes to Sarvam to be transcribed.
+You can also answer one of the calls yourself: choose a language under "Answer one call yourself", choose "Review the calls", open your phone in a new tab, choose "Pick up", then go back and start the calls. Use headphones. Recordings are saved in `runs/` on your computer, and your voice goes to Sarvam to be transcribed.
 
 ## How it stays honest
 
@@ -35,9 +37,9 @@ These are rules in code, with tests:
 
 - The first sentence says it is an AI and that the call is recorded.
 - You see the questions, and what it may say about you, before any call. You can remove the optional ones.
-- Sentences about prices and other places are fixed, with a blank for the amount. A language model does not write them.
+- Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
-- An amount is written down only if it was in the words heard. The final price is read back, and without a clear yes it is shown as "Would not promise".
+- An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Would not promise".
 - Requests about medicines and emergencies are declined, because a misheard word could hurt someone.
 
 Models still decide what a sentence means, so a misheard or misread answer can get through. That is why the recordings are there to check.
@@ -55,21 +57,23 @@ Models still decide what a sentence means, so a misheard or misread answer can g
 
 ## Results
 
-Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. These are text calls with random places, on 25 December 2026. In each set one place of 16 could not help, which leaves 15 calls with prices.
+Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. On 25 December 2026 we ran 24 text calls for each example, with random places. In each set two places could not help, which leaves 22 calls with prices. Eight earlier calls for each example were used to find and fix mistakes, and are not counted.
 
-| Written down the same as the hidden truth | PG room | AC repair |
+| Numbers written down match the hidden ones | PG room | AC repair |
 |---|---|---|
-| First price | 15 of 15 | 15 of 15 |
-| Answers to the questions | 45 of 45 | 30 of 30 |
-| Extra charges | 15 of 15 | 14 of 15 |
+| First price | 22 of 22 | 22 of 22 |
+| Answers to the questions | 66 of 66 | 44 of 44 |
+| Extra charges | 22 of 22 | 21 of 22 |
 
-It mentioned another place's price 19 times. Each time, that place had really given that price for the same things.
+The check compares numbers, such as amounts, days and times. It does not check wording, so a missed "only on the gas" would still pass.
+
+It mentioned another place's price 27 times. Each time, the amount matched a firm price written down from that place's call, for the same things.
 
 The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
 
 ```bash
 .venv/bin/python -m pytest                          # no key needed
-PYTHONPATH=. .venv/bin/python eval/score.py pg 4 2  # the 16 PG calls above, about ₹4; use ac for AC repair
+PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
 ```
 
 ## Limits
