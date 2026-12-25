@@ -33,7 +33,7 @@ class PersonLine:
 
     def __init__(self, hunt, place: Place):
         self.hunt, self.place = hunt, place
-        self.taken = False                   # one person per call
+        self.taken, self.seat = False, None  # one person per call, on one page
         self.trouble: Exception | None = None
         self.answered = asyncio.Event()
         self.here = asyncio.Event()          # connected right now
@@ -54,9 +54,11 @@ class PersonLine:
 
     async def connect(self) -> None:
         stops = [asyncio.create_task(self.answered.wait()), asyncio.create_task(self.gone.wait())]
-        await asyncio.wait(stops, timeout=PICK_UP, return_when=asyncio.FIRST_COMPLETED)
-        for stop in stops:
-            stop.cancel()
+        try:
+            await asyncio.wait(stops, timeout=PICK_UP, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for stop in stops:
+                stop.cancel()
         if self.gone.is_set():
             raise ConnectionError(self.why_gone)
         if not self.answered.is_set():

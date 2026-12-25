@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 
 from . import trust
 from .board import Board, Quote
-from .lines import CAN_YOU, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, line, price_text, together, unsafe
+from .lines import CAN_YOU, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, said
 
 FIRM_ENOUGH = 0.7
@@ -68,6 +68,11 @@ class Brief:
     def need(self) -> str:
         """What is wanted and when, in English."""
         return self.want if not self.when or self.when.lower() in self.want.lower() else f"{self.want}, {self.when}"
+
+    @property
+    def told(self) -> str:
+        """What the caller itself may answer from when a place asks something."""
+        return f"They need {self.need}. {self.shared}".strip()
 
     @property
     def for_today(self) -> bool:
@@ -178,6 +183,9 @@ LAST_WORD = re.compile(r"\b(?:last|lowest|final|impossible|not (?:one|a|even)\b.
                        r"చివరి|ఫైనల్|లాస్ట్|తగ్గ(?:దు|ించలే|ించను|లే)|ఇంక అడగ|దోచ", re.I)
 # "Are you a person?" needs a no; "oh, an AI is calling me now?" needs a yes.
 PERSON = re.compile(r"\b(?:person|human|real (?:man|woman|girl|lady)|someone real)\b|इंसान|इन्सान|आदमी|असली|మనిష|మనుషు|నిజమైన", re.I)
+# They want an address or a number, which we never have.
+CONTACT = re.compile(r"\b(?:send|give|share|tell|what(?:'s| is)|need|whatsapp)\b.{0,25}\b(?:address|location|(?:phone|mobile|contact) number|number)\b|(?:address|location|number|पता|एड्रेस|लोकेशन|नंबर)\S* .{0,15}(?:भेज|दे दो|दीजिए|दे दीजिए|बता|क्या है|चाहिए)|"
+                     r"(?:address|location|number|అడ్రస్|లొకేషన్|నంబర్|నెంబర్)\S* .{0,15}(?:పంప|ఇవ్వ|చెప్ప|ఏంటి|ఏమిటి|కావాలి)", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
 
@@ -254,7 +262,7 @@ class Call:
         b = self.brief
         if move.startswith("ask:"):
             return next(q.ask[lang] for q in b.questions if q.label == move[4:])
-        blanks = dict(want=b.want_in.get(lang) or b.want, area=b.area_in.get(lang) or b.area, how_much=HOW_MUCH[lang][b.per])
+        blanks = dict(want=b.want_in.get(lang) or b.want, in_area=in_area(lang, b.area_in.get(lang) or b.area, b.area.lower() not in b.want.lower()), how_much=HOW_MUCH[lang][b.per])
         blanks |= dict(can_you=b.first_ask.get(lang) or CAN_YOU[lang][b.kind], who=b.who or SOMEONE[lang], reason=b.reason.get(lang, ""))
         if amount is not None:
             blanks["price"] = price_text(lang, amount, b.per)
@@ -315,8 +323,11 @@ class Call:
         self.place_turns += 1
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
-        if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and self.brief.shared:
+        if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and not CONTACT.search(words):
             heard |= await self._look_up(words)
+        if heard["asked_us_something"] and (heard["our_answer"] or "").strip() and not IDENTITY.search(heard["our_answer"]) and not await self._is_told(words, heard["our_answer_in_english"] or heard["our_answer"]):
+            self.dropped.append(f"our_answer={heard['our_answer']}")
+            heard |= dict(our_answer=None)
         if self.place.lang != "en-IN" and is_english(heard["english"]):
             self.history[-1]["en"] = heard["english"]
         price_changed = self._note(heard, words)
@@ -354,7 +365,7 @@ class Call:
         known = {k: v for k, v in asdict(self.facts).items() if v not in (None, {})}
         known["covers"] = {i.label: self.facts.covers[i.id].state for i in self.brief.must_include if self.facts.covers[i.id].state}
         state = {
-            "the user": self.brief.shared or "nothing shared",
+            "the user": self.brief.told,
             "Known so far": known,
             "Earlier": [f"{h['who']}: {h['text']}" for h in self.history[-6:-2]],
             "Assistant's last line": self._open_line()["text"],
@@ -373,7 +384,7 @@ class Call:
     async def _look_up(self, words: str) -> dict:
         """They asked something and the notes left the answer empty: look once more, at nothing but the question and the facts."""
         schema = {"type": "object", "properties": {"our_answer": _null("string"), "our_answer_in_english": _null("string")}, "required": ["our_answer", "our_answer_in_english"], "additionalProperties": False}
-        ask = (f"On a phone call someone asked about the customer: {words}\nWhat we may tell them: {self.brief.shared}\n"
+        ask = (f"On a phone call someone asked about the customer: {words}\nWhat we may tell them: {self.brief.told}\n"
                f"our_answer: one short, polite spoken sentence in {LANGUAGES[self.place.lang]} with the part of this that answers them, speaking about the customer as {self.brief.who or 'they'}. null if none of it does. "
                "Never add anything. our_answer_in_english: exactly the same in English.")
         try:
@@ -381,6 +392,16 @@ class Call:
             return {k: got.get(k) for k in schema["required"]}
         except (json.JSONDecodeError, AttributeError):
             return {}
+
+    async def _is_told(self, words: str, answer: str) -> bool:
+        """Is that answer really in what the user told us? The model likes to be helpful: asked when the cloth will come, it once named a day."""
+        got = await self.client.decide({"facts": self.brief.told, "they asked": words, "answer": answer}, {
+            "answer": {"type": "choice", "instructions": "Is everything in the answer taken from the facts?",
+                       "criteria": {"stated": "The facts plainly say this", "guessed": "The facts do not say this, or say something else"}},
+            "fits": {"type": "choice", "instructions": "They asked for one piece of information. Does the answer give it?",
+                     "criteria": {"gives_it": "The answer gives the very thing they asked for",
+                                  "other": "The answer is about something else, only repeats their question, or gives other details about the job"}}})
+        return all(got[k]["probabilities"][good] > 0.5 for k, good in (("answer", "stated"), ("fits", "gives_it")))
 
     def _supported(self, value: int | None, words: str, base: int | None = None) -> bool:
         """Did they really say this amount (or a cut from a known one)?"""
@@ -578,6 +599,9 @@ class Call:
         if heard["wants_booking_or_advance"] and not self.asked_for_booking:
             self.asked_for_booking = True
             return self._fixed("no_booking")
+        if CONTACT.search(words):
+            self.asked["no_address"] = self.asked.get("no_address", 0) + 1
+            return self._fixed("no_address") if self.asked["no_address"] == 1 else ("", "")
         if not heard["asked_us_something"]:
             return "", ""
         answer = (heard["our_answer"] or "").strip()
@@ -597,7 +621,7 @@ class Call:
 
     def may_say(self, text: str) -> bool:
         """The only free-written words we speak without showing them first must pass this."""
-        return bool(self.brief.shared) and not SELF.search(text) and unsafe(text, numbers(self.brief.shared)) is None
+        return not SELF.search(text) and unsafe(text, numbers(self.brief.told)) is None
 
     # ---- choosing the next move ----------------------------------------
 
@@ -688,8 +712,8 @@ class Call:
         if len(done) >= MAX_ROUNDS or self.asked.get("confirm"):
             return None
         rival = self.board.rival_below(self.place.id, self.amount, self.covers)
-        if rival and rival.amount in self.told:
-            rival = None
+        if rival and (rival.amount in self.told or self.amount - rival.amount < 0.03 * self.amount):
+            rival = None                        # already said, or too close to be worth saying
         over = bool(b.budget and self.amount > b.budget and self.covers_all)
         happy = done and not over and (b.budget or not self.refused)          # it is already at the price they hoped for
         move, amount = None, None

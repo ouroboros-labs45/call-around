@@ -71,12 +71,24 @@ MANNERS = ["You are friendly and quick.", "You are polite and a little curious: 
            "When asked to confirm a price, avoid committing: say come and talk first, then we will see."]
 
 
-async def invent_places(client, brief: Brief, seed: int | None = None) -> list[PracticePlace]:
-    """Four pretend places for a task nobody prepared. The model suggests what is normal; code draws the hidden numbers."""
-    answers = {f"q{i}": {"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4} for i, _ in enumerate(brief.questions, 1)}
+# The practice owners in the app: name, language, voice, how they behave, and the same in a few words for the user
+OWNERS = [
+    ("p1", "Blue Door", "hi-IN", "ratan_hi_customer_expressive", "You are the owner: sixty, stubborn, funny, and you enjoy an argument. When they ask for less, first grumble or joke, then come down by a small step at a time.", "Bargains hard"),
+    ("p2", "Neem Tree", "te-IN", "kavitha_te_conversation", "You are warm and chatty. Once, before you give your final price, ask something about the customer that matters for this job.", "Asks about you"),
+    ("p3", "Station Road", "hi-IN", "aparna_hi_customer", "You are busy, brief and suspicious. When you hear it is an AI, ask once whether this is some kind of fraud. Once you get a straight answer, carry on.", "Suspicious, in a hurry"),
+    ("p4", "Corner House", "en-IN", "simran_en_sales", "When asked to confirm a price, avoid committing: say come and talk first, then we will see.", "Avoids promising a price"),
+    ("p5", "Temple Street", "en-IN", "simran_en_sales", "You do not talk to machines. As soon as you hear it is an AI, say: AI? Put a person on the line. If it gives you a reason to go on, still refuse, politely: the customer can call you directly. Never give a price or any other detail.", "Refuses to talk to an AI"),
+]
+
+
+async def invent_places(client, brief: Brief, seed: int | None = None, owners: list[tuple] | None = None) -> list[PracticePlace]:
+    """Pretend places for a task nobody prepared. The model suggests what is normal; code draws the hidden numbers."""
+    owners = owners or [(*slot, manner, "") for slot, manner in zip(SLOTS, MANNERS)]
+    count = len(owners)
+    answers = {f"q{i}": {"type": "array", "items": {"type": "string"}, "minItems": count, "maxItems": count} for i, _ in enumerate(brief.questions, 1)}
     fields = {"usual_price": {"type": "integer"}, **answers}
     schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
-    asks = "\n".join(f"q{i}: four different realistic short answers, in English, to: {q.ask['en-IN']}" for i, q in enumerate(brief.questions, 1))
+    asks = "\n".join(f"q{i}: {count} different realistic short answers, in English, to: {q.ask['en-IN']}" for i, q in enumerate(brief.questions, 1))
     raw = await client.chat([dict(role="user", content=f"For a practice exercise about phoning a {brief.place_type} in India for {brief.want}.\nusual_price: a normal price in rupees{PER[brief.per]}.\n{asks}")],
                             schema=schema, temperature=0.4, max_tokens=500)
     got, rng = json.loads(raw), random.Random(seed)
@@ -89,12 +101,12 @@ async def invent_places(client, brief: Brief, seed: int | None = None) -> list[P
         return max(step, round(usual * rng.uniform(low, high) / step) * step)
 
     places = []
-    for n, (pid, name, lang, voice) in enumerate(SLOTS):
+    for n, (pid, name, lang, voice, manner, _) in enumerate(owners):
         asks_, item_names = near(0.95, 1.25), {i.id: i.label for i in brief.must_include}
         covers = {i.id: "included" for i in brief.must_include}
         if n == 2 and covers:
             covers[next(iter(covers))] = near(0.1, 0.15)
         truth = {q.label: got[f"q{i}"][n] for i, q in enumerate(brief.questions, 1)}
         places.append(PracticePlace(Place(pid, f"{name} {brief.place_type}", lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
-                                    min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, MANNERS[n], item_names=item_names))
+                                    min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, manner, item_names=item_names))
     return places

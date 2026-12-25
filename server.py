@@ -1,169 +1,336 @@
-"""python server.py, then open http://localhost:8000
+"""The app, on your own computer.
 
-By default it only plays recorded runs: no key, no calls to Sarvam. LIVE=1 switches real runs on,
-and MAX_RUPEES stops them for good once that much is spent.
+    python server.py            the app at http://localhost:8000, call links at http://localhost:8001
+
+Calls need a Sarvam key and LIVE=1. The two are separate so that a call link never opens the app:
+whoever has a link can take that one call and see nothing else.
 """
 import asyncio
 import json
 import os
 import re
 from contextlib import asynccontextmanager
-from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from caller.agent import Place
-from caller.brief import NeedMore, make_brief, plan
-from caller.examples import EXAMPLES
-from caller.hunt import RUNS, Hunt
-from caller.practice import invent_places
+from caller import places
+from caller import search as searches
+from caller.brief import NeedMore, about_medicine, draft, finish
+from caller.hunt import RUNS
+from caller.practice import OWNERS, invent_places
 from caller.sarvam import OverBudget, Sarvam, setting
+from caller.search import Search, links
 
-WEB = Path(__file__).parent / "web"
+HERE = Path(__file__).parent
+APP, WEB = HERE / "app", HERE / "web"
 LANGS = ("hi-IN", "te-IN", "en-IN")
-MAX_AT_ONCE = 2                         # searches running together, on top of the spending limit
-hunts: dict[str, Hunt] = {}
+MAX_AT_ONCE = 2                         # searches calling at the same time, on top of the spending limit
+OURS = {"localhost", "127.0.0.1", "[::1]"}
+open_searches: dict[str, Search] = {}
 
 
 def live() -> bool:
-    return setting("LIVE") == "1"
+    return setting("LIVE") == "1" and bool(setting("SARVAM_API_KEY"))
 
 
 @asynccontextmanager
 async def life(app):
     app.state.sarvam = Sarvam() if live() else None
+    for folder in searches.stored():
+        try:
+            found = Search.load(folder)
+            open_searches[found.id] = found
+        except (ValueError, KeyError, TypeError) as error:
+            print("could not open", folder, repr(error)[:200], flush=True)
     yield
+    for s in open_searches.values():
+        s.stop()
     if app.state.sarvam:
         await app.state.sarvam.http.aclose()
 
 
-app = FastAPI(lifespan=life)
+app = FastAPI(lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def host_of(value: str) -> str:
+    return re.sub(r":\d+$", "", value.split("//")[-1])
+
+
+class OnlyHere:
+    """The app holds your searches and people's numbers: it answers only to this computer, and only to its own page."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            head = {k.decode().lower(): v.decode("latin-1") for k, v in scope["headers"]}
+            origin = head.get("origin")
+            if host_of(head.get("host", "")) not in OURS or origin and origin.split("//")[-1] != head.get("host"):
+                if scope["type"] == "http":
+                    return await JSONResponse(dict(detail="This app only answers on the computer it runs on."), 403)(scope, receive, send)
+                await receive()
+                return await send(dict(type="websocket.close", code=4403))
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(OnlyHere)
 
 
 def sarvam() -> Sarvam:
     if not live():
-        raise HTTPException(403, "Live calls are switched off here. Run it yourself with your own Sarvam key to make them.")
+        raise HTTPException(403, "Calls are switched off. Add your Sarvam key and start the app with LIVE=1.")
     return app.state.sarvam
 
 
-class Request(BaseModel):
-    request: str = Field(min_length=3, max_length=600)
-    answer_in: str | None = None      # language, if a person will answer one of the calls
+def find(search_id: str) -> Search:
+    if search_id not in open_searches:
+        raise HTTPException(404, "That search is not on this computer any more.")
+    return open_searches[search_id]
 
 
-class Approval(BaseModel):
-    leave_out: list[str] = Field(default=[], max_length=10)
-    share: bool = True
-
-
-@app.get("/config.json")
-async def config():
-    """The published page has the same file on disk, with live calls off."""
-    return json.loads((WEB / "config.json").read_text()) | dict(live=live())
-
-
-@app.get("/replays/{name}/{file}")
-async def recording(name: str, file: str):
-    path = WEB / "replays" / name / file
-    if not re.fullmatch(r"[a-z]+", name) or not re.fullmatch(r"[\w-]+\.(?:mp3|json)", file) or not path.exists():
-        raise HTTPException(404)
-    return FileResponse(path)
-
-
-@app.post("/api/hunts")
-async def create(body: Request):
-    """Show exactly what would be asked and shared. Nobody is called yet."""
-    client, ready = sarvam(), next((e for e in EXAMPLES if e.text == body.request.strip()), None)
+async def asking(work):
+    """Run something that uses a model, and turn what can go wrong into a sentence."""
     try:
-        if ready:
-            brief, left_out, places = ready.brief, [], ready.places
-        else:
-            brief, left_out = await make_brief(client, body.request)
-            places = await invent_places(client, brief)
+        return await work
     except NeedMore as error:
         raise HTTPException(422, str(error))
-    except OverBudget as error:
-        raise HTTPException(402, str(error))
-    except (RuntimeError, ValueError, KeyError) as error:
-        print("could not plan", repr(error)[:300], flush=True)
+    except OverBudget:
+        raise HTTPException(402, "The spending limit is used up. Restart the app with a higher MAX_RUPEES to go on.")
+    except (RuntimeError, ValueError, KeyError, OSError) as error:
+        print("model trouble", repr(error)[:300], flush=True)
         raise HTTPException(502, "Sarvam did not answer properly. Please try again.")
-    hunt = Hunt(client, brief)
-    if body.answer_in in LANGS:
-        hunt.add_person(Place("you", f"Your {brief.place_type}", body.answer_in))
-        places = places[:3]
-    for who in places:
-        hunt.add_practice(who)
-    hunts[hunt.id] = hunt
-    for old in [k for k, h in hunts.items() if h.task is None or h.task.done()][:-20]:
-        del hunts[old]
-    return dict(id=hunt.id, plan=plan(brief, left_out), places=[dict(id=p.id, name=p.name, lang=p.lang) for p, _ in hunt.lines.values()])
+    except Exception as error:
+        if type(error).__module__.startswith("httpx"):
+            raise HTTPException(502, "Could not reach Sarvam. Check your internet connection and try again.")
+        raise
 
 
-@app.post("/api/hunts/{hunt_id}/start")
-async def start(hunt_id: str, body: Approval = Approval()):
-    sarvam()
-    hunt = find(hunt_id)
-    if hunt.task is None:
-        if sum(h.task is not None and not h.task.done() for h in hunts.values()) >= MAX_AT_ONCE:
-            raise HTTPException(429, "Other calls are running. Try again in a minute.")
-        # only take things away: the user approved the rest as it was shown
-        hunt.brief = replace(hunt.brief, **({} if body.share else dict(about="", reason={}, who="")), questions=[q for q in hunt.brief.questions if q.label not in body.leave_out])
-        hunt.task = asyncio.create_task(hunt.run())
+class Ask(BaseModel):
+    request: str = Field(min_length=3, max_length=800)
+
+
+class Basic(BaseModel):
+    label: str = Field(max_length=40)
+    ask: str = Field(max_length=200)
+    answer: str = Field(default="", max_length=160)
+
+
+Short = Field(default="", max_length=120)
+
+
+class Details(BaseModel):
+    want: str = Field(max_length=120)
+    place_type: str = Short
+    area: str = Field(default="", max_length=80)
+    when: str = Short
+    who: str = Field(default="", max_length=20)
+    budget: int | None = Field(default=None, gt=0, lt=10_000_000)
+    limit: int | None = Field(default=None, gt=0, lt=10_000_000)
+    per: Literal["job", "month", "day", "visit", "piece"] = "job"
+    ask_price: bool = True
+    bargain: bool = True
+    about: str = Field(default="", max_length=200)
+    must: list[str] = Field(default=[], max_length=3)
+    questions: list[str] = Field(default=[], max_length=6)
+    basics: list[Basic] = Field(default=[], max_length=3)
+
+
+class Person(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    lang: Literal["hi-IN", "te-IN", "en-IN"]
+
+
+class Start(BaseModel):
+    practice: list[str] = Field(default=[], max_length=len(OWNERS))
+    people: list[Person] = Field(default=[], max_length=4)
+
+
+class Again(BaseModel):
+    target: int = Field(gt=0)
+    places: list[str] = Field(min_length=1, max_length=10)
+
+
+class Which(BaseModel):
+    place: str | None = None
+
+
+class Real(BaseModel):
+    name: str = Field(max_length=160)
+    phone: str = Field(pattern=r"^\+91[1-9]\d{9}$")
+    address: str = Field(default="", max_length=300)
+    note: str | None = Field(default=None, max_length=60)
+    source: str = Field(default="", max_length=40)
+
+
+class Saved(BaseModel):
+    places: list[Real] = Field(max_length=30)
+
+
+class Text(BaseModel):
+    text: str = Field(max_length=5000)
+
+
+@app.get("/api/status")
+async def status():
+    client = app.state.sarvam
+    return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
+                share=bool(setting("SHARE_URL")))
+
+
+@app.get("/api/searches")
+async def history():
+    return sorted((s.card() for s in open_searches.values()), key=lambda c: -c["created"])
+
+
+@app.post("/api/searches")
+async def create(body: Ask):
+    s = Search(body.request, await asking(draft(sarvam(), body.request)))
+    open_searches[s.id] = s
+    s.save()
+    return shown(s)
+
+
+@app.get("/api/searches/{search_id}")
+async def one(search_id: str):
+    return shown(find(search_id))
+
+
+@app.delete("/api/searches/{search_id}")
+async def delete(search_id: str):
+    find(search_id).delete()
+    del open_searches[search_id]
     return dict(ok=True)
 
 
-@app.get("/api/answer/{hunt_id}")
-async def answer_info(hunt_id: str):
-    """What the person playing a place should have ready."""
-    b = find(hunt_id).brief
-    ready = ["your price", *(i.label for i in b.must_include), *(q.label.lower() for q in b.questions)]
-    return dict(place_type=b.place_type, want=b.want, area=b.area,
-                tips=[f"Decide first: {', '.join(ready)}.", "Decide the lowest price you would take, and keep it to yourself.", "You can interrupt it, change your mind, or ask it to stop."])
+@app.put("/api/searches/{search_id}/details")
+async def details(search_id: str, body: Details):
+    """What the user agreed to. Practice owners are made up to match."""
+    s = find(search_id)
+    if s.rounds:
+        raise HTTPException(409, "The calls have started, so the details can't change. Start a new search instead.")
+    new = body.model_dump() | dict(kind=s.details["kind"])
+    new["must"], new["questions"] = ([t.strip() for t in new[k] if t.strip()] for k in ("must", "questions"))
+    if s.brief and new == s.details:
+        return shown(s)
+
+    async def work():
+        brief, left_out = await finish(sarvam(), new)
+        return brief, left_out, await invent_places(sarvam(), brief, owners=OWNERS)
+    s.brief, s.left_out, s.practice = await asking(work())
+    s.details = new
+    s.save()
+    return shown(s)
 
 
-def find(hunt_id: str) -> Hunt:
-    if hunt_id not in hunts:
-        raise HTTPException(404, "That search is gone. Start a new one.")
-    return hunts[hunt_id]
+@app.get("/api/places")
+async def look_up(want: str, area: str = ""):
+    """Real places. They are shown on their own, to ring yourself."""
+    try:
+        got = await asyncio.to_thread(places.search, want[:200], area[:80])
+    except NeedMore as error:
+        raise HTTPException(422, str(error))
+    return dict(places=got, credit=places.credit(got))
 
 
-@app.websocket("/ws/hunt/{hunt_id}")
-async def watch(socket: WebSocket, hunt_id: str):
+@app.post("/api/pasted")
+async def pasted(body: Text):
+    got, unread = places.pasted(body.text)
+    return dict(places=got, unread=unread)
+
+
+@app.put("/api/searches/{search_id}/saved")
+async def save_places(search_id: str, body: Saved):
+    s = find(search_id)
+    s.saved = [p.model_dump() for p in body.places]
+    s.save()
+    return shown(s)
+
+
+def begin(s: Search, set_up) -> dict:
+    if s.busy:
+        raise HTTPException(409, "These calls are already running.")
+    if sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
+        raise HTTPException(429, "Two searches are already calling. Wait for one to finish, or stop it.")
+    try:
+        set_up()
+    except NeedMore as error:
+        raise HTTPException(422, str(error))
+    s.hunt.task = asyncio.create_task(s.run())
+    s.save()
+    return shown(s)
+
+
+@app.post("/api/searches/{search_id}/calls")
+async def start(search_id: str, body: Start):
+    s, client = find(search_id), sarvam()
+    if not s.brief or s.rounds:
+        raise HTTPException(409, "Finish the details first." if not s.brief else "These calls were already made.")
+    if not body.practice and not body.people:
+        raise HTTPException(422, "Choose at least one call.")
+    if any(about_medicine(p.name) for p in body.people):
+        raise HTTPException(422, "It doesn't phone about medicines.")
+    return begin(s, lambda: s.start(client, body.practice, [p.model_dump() for p in body.people]))
+
+
+@app.post("/api/searches/{search_id}/again")
+async def again(search_id: str, body: Again):
+    s, client = find(search_id), sarvam()
+    if not s.rounds:
+        raise HTTPException(409, "Make the first calls first.")
+    if len(s.rounds) >= 5:
+        raise HTTPException(409, "Five rounds is enough. Start a new search instead.")
+    return begin(s, lambda: s.again(client, body.target, body.places))
+
+
+@app.post("/api/searches/{search_id}/stop")
+async def stop(search_id: str, body: Which):
+    find(search_id).stop(body.place)
+    return dict(ok=True)
+
+
+def shown(s: Search) -> dict:
+    """With full addresses for the call links."""
+    view = s.view()
+    base = setting("SHARE_URL") or f"http://localhost:{setting('CALL_PORT', '8001')}"
+    for r in view["rounds"]:
+        r["calls"] = [c | dict(link=f"{base.rstrip('/')}/c/{c['link']}" if c.get("link") else None) for c in r["calls"]]
+    return view
+
+
+@app.websocket("/ws/searches/{search_id}")
+async def watch(socket: WebSocket, search_id: str):
+    """Sends the whole search first, then every call as it changes."""
     await socket.accept()
-    if not (hunt := hunts.get(hunt_id)):
+    if not (s := open_searches.get(search_id)):
         return await socket.close(4404)
     queue: asyncio.Queue = asyncio.Queue()
-    past = list(hunt.log)
-    hunt.watchers.add(queue)
+    s.watchers.add(queue)
+    leaving = asyncio.create_task(socket.receive())
     try:
-        for event in past:
-            await socket.send_text(json.dumps(event, ensure_ascii=False))
-        while True:
-            await socket.send_text(json.dumps(await queue.get(), ensure_ascii=False))
+        await socket.send_text(json.dumps(dict(type="search", search=shown(s)), ensure_ascii=False))
+        while not leaving.done():
+            coming = asyncio.create_task(queue.get())
+            await asyncio.wait({coming, leaving}, return_when=asyncio.FIRST_COMPLETED)
+            if not coming.done():
+                coming.cancel()
+                break
+            message = coming.result()
+            if message["type"] == "call" and message["call"]["state"] != "ended":
+                call = {k: v for k, v in message["call"].items() if k != "link"}
+                await socket.send_text(json.dumps(dict(type="call", call=call), ensure_ascii=False))
+            else:                                   # a call or a round ended: the results moved too
+                await socket.send_text(json.dumps(dict(type="search", search=shown(s)), ensure_ascii=False))
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
-        hunt.watchers.discard(queue)
-
-
-@app.websocket("/ws/answer/{hunt_id}")
-async def answer(socket: WebSocket, hunt_id: str):
-    await socket.accept()
-    hunt = hunts.get(hunt_id) if live() else None
-    line = hunt.lines.get("you", (None, None))[1] if hunt else None
-    if line is None or line.taken:
-        return await socket.close(4404)
-    line.taken = True          # before any await, so two people cannot both pick up
-    try:
-        await line.serve(socket)
-    except OverBudget as error:
-        print(error, flush=True)
-    except (WebSocketDisconnect, ConnectionError, RuntimeError):
-        pass
+        leaving.cancel()
+        s.watchers.discard(queue)
 
 
 @app.websocket("/ws/dictate/{lang}")
@@ -172,22 +339,23 @@ async def dictate(socket: WebSocket, lang: str):
     await socket.accept()
     if lang not in LANGS or not live():
         return await socket.close(4400)
-    async with app.state.sarvam.listen(lang) as ear:
-        async def send():
-            async for event in ear.events():
-                if event["event"].startswith("transcript"):
-                    await socket.send_text(json.dumps(dict(final=event["event"].endswith("final"), text=event.get("text", "")), ensure_ascii=False))
-        sending = asyncio.create_task(send())
-        try:
-            async with asyncio.timeout(60):       # nobody needs longer to describe a task
-                while not sending.done():
-                    await ear.feed(await socket.receive_bytes())
-        except OverBudget as error:
-            print(error, flush=True)
-        except (TimeoutError, WebSocketDisconnect, ConnectionError, RuntimeError, KeyError):
-            pass
-        finally:
-            sending.cancel()
+    try:
+        async with app.state.sarvam.listen(lang) as ear:
+            async def send():
+                async for event in ear.events():
+                    if event["event"].startswith("transcript"):
+                        await socket.send_text(json.dumps(dict(final=event["event"].endswith("final"), text=event.get("text", "")), ensure_ascii=False))
+            sending = asyncio.create_task(send())
+            try:
+                async with asyncio.timeout(60):       # nobody needs longer to describe a task
+                    while not sending.done():
+                        await ear.feed(await socket.receive_bytes())
+            finally:
+                sending.cancel()
+    except OverBudget:
+        await socket.close(4402)
+    except (TimeoutError, WebSocketDisconnect, ConnectionError, RuntimeError, KeyError, OSError):
+        pass
 
 
 @app.get("/clips/{hunt_id}/{name}")
@@ -200,18 +368,92 @@ async def clip(hunt_id: str, name: str):
 
 @app.get("/")
 async def home():
+    return FileResponse(APP / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+PARTS = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
+
+
+async def part(name: str):
+    path = APP / name
+    if not re.fullmatch(r"(?:fonts/)?[\w-]+\.(?:js|css|woff2|svg)", name) or not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, media_type=PARTS[path.suffix], headers={"Cache-Control": "no-cache"})
+
+
+app.get("/app/{name:path}")(part)
+
+
+# ---- the recorded example, exactly as it is published ----
+
+@app.get("/example/")
+async def example():
     return FileResponse(WEB / "index.html")
 
 
-@app.get("/answer/{hunt_id}")
-async def answer_page(hunt_id: str):
-    return FileResponse(WEB / "answer.html")
+@app.get("/example/{name:path}")
+async def example_part(name: str):
+    path = WEB / name
+    if not re.fullmatch(r"config\.json|replays/[a-z]+/[\w-]+\.(?:mp3|json)", name) or not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path)
 
 
-@app.get("/mic.js")
-async def mic():
-    return FileResponse(WEB / "mic.js", media_type="text/javascript")
+# ---- what someone with a call link can reach: that one call and nothing else ----
+
+door = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+SAFE = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
+
+
+@door.get("/c/{token}")
+async def call_page(token: str):
+    return FileResponse(APP / "call.html", headers=SAFE)
+
+
+@door.get("/c/{token}/info")
+async def call_info(token: str):
+    """What the person sees before they decide."""
+    line = links.get(token)
+    if not line or line.over or line.gone.is_set():
+        raise HTTPException(404, "This call is over, or the link has expired.")
+    b = line.hunt.brief
+    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+
+
+@door.post("/c/{token}/decline")
+async def call_decline(token: str):
+    if line := links.get(token):
+        line.decline()
+    return dict(ok=True)
+
+
+@door.websocket("/c/{token}/ws")
+async def call_socket(socket: WebSocket, token: str, seat: str = ""):
+    """`seat` is made by the page that picked up: only that page may come back after a dropped connection."""
+    await socket.accept()
+    line = links.get(token)
+    if not line or not live() or line.over or line.gone.is_set() or not 8 <= len(seat) <= 64 or (line.taken and line.seat != seat):
+        return await socket.close(4404)
+    line.taken, line.seat = True, seat          # before any await, so two people cannot both pick up
+    try:
+        await line.serve(socket)
+    except (WebSocketDisconnect, ConnectionError, RuntimeError, OSError) as error:
+        print("call link:", repr(error)[:200], flush=True)
+
+
+door.get("/app/{name:path}")(part)
+
+
+async def main() -> None:
+    host = os.environ.get("HOST", "127.0.0.1")
+    port, call_port = int(setting("PORT", "8000")), int(setting("CALL_PORT", "8001"))
+    servers = [uvicorn.Server(uvicorn.Config(a, host=host, port=p, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10)) for a, p in ((app, port), (door, call_port))]
+    print(f"Call Around is running at http://localhost:{port}" + ("" if live() else "  (calls are off: add SARVAM_API_KEY and set LIVE=1)"), flush=True)
+    await asyncio.gather(*(s.serve() for s in servers))
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 8000)))
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
