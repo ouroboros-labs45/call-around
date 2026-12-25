@@ -153,7 +153,7 @@ async def watch(socket: WebSocket, hunt_id: str):
 @app.websocket("/ws/answer/{hunt_id}")
 async def answer(socket: WebSocket, hunt_id: str):
     await socket.accept()
-    hunt = hunts.get(hunt_id)
+    hunt = hunts.get(hunt_id) if live() else None
     line = hunt.lines.get("you", (None, None))[1] if hunt else None
     if line is None or line.taken:
         return await socket.close(4404)

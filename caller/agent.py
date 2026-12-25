@@ -140,6 +140,9 @@ def listen_prompt(brief: Brief, lang: str) -> str:
 # Words that make a late "no" really mean "not available", even when we did not just ask.
 GONE = re.compile(r"\bfull\b|no room|sold out|out of stock|finished|\bclosed\b|not available|फुल|भर ग|खाली नहीं|ख़त्म|खत्म|ఫుల్|నిండ|ఖాళీ లే|ఖాళీగా లే|అయిపో", re.I)
 CANNOT = re.compile(r"\b(?:can't|cannot|can not|won't|unable)\b|नहीं (?:हो पा|कर पा|आ पा|हो सक|कर सक|आ सक)|కుదరదు|చేయలే|రాలే", re.I)
+CANNOT_COME = re.compile(r"\b(?:can't|cannot|can not|won't|not able to|unable to) (?:come|send|make it|visit)\b|no ?one (?:can|to) (?:come|send)|नहीं (?:आ|भेज) (?:पा|सक)|రాలే|పంపలే", re.I)
+TAKES_BACK = re.compile(r"no longer|not valid|any ?more|\bmistake\b|forget (?:that|the) price|अब नहीं|गलती|ग़लती|పొరపాటు|ఇప్పుడు లేదు", re.I)
+BASE_ONLY = re.compile(r"\brent\b|\broom\b|\bservice\b|\brepair\b|\bonly the\b|किराय|रूम|कमर|सर्विस|रिपेयर|అద్దె|రూమ్|సర్వీస్|రిపేర్", re.I)
 OTHER_DAY = re.compile(r"\btomorrow\b|day after|next week|\bkal\b|(?<!\w)कल(?!\w)|परसों|रविवार|सोमवार|రేపు|ఎల్లుండి", re.I)
 TODAY = re.compile(r"\btoday\b|\btonight\b|\baaj\b|आज|ఈరోజు|ఈ రోజు|ఇవాళ|ఇవ్వాళ", re.I)
 AFTER_LOOKING = re.compile(r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
@@ -174,9 +177,10 @@ class Call:
         self.asked_for_booking = False
         self.price_after_looking = False
         self.said_other_day = False
+        self.guessed_all_in = False             # one number in answer to a full price: say it back before relying on it
         self.outcome = "in progress"
         self.place_turns = 0
-        self.confirmed_amount: int | None = None
+        self.confirmed: tuple | None = None      # the amount and what it covers, as last read back
         self.trust: trust.Check | None = None
 
     # ---- what we know -------------------------------------------------
@@ -273,9 +277,9 @@ class Call:
             mood = await self._price_mood(before["line"], words)
             if price_changed or before["move"] == "confirm":
                 # an amount in words, or a range, is not a price we can rely on yet
-                unsure = has_spelled_amount(words) or is_range(words)
+                unsure = has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(words) or trust.WORD_RANGE.search(words)
                 self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
-            elif mood == "vague":
+            elif mood in ("vague", "withdrawn") or TAKES_BACK.search(words):
                 self.board.withdraw(self.place.id)
 
         if heard["wants_no_calls"]:
@@ -321,9 +325,10 @@ class Call:
         other_day = self.brief.for_today and OTHER_DAY.search(words) is not None
         self.said_other_day |= other_day
         if heard["available"] == "no":
-            if asked or f.available is None or GONE.search(words) or other_day:
+            haggling = move in ("rival", "budget", "best", "confirm")         # "can't do that" is about the price here
+            if asked or f.available is None or GONE.search(words) or CANNOT_COME.search(words) or other_day:
                 f.available = False
-            elif CANNOT.search(words) and move not in ("rival", "budget", "best", "confirm") and self.asked.get("available", 0) < MAX_ASKS:
+            elif CANNOT.search(words) and (not haggling or self.brief.for_today and TODAY.search(words)) and self.asked.get("available", 0) < MAX_ASKS:
                 f.available = None              # not sure what they cannot do: ask again
         elif heard["available"] == "yes" and other_day and not TODAY.search(words):
             f.available = None if self.asked.get("available", 0) < MAX_ASKS else False   # "yes, tomorrow": ask again
@@ -355,6 +360,7 @@ class Call:
 
         items = {x.id: (heard[f"item_{i}"], heard[f"item_{i}_cost"]) for i, x in enumerate(self.brief.must_include, 1)}
         price, total = heard["price"], heard["total"]
+        self.guessed_all_in = False
         if move == "charges" and self.price_is_clear:
             # these amounts are extras, not a new price; the read-back catches a real change
             price = total = None
@@ -369,6 +375,7 @@ class Call:
         elif price is not None and self._is_all_in(price, items, words):
             total, price = price, None
 
+            self.guessed_all_in = not (EVERYTHING.search(words) or any(talks_of(x, words) for x in self.brief.must_include))
         costs = sum(cost for state, cost in items.values() if state == "extra" and cost)
         if price and costs and price - costs in numbers(words):
             price -= costs                      # "2000 in total: 1800 for the repair and 200 for the gas"
@@ -429,7 +436,7 @@ class Call:
         extras = [x for x in self.brief.must_include if f.covers[x.id].state == "extra"]
         if any(talks_of(x, words) for x in extras) or EVERYTHING.search(words):
             return not any(items[x.id][0] == "extra" for x in extras)     # "6500 for the room, food is extra" is the room alone
-        return price > f.price
+        return price > f.price and not BASE_ONLY.search(words)
 
     async def _price_mood(self, our_line: str, words: str) -> str:
         answers = await self.client.decide(
@@ -440,7 +447,8 @@ class Call:
                 "criteria": {
                     "firm": "States the price, or says yes to it, plainly",
                     "vague": "Avoids committing: 'we will see', 'around', 'maybe', 'come and then we will talk', 'after checking'",
-                    "refused": "Says no to the price the caller named",
+                    "refused": "Says no to the price the caller named, or will not go lower",
+                    "withdrawn": "Takes back the price they gave earlier, or says it no longer holds",
                     "unrelated": "Talks about something else and says nothing new about the price",
                 },
             }})
@@ -533,14 +541,14 @@ class Call:
         if b.bargain and (say := self._bargain(prefix)):
             return say
         if self._must_read_back():
-            self.confirmed_amount = self.amount
+            self.confirmed = (self.amount, self.covers)
             return self._say("confirm", amount=self.amount, prefix=prefix)
         self.outcome = "price agreed" if self._firm_now() and self.trust and self.trust.verdict == trust.SUPPORTED else "price not fixed"
         return self._say("bye", prefix=prefix, done=True)
 
     def _must_read_back(self) -> bool:
         """Always read the price back, even if it sounded firm. Once more if they corrected it."""
-        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and self.amount != self.confirmed_amount)
+        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.amount, self.covers) != self.confirmed)
 
     def _firm_now(self) -> bool:
         latest = self.board.latest(self.place.id)
@@ -548,7 +556,7 @@ class Call:
 
     def _would_agree(self) -> bool:
         return (self.facts.available is True and self.price_is_clear and self._firm_now()
-                and self._open_line()["move"] == "confirm" and not self._must_read_back())
+                and self._open_line()["move"] == "confirm" and (self.amount, self.covers) == self.confirmed)
 
     def _bargain(self, prefix: tuple[str, str]) -> Say | None:
         if len(self.bargained) >= 2 or self.asked.get("confirm"):

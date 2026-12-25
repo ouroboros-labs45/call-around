@@ -89,8 +89,8 @@ label { font-weight:650; cursor:pointer }
 .card .row { justify-content:space-between; margin:8px 0 }
 .price { font-size:2rem; font-weight:800; font-stretch:80%; line-height:1.2 }
 .per { font-size:1.05rem; font-weight:600; font-stretch:100% }
-.small + button { margin-top:10px }
-s { font-size:1rem; font-weight:500; color:#53524c; margin-left:8px }
+.small + button,.extra + button { margin-top:10px }
+.first { display:block; font-size:.95rem; font-weight:500; font-stretch:100%; color:#53524c }
 .extra,.rival { color:var(--red); font-weight:650 }
 .talk { overflow:auto; height:265px; padding:12px 0; margin-top:12px; border-top:1px solid var(--rule) }
 .talk p { border-left:4px solid var(--rule); padding-left:10px; margin-bottom:12px }
@@ -100,8 +100,10 @@ s { font-size:1rem; font-weight:500; color:#53524c; margin-left:8px }
 #moment { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:18px }
 #moment article { padding:16px; background:var(--yellow); border-radius:6px }
 #moment h3 { margin-bottom:10px }
+#moment-title { margin-top:22px }
 #moment blockquote { font-size:1rem; margin:10px 0 }
 #moment .small { color:var(--ink) }
+#moment .extra { color:#8d120f }
 #pickup .row { margin-top:8px }
 #form > .row + .row { margin-top:10px }
 .talk .them { border-color:var(--yellow); font-weight:600 }
@@ -136,7 +138,6 @@ dd { padding-bottom:8px }
   .call .row { gap:4px; margin:4px 0 }
   .call button { width:100% }
   .call .price { font-size:1.5rem }
-  .call s { font-size:.87rem; margin-left:5px }
   .call .small,.call .extra { font-size:.84rem }
   .talk { height:155px; margin-top:6px; padding:6px 0 }
   .talk p { padding-left:5px }
@@ -151,7 +152,7 @@ dd { padding-bottom:8px }
 <header>
   <div class="row">
     <strong class="sign">Call Around</strong>
-    <p>The places are practice ones, voiced by AI. No real business is called and nothing is booked.</p>
+    <p>Practice places, voiced by AI. No real business is called and nothing is booked.</p>
   </div>
 </header>
 <main>
@@ -159,7 +160,7 @@ dd { padding-bottom:8px }
   <section id="home">
     <div class="intro">
       <h1>Say what you need.<br>AI phones several places at once.</h1>
-      <p>It asks each place the same questions in Hindi, Telugu or English. When one gives a good price, it uses that price to bargain with the others. Then it tells you who came out best, and you can play the recordings.</p>
+      <p>It asks each place the same questions, in Hindi, Telugu or English. It uses a lower price from one place to bargain with the others. You get one answer and the recordings behind it.</p>
     </div>
     <div class="board">
       <nav id="examples" class="row" aria-label="Examples"></nav>
@@ -184,7 +185,7 @@ dd { padding-bottom:8px }
       <p id="meaning" class="small"></p>
       <div id="recording" hidden>
         <p id="date"></p>
-        <button id="preview">See what it will ask</button>
+        <button id="preview">See what it asks</button>
         <button id="watch" class="main"></button>
       </div>
       <p id="offline">This page plays a recording. To try your own request, <a href="https://github.com/ouroboros-labs45/call-around#run-it">run it on your computer</a>.</p>
@@ -195,7 +196,7 @@ dd { padding-bottom:8px }
     <h2 id="title" tabindex="-1"></h2>
     <p id="terms"></p>
     <div class="row">
-      <h3>What it will say</h3>
+      <h3>What it says</h3>
       <select id="wording" aria-label="Call wording">
         <option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option>
       </select>
@@ -217,7 +218,7 @@ dd { padding-bottom:8px }
   </section>
   <section id="run" hidden>
     <div class="row controls">
-      <button id="back">Start over</button>
+      <button id="back">Back to the start</button>
       <button id="mute" aria-pressed="false">Mute</button>
       <div id="playback" class="row">
         <button id="pause">Pause</button>
@@ -231,12 +232,13 @@ dd { padding-bottom:8px }
       <div class="panel">
         <h2 id="headline" tabindex="-1"></h2>
         <p id="detail"></p>
+        <h3 id="moment-title">How a price from one call lowered another</h3>
         <div id="moment" hidden></div>
       </div>
       <div id="comparison"></div>
       <h3>What was said on each call</h3>
     </section>
-    <p id="translation" hidden>English under a line is a machine translation.</p>
+    <p id="translation" hidden>English under a line is a translation and can be wrong.</p>
     <section id="calls" aria-label="Calls"></section>
   </section>
 </main>
@@ -332,7 +334,7 @@ async function loadExamples() {
         const data = await api("replays/" + pathId(example.id) + "/replay.json");
         if (selected !== example) return;
         recording = data;
-        $("date").textContent = "Recorded on " + data.recorded + " with practice places";
+        $("date").textContent = "Recorded demo, " + data.recorded + ". The places are fictional.";
         $("watch").textContent = "Play the " + data.places.length + " calls";
         $("watch").classList.toggle("main",!config.live);
         $("recording").hidden = false;
@@ -476,6 +478,7 @@ function listen(id) {
   listening = id;
   for (const [place,card] of cards) {
     card.listen.setAttribute("aria-pressed",String(place === id));
+    card.listen.textContent = place === id ? "Listening" : "Listen";
   }
   $("mute").setAttribute("aria-pressed",String(id == null));
   $("mute").textContent = id == null ? "Unmute" : "Mute";
@@ -484,10 +487,12 @@ function listen(id) {
 $("mute").onclick = () => listen(listening == null ? hunt.places[0].id : null);
 
 function price(node, data) {
-  const [amount,...per] = (data.amount_text || "—").split(" ");
+  const [amount,...per] = data.amount_text ? data.amount_text.split(" ") : ["–"];
+  let first = "";
   node.textContent = amount;
-  if (data.first_text && data.first_text !== data.amount_text) node.append(element("s",data.first_text.split(" ")[0]));
+  if (data.first_text && data.first_text !== data.amount_text) first = data.first_text.split(" ")[0];
   if (per.length) node.append(element("span"," " + per.join(" "),"per"));
+  if (first) node.append(element("span","first asked " + first,"first"));
 }
 function makeCard(place) {
   const box = element("article",null,"card call");
@@ -499,7 +504,7 @@ function makeCard(place) {
   button.onclick = () => listen(place.id);
   const controls = element("div",null,"row");
   controls.append(state,button);
-  const amount = element("p","—","price");
+  const amount = element("p","–","price");
   const covers = element("p",null,"small");
   const extra = element("p",null,"extra");
   const talk = element("div",null,"talk");
@@ -581,7 +586,11 @@ function compare(row, winner) {
     if (Object.hasOwn(answers,label)) details.append(element("dt",label),element("dd",answers[label]));
   }
   box.append(details);
-  if (row.quote) {
+  if (row.reply?.clip) {
+    box.append(element("p","Asked: " + row.reply.asked,"small"),element("blockquote",row.reply.said));
+    if (row.reply.en) box.append(element("p",row.reply.en,"small"));
+    box.append(playButton(row.place.name + " answering",row.reply.clip));
+  } else if (row.quote) {
     const play = playButton(row.place.name,row.quote.clip,row.trust);
     box.append(element("blockquote",row.quote.said));
     if (row.quote.en) box.append(element("p",row.quote.en,"small"));
@@ -614,19 +623,20 @@ function playButton(name,clip,trust) {
 function showMoment(moment) {
   const panel = $("moment");
   panel.replaceChildren();
-  panel.hidden = !moment;
+  panel.hidden = $("moment-title").hidden = !moment;
   if (!moment) return;
   const {rival,place} = moment;
   const offer = element("article");
   offer.append(element("h3","The AI told " + place.name),element("blockquote",moment.line));
   if (moment.line_en) offer.append(element("p",moment.line_en,"small"));
+  if (moment.line_clip) offer.append(playButton("the AI",moment.line_clip));
   for (const item of [rival,place]) {
     const title = item === rival ? rival.name + " said " + rival.amount_text :
       place.name + " went from " + place.before_text + " to " + place.after_text;
     const box = element("article");
     box.append(element("h3",title),element("blockquote",item.said));
     if (item.en) box.append(element("p",item.en,"small"));
-    box.append(playButton(item.name,item.clip));
+    box.append(element("p",...extras(item)),playButton(item.name,item.clip));
     panel.append(box);
     if (item === rival) panel.append(offer);
   }
@@ -643,7 +653,10 @@ function finish(event) {
   const winner = event.answer.place?.id ?? event.answer.place;
   $("comparison").replaceChildren(...event.results.map(row => compare(row,winner)));
   $("result").hidden = false;
-  for (const card of cards.values()) card.listen.hidden = true;
+  for (const card of cards.values()) {
+    card.listen.hidden = true;
+    card.talk.scrollTop = 0;
+  }
   $("headline").focus();
   window.scrollTo(0,0);
 }

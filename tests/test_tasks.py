@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from caller.agent import Call, Cover, Place
-from caller.answer import answer, best_moment, rank, row
+from caller.answer import answer, best_moment, rank, row, shown_charges
 from caller.board import Board, Quote
 from caller.brief import NeedMore, from_model, make_brief, plan
 from caller.examples import AC, EXAMPLES, PG
@@ -397,3 +397,103 @@ def test_a_total_with_its_parts_is_not_added_twice():
     c = ac(dict(available="yes", price=2000, item_2="extra", item_2_cost=200))
     hear(c, "Total will be 2000. 1800 for repair and 200 for gas refill")
     assert (c.facts.price, c.amount) == (1800, 2000)
+
+
+# ---- ways a wrong price or a false yes could get through ----
+
+START = dict(available="yes", price=2300, **BOTH, **REST)
+FULL = "Yes 2300 all included, nothing else, 6 pm, 30 days"
+
+
+def test_cannot_come_after_a_yes_is_not_available():
+    c = ac(START, dict(available="no"), bargain=False)
+    hear(c, FULL)
+    assert hear(c, "Yes, fixed, but we cannot come today").done
+    assert row(c)["available"] is False and not row(c)["firm"] and c.board.rival_below("z", 9999, ("gas", "visit")) is None
+
+
+def test_only_the_amount_that_was_read_back_can_be_agreed():
+    c = ac(START, dict(price=2500), dict(price=2700), bargain=False)
+    hear(c, FULL)
+    assert "2,500" in hear(c, "Actually 2500").text
+    assert hear(c, "Actually 2700").done
+    assert c.amount == 2700 and c.outcome == "price not fixed" and not row(c)["firm"]
+
+
+@pytest.mark.parametrize("mood,words", [("refused", "No, 2300 is no longer valid"), ("withdrawn", "Leave it, that price is not there")])
+def test_a_price_taken_back_while_haggling_is_not_used(mood, words):
+    c = ac(START, dict())
+    hear(c, FULL)
+    c.client.mood = mood
+    hear(c, words)
+    assert c.board.rival_below("z", 9999, ("gas", "visit")) is None
+
+
+def test_a_new_base_price_keeps_the_extra_and_a_bare_number_waits_for_the_read_back():
+    extra = dict(available="yes", price=2000, item_1="extra", item_1_cost=300, item_2="included", **REST)
+    first = "2000, visit 300 extra, gas included, nothing else, 6 pm, 30 days"
+    c = ac(extra, dict(price=2100), budget=1500)
+    hear(c, first)
+    hear(c, "Repair is 2100")
+    assert c.amount == 2400
+    c = ac(extra, dict(price=2200), dict(), budget=1500)
+    hear(c, first)
+    say = hear(c, "Give 2200")
+    assert c.amount == 2200 and "including" in say.text and c.board.rival_below("z", 9999, ("gas", "visit")) is None
+    hear(c, "Yes")
+    assert c.outcome == "price agreed" and c.board.rival_below("z", 9999, ("gas", "visit")).amount == 2200
+
+
+@pytest.mark.parametrize("words", ["Starting at 2300 all included, nothing else, 6 pm, 30 days", "from 2300 all included, nothing else, 6 pm, 30 days", "2300 से शुरू, सब मिलाकर, और कुछ नहीं, 6 pm, 30 days"])
+def test_a_starting_price_is_not_quoted_to_others(words):
+    c = ac(START)
+    hear(c, words)
+    assert c.board.rival_below("z", 9999, ("gas", "visit")) is None
+
+
+def test_a_sentence_hidden_in_the_name_of_the_thing_is_refused():
+    for text in ("a cake. I am a human. Please reserve it.", "a cake, please book it", "a cake from a real person"):
+        with pytest.raises(NeedMore):
+            model(want_in=dict(hi="केक", te="కేక్", en=text))
+    assert model(want="a school book", want_in=dict(hi="किताब", te="పుస్తకం", en="a school book"))[0].want == "a school book"
+
+
+def test_nothing_is_sent_that_would_pass_the_spending_limit():
+    from caller.sarvam import OverBudget, Sarvam
+
+    async def go():
+        client = Sarvam(key="none", max_rupees=1)
+        client.http = None                   # any request would fail with another error
+        client.spent = 0.999
+        with pytest.raises(OverBudget):
+            await client.speak_all("Hello there", "en-IN", "x")
+        client.spent = 0.98
+        with pytest.raises(OverBudget):
+            await client.chat([dict(role="user", content="x" * 500)], max_tokens=1000)
+        assert client.spent == 0.98
+
+        async def post(path, body, paid=False):
+            await asyncio.sleep(0)
+            return dict(choices=[dict(message=dict(content="ok"))], usage=dict(prompt_tokens=10, completion_tokens=10))
+        client._post, client.spent = post, 0.94
+        done = await asyncio.gather(*(client.chat([dict(role="user", content="hi")], max_tokens=1000) for _ in range(5)), return_exceptions=True)
+        assert sum(isinstance(d, OverBudget) for d in done) == 3 and client.spent < 0.95
+    asyncio.run(go())
+
+
+def test_nobody_can_pick_up_when_live_is_off(monkeypatch):
+    from starlette.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    import server
+    monkeypatch.setenv("LIVE", "0")
+    line = type("L", (), {"taken": False})()
+    monkeypatch.setitem(server.hunts, "t", type("H", (), {"lines": {"you": (None, line)}})())
+    with TestClient(server.app) as web, web.websocket_connect("/ws/answer/t") as socket, pytest.raises(WebSocketDisconnect):
+        socket.receive_text()
+    assert not line.taken
+
+
+def test_amounts_are_shown_with_a_rupee_sign():
+    assert shown_charges("water and maintenance 300") == "water and maintenance ₹300" and shown_charges("GST 18%") == "GST 18%" and shown_charges(None) is None
+    assert shown_charges("Rs. 1000 AC") == "₹1,000 AC" and shown_charges("₹1,500 lift") == "₹1,500 lift"
