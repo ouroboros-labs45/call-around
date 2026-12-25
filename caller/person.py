@@ -35,6 +35,7 @@ class PersonLine:
     def __init__(self, hunt, place: Place):
         self.hunt, self.place = hunt, place
         self.taken, self.seat = False, None  # one person per call, on one page
+        self.knows_ai = False                # their page showed, above its button, that an AI is calling and it is recorded
         self.trouble: Exception | None = None
         self.answered = asyncio.Event()
         self.here = asyncio.Event()          # connected right now

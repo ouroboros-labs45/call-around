@@ -41,6 +41,8 @@ CAN_YOU = {
 LINES = {
     "hi-IN": {
         "open": "नमस्ते जी, {who} के लिए {in_area}{want} चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
+        "open_practice": "नमस्ते जी, {who} के लिए {in_area}{want} चाहिए था। {can_you}",
+        "hello_again_practice": "नमस्ते जी, {who} के लिए फिर से call कर रही हूँ।",
         "hello_again": "नमस्ते जी, {who} के लिए फिर से call कर रही हूँ। मैं AI assistant हूँ, call record हो रही है।",
         "available": "जी, {in_area}{want} चाहिए। {can_you}",
         "price": ["{how_much}", "और {how_much}"],
@@ -62,11 +64,11 @@ LINES = {
         "bye_none": "कोई बात नहीं जी, बताने के लिए thank you.",
         "bye_stop": "Sorry जी, आपको परेशान किया। हम दोबारा call नहीं करेंगे।",
         "bye_ai": "कोई बात नहीं जी, मैं उन्हें बता दूँगी कि आप उन्हीं से बात करेंगे। Thank you!",
-        "ai_reason": "जी, मैं AI ही हूँ। {reason} बस दो minute लगेंगे। या चाहें तो वो ख़ुद आपको call कर सकते हैं?",
+        "ai_reason": "जी, मैं AI ही हूँ, और call record हो रही है। {reason} बस दो minute लगेंगे। या चाहें तो वो ख़ुद आपको call कर सकते हैं?",
         "again": ["Sorry जी, आवाज़ कटी। एक बार फिर बोलेंगे?", "Sorry, ठीक से सुनाई नहीं दिया। फिर से बताइए?"],
-        "am_ai": ["हाँ जी, AI ही हूँ! {who} के लिए पूछ रही हूँ।", "जी हाँ, AI ही हूँ, {who} की तरफ़ से।"],
-        "not_person": "नहीं जी, इंसान नहीं, AI हूँ। {who} के लिए पूछ रही हूँ।",
-        "dont_know": "ये मुझे नहीं पता, ये तो वही बता पाएँगे।",
+        "am_ai": "जी, मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
+        "for_who": "{who} के लिए है जी।",
+        "dont_know": "ये मुझे नहीं पता, मैं उनसे पूछूँगी।",
         "no_address": "Address और number वो ख़ुद call करके दे देंगे।",
         "no_booking": "Booking और payment मैं नहीं कर सकती, वो ख़ुद देखेंगे।",
         "ok": ["अच्छा जी।", "ठीक है।", "हाँ जी।"],
@@ -78,6 +80,8 @@ LINES = {
     },
     "te-IN": {
         "open": "నమస్తే అండి, {who} కోసం {in_area}{want} కావాలి. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
+        "open_practice": "నమస్తే అండి, {who} కోసం {in_area}{want} కావాలి. {can_you}",
+        "hello_again_practice": "నమస్తే అండి, {who} కోసం మళ్ళీ call చేస్తున్నాను.",
         "hello_again": "నమస్తే అండి, {who} కోసం మళ్ళీ call చేస్తున్నాను. నేను AI assistant-ని, call record అవుతోంది.",
         "available": "అదే అండి, {in_area}{want} కావాలి. {can_you}",
         "price": ["{how_much}", "మరి {how_much}"],
@@ -99,11 +103,11 @@ LINES = {
         "bye_none": "పర్వాలేదు అండి, చెప్పినందుకు thank you.",
         "bye_stop": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
         "bye_ai": "పర్వాలేదు అండి, మీరు వాళ్ళతోనే మాట్లాడతారని చెప్తాను. Thank you!",
-        "ai_reason": "అవునండి, నేను AI-నే. {reason} రెండు నిమిషాలే పడుతుంది. లేదా వాళ్ళే మీకు call చేయవచ్చా?",
+        "ai_reason": "అవునండి, నేను AI-నే, call record అవుతోంది. {reason} రెండు నిమిషాలే పడుతుంది. లేదా వాళ్ళే మీకు call చేయవచ్చా?",
         "again": ["Sorry అండి, సరిగ్గా వినపడలేదు. ఇంకోసారి చెప్తారా?", "Sorry, voice కట్ అయింది. మళ్ళీ చెప్పండి?"],
-        "am_ai": ["అవునండి, AI-నే! {who} కోసం అడుగుతున్నాను.", "అవునండి, నేను AI-నే, {who} తరఫున."],
-        "not_person": "కాదండి, మనిషిని కాదు, AI-ని. {who} కోసం అడుగుతున్నాను.",
-        "dont_know": "అది నాకు తెలియదు అండి, వాళ్ళే చెప్పగలరు.",
+        "am_ai": "నేను AI assistant-ని అండి, {who} కోసం call చేస్తున్నాను, ఈ call record అవుతోంది.",
+        "for_who": "{who} కోసం అండి.",
+        "dont_know": "అది నాకు తెలియదు అండి, వాళ్ళని అడుగుతాను.",
         "no_address": "Address, number వాళ్ళే call చేసి ఇస్తారు అండి.",
         "no_booking": "Booking, payment నేను చేయలేను అండి, వాళ్ళే చూసుకుంటారు.",
         "ok": ["సరే అండి.", "ఓకే.", "అలాగా అండి."],
@@ -115,6 +119,8 @@ LINES = {
     },
     "en-IN": {
         "open": "Hi, I'm looking for {want}{in_area}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
+        "open_practice": "Hi, I'm looking for {want}{in_area}, for {who}. {can_you}",
+        "hello_again_practice": "Hi, I'm calling again for {who}.",
         "hello_again": "Hi, I'm calling again for {who}. I'm the AI assistant, and this call is recorded.",
         "available": "So, it's {want}{in_area}. {can_you}",
         "price": ["{how_much}", "And {how_much}"],
@@ -136,11 +142,11 @@ LINES = {
         "bye_none": "No problem, thanks for telling me.",
         "bye_stop": "Sorry to have troubled you. We won't call again.",
         "bye_ai": "No problem. I'll tell them you'd rather speak to them directly. Thank you!",
-        "ai_reason": "Yes, I'm an AI. {reason} It'll only take two minutes. Or would you like them to call you themselves?",
+        "ai_reason": "Yes, I'm an AI, and this call is recorded. {reason} It'll only take two minutes. Or would you like them to call you themselves?",
         "again": ["Sorry, your voice cut out. Could you say that again?", "Sorry, I didn't catch that. Once more?"],
-        "am_ai": ["Yes, I'm an AI! I'm asking for {who}.", "Yes, I'm an AI all right, calling for {who}."],
-        "not_person": "No, not a person, I'm an AI. I'm asking for {who}.",
-        "dont_know": "I don't know that one, they'd have to tell you.",
+        "am_ai": "I'm an AI assistant calling for {who}, and this call is recorded.",
+        "for_who": "It's for {who}.",
+        "dont_know": "I don't know that one, I'll ask them.",
         "no_address": "They'll give you the address and number themselves when they call.",
         "no_booking": "I can't do the booking or payment, they'll handle that themselves.",
         "ok": ["Okay.", "Alright.", "Got it."],
@@ -151,6 +157,14 @@ LINES = {
         "same": ["Okay, I see.", "Alright."],
     },
 }
+# "Who is this?", "are you a robot?", "is this a real person?": answered by a fixed line, whatever the model made of it.
+ASKS_WHO = re.compile(r"\bwho(?:'s| is| am i| are)? (?:this|that|you|calling|speaking|talking)\b|\bwho(?:'s| is) (?:on the (?:line|phone)|there)\b|\byour name\b|"
+                      r"\b(?:are|r) (?:you|u) (?:even |really |actually )?(?:an? |some |the )?(?:real\b|human|person|robot|bot\b|machine|ai\b|computer|recording|chatbot)|\b(?:is (?:this|it)|this is|am i (?:talking|speaking) (?:to|with)) (?:an? |some |the )?(?:real (?:person|human|man|woman)|human|person|robot|bot\b|machine|ai\b|computer|recorded|recording)|\byou(?:'re| are) (?:an? )?(?:robot|bot\b|machine|ai\b|computer)|"
+                      r"\b(?:kaun|kon) (?:bol|baat|hai|ho|hain)|\baap kaun|\b(?:aap|tum|ye|yeh) (?:ek )?(?:robot|machine|ai|insaan|computer)\b|"
+                      r"कौन (?:बोल|बात|हैं|है|हो)|(?:आप|तुम) कौन|आपका नाम|(?:आप|तुम|ये|यह) (?:कोई |एक |सच में |असली )*(?:रोबोट|रोबो|मशीन|इंसान|इन्सान|आदमी|AI|एआई|ए आई|robot|machine|bot|computer|कंप्यूटर)|(?:असली|सच में) (?:इंसान|इन्सान|आदमी)|रोबोट|"
+                      r"ఎవరు (?:మాట్లాడ|అండి|మీరు|call|కాల్|ఫోన్)|ఎవరండి|మీరు ఎవరు|మీ పేరు|మీరు (?:ఒక |నిజంగా |అసలు )*(?:రోబో|మెషిన్|మనిషే|మనిషి|AI|ఏఐ|robot|machine|bot|computer|కంప్యూటర్)|నిజమైన మనిషి|రోబో", re.I)
+ASKS_RECORDED = re.compile(r"\brecord(?:ed|ing|s)?\b|रिकॉर्ड|रिकार्ड|రికార్డ", re.I)
+FOR_WHOM = re.compile(r"\bwho(?:m|'s| is| are)?\b[^.?!]{0,30}\bfor\b|\bfor who(?:m)?\b|\bkis ?ke (?:liye|lie)\b|किस ?के (?:लिए|लिये)|किसको चाहिए|ఎవరి (?:కోసం|కి)|ఎవరికి", re.I)
 SOMEONE = {"hi-IN": "एक जन", "te-IN": "ఒకరి", "en-IN": "someone"}
 
 # Words that would turn free-written text into a claim about another place, or a promise.

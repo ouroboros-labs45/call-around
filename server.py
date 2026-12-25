@@ -448,12 +448,14 @@ async def call_hangup(token: str, seat: str = ""):
 
 
 @door.websocket("/c/{token}/ws")
-async def call_socket(socket: WebSocket, token: str, seat: str = ""):
-    """`seat` is made by the page that picked up: only that page may come back after a dropped connection."""
+async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str = ""):
+    """`seat` is made by the page that picked up: only that page may come back after a dropped connection.
+    `told`: that page had the notice about the AI and the recording above its button."""
     await socket.accept()
     line = links.get(token)
     if not line or not live() or line.over or line.gone.is_set() or not 8 <= len(seat) <= 64 or (line.taken and line.seat != seat):
         return await socket.close(4404)
+    line.knows_ai = line.knows_ai or told == "ai-recorded"
     line.taken, line.seat = True, seat          # before any await, so two people cannot both pick up
     try:
         await line.serve(socket)

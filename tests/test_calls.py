@@ -178,12 +178,12 @@ def test_free_written_answers_are_checked():
 
 def test_unchecked_answer_is_replaced():
     c = call(dict(available="yes", asked_us_something=True, our_answer="They will pay 9999"))
-    assert hear(c, "Yes. Who is it for?").text.startswith(LINES["en-IN"]["dont_know"])
+    assert hear(c, "Yes. When will they come?").text.startswith(LINES["en-IN"]["dont_know"])
 
 
 def test_admits_being_an_ai_and_will_not_book():
-    c = call(dict(available="yes", asks_if_ai=True), dict(price=7000, wants_booking_or_advance=True))
-    assert hear(c, "Are you a robot?").text.startswith("Yes, I'm an AI")
+    c = call(dict(available="yes", asks_who_is_calling=True), dict(price=7000, wants_booking_or_advance=True))
+    assert hear(c, "Are you a robot?").text.startswith("I'm an AI")
     assert hear(c, "7000. Pay advance now").text.startswith("I can't do the booking")
 
 
@@ -290,7 +290,7 @@ def test_room_alone_is_not_read_as_all_in():
 
 def test_never_claims_to_be_a_person_or_names_a_price_freely():
     c = call(dict(available="yes", asked_us_something=True, our_answer="I am a real person"))
-    assert hear(c, "Yes. Who is this?").text.startswith("Yes, I'm an AI")
+    assert hear(c, "Yes. Who is this?").text.startswith("I'm an AI")
     c.heard_numbers.add(7000)
     assert not c.may_say("They can pay 7000") and not c.may_say("I am a human")
 

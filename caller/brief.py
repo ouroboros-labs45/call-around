@@ -207,7 +207,7 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
         asks.append(dict(label="Other charges", text=fixed("charges"), optional=False))
     asks += [dict(label=q.label, text=q.ask, optional=True) for q in brief.questions]
     budget = price_text("en-IN", brief.budget, brief.per) if brief.budget else ""
-    return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open", want=want, in_area={g: in_area(g, area[g], brief.area.lower() not in brief.want.lower()) for g in langs}, can_you=can_you, who={g: brief.who or SOMEONE[g] for g in langs}),
+    return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open_practice", want=want, in_area={g: in_area(g, area[g], brief.area.lower() not in brief.want.lower()) for g in langs}, can_you=can_you, who={g: brief.who or SOMEONE[g] for g in langs}),
                 asks=asks, shares=brief.shared, budget_text=budget, limit_text=price_text("en-IN", brief.limit, brief.per) if brief.limit else "", bargains=brief.bargain, left_out=list(left_out), place_type=brief.place_type,
                 bargain_text=_bargain_text(brief, budget), covers_text=covers_text("en-IN", [i.say["en-IN"] for i in brief.must_include], []))
 
