@@ -661,3 +661,14 @@ def test_a_reaction_fits_what_they_just_said(words, reaction):
     said_ = hear(c, words).text
     assert any(said_.startswith(x) for x in LINES["en-IN"][reaction])
     assert reaction == "good" or not any(x in said_ for x in LINES["en-IN"]["good"])
+
+
+def test_let_us_finish_this_is_an_offer_not_a_full_room():
+    rest = dict(available="yes", price=8500, item_1="included", other_charges="none", **{f"answer_{i}": "yes" for i in range(1, len(PG.brief.questions) + 1)})
+    c = Call(Fake(rest, dict(available="no", price=7700), dict(available="no")), PG.brief, Place("a", "A PG", "hi-IN"), Board())
+    c.start()
+    hear(c, "8500, खाना included, और कुछ नहीं")
+    assert c.history[-1]["move"] == "reason"
+    said_ = hear(c, "अरे भाई, आखिरी बार बोल रहा हूँ, 7700 दे दो और बात खत्म करो।")
+    assert c.facts.available and c.amount == 7700 and not said_.done
+    assert hear(c, "अब bed खाली नहीं है").done and c.outcome == "not available"
