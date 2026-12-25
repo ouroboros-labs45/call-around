@@ -59,10 +59,15 @@ MEDICINE = re.compile(DRUGS + r"\bmedicines?\b|\bpharmac|\bchemists?\b|medical (
 
 def about_medicine(text: str) -> bool:
     """Also when the name is stuck to a dose or full of dots: "Dolo650", "dolo-650"."""
-    text = "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
-    plain = "".join(" " if unicodedata.category(c)[0] in "PSZ" or c == "_" else c for c in text)
-    plain = re.sub(r"(?<=[^\W\d])(?=\d)|(?<=\d)(?=[^\W\d])", " ", plain)
-    return any(MEDICINE.search(t) for t in (text, " ".join(plain.split())))
+    text = "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf" and not "\ufe00" <= c <= "\ufe0f" and c != "\u034f")
+
+    def plain(gap: str) -> str:
+        """Punctuation turned into `gap`, letters split from digits, and single letters in a row joined."""
+        bare = "".join(gap if unicodedata.category(c)[0] in "PS" else c for c in text)
+        bare = " ".join(re.sub(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])", " ", bare).split())
+        return re.sub(r"\b([a-z]) (?=[a-z]\b)", r"\1", bare, flags=re.I)
+
+    return any(MEDICINE.search(t) for t in (text, plain(" "), plain("")))
 
 
 class NeedMore(ValueError):

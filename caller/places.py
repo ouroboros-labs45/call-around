@@ -51,7 +51,7 @@ START = r"(?:(?:\+91|0)[ -]?)?"
 MOBILE = r"[6-9][0-9]{4}[ -]?[0-9]{5}|[6-9][0-9]{2}[ -][0-9]{3}[ -][0-9]{4}"
 HYDERABAD = r"40[ -]?[0-9]{4}[ -]?[0-9]{4}"
 PHONE = re.compile(rf"{START}({MOBILE}|{HYDERABAD})")
-HIDDEN = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069]")          # copied along from chat apps
+HIDDEN = re.compile(r"[\u200b-\u200e\u202a\u202c\u2060\u2066\u2069\ufeff]")          # copied along from chat apps. Marks that reorder text are not here, so they make a line unreadable
 
 
 def number(raw: str) -> str | None:
