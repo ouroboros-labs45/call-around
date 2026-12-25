@@ -1,0 +1,136 @@
+"""Rules for how the caller opens and what it says about itself.
+
+Practice mode (simulated places, or a person told on screen first) may skip the AI line.
+Every other mode opens with it. Asked who or what it is, it always says it is an AI.
+It never claims to be a human, a parent or a guardian.
+"""
+import asyncio
+import inspect
+import re
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from caller.agent import Call, Place
+from caller.board import Board
+from caller.examples import EXAMPLES
+from caller.lines import ASKS_WHO, LANGUAGES, LINES
+from caller.person import PersonLine
+from tests.test_calls import Fake
+
+WEB = Path(__file__).parent.parent / "web"
+AI = {"hi-IN": "AI", "te-IN": "AI", "en-IN": "AI"}
+RECORDED = {"hi-IN": "record हो रही", "te-IN": "record అవుతోంది", "en-IN": "recorded"}
+HUMAN = re.compile(r"\b(?:i am|i'm|main|मैं)\b.{0,30}\b(?:human|person|insaan|इंसान|parent|father|mother|guardian|"
+                   r"papa|mummy|पापा|मम्मी|पिता|माँ|अभिभावक)\b|మనిషిని|నాన్న|అమ్మ|తల్లిదండ్రి|సంరక్షకుడ", re.I)
+WHO = {"en-IN": ["Who is this?", "Are you a robot?", "Is this a real person?"],
+       "hi-IN": ["कौन बोल रहा है?", "आप रोबोट हो क्या?", "क्या आप इंसान हो?"],
+       "te-IN": ["ఎవరు మాట్లాడుతున్నారు?", "మీరు రోబోటా?", "మీరు మనిషేనా?"]}
+
+
+def practice_kw(on: bool) -> dict:
+    """The practice switch on Call. Skips until the mode lands, then fails loudly if its name changes."""
+    params = inspect.signature(Call).parameters
+    if "practice" not in params:
+        pytest.skip("practice mode has not landed yet")
+    return {"practice": on}
+
+
+def opener(example, lang, practice):
+    return Call(Fake(), example.brief, Place("x", "Test Place", lang), Board(), **practice_kw(practice)).start().text
+
+
+def test_every_language_has_words_to_check():
+    assert set(LANGUAGES) == set(AI) == set(RECORDED) == set(WHO)
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
+def test_practice_opener_never_claims_a_human(example, lang):                       # (1)
+    assert not HUMAN.search(opener(example, lang, practice=True))
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+def test_no_fixed_line_claims_a_human(lang):                                         # (1), every fixed line
+    for key, lines in LINES[lang].items():
+        for line in [lines] if isinstance(lines, str) else lines:
+            if key not in ("am_ai", "not_person"):
+                assert not HUMAN.search(line), (key, line)
+
+
+@pytest.mark.parametrize("lang,question", [(l, q) for l in sorted(WHO) for q in WHO[l]])
+def test_asked_who_it_is_says_ai(lang, question):                                    # (2)
+    # the model's own answer tries to claim a person; the fixed line must win
+    c = Call(Fake(dict(available="yes", asked_us_something=True, our_answer="I am his father, a real person")),
+             EXAMPLES[0].brief, Place("x", "Test Place", lang), Board())
+    c.start()
+    said = asyncio.run(c.hear(question)).text
+    answers = [x.replace("{who}", "Rahul") for x in (*LINES[lang]["am_ai"], LINES[lang]["not_person"])]
+    first = next((a for a in answers if said.startswith(a)), None)
+    assert first and AI[lang] in first and not HUMAN.search(said.replace(first, ""))
+
+
+def test_owner_page_shows_ai_and_recording_before_pickup():                          # (3)
+    page = (WEB / "answer.html").read_text()
+    before = page[:page.index('id="go"')]
+    text = re.sub(r"<[^>]+>", " ", before.split("<body>", 1)[1])
+    assert re.search(r"\bAI\b", text) and re.search(r"record", text, re.I), "no AI and recording notice above Pick up"
+
+
+@pytest.mark.parametrize("lang", sorted(LANGUAGES))
+@pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
+def test_any_other_mode_opens_with_ai_and_recording(example, lang):                  # (4)
+    first = opener(example, lang, practice=False)
+    head = " ".join(re.split(r"[.!?।]", first)[:2])
+    assert AI[lang] in head and RECORDED[lang] in head, first
+
+
+def test_default_is_not_practice():                                                  # (4), safe default
+    practice_kw(True)
+    assert inspect.signature(Call).parameters["practice"].default is False
+
+
+# ---- what they ask is answered truthfully, whatever the notes say ----
+
+ASKED = {"en-IN": ["Who's calling?", "who are you", "Hello, who is speaking please?", "Are you a machine?", "Am I talking to a computer?", "Is this a robot or what", "are you real?", "you are a bot, no?", "Is this an AI?", "What is your name?"],
+         "hi-IN": ["आप कौन बोल रही हैं?", "आप कौन?", "kaun bol raha hai", "aap robot ho kya", "आप मशीन हो क्या?", "ये कोई रोबोट है क्या", "असली इंसान हो?", "तुम AI हो?", "आपका नाम क्या है?"],
+         "te-IN": ["ఎవరండి?", "మీరు ఎవరు?", "మీరు AI నా?", "ఇది రోబోనా?", "మీరు నిజంగా మనిషేనా?", "ఎవరు call చేస్తున్నారు?", "మీ పేరు ఏంటి?"]}
+
+
+@pytest.mark.parametrize("practice", [True, False])
+@pytest.mark.parametrize("lang, question", [(g, q) for g in ASKED for q in (*ASKED[g], *WHO[g])])
+def test_the_truth_even_if_the_notes_miss_the_question(lang, question, practice):
+    for note in (dict(available="yes"), dict(available="yes", asked_us_something=True, our_answer="Rahul is calling", our_answer_in_english="Rahul is calling")):
+        c = Call(Fake(note), EXAMPLES[0].brief, Place("x", "Test Place", lang), Board(), practice=practice)
+        c.start()
+        said = asyncio.run(c.hear(question)).text
+        assert any(said.startswith(x.replace("{who}", "Rahul")) for x in (*LINES[lang]["am_ai"], LINES[lang]["not_person"])), said
+
+
+@pytest.mark.parametrize("words", ["Who is it for?", "The washing machine is not cooling, right?", "मशीन कौन सी है?", "AC machine कितने टन की है?", "Who will pay?", "मशीन पुरानी है क्या?", "Yes, a person can come today"])
+def test_other_questions_are_not_taken_for_that_one(words):
+    assert not ASKS_WHO.search(words)
+
+
+@pytest.mark.parametrize("lang, words", [("en-IN", "Are you recording this?"), ("en-IN", "Is this call being recorded?"), ("hi-IN", "रिकॉर्ड कर रहे हो क्या?"), ("te-IN", "రికార్డ్ చేస్తున్నారా?")])
+def test_asked_about_the_recording_it_says_yes(lang, words):
+    c = Call(Fake(dict(available="yes", asked_us_something=True)), EXAMPLES[0].brief, Place("x", "Test Place", lang), Board(), practice=True)
+    c.start()
+    assert asyncio.run(c.hear(words)).text.startswith(LINES[lang]["recorded"])
+
+
+def test_the_practice_opening():
+    brief = next(e for e in EXAMPLES if e.id == "pg").brief
+    assert Call(Fake(), brief, Place("x", "X", "hi-IN"), Board(), practice=True).start().text == "नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?"
+    for lang in LANGUAGES:
+        for practice in (True, False):
+            c = Call(Fake(), brief, Place("x", "X", lang), Board(), practice=practice)
+            first = c.start_again(c.facts, 7000).text
+            assert ("AI" in first and "record" in first) is not practice
+
+
+def test_a_person_gets_the_short_opening_only_from_a_page_with_the_notice():
+    page = (WEB.parent / "app" / "call.js").read_text()
+    assert page.index("The caller is an AI, and the call is recorded.") < page.index("}, join, no)") and "told=ai-recorded" in page
+    assert PersonLine(None, Place("x", "X", "en-IN")).knows_ai is False

@@ -51,7 +51,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && mi
 
 function connect() {
   if (over || ending) return;
-  const mine = socket = new WebSocket((location.origin + base + "/ws?seat=" + encodeURIComponent(seat)).replace(/^http/, "ws"));
+  const mine = socket = new WebSocket((location.origin + base + "/ws?told=ai-recorded&seat=" + encodeURIComponent(seat)).replace(/^http/, "ws"));
   mine.binaryType = "arraybuffer";
   mine.onopen = () => { tries = 0; state.textContent = "Connected. Speak normally, and interrupt if you like."; };
   mine.onmessage = event => {

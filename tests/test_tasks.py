@@ -273,7 +273,7 @@ def test_the_model_can_decline_too():
 def test_the_plan_shows_the_exact_words(example):
     shown = plan(example.brief)
     for lang in LINES:
-        c = Call(Fake(), example.brief, Place("a", "A", lang), Board())
+        c = Call(Fake(), example.brief, Place("a", "A", lang), Board(), practice=True)
         assert c.start().text == shown["opening"][lang]
         assert c._words(lang, "price", None, None) == shown["asks"][0]["text"][lang]
         for ask in shown["asks"]:
@@ -637,3 +637,38 @@ def test_let_us_finish_this_is_an_offer_not_a_full_room():
     said_ = hear(c, "अरे भाई, आखिरी बार बोल रहा हूँ, 7700 दे दो और बात खत्म करो।")
     assert c.facts.available and c.amount == 7700 and not said_.done
     assert hear(c, "अब bed खाली नहीं है").done and c.outcome == "not available"
+
+
+# ---- found by the other testers, 25 December ----
+
+def test_the_same_about_text_is_told_once():
+    answer = dict(asked_us_something=True, our_answer="They are a student, moving in on 5 January.", our_answer_in_english="They are a student, moving in on 5 January.")
+    c = pg(*[dict(available="yes") | answer] * 6, about="They are a student, moving in on 5 January.")
+    said = " ".join(hear(c, w).text for w in ("Yes, who?", "wait wait", "hello?", "one minute", "what?", "okay"))
+    assert said.count("student") == 1
+
+
+def test_a_new_question_still_gets_its_own_answer():
+    def answer(text):
+        return dict(available="yes", asked_us_something=True, our_answer=text, our_answer_in_english=text)
+    c = pg(answer("They are a student."), answer("They are moving in on 5 January."), about="They are a student, moving in on 5 January.")
+    assert "student" in hear(c, "Yes. What do they do?").text and "5 January" in hear(c, "From when?").text
+
+
+@pytest.mark.parametrize("words", ["We can come today but we don't do gas refills", "Yes, but gas refill we don't do", "हाँ आज आ जाएँगे, लेकिन गैस नहीं भरते", "ఈరోజు వస్తాం కానీ గ్యాస్ రీఫిల్ చేయము"])
+@pytest.mark.parametrize("item", ["none", None])
+def test_one_missing_thing_is_not_a_no(words, item):
+    c = ac(dict(available="no", item_2=item), *[dict(available="yes", item_2="none")] * (item is None), dict(price=1500, item_1="included"), dict(other_charges="none"))
+    say = hear(c, words)
+    assert not say.done and c.facts.available is not False
+    if item is None:
+        assert say.move == "available"
+        hear(c, "Yes, today, without gas")
+    hear(c, "1500 with the visit")
+    assert c.facts.covers["gas"].state == "none" and c.facts.available and c.amount == 1500 and "not including the gas refill" in row(c)["covers_text"]
+
+
+@pytest.mark.parametrize("words", ["No, we don't do gas refills, and no one can come today", "Gas refill? Not today", "Sorry, we are full, no gas work", "आज नहीं, गैस ख़त्म है"])
+def test_a_real_no_is_still_a_no(words):
+    c = ac(dict(available="no", item_2="none"))
+    assert hear(c, words).done and c.outcome == "not available"
