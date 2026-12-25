@@ -267,7 +267,7 @@ class Hunt:
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None
                 now = row(call)
                 self.tell("facts", place.id, firm=latest.firm if latest else None, **{k: now[k] for k in (
-                    "available", "instead", "amount", "amount_text", "first_amount", "first_text", "covers_text", "other_charges", "answers")})
+                    "available", "instead", "amount", "amount_text", "first_amount", "first_text", "covers_text", "other_charges", "answers", "to_compare", "charges_clear")})
         except asyncio.CancelledError:
             if place.id not in self.stopped:
                 raise
