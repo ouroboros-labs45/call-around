@@ -10,6 +10,8 @@ from caller.board import Board, Quote
 from caller.examples import PG
 from caller.hunt import PersonLine, PracticeLine
 from caller.lines import LINES
+
+PLAIN = replace(PG.brief, reason={}, limit=None, questions=[replace(q, less={}) for q in PG.brief.questions])     # no reason to offer, nothing else to ask for
 from caller.money import has_spelled_thousand, is_range, numbers, rupees
 
 
@@ -34,7 +36,7 @@ class Fake:
 
 
 def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
-    c = Call(Fake(*notes, firm=firm), replace(PG.brief, **brief), Place("a", "A PG", lang), board or Board())
+    c = Call(Fake(*notes, firm=firm), replace(PLAIN, **brief), Place("a", "A PG", lang), board or Board())
     c.start()
     return c
 
@@ -80,7 +82,7 @@ def test_every_language_has_every_line():
 def test_says_it_is_an_ai_and_recorded_first():
     for lang, lines in LINES.items():
         assert "AI" in lines["open"]
-        assert any(w in lines["open"] for w in ("recorded", "रिकॉर्ड", "రికార్డ్"))
+        assert any(w in lines["open"] for w in ("recorded", "record हो रही", "record అవుతోంది"))
 
 
 def test_uses_a_real_firm_rival_price():
@@ -162,7 +164,7 @@ def test_unchecked_answer_is_replaced():
 def test_admits_being_an_ai_and_will_not_book():
     c = call(dict(available="yes", asks_if_ai=True), dict(price=7000, wants_booking_or_advance=True))
     assert hear(c, "Are you a robot?").text.startswith("Yes, I'm an AI")
-    assert hear(c, "7000. Pay advance now").text.startswith("I can't book")
+    assert hear(c, "7000. Pay advance now").text.startswith("I can't do the booking")
 
 
 def test_silence_does_not_loop_forever():
@@ -268,7 +270,7 @@ def test_room_alone_is_not_read_as_all_in():
 
 def test_never_claims_to_be_a_person_or_names_a_price_freely():
     c = call(dict(available="yes", asked_us_something=True, our_answer="I am a real person"))
-    assert hear(c, "Yes. Who is this?").text.startswith(LINES["en-IN"]["am_ai"])
+    assert hear(c, "Yes. Who is this?").text.startswith("Yes, I'm an AI, not a person.")
     c.heard_numbers.add(7000)
     assert not c.may_say("They can pay 7000") and not c.may_say("I am a human")
 
@@ -322,7 +324,7 @@ class Ear:
 
 class Hunting:
     def __init__(self, ear):
-        self.client = type("C", (), {"listen": lambda _, lang: ear})()
+        self.client = type("C", (), {"listen": lambda _, lang, silence_ms=600: ear})()
 
     def tell(self, *_, **__):
         pass

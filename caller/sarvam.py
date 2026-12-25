@@ -9,8 +9,11 @@ from pathlib import Path
 import httpx
 import websockets
 
+from .lines import STYLE
+
 BASE = "https://api.sarvam.ai"
 RATE = 16000                       # 16-bit mono PCM everywhere
+
 LISTEN_MODEL = "sarvam-105b-conversations"
 PRETEND_MODEL = "gemma4"            # plays the practice owners, so we are not testing a model against itself
 
@@ -119,7 +122,7 @@ class Sarvam:
         self._check(len(text) * TTS_PER_CHAR)
         self.spent += len(text) * TTS_PER_CHAR
         body = dict(text=text, language_code=lang, model="bulbul:v4-flash", speaker=voice,
-                    speech_sample_rate=RATE, output_audio_codec="linear16", enable_preprocessing=True)
+                    speech_sample_rate=RATE, output_audio_codec="linear16", enable_preprocessing=True, **STYLE.get(voice, {}))
         async with self.http.stream("POST", "/text-to-speech/stream", json=body) as r:
             if r.status_code != 200:
                 raise RuntimeError(f"Sarvam speech {r.status_code}: {(await r.aread())[:300]!r}")
@@ -134,9 +137,9 @@ class Sarvam:
     async def speak_all(self, text: str, lang: str, voice: str) -> bytes:
         return b"".join([c async for c in self.speak(text, lang, voice)])
 
-    def listen(self, lang: str) -> "Listener":
+    def listen(self, lang: str, silence_ms: int = 600) -> "Listener":
         self._check()
-        return Listener(self, lang)
+        return Listener(self, lang, silence_ms)
 
 
 class Listener:

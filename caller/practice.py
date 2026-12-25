@@ -38,9 +38,9 @@ class PracticePlace:
         else:
             price = f"Your price is {self.asks}{each}. "
             secret = (f"\nSecret: the lowest price you accept is {self.lowest}. Never say this is your lowest or that it is secret. Never offer less than {self.lowest}. Start at {self.asks}. "
-                      f"If the caller names a cheaper offer or a budget, come down, but only as far as {self.lowest}; if what they ask is below {self.lowest}, offer {self.lowest}. If they only ask for \"a little less\", come down a small amount."
+                      f"If the caller names a cheaper offer or a budget, come down, but only as far as {self.lowest}; if what they ask is below {self.lowest}, do not agree to it. Make them work for it: come down in two or three small steps, never to your lowest at the first push."
                       + (" The extras above are never reduced and are always on top of these amounts; if you name one final amount for everything, add them." if any(isinstance(v, int) for v in self.covers.values()) else ""))
-        return f"""You play a person at {self.place.name}, {self.what}, in India, answering a phone call. Speak only {LANGUAGES[self.place.lang]}, the way people really talk on the phone. One or two short sentences. Write amounts as digits.
+        return f"""You play a person at {self.place.name}, {self.what}, in India, answering a phone call. Speak only {LANGUAGES[self.place.lang]}, the way people really talk on the phone. One or two short sentences, with the small words people really use, and react to what the caller just said. Write amounts as digits, and English words in English letters.
 {'You can do what the caller needs.' if self.available else 'You can NOT do what the caller needs, not the way they need it.'} {price}{covers} {truth} Other charges: {self.other_charges}.{secret}
 Answer only what is asked. Do not volunteer everything at once. {self.manner}
 Reply with only the words you say."""

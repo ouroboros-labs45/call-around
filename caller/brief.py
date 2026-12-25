@@ -3,7 +3,7 @@ import json
 import re
 
 from .agent import Brief, Item, Question
-from .lines import covers_text, line, price_text, unsafe, CAN_YOU, HOW_MUCH, together
+from .lines import CAN_YOU, HOW_MUCH, SOMEONE, covers_text, line, price_text, together, unsafe
 from .money import has_spelled_amount, numbers
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -21,6 +21,7 @@ SCHEMA = _obj(
     area=_S, area_in=_obj(**_SAY),
     budget={"anyOf": [{"type": "integer"}, {"type": "null"}]},
     per={"type": "string", "enum": ["month", "day", "visit", "piece", "job"]},
+    limit={"anyOf": [{"type": "integer"}, {"type": "null"}]}, who=_S, reason=_obj(**_SAY),
     ask_price={"type": "boolean"}, bargain={"type": "boolean"}, about=_S,
     must_include={"type": "array", "maxItems": 3, "items": _obj(label=_S, words={"type": "array", "items": _S, "maxItems": 6}, **_SAY)},
     questions={"type": "array", "maxItems": 3, "items": _obj(label=_S, kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, **_SAY)},
@@ -32,7 +33,9 @@ hi, te and en always mean: the same words in simple spoken Hindi, Telugu and Eng
 - kind: "service" if the place does something, "thing" if the place has something (a room, a cake, a hall).
 - place_type: who to phone, singular, such as "laundry" or "PG".
 - area: the place, in English letters, short. For a trip, only the starting place. area_in: the same name in each script. Empty if none is given.
-- budget: the most they will pay in rupees, or null.
+- budget: the price they hope to pay in rupees, or null. limit: the most they would pay, only if they gave a second, higher amount, as in "7500, can go to 8000". Otherwise null.
+- who: the first name of the person it is for, if the request gives one. Otherwise empty.
+- reason: one short spoken sentence saying why a place should want this customer, only from what the request says: a long stay, a flexible date, several items. Call them by name or "they". No price, no promise. Empty if the request gives no such reason.
 - per: "job" for one total price, which is usual. "month" for rent and subscriptions, "day" for hire by the day, "piece" only when buying several of the same thing.
 - ask_price: false only if price does not matter to the request. bargain: true if people normally bargain over this and the request does not say otherwise.
 - about: what the places may be told about this person, one short English sentence starting with "They". Never the budget, a name, a phone number or an exact address. Empty if nothing.
@@ -90,7 +93,13 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     budget = got["budget"] if (got["budget"] or 0) > 0 else None
     if budget and budget not in numbers(request) and not has_spelled_amount(request):
         budget = None                                      # it made one up
-    allowed = numbers(request) - {budget}
+    limit = got.get("limit")
+    if not budget or not limit or limit <= budget or (limit not in numbers(request) and not has_spelled_amount(request)):
+        limit = None
+    allowed = numbers(request) - {budget, limit}
+    who = got.get("who", "").strip()
+    if not re.fullmatch(r"[^\W\d_]{2,20}", who) or who.lower() not in request.lower():
+        who = ""
     area = got["area"].strip()
     if not right_script(_langs(got["want_in"])):
         raise NeedMore("I could not put that into Hindi and Telugu properly. Please say it another way.")
@@ -124,8 +133,11 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     about = got["about"].strip()
     if about and not keep("About you", {"en-IN": about}):
         about = ""
+    reason = _langs(got["reason"]) if any(got.get("reason", {}).values()) else {}
+    if reason and not keep("Why they are a good customer", reason):
+        reason = {}
     return Brief(got["want"].strip(), area, budget, got["per"], got["kind"], about, items if got["ask_price"] else [], questions,
-                 _langs(got["want_in"]), area_in, got["ask_price"], got["ask_price"] and got["bargain"], got["place_type"].strip() or "place"), left_out
+                 _langs(got["want_in"]), area_in, got["ask_price"], got["ask_price"] and got["bargain"], got["place_type"].strip() or "place", limit=limit, who=who, reason=reason), left_out
 
 
 def _label(text: str) -> str:
@@ -141,7 +153,7 @@ def _bargain_text(brief: Brief, budget: str) -> str:
     if not brief.bargain:
         return "It will not bargain."
     tell = f" It may tell them your budget, {budget}." if budget else ""
-    return "It will ask for less, once or twice. It may mention another place's price, only if that place really said it on one of these calls." + tell
+    return "It will ask for less a few times. It may mention another place's price, only if that place really said it on one of these calls." + tell
 
 
 def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
@@ -151,7 +163,7 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
     def fixed(name, **blanks):
         return {g: line(g, name, **{k: v[g] for k, v in blanks.items()}) for g in langs}
 
-    can_you = {g: CAN_YOU[g][brief.kind] for g in langs}
+    can_you = {g: brief.first_ask.get(g) or CAN_YOU[g][brief.kind] for g in langs}
     want, area = ({g: d.get(g) or plain for g in langs} for d, plain in ((brief.want_in, brief.want), (brief.area_in, brief.area)))
     asks = []
     if brief.ask_price:
@@ -163,6 +175,6 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
         asks.append(dict(label="Other charges", text=fixed("charges"), optional=False))
     asks += [dict(label=q.label, text=q.ask, optional=True) for q in brief.questions]
     budget = price_text("en-IN", brief.budget, brief.per) if brief.budget else ""
-    return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open", want=want, area=area, can_you=can_you),
-                asks=asks, shares=brief.about, budget_text=budget, bargains=brief.bargain, left_out=list(left_out), place_type=brief.place_type,
+    return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open", want=want, area=area, can_you=can_you, who={g: brief.who or SOMEONE[g] for g in langs}),
+                asks=asks, shares=brief.shared, budget_text=budget, limit_text=price_text("en-IN", brief.limit, brief.per) if brief.limit else "", bargains=brief.bargain, left_out=list(left_out), place_type=brief.place_type,
                 bargain_text=_bargain_text(brief, budget), covers_text=covers_text("en-IN", [i.say["en-IN"] for i in brief.must_include], []))

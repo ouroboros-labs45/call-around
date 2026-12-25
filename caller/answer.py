@@ -54,7 +54,7 @@ def row(call: Call) -> dict:
                 amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
-                fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= b.budget),
+                fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= (b.limit or b.budget)),
                 to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"]) if clear else None)
 
 
@@ -102,8 +102,8 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
-    if brief.budget and best["to_compare"] > brief.budget:
-        detail.append(f"That is over your budget of {money(brief, brief.budget)}.")
+    if brief.budget and best["to_compare"] > (brief.limit or brief.budget):
+        detail.append(f"That is over your {'limit' if brief.limit else 'budget'} of {money(brief, brief.limit or brief.budget)}.")
     return dict(title=title + ("" if title.endswith(".") else "."), detail=" ".join(detail), place=best["place"]["id"])
 
 

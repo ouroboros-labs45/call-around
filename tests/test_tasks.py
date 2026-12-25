@@ -178,18 +178,19 @@ def test_every_line_is_filled_and_tidy(example, lang):
     ids = [i.id for i in example.brief.must_include]
     moves = [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in example.brief.questions)]
     for move in moves:
-        if move in ("item", "cost"):
+        if move in ("item", "cost", "ease"):
             continue
         for covers in ((), tuple(ids)):
-            text = c._words(lang, move, 2300, covers)
-            assert text and "{" not in text and ", ," not in text and ",." not in text and "  " not in text and " ।" not in text, text
+            for pick in range(3):
+                text = c._words(lang, move, 2300, covers, pick)
+                assert text and "{" not in text and ", ," not in text and ",." not in text and "  " not in text and " ।" not in text, text
     first = c.start().text
-    assert "AI" in first and any(w in first for w in ("recorded", "रिकॉर्ड", "రికార్డ్"))
+    assert "AI" in first and any(w in first for w in ("recorded", "record हो रही", "record అవుతోంది"))
 
 
 def test_a_line_without_items_reads_well():
-    assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Is that fixed?"
-    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("आज एक दूसरी जगह ने हमें कुल ₹500 बताया है। ")
+    assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Fixed?"
+    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("देखिए, एक और जगह से कुल ₹500 बोला है। ")
 
 
 # ---- what the model may write for a new task ----
@@ -533,3 +534,106 @@ def test_a_silent_turn_does_not_shift_the_translations():
     tape = [dict(type="line", place="a", who=who, text=text, n=n) for who, text, n in spoken]
     transcript = [dict(who=who, text=text, en=f"en {text}") for who, text, _ in spoken]
     assert [h["en"] for _, h in in_order(tape, {"a": transcript})] == ["en open", "en again", "en 2300", "en covers", "en yes"]
+
+
+# ---- the way it talks ----
+
+def pg(*notes, board=None, lang="en-IN", **brief):
+    c = Call(Fake(*notes), replace(PG.brief, **brief), Place("a", "A PG", lang), board or Board())
+    c.start()
+    return c
+
+
+ALL_PG = dict(available="yes", price=9000, item_1="included", other_charges="none", answer_1="8000", answer_2="included", answer_3="10 pm")
+SAID = "Yes. 9000 with food, deposit 8000, electricity included, back by 10 pm, nothing else"
+
+
+def test_the_first_turn_names_the_customer_then_says_it_is_an_ai():
+    for lang in LINES:
+        text = Call(Fake(), PG.brief, Place("a", "A", lang), Board()).start().text
+        assert text.index("Rahul") < text.index("AI") < text.index("bed")
+
+
+def test_someone_who_will_not_talk_to_an_ai_is_asked_once_then_left_alone():
+    c = pg(dict(refuses_ai=True), dict(refuses_ai=True))
+    say = hear(c, "AI? Put a person on")
+    assert say.move == "ai_reason" and "I'm an AI" in say.text and "Rahul" in say.text and not say.done
+    say = hear(c, "No, I only talk to people")
+    assert say.done and say.move == "bye_ai" and c.outcome == "did not want to talk to an AI"
+
+
+def test_someone_who_objects_then_agrees_is_still_asked_everything():
+    c = pg(dict(refuses_ai=True), dict(available="yes"))
+    hear(c, "AI? Put a person on")
+    assert hear(c, "Fine, yes, a bed is free").move == "price"
+
+
+def test_the_upper_limit_is_never_said_or_shown_to_the_model():
+    seen = []
+    c = pg(ALL_PG, {}, {}, {}, {}, {})
+    ask, c.client.chat = c.client.chat, lambda messages, **k: (seen.append(str(messages)), ask(messages, **k))[1]
+    said = [hear(c, SAID).text]
+    while c.outcome == "in progress" and len(said) < 12:
+        said.append(hear(c, "No, that is my price").text)
+    assert c.outcome != "in progress" and not any("8,000" in t for t in said if "deposit" not in t.lower())
+    assert "'limit'" not in "".join(seen) and "can go to" not in "".join(seen)
+
+
+def test_it_bargains_in_rounds_and_stops_after_two_refusals():
+    c = pg(ALL_PG, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
+    moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(3)]
+    assert moves == ["reason", "rival", "ease:Deposit", "confirm"]
+
+
+def test_a_named_charge_is_the_thing_to_ask_away():
+    c = pg(ALL_PG | dict(other_charges="maintenance 300"), {}, {}, dict(other_charges="none"))
+    assert hear(c, "Yes. 9000 with food, deposit 8000, electricity included, 10 pm, maintenance 300").move == "reason"
+    hear(c, "No")
+    assert hear(c, "No").move == "waive"
+    hear(c, "Okay, I'll drop it")
+    assert c.facts.other_charges == "none"
+
+
+def test_a_deposit_offered_instead_is_not_taken_for_the_price():
+    c = pg(ALL_PG, {}, {}, dict(price=6000, answer_1="6000"))
+    hear(c, SAID), hear(c, "No")
+    assert hear(c, "No").move == "ease:Deposit"
+    hear(c, "Okay, make it 6000")
+    assert c.amount == 9000 and c.facts.answers["Deposit"] == "6000"
+
+
+def test_two_related_questions_are_asked_together_and_a_missed_one_again():
+    c = pg(dict(available="yes", price=9000), dict(item_1="included", other_charges="none"), dict(answer_1="5000"), dict(answer_2="included"), dict(answer_3="10 pm"))
+    assert c.history[0]["moves"] == ["open"]
+    hear(c, "Yes, 9000")
+    assert c.history[-1]["moves"] == ["item:food", "charges"]
+    hear(c, "Food is included, nothing else")
+    assert c.history[-1]["moves"] == ["ask:Deposit", "ask:Electricity"]
+    hear(c, "5000")
+    assert c.history[-1]["moves"][0] == "ask:Electricity"
+
+
+def test_praising_the_food_does_not_take_it_out_of_the_price():
+    c = pg(ALL_PG, {}, dict(price=8000, item_1="none"))
+    hear(c, SAID), hear(c, "No")
+    hear(c, "Where will you get food like mine? Fine, 8000")
+    assert c.amount == 8000 and c.covers == ("food",)
+    c.facts.covers["food"].state = "included"
+    c.client.notes[:] = [dict(item_1="none"), dict(item_1="none")]
+    hear(c, "7500? खाना कहाँ मिलेगा ऐसा? 8000, इससे एक रुपया कम नहीं होगा")
+    assert c.covers == ("food",)
+    hear(c, "8000 without food")
+    assert c.covers == ()
+
+
+def test_it_does_not_speak_as_if_it_were_the_customer():
+    talk = pg()
+    assert talk.may_say("They are coming on 5 January.") and not talk.may_say("We are coming on 5 January.")
+    assert not talk.may_say("हम 5 जनवरी को आ रहे हैं।") and not talk.may_say("మేము 5 జనవరిన వస్తాం.")
+
+
+def test_a_joke_with_a_lower_price_is_not_a_request_to_stop():
+    c = pg(ALL_PG, dict(price=8200, wants_no_calls=True), dict(price=8100, wants_no_calls=True))
+    hear(c, SAID)
+    assert not hear(c, "Fine, 8200, and not a word more!").done
+    assert hear(c, "8100, but do not call me again").done and c.outcome == "asked us to stop"
