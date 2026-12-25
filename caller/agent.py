@@ -498,7 +498,8 @@ class Call:
                 "who": {"type": "choice", "instructions": "In what they said, do they ask who or what is calling them, or whether the call is recorded?",
                         "criteria": {"asks": "They ask who is speaking, if it is a person or a machine, where the call is from, or if it is recorded",
                                      "other": "They ask something else, such as about the job or the customer, or ask nothing"}}})
-            asks = got["who"]["probabilities"]["asks"] > 0.3         # when in doubt, say it
+            just_said = self._fixed("am_ai")[0] in self._open_line()["text"]
+            asks = got["who"]["probabilities"]["asks"] > (0.8 if just_said else 0.3)         # when in doubt, say it, but not twice in a row
         except (KeyError, RuntimeError):
             asks = True
         return dict(asks_who_is_calling=True) if asks else flags

@@ -116,6 +116,7 @@ PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use a
 - No one has taken a call by link in real life yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
 - Practice owners are easier to talk to than real people. It has not been tested on a phone line.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read the exact words" shows them before the calls.
-- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes 13 reached a result, some with a must-have nobody asked for, which you can remove on the details page. The other one, a fridge repair, was only tried up to its Hindi and Telugu wording.
+- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove on the details page.
+- If the person on a call link speaks while the caller is speaking, nothing in it is written down and the caller asks again. Without earphones, on a phone that does not remove echo, that can end the call without a price.
 - If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
 - The searches cover Hyderabad only.
