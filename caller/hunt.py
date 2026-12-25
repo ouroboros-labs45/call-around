@@ -4,6 +4,7 @@ import json
 import secrets
 import time
 import wave
+from array import array
 from pathlib import Path
 
 from .agent import Brief, Call, Place
@@ -58,47 +59,56 @@ class PracticeLine:
 
     async def hear(self) -> tuple[str, str]:
         place = self.who.place
-        reply = await self.mind.reply(self._last)
-        pcm = await self.hunt.client.speak_all(reply, place.lang, self.who.voice)
-        clip = await self._play("them", reply, pcm)
-        return await self._transcribe(pcm, place), clip
+        ear = self.hunt.client.listen(place.lang, 300)
+        opening = asyncio.create_task(ear.__aenter__())       # listening before they speak: opening the link can take seconds
+        try:
+            reply = await self.mind.reply(self._last)
+            pcm = await self.hunt.client.speak_all(reply, place.lang, self.who.voice)
+            await opening
+            clip = await self._play("them", reply, pcm)
+            return await self._transcribe(ear, pcm, place), clip
+        finally:
+            if opening.done() and not opening.cancelled() and not opening.exception():
+                await ear.__aexit__(None, None, None)
+            opening.cancel()
 
-    async def _transcribe(self, pcm: bytes, place: Place) -> str:
+    async def _transcribe(self, ear, pcm: bytes, place: Place) -> str:
         finals: list[str] = []
         self.timing = []
-        async with self.hunt.client.listen(place.lang, 400) as ear:
-            step = RATE // 10 * 2  # a tenth of a second
+        step = RATE // 10 * 2  # a tenth of a second
+        all_said, clock = asyncio.Event(), asyncio.get_running_loop().time
+        loud = [i for i, level in enumerate(array("h", pcm[:len(pcm) & ~1])) if abs(level) > 500]
+        last_sound = loud[-1] / RATE if loud else 0
+        began = clock()
 
-            all_said = asyncio.Event()
+        async def feed():
+            """At the speed they speak, going by the clock so that small delays do not add up."""
+            sound = [pcm[i:i + step] for i in range(0, len(pcm), step)]
+            for n, part in enumerate(sound + [bytes(step)] * 20, 1):      # then silence, so the transcriber knows they stopped
+                await ear.feed(part)
+                await asyncio.sleep(max(0, began + n / 10 - clock()))
+                if n == len(sound):
+                    all_said.set()
 
-            async def feed():
-                for i in range(0, len(pcm), step):
-                    await ear.feed(pcm[i:i + step])
-                    await asyncio.sleep(0.1)
-                all_said.set()
-                for _ in range(20):      # silence, so the transcriber knows they stopped
-                    await ear.feed(bytes(step))
-                    await asyncio.sleep(0.1)
+        async def read():
+            async for event in ear.events():
+                if event["event"] == "transcript.partial":
+                    self.hunt.tell("partial", place.id, text=" ".join([*finals, event.get("text", "")]))
+                elif event["event"] == "transcript.final":
+                    finals.append(event.get("text", ""))
+                    self.timing += (words := event.get("words") or [])
+                    if all_said.is_set() and (not words or words[-1]["end"] > last_sound - 0.6):
+                        return              # else it is an earlier part, and their last words are still coming
 
-            async def read():
-                async for event in ear.events():
-                    if event["event"] == "transcript.partial":
-                        self.hunt.tell("partial", place.id, text=" ".join([*finals, event.get("text", "")]))
-                    elif event["event"] == "transcript.final":
-                        finals.append(event.get("text", ""))
-                        self.timing += event.get("words") or []
-                        if all_said.is_set():
-                            return
-
-            tasks = {asyncio.create_task(feed()), asyncio.create_task(read())}
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in tasks:
-                task.cancel()
-            for result in await asyncio.gather(*tasks, return_exceptions=True):
-                if isinstance(result, Exception):
-                    raise result            # never treat half a sentence as the whole answer
-            if not all_said.is_set():
-                raise LostLine("Sarvam transcription stopped early")
+        tasks = {asyncio.create_task(feed()), asyncio.create_task(read())}
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in tasks:
+            task.cancel()
+        for result in await asyncio.gather(*tasks, return_exceptions=True):
+            if isinstance(result, Exception):
+                raise result            # never treat half a sentence as the whole answer
+        if not all_said.is_set():
+            raise LostLine("Sarvam transcription stopped early")
         return " ".join(t for t in finals if t).strip()
 
 
