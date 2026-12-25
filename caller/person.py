@@ -1,16 +1,17 @@
 """A real person taking one of the calls in their browser, on their own phone or computer."""
 import asyncio
 import json
+import re
 import time
 import wave
 from pathlib import Path
 
 from starlette.websockets import WebSocketDisconnect
 
-from .agent import Place
+from .agent import STOP, Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
-from .sounds import FILLER, alike, after_ours, echo_of, tokens
+from .sounds import FILLER, NO, alike, after_ours, echo_of, tokens
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
@@ -19,6 +20,7 @@ LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
 QUIET = 12               # seconds without an answer before we ask again
 REPEAT = 4               # the same, when all we heard was our own line
 TRAIL = 0.6              # how long after our line its last words may still be on their way back
+YES = re.compile(r"yes|yeah|yep|ok|okay|sure|haan?|ha|han|ji|हाँ|हां|हा|जी|ठीक|पक्का|అవును|సరే|ఖాయం", re.I)
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
 
 
@@ -151,13 +153,20 @@ class PersonLine:
         ours = tokens(self.saying)
         return sum(not any(alike(w, o) for o in ours) for w in tokens(text))
 
+    def _only_ours(self, text: str) -> bool:
+        """A long echo, perhaps heard twice after a lost connection, with one word misheard. A yes, a no, a number
+        or "stop" is theirs, and so is anything after the last word of our line, also that word again: "no other charge, no?" "No"."""
+        words = tokens(text)
+        others = [w for w in words if not any(alike(w, o) for o in tokens(self.saying))]
+        return len(words) >= 8 * max(1, len(others)) and alike(words[-1], tokens(self.saying)[-1]) and not alike(words[-1], words[-2]) and not any(NO.fullmatch(w) or YES.fullmatch(w) or any(c.isdigit() for c in w) for w in others) and not STOP.search(text)
+
     def _heard(self, text: str, over_us: bool) -> tuple[str, bool]:
         """What they said, without our whole line if that came back first, and whether our own voice may still be in it. Empty if every word was our own line coming back."""
         theirs = after_ours(text, self.saying)
         if theirs != text and echo_of(theirs, self.saying) != "all":
             return theirs, False
         echo = echo_of(text, self.saying)
-        if echo == "all" and over_us:
+        if echo == "all" and over_us or over_us and self._only_ours(text):
             self.unsure = True
             return "", False
         return text, echo != "none" and over_us or echo == "all" and len(tokens(text)) > 3

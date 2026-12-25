@@ -1021,3 +1021,15 @@ def test_what_comes_after_the_end_of_our_line_is_theirs():
     assert as_heard(ours, "एक और charge अलग से, पक्का ना? हाँ, 7800 final है।") == ("हाँ, 7800 final है।", False)
     for unsure in ("पक्का ना? हाँ, 7800 final है।", "एक और charge अलग से, हाँ, 7800 final है।"):
         assert as_heard(ours, unsure) == (unsure, True), "too little of it, or not its end"
+
+
+TWICE = "अच्छा, थोड़ा महँगा नहीं है? इसमें food भी आ गया ना? बाकी और कोई charge तो नहीं?"
+
+
+def test_a_long_echo_with_one_word_misheard_is_no_answer():
+    heard = "इसमें कुछ थोड़ा महंगा नहीं है? बाकी और कोई charge तो नहीं? बाकी और कोई charge तो नहीं?"
+    assert as_heard(TWICE, heard) == ("", False)
+    for theirs in ("8500", "no", "stop calling", "अरे भाई सुनो"):
+        assert theirs in as_heard(TWICE, f"थोड़ा महंगा {theirs} है बाकी और कोई charge तो नहीं")[0]
+    assert as_heard(TWICE, heard, over_us=False)[0], "after our line it is them"
+    assert as_heard(TWICE, f"{TWICE} नहीं") == (f"{TWICE} नहीं", True), "our line ends in no, and so does their answer"
