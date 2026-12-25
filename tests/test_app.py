@@ -186,6 +186,16 @@ def test_a_translation_that_changes_the_request_is_never_spoken(want_in):
         asyncio.run(go(Pretend(wrong, wrong, wrong)))
 
 
+def test_extra_must_haves_go_and_a_wrong_script_becomes_the_english_word():
+    async def go():
+        d = await draft(Pretend(), ASKED)
+        d["when"] = "from the 5th"
+        lining, room = dict(words=[], hi="లైనింగ్", te="లైనింగ్", en="lining"), dict(words=[], hi="room", te="room", en="room")
+        return await finish(Pretend(WORDS | dict(want_in=dict(hi="5th से 2 blouse की सिलाई", te="5th నుండి 2 blouse కుట్టడం"), must=[lining, room])), d)
+    brief, left_out = asyncio.run(go())
+    assert [i.say for i in brief.must_include] == [{"hi-IN": "lining", "te-IN": "లైనింగ్", "en-IN": "lining"}] and not left_out
+
+
 def test_my_becomes_their_and_a_stray_one_goes():
     d = dict(want="A cake for my mother", place_type="cake shop", area="Kondapur", when="", who="", about="", kind="thing", budget=None, limit=None, per="job", ask_price=True, bargain=True, must=[], questions=[], basics=[])
     brief, _ = asyncio.run(finish(Pretend(WORDS | dict(want_in=dict(hi="मम्मी के लिए 1 cake", te="అమ్మ కోసం 1 cake"), must=[], questions=[])), d))
@@ -355,10 +365,29 @@ def test_a_connection_lost_in_the_middle_of_our_line_is_not_the_end():
     assert "recorded" in phone.lines[0] and "₹1,000" in s.best()["title"]
 
 
-def test_our_own_voice_coming_back_is_not_an_answer():
-    line = person.PersonLine(None, Place("you", "You", "en-IN"))
-    line.saying = "Okay. How much in total, for everything?"
-    assert line._echo("how much in total") and not line._echo("1100 in total for you") and not line._echo("yes")
+BOOKING = "Booking और payment मैं नहीं कर सकती, वो ख़ुद देखेंगे। तो food मिलाकर ₹7,800 महीना, पक्का ना?"
+
+
+@pytest.mark.parametrize("ours, heard, ends, theirs", [      # heard on a loudspeaker without echo cancelling, 25 December
+    ("तो food मिलाकर ₹8,200 महीना final मान लूँ?", "मिलाकर ₹8200 महीना final मान लूँ? हाँ, ₹7800 final है।", 3.0, "हाँ, ₹7800 final है।"),
+    ("Rahul के लिए पूछ रही हूँ। और महीने का कितना है?", "राहुल के लिए पूछ रही हूँ और महीने का कितना है? 8500 महीना है।", 5.3, "8500 महीना है।"),
+    (BOOKING, "और payment मैं नहीं कर सकती हूं", 9.0, "हूं"),
+    ("तो ₹8,200 महीना final मान लूँ?", "8200 महीना final मान लो", 0.0, "8200 महीना final मान लो"),                # they repeat us after we stopped
+    ("How much in total?", "1100 in total", 4.0, "1100 in total"),
+])
+def test_our_own_voice_is_taken_out_of_what_they_said(ours, heard, ends, theirs):
+    line = person.PersonLine(None, Place("you", "You", "hi-IN"))
+    line.saying, line.quiet_from = ours, ends - person.TRAIL
+    words = [dict(text=w, start=0.5 * n, end=0.5 * n + 0.4) for n, w in enumerate(heard.split())]
+    text, left = line._theirs(heard, words)
+    assert text == theirs and len(left) == len(theirs.split())
+
+
+def test_only_their_own_words_interrupt_us():
+    line = person.PersonLine(None, Place("you", "You", "hi-IN"))
+    line.saying = BOOKING
+    assert line._new_words("बुकिंग और पेमेंट") == 0 and line._new_words("बुकिंग और") < 2
+    assert line._new_words("रुको भाई, 7800 नहीं") >= 2 and line._new_words("arre bhai suno") >= 2
 
 
 # ---- the server ----

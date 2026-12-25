@@ -3,11 +3,11 @@ import json
 import re
 import unicodedata
 from dataclasses import replace
-from difflib import SequenceMatcher
 
 from .agent import Brief, Item, Question
 from .lines import CAN_YOU, HOW_MUCH, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, numbers, said
+from .sounds import same_name
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
 
@@ -110,29 +110,6 @@ def spoken_mix(say: dict) -> bool:
     """For a thing's name. "lining" and "PG room" are what people say in Hindi and Telugu too."""
     return all(say.values()) and re.search(SCRIPT["en-IN"], say["en-IN"]) is not None and not any(re.search(SCRIPT[o], say[g]) for g in say for o in ("hi-IN", "te-IN") if o != g) and all(
         re.search(SCRIPT[g], say[g]) or len(say[g].split()) <= 5 for g in say)
-
-
-SOUNDS = {k: v for letters, v in (("कखक़ख़", "k"), ("गघ", "g"), ("चछ", "c"), ("जझज़", "j"), ("टठतथ", "t"), ("डढदधड़ढ़", "d"), ("ङञणनं", "n"), ("मँ", "m"), ("पफ", "p"), ("बभ", "b"), ("रऱ", "r"), ("लळ", "l"), ("व", "v"), ("शषस", "s"), ("ह", "h")) for k in letters}
-
-
-def _sounds(text: str) -> str:
-    """The consonants of a name, whichever of the three scripts it is in. Telugu letters sit in the same order as Hindi ones."""
-    text = unicodedata.normalize("NFD", text.lower())
-    if re.search(r"[\u0900-\u097f\u0c00-\u0c7f]", text):
-        letters = [SOUNDS.get(chr(ord(c) - 0x300) if "\u0c00" <= c <= "\u0c7f" else c, "") for c in text]
-    else:
-        for a, b in (("ch", "c"), ("sh", "s"), ("ph", "p"), ("f", "p"), ("w", "v"), ("z", "j"), ("x", "ks"), ("q", "k")):
-            text = text.replace(a, b)
-        text = re.sub(r"(?<=[kgcjtdpb])h", "", text)
-        text = re.sub(r"(?<!^)c(?=[^aeiou]|$)", "k", text)
-        letters = [c for c in text if c in "kgcjtdnmpbrlvsh"]
-    return re.sub(r"(.)\1+", r"\1", "".join(letters).replace("m", "n"))
-
-
-def same_name(plain: str, spelled: str) -> bool:
-    """Is that the same area, spelled in another script? The model once answered with a different one."""
-    a, b = _sounds(plain), _sounds(spelled)
-    return a == b or SequenceMatcher(None, a, b).ratio() >= 0.7
 
 
 def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
@@ -324,10 +301,14 @@ def _brief(d: dict, basics: list[dict], texts: list[str], new: dict) -> tuple[Br
     new["want_in"]["en"] = want if not d["when"] or d["when"].lower() in want.lower() else f"{want}, {d['when']}"
     new["area_in"]["en"] = d["area"]
     for key in ("must", "questions"):
-        new[key] = new[key] if d[key] else []                # it sometimes fills in what was left empty
+        new[key] = new[key][:len(d[key])]                    # it sometimes adds things nobody asked for
+    for x, label in zip(new["must"], d["must"]):
+        for k, g in (("hi", "hi-IN"), ("te", "te-IN")):
+            if not spoken_mix({g: x[k], "en-IN": label}):    # in the wrong script: people know the English word too
+                x[k] = label
     ours = _telling(" ".join([d["want"], d["when"]]))
     for text in (new["want_in"]["hi"], new["want_in"]["te"]):
-        strange = {w for w in _telling(" ".join(re.findall(r"[A-Za-z]+", text))) if not any(w[:4] == o[:4] for o in ours)}
+        strange = {w for w in _telling(" ".join(re.findall(r"(?<![\dA-Za-z])[A-Za-z]+", text))) if not any(w[:4] == o[:4] for o in ours)}
         if strange or not numbers(text) <= numbers(d["want"] + " . " + d["when"]) or not {n for n in numbers(d["want"])} <= said(text):
             raise NeedMore("I could not put that into Hindi and Telugu correctly. Please say it more simply.")
     if len(new["must"]) != len(d["must"]) or len(new["questions"]) != len(d["questions"]):
