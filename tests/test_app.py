@@ -17,7 +17,7 @@ from caller.answer import answer, rank, row
 from caller.board import Board, Quote
 from caller.brief import NeedMore, draft, finish, same_name
 from caller.examples import PG
-from caller.money import reveals
+from caller.money import extra_cost, reveals
 from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
@@ -250,7 +250,7 @@ def test_a_search_is_kept_opened_again_and_deleted(tmp_path):
     again = Search.load(s.folder)
     assert again.view()["results"] == json.loads(json.dumps(s.view()["results"])) and again.best()["title"] == s.best()["title"] and again.brief == s.brief
     assert again.can_ring_back("p1") and again.minds["p1"]
-    again.delete()
+    asyncio.run(again.delete())
     assert not s.folder.exists() and not list((tmp_path / "runs").glob("*"))
 
 
@@ -284,6 +284,112 @@ def test_bargaining_again_asks_for_the_new_target_and_remembers():
     s, first = asyncio.run(go())
     said = " ".join(x["text"] for x in s.rounds[1]["calls"]["p4"]["lines"] if x["who"] == "us")
     assert "₹750" in said and s.brief.budget == 1200 and s.results()[0]["first_amount"] == first["first_amount"]
+
+
+def finished(*notes, words, firm=0.95, **brief):
+    """One faked call, and how it is shown."""
+    c = Call(Fake(*notes, firm=firm), replace(PG.brief, questions=[], bargain=False, limit=None, **brief), Place("a", "A", "en-IN"), Board())
+    c.start()
+    for w in words:
+        hear(c, w)
+    return c, row(c)
+
+
+START = [dict(available="yes"), dict(price=8800, item_1="included"), dict(other_charges="none")]
+SAID = ["Yes", "8800 with food", "nothing else"]
+
+
+def test_a_charge_named_at_the_end_is_read_back_before_it_counts_as_promised():
+    late = dict(agreed_to_our_amount=True, other_charges="delivery 300")
+    c, r = finished(*START, late, words=[*SAID, "Yes, 8800, but delivery is 300 extra"])
+    assert not r["firm"] and "₹300 extra on top" in c.history[-1]["text"] and "₹8,800" in c.history[-1]["text"]
+    c, r = finished(*START, late, dict(agreed_to_our_amount=True), words=[*SAID, "Yes, 8800, but delivery is 300 extra", "Yes, fixed"])
+    assert r["firm"] and r["to_compare"] == 9100 and r["reply"]["said"] == "Yes, fixed"
+    assert answer(c.brief, [r])["title"] == "A: ₹8,800 a month plus ₹300 extra."
+
+
+def test_small_charges_count_and_counts_do_not():
+    assert [extra_cost(x) for x in ("delivery 40", "2 coats, 300 extra", "15 per km after 10 km", "maintenance 300 a month and GST 18%", "₹20 bag", "within 30 days", "none", None)] == [40, 300, 0, 300, 20, 0, 0, 0]
+    rows = [finished(dict(available="yes"), dict(price=p, item_1="included"), dict(other_charges=o), words=["Yes", f"{p} with food", w])[1] for p, o, w in ((100, "delivery 40", "delivery is 40"), (120, "none", "nothing else"))]
+    assert [r["to_compare"] for r in sorted(rows, key=rank)] == [120, 140]
+
+
+def test_the_reply_shown_is_about_the_price_shown():
+    down = [dict(price=8700), dict(price=8600)]
+    c, r = finished(*START, *down, words=[*SAID, "8700", "no, 8600"])
+    assert r["amount"] == 8600 and not r["firm"] and r["reply"] is None, "8,600 was never read back"
+    c, r = finished(*START, dict(agreed_to_our_amount=True), words=[*SAID, "", "Yes, fixed"])
+    assert r["firm"] and r["reply"]["said"] == "Yes, fixed", "a silence in between does not hide the answer"
+
+
+DEAL = ("Yes, I can", "1500", "nothing else, lining is included", "no, 1500", "yes, 1500 is final", "yes, 1500 is final", "yes, 1500 is final")
+
+
+@pytest.mark.parametrize("second", [(HANG_UP,), ("hello?", HANG_UP), None], ids=["hung up", "nothing new", "declined"])
+def test_a_second_call_that_brings_nothing_new_keeps_the_promise(second):
+    async def go():
+        client = Pretend()
+        s = await with_people(client, Phone(*DEAL))
+        before = s.results()[0]
+        assert before["firm"] and before["amount"] == 1500
+        for _ in range(2):                                   # a second time too: it must not start from the empty call
+            s.again(client, 800, ["link1"])
+            s.hunt.real_time = False
+            line = next(iter(links.values()))
+            s.hunt.task = asyncio.create_task(s.run())
+            talk = asyncio.create_task(line.serve(Phone(*second))) if second else asyncio.get_running_loop().call_later(0.05, line.decline)
+            await asyncio.wait_for(s.hunt.task, 20)
+            talk.cancel()
+            assert s.results()[0]["firm"] and s.results()[0]["amount"] == 1500 and s.results()[0]["round"] == 0
+        assert "said yes" in s.best()["detail"]
+    asyncio.run(go())
+
+
+def test_taking_the_offer_back_on_a_second_call_counts():
+    async def go():
+        client = Pretend()
+        s = await with_people(client, Phone(*DEAL))
+        s.again(client, 800, ["link1"])
+        s.hunt.real_time = False
+        line = next(iter(links.values()))
+        s.hunt.task = asyncio.create_task(s.run())
+        talk = asyncio.create_task(line.serve(Phone("1700", "1700", "no, 1700", HANG_UP)))
+        await asyncio.wait_for(s.hunt.task, 20)
+        talk.cancel()
+        return s.results()[0]
+    r = asyncio.run(go())
+    assert r["amount"] == 1700 and r["round"] == 1
+
+
+def test_deleting_a_running_search_leaves_nothing(tmp_path):
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p1"], [dict(name="Meena", lang="en-IN")])
+        s.hunt.task = asyncio.create_task(s.run())
+        await asyncio.sleep(0.03)
+        await s.delete()
+        assert s.hunt.task.done() and not s.hunt.task.exception()
+        return s
+    s = asyncio.run(go())
+    assert not s.folder.exists() and not list((tmp_path / "runs").glob("*")) and not links
+
+
+@pytest.mark.parametrize("which, left", [(None, 0), ("link1", 1)])
+def test_stopping_before_a_call_has_begun(which, left):
+    async def go():
+        client = Pretend()
+        s = await ready(client)
+        s.start(client, ["p5"], [dict(name="Meena", lang="en-IN")])
+        s.hunt.real_time = False
+        s.hunt.task = asyncio.create_task(s.run())
+        await asyncio.sleep(0)
+        s.stop(which)
+        await asyncio.wait_for(s.hunt.task, 10)
+        calls = {c["id"]: c for c in Search.load(s.folder).view()["rounds"][0]["calls"]}
+        assert all(c["state"] == "ended" and not c["link"] if "link" in c else c["state"] == "ended" for c in calls.values())
+        assert "stopped" in calls["link1"]["outcome"] and sum("stopped" not in c["outcome"] for c in calls.values()) == left
+    asyncio.run(go())
 
 
 # ---- real people on links ----
@@ -578,6 +684,26 @@ def test_only_this_computer_and_its_own_page_can_use_the_app(web):
         assert json.loads(socket.receive_text())["type"] == "search"
     with pytest.raises(WebSocketDisconnect), web.websocket_connect(url, headers=dict(origin="https://evil.example")) as socket:
         socket.receive_text()
+
+
+def test_no_other_site_can_frame_or_ask_the_app(web):
+    page = web.get("/")
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"] and page.headers["x-frame-options"] == "DENY"
+    for site in ("cross-site", "same-site"):
+        assert web.get("/", headers={"sec-fetch-site": site, "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate"}).status_code == 403
+        assert web.get("/api/searches", headers={"sec-fetch-site": site, "sec-fetch-mode": "no-cors"}).status_code == 403
+        assert web.get("/", headers={"sec-fetch-site": site, "sec-fetch-dest": "document", "sec-fetch-mode": "navigate"}).status_code == 200, "a link to the app"
+    assert web.get("/api/searches", headers={"sec-fetch-site": "same-origin"}).status_code == 200
+
+
+def test_details_that_arrive_after_a_delete_are_dropped(web, monkeypatch):
+    s = web.post("/api/searches", json=dict(request=ASKED)).json()
+
+    async def slow(client, details):
+        server.open_searches.pop(s["id"])
+        return await finish(client, details)
+    monkeypatch.setattr(server, "finish", slow)
+    assert web.put(f"/api/searches/{s['id']}/details", json=s["details"]).status_code == 404
 
 
 def test_a_call_link_opens_that_call_and_nothing_else(monkeypatch):

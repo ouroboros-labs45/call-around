@@ -1,4 +1,5 @@
 """One search from request to result, kept in a file on this computer so it can be opened again."""
+import asyncio
 import json
 import re
 import secrets
@@ -43,6 +44,7 @@ class Search:
         self.minds: dict[str, list] = {}     # what each practice owner remembers
         self.hunt: hunts.Hunt | None = None
         self.watchers: set = set()
+        self.deleted = False
 
     # ---- on disk ----
 
@@ -51,6 +53,8 @@ class Search:
         return FOLDER / self.id
 
     def save(self) -> None:
+        if self.deleted:
+            return
         self.folder.mkdir(parents=True, exist_ok=True)
         new = self.folder / "search.new"
         keep = dict(id=self.id, created=self.created, request=self.request, details=self.details, brief=self.brief and asdict(self.brief),
@@ -73,8 +77,11 @@ class Search:
                         call |= dict(state="ended", outcome="the app was closed during this call", partial="")
         return self
 
-    def delete(self) -> None:
+    async def delete(self) -> None:
+        self.deleted = True                  # from here on nothing is written any more
         self.stop()
+        if self.busy:
+            await asyncio.wait({self.hunt.task}, timeout=10)
         shutil.rmtree(self.folder, ignore_errors=True)
         for r in self.rounds:
             shutil.rmtree(hunts.RUNS / r["id"], ignore_errors=True)
@@ -116,7 +123,7 @@ class Search:
 
     def again(self, client, target: int, places: list[str]) -> None:
         """Ring some of them back and ask for `target`."""
-        known = {k: r for r in self.rounds for k in r["facts"]}          # the latest round each was in
+        known = {r["place"]["id"]: self.rounds[r["round"]] for r in self.results()}          # the round each one's offer is from
         chosen = [k for k in known if k in places and self.can_ring_back(k)]
         if not chosen:
             raise NeedMore("None of these places can be rung back.")
@@ -147,6 +154,9 @@ class Search:
         try:
             await hunt.run()
         finally:
+            for call in now["calls"].values():
+                if call["state"] != "ended":
+                    call |= dict(state="ended", outcome=call["outcome"] or "the call broke", partial="")
             for token in [t for t, line in links.items() if line.hunt is hunt]:
                 del links[token]
             for call in now["calls"].values():
@@ -209,7 +219,9 @@ class Search:
             for row in r["results"]:
                 if r["calls"][row["place"]["id"]]["state"] == "ended":
                     old = latest.get(row["place"]["id"])
-                    if old and old["to_compare"] and not row["to_compare"]:
+                    if old and old["available"] and not row.get("news", True):
+                        continue             # they hung up or said nothing new: what they told us before still stands
+                    if old and old["to_compare"] and not row["to_compare"] and row["available"] is not False:
                         continue             # a second call that led nowhere does not wipe the first
                     first = old or row
                     latest[row["place"]["id"]] = row | dict(round=n, first_amount=first["first_amount"], first_text=first["first_text"],

@@ -148,6 +148,7 @@ class Hunt:
         self.task: asyncio.Task | None = None
         self.running: dict[str, asyncio.Task] = {}
         self.stopped: set[str] = set()
+        self.begun: set[str] = set()
         self.known: dict[str, Facts] = {}    # places we have spoken to before
         self.offers: dict[str, str] = {}     # "price agreed" and so on, from last time
 
@@ -170,10 +171,12 @@ class Hunt:
         return self.people if self.lines[place_id][1].kind == "person" else self.board
 
     def stop(self, place_id: str | None = None) -> None:
-        for key, task in self.running.items():
-            if place_id in (None, key) and not task.done():
+        for key in self.lines:
+            task = self.running.get(key)
+            if place_id in (None, key) and not (task and task.done()):
                 self.stopped.add(key)
-                task.cancel()
+                if key in self.begun:        # one that has not begun sees it when it does
+                    task.cancel()
 
     def tell(self, kind: str, place: str | None = None, **more) -> None:
         event = dict(type=kind, place=place, **more)
@@ -192,6 +195,8 @@ class Hunt:
         self.running = {p.id: asyncio.create_task(self._one(p, line, i * 0.4)) for i, (p, line) in enumerate(self.lines.values())}
         await asyncio.gather(*self.running.values())
         self.tell("done", **self.ending())
+        if not self.folder.exists():
+            return                           # deleted meanwhile
         (self.folder / "result.json").write_text(json.dumps(
             dict(want=self.brief.want, area=self.brief.area, budget=self.brief.budget, results=[row(c) | {"facts": c.summary()["facts"]} for c in self.calls.values()],
                  quotes=self.board.as_dicts() + self.people.as_dicts(), transcripts={k: c.history for k, c in self.calls.items()}, spent=round(self.client.spent, 2)),
@@ -234,6 +239,9 @@ class Hunt:
         call = self.calls[place.id] = Call(self.client, self.brief, place, board)
         self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
         try:
+            self.begun.add(place.id)
+            if place.id in self.stopped:
+                raise asyncio.CancelledError
             await asyncio.sleep(delay if self.real_time else 0)
             await line.connect()
             self.tell("state", place.id, state="live")

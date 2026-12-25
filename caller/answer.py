@@ -3,7 +3,7 @@ import re
 
 from .agent import Brief, Call
 from .lines import covers_text, price_text
-from .money import numbers, rupees
+from .money import extra_cost, rupees
 
 
 def money(brief: Brief, amount: int | None) -> str | None:
@@ -17,7 +17,7 @@ def covered(brief: Brief, covers) -> str:
 
 def named_extras(facts: dict) -> int:
     """Other charges they put a number on. Counted when comparing, so a low price with a big extra cannot win by hiding it."""
-    return sum(n for n in numbers(facts["other_charges"] or "") if n >= 50)
+    return extra_cost(facts["other_charges"])
 
 
 def shown_answers(brief: Brief, answers: dict) -> dict:
@@ -35,11 +35,14 @@ def shown_charges(text: str | None) -> str | None:
     return text and re.sub(r"(?<![₹\d.,])(\d{2,6})(?![\d,.]*\d|\s*(?:%|per ?cent|days?|km|hours?|floors?))", lambda m: f"₹{rupees(int(m[1]))}", re.sub(r"(?i)\b(?:rs\.?|rupees)\s*(?=\d)", "", text))
 
 
-def last_reply(history: list[dict]) -> dict | None:
-    """The final price as we read it back, and what they said to that."""
+def last_reply(history: list[dict], terms: list | None = None) -> dict | None:
+    """The final price as we read it back, and what they said to that. `terms`: only a read-back of exactly this amount and extra."""
     for i in range(len(history) - 2, -1, -1):
-        if history[i].get("move") == "confirm" and history[i + 1]["who"] == "them":
-            asked, reply = history[i], history[i + 1]
+        if history[i].get("move") == "confirm" and (not terms or history[i].get("terms") in (None, terms)):
+            after = next((h for h in history[i + 1:] if h["who"] == "them" or h.get("move") != "again"), None)      # "could you repeat?" may come between
+            if not after or after["who"] != "them":
+                continue
+            asked, reply = history[i], after
             said = asked.get("en") or asked["text"]
             return dict(asked=said[max(0, said.find("So that's")):],      # without an answer we gave first
                          said=reply["text"], en=reply.get("en"), clip=reply.get("clip"))
@@ -57,7 +60,7 @@ def row(call: Call) -> dict:
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= (b.limit or b.budget)),
-                to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"]) if clear else None, asked_you=asked)
+                to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, named_extras(f)]) if clear else None, news=s["news"], asked_you=asked)
 
 
 def rank(r: dict) -> tuple:
@@ -97,12 +100,14 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but there is no price from the call.", place=None)
     best = clear[0]
     name, detail = best["place"]["name"], []
-    price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}"
+    more = best["to_compare"] - best["amount"]
+    price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}{f', plus ₹{rupees(more)} extra' if more else ''}"
+    named = best["amount_text"] + (f" plus ₹{rupees(more)} extra" if more else "")
     if best["firm"]:
-        title = f"{name}: {best['amount_text']}"
+        title = f"{name}: {named}"
         detail.append(f"They said yes to {price}, when it was read back.")
     else:
-        title = f"No one promised a price. The lowest named was {best['amount_text']}, at {name}"
+        title = f"No one promised a price. The lowest named was {named}, at {name}"
         detail.append(f"That is {price}.")
     if best["came_down"]:
         detail.append(f"They first asked {best['first_text']}.")
