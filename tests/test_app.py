@@ -19,7 +19,7 @@ from caller.brief import NeedMore, draft, finish, same_name
 from caller.examples import PG
 from caller.charges import Charge, heard_charges, merged
 from caller.money import numbers, reveals
-from caller.private import about_money
+from caller.private import about_money, odd_amount
 from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
@@ -696,7 +696,7 @@ def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words)
     moves = [h.get("move") for h in c.history]
     assert moves.count("charge_amount") == 1 and "one more charge" in c.history[-3]["text"]
     assert c.outcome == "price not fixed" and not r["firm"] and "extra charge, amount unclear" in r["other_charges"] and r["to_compare"] == 8800
-    c, r = finished(*START[:2], dict(other_charges=[charge]), dict(other_charges=[note("extra charge", 60, "month")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "60 every month", "Yes, fixed"])
+    c, r = finished(*START[:2], dict(other_charges=[charge]), dict(other_charges=[note(charge["name"], 60, "month")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "60 every month", "Yes, fixed"])
     assert r["firm"] and r["to_compare"] == 8860 and charge["name"] in r["other_charges"]
 
 
@@ -715,9 +715,49 @@ def test_a_rate_is_worked_out_from_the_price():
     assert r["to_compare"] == 8800 + 1584 and "₹1,584" in c.history[-3]["text"] and r["other_charges"] == "GST 18%"
 
 
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("first, second", [("delivery", "delivery insurance"), ("delivery insurance", "delivery"), ("delivery", "insurance"), ("visit", "late visit")])
+def test_two_charges_stay_two_even_if_they_share_a_word(first, second, late):
+    def one(b, words):
+        said, form = f"delivery 40 and {words}", dict(other_charges=[note(first, 40), b])
+        turns = (dict(other_charges="none"), form | dict(agreed_to_our_amount=True)) if late else (form,)
+        return finished(dict(available="yes"), dict(price=100, item_1="included"), *turns, *[dict(agreed_to_our_amount=True)] * 2,
+                        words=["Yes", "100 with food", *(["nothing else", f"yes, {said}"] if late else [said]), "Yes, fixed", "Yes, fixed"], **JOB)
+    c, r = one(note(second, 10), "insurance 10")
+    other = finished(dict(available="yes"), dict(price=120, item_1="included"), dict(other_charges="none"), dict(agreed_to_our_amount=True), words=["Yes", "120 with food", "nothing else", "Yes, fixed"], **JOB)[1]
+    assert r["firm"] and r["to_compare"] == 150 and [x["to_compare"] for x in sorted([r, other], key=rank)] == [120, 150]
+    asked = [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
+    assert "₹40" in asked and "₹10 " in asked
+    for unclear in (note(second, None, "unclear"), note(second, None), note(second, 10, "unclear")):
+        c, r = one(unclear, "insurance varies, maybe 10")
+        assert not r["firm"] and c.outcome != "price agreed" and "amount unclear" in r["other_charges"] and "₹40" in r["other_charges"]
+
+
+def test_a_known_charge_said_again():
+    known = [Charge("delivery", 40, "once")]
+    assert merged(known, heard_charges([note()], "yes with delivery", known)[0]) == known
+    assert not merged(known, [Charge("delivery")])[0].clear, "now it depends"
+    assert merged([Charge("delivery", None, "once")], [Charge("delivery", 40)]) == known
+
+
+@pytest.mark.parametrize("token", ["1k5", "15oo", "l500", "15C", "Rs15h", "1K5", "1k6"])
+def test_an_odd_word_that_could_be_the_limit_is_asked_about(token):
+    for change in (dict(want=f"Stitching of 2 blouses {token}"), dict(questions=[f"Is {token} fine?"]), dict(when=f"Friday, {token}"), dict(must=[f"lining {token}"])):
+        with pytest.raises(NeedMore) as error:
+            finish_with(**change)
+        assert token in str(error.value)
+
+
+@pytest.mark.parametrize("limit", [1000, 1500, 2000, 3000, 5000, 10000, 15000])
+def test_ordinary_words_with_digits_pass(limit):
+    for text in ("by the 5th", "15th January", "a 2BHK flat", "10am to 3pm", "a 1.5 ton AC", "1.5ton", "3rd floor", "1kg cake", "5km", "class 9", "10-12 people", "2nd hand", "500ml", "1st"):
+        assert odd_amount(text, limit) is None, text
+    assert odd_amount("1k5", None) is None
+
+
 def test_a_charge_stays_until_they_say_it_is_dropped():
     first = [Charge("delivery", 40, "once")]
-    assert merged(first, [Charge("delivery charge")]) == first and merged(first, [Charge("delivery fee", 50, "once")]) == [Charge("delivery fee", 50, "once")]
+    assert merged(first, [Charge("delivery fee", 50, "once")]) == [Charge("delivery fee", 50, "once")]
     assert merged(first, [Charge("bag", 5, "once")]) == [*first, Charge("bag", 5, "once")] and merged(first, [Charge("delivery", 0, "once")]) == []
     c, r = finished(*START[:2], dict(other_charges=[note()]), dict(agreed_to_our_amount=True, other_charges=[]), words=[*SAID[:2], "delivery 40", "Yes, fixed, nothing else"], **JOB)
     assert r["to_compare"] == 8840, "nothing else means nothing besides that"

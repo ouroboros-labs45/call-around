@@ -148,7 +148,7 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 - price: their price for the job or thing{per}, without items they charge separately. If they now give a lower price, record the new one. If they say they will reduce by some amount, subtract it from the known price. An inspection, checking or visiting fee is not the price. If they say the price is only known after inspection, use null.
 - total: only if they give one number and say it is for everything together.
 {items}- other_charges: a list of everything else that would have to be paid and is not covered above, one entry for each. [] if they say there is nothing else. Never put these amounts in price.
-  name: what it is for, in 1 to 3 English words. amount: rupees in digits, exactly as they said it, or null if they gave no amount or it depends on something. 0 if they say they will drop that charge. A count, a floor or a distance is not an amount.
+  name: what it is for, in 1 to 3 English words. For a charge that is already known, use exactly the same name. amount: rupees in digits, exactly as they said it, or null if they gave no amount or it depends on something. 0 if they say they will drop that charge. A count, a floor or a distance is not an amount.
   per: {charge_per} "month", "day", "visit" or "piece" if it is for each of those. "percent" if it is a rate, such as 18% GST: then amount is the rate. "unclear" if they did not make clear what it is for, or it is for something else, such as each kilometre.
 {questions}- agreed_to_our_amount: true only if the assistant's last line named an amount and they clearly accept that amount. "We'll see" is false.
 - wants_no_calls: true if they want the call to stop or are angry about being called. Being too busy to talk counts.
@@ -546,7 +546,7 @@ class Call:
             elif f.charges is None and (NOTHING_ELSE.search(words) or asked and not any(n >= 20 for n in numbers(words))):
                 f.note_charges([], self.brief.per)
             return
-        found, dropped = heard_charges(form, words)
+        found, dropped = heard_charges(form, words, f.charges)
         self.dropped += dropped
         prices = {n for n in (f.price, self.amount) if n}      # the price again is not a charge on top of it
         found = [replace(c, amount=None, per="unclear") if c.amount in prices and c.per != "percent" else c for c in found if not any(talks_of(x, c.name) for x in self.brief.must_include)]

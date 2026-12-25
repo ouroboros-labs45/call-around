@@ -29,11 +29,6 @@ class Charge:
     def rupees(self, price: int | None) -> int:
         return round((price or 0) * self.amount / 100) if self.per == "percent" else self.amount
 
-    def about(self, other: "Charge") -> bool:
-        """"delivery" and "delivery charge" are the same one. One without a real name is whichever was unclear."""
-        mine, theirs = _key(self.name), _key(other.name)
-        return bool(mine & theirs) or mine == theirs or (not other.clear and (not mine or not theirs))
-
     def text(self, per: str) -> str:
         """In English, for the page."""
         if not self.clear:
@@ -50,18 +45,20 @@ class Charge:
         return (ONCE if self.per == "once" else {g: PRICE[g][self.per] for g in PRICE})[lang].format(rupees(self.amount))
 
 
-def _key(name: str) -> frozenset:
-    return frozenset(w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in EMPTY)
+def _key(name: str) -> tuple:
+    """The whole name, without words like "charge": "delivery charge" is "delivery", but "delivery insurance" is something else."""
+    return tuple(w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in EMPTY)
 
 
-def heard_charges(form: list, words: str) -> tuple[list[Charge], list[str]]:
-    """The model's list, with every amount that is not in their words taken out. Also what was taken out."""
+def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> tuple[list[Charge], list[str]]:
+    """The model's list, with every amount that is not in their words taken out. Also what was taken out.
+    An amount we already had for the same charge was heard earlier."""
     found, dropped, rates = [], [], percents(words)
     sums = numbers(words) | {n for n in said(words) if n not in rates}
     for x in form:
         name = " ".join(str(x.get("name") or "").split())[:40] or "extra charge"
         amount, per = x.get("amount"), x.get("per") if x.get("per") in PER else "unclear"
-        if amount is not None and amount != 0 and (amount < 0 or amount not in (rates if per == "percent" else sums)):
+        if amount is not None and amount != 0 and not any(_key(k.name) == _key(name) and k.amount == amount for k in known or ()) and (amount < 0 or amount not in (rates if per == "percent" else sums)):
             dropped.append(f"{name}={amount}")
             amount = None
         found.append(Charge(name, amount, per))
@@ -69,18 +66,19 @@ def heard_charges(form: list, words: str) -> tuple[list[Charge], list[str]]:
 
 
 def merged(known: list[Charge] | None, new: list[Charge]) -> list[Charge]:
-    """What we knew, with what they said now. An amount of 0 means they will not charge it after all."""
+    """What we knew, with what they said now. Only charges with the same name are one charge.
+    An amount of 0 means they will not charge it after all."""
     out = list(known or [])
     for c in new:
-        at = next((i for i, old in enumerate(out) if c.about(old)), None)
-        if c.amount == 0:
-            if at is not None:
-                out.pop(at)
-        elif at is None:
-            out.append(c)
-        elif c.clear or not out[at].clear:
-            name = c.name if _key(c.name) else out[at].name
-            out[at] = Charge(name, c.amount if c.amount is not None else out[at].amount, c.per if c.per != "unclear" else out[at].per)
+        at = next((i for i, old in enumerate(out) if _key(c.name) == _key(old.name)), None)
+        if at is None:
+            out += [c] if c.amount != 0 else []
+        elif c.amount == 0:
+            out.pop(at)
+        elif not c.clear and not out[at].clear:              # "delivery is extra", then "40"
+            out[at] = Charge(c.name, c.amount if c.amount is not None else out[at].amount, c.per if c.per != "unclear" else out[at].per)
+        elif c.clear or c.amount != out[at].amount:          # a clear amount can become unclear again
+            out[at] = c
     return out
 
 
