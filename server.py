@@ -111,7 +111,7 @@ async def start(hunt_id: str, body: Approval = Approval()):
         if sum(h.task is not None and not h.task.done() for h in hunts.values()) >= MAX_AT_ONCE:
             raise HTTPException(429, "Other calls are running. Try again in a minute.")
         # only take things away: the user approved the rest as it was shown
-        hunt.brief = replace(hunt.brief, about=hunt.brief.about if body.share else "", questions=[q for q in hunt.brief.questions if q.label not in body.leave_out])
+        hunt.brief = replace(hunt.brief, **({} if body.share else dict(about="", reason={}, who="")), questions=[q for q in hunt.brief.questions if q.label not in body.leave_out])
         hunt.task = asyncio.create_task(hunt.run())
     return dict(ok=True)
 

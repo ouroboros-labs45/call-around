@@ -66,7 +66,7 @@ class PracticeLine:
     async def _transcribe(self, pcm: bytes, place: Place) -> str:
         finals: list[str] = []
         self.timing = []
-        async with self.hunt.client.listen(place.lang) as ear:
+        async with self.hunt.client.listen(place.lang, 400) as ear:
             step = RATE // 10 * 2  # a tenth of a second
 
             all_said = asyncio.Event()
