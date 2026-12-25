@@ -347,6 +347,9 @@ def test_hanging_up_stops_our_line_at_once():
         class Socket:
             sent = 0
 
+            async def send_text(self, _):
+                pass
+
             async def send_bytes(self, pcm):
                 self.sent += 1
                 line.gone.set()
@@ -355,6 +358,7 @@ def test_hanging_up_stops_our_line_at_once():
         hunt.client.speak = speak
         line = PersonLine(hunt, Place("you", "Your PG", "en-IN"))
         line.socket = Socket()
+        line.here.set()
         with pytest.raises(ConnectionError):
             await asyncio.wait_for(line.say("Hello"), 1)
         assert line.socket.sent == 1

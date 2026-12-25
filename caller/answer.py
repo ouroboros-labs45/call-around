@@ -48,6 +48,7 @@ def last_reply(history: list[dict]) -> dict | None:
 
 def row(call: Call) -> dict:
     s, b = call.summary(), call.brief
+    asked = [q for q in s["unanswered"] if q]
     f, amount = s["facts"], s["amount"]
     clear = s["clear"] and f["available"] is True and b.ask_price
     return dict(place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
@@ -55,7 +56,7 @@ def row(call: Call) -> dict:
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 fits_budget=clear and s["covers_all"] and (not b.budget or amount + named_extras(f) <= (b.limit or b.budget)),
-                to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"]) if clear else None)
+                to_compare=(amount + named_extras(f)) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"]) if clear else None, asked_you=asked)
 
 
 def rank(r: dict) -> tuple:
