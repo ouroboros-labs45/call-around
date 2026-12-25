@@ -178,6 +178,8 @@ def test_every_line_is_filled_and_tidy(example, lang):
     ids = [i.id for i in example.brief.must_include]
     moves = [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in example.brief.questions)]
     for move in moves:
+        c.facts.other_charges = "delivery 300" if move == "confirm_extra" else None
+        move = "confirm" if move == "confirm_extra" else move
         if move in ("item", "cost", "ease"):
             continue
         for covers in ((), tuple(ids)):

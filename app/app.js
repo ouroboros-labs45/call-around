@@ -16,14 +16,14 @@ const top = (back, text, title, ...more) => h("div", { class: "top" }, back && h
 
 async function route() {
   leave?.(); leave = null;
-  const [, a, b, c, d] = location.hash.split("/");
+  const [, a, b, c, d, e] = location.hash.split("/");
   document.querySelectorAll("[data-nav]").forEach(x => x.toggleAttribute("aria-current", (x.dataset.nav === "history") === (a === "history")));
   if (a !== "s") disconnect();
   const name = a === "s" ? `${b}/${c || ""}` : a || "home";
   const moved = name !== screen; screen = name;
   try {
     if (a === "history") await showHistory();
-    else if (a === "s") await showSearch(b, c, d);
+    else if (a === "s") await showSearch(b, c, d, e);
     else await showHome();
   } catch (error) {
     if (!(error instanceof Trouble)) console.error(error);
@@ -55,13 +55,13 @@ function connect(id) {
 }
 
 const STEPS = ["details", "who", "calls", "result", "places"];
-async function showSearch(id, step, extra) {
+async function showSearch(id, step, extra, round) {
   if (search?.id !== id) { waiting(); search = null; search = await api("searches/" + id); }
   if (!STEPS.includes(step)) return location.replace(`#/s/${id}/${search.step}`);
   if (step === "who" && !search.plan || (step === "calls" || step === "result") && !search.rounds.length) return location.replace(`#/s/${id}/${search.step}`);
   if ((step === "who" || step === "details") && search.rounds.length) return location.replace(`#/s/${id}/${search.step}`);
   if (step === "calls" || step === "result") connect(id);
-  ({ details: showDetails, who: showWho, calls: showCalls, result: showResult, places: showPlaces })[step](extra);
+  ({ details: showDetails, who: showWho, calls: showCalls, result: showResult, places: showPlaces })[step](extra, round);
 }
 
 // ---- 1. home ----
@@ -340,7 +340,7 @@ function linkBox(c) {
     navigator.share && h("button", { type: "button", onclick: () => navigator.share({ title: "Call Around", text: "Please take this call for me:", url: c.link }).catch(() => {}) }, icon("share"), "Share"));
 }
 
-function showCalls(open) {
+function showCalls(open, round) {
   const id = search.id, list = h("ul", { class: "list" }), talk = h("div", { class: "talk", tabindex: 0, "aria-label": "Transcript" }), head = h("div", { class: "stack tight" }), foot = h("div", { class: "row" }), links = h("div", { class: "stack narrow" });
   const line = h("p", { class: "mute", role: "status" }), actions = h("div", { class: "row" });
   const one = h("section", { class: "one card" }, h("div", {}, h("a", { class: "back shut", href: `#/s/${id}/calls` }, "‹ All calls"), head), talk, foot);
@@ -350,7 +350,7 @@ function showCalls(open) {
   const wide = matchMedia("(min-width:820px)").matches;
 
   const draw = what => {
-    const now = search.rounds.at(-1), calls = now.calls;
+    const now = search.rounds[round] || search.rounds.at(-1), calls = now.calls;
     if (!chosen || !calls.some(c => c.id === chosen)) chosen = (calls.find(c => c.state === "waiting") || calls[0]).id;
     const left = calls.filter(c => c.state !== "ended").length;
     line.textContent = left ? `${calls.length - left} of ${calls.length} finished` : "All calls finished";
@@ -379,7 +379,7 @@ function showCalls(open) {
   const moved = e => draw(e.detail);
   addEventListener("moved", moved);
   leave = () => { removeEventListener("moved", moved); player?.end(); };
-  main.replaceChildren(top(search.rounds.length > 1 || !search.busy ? `#/s/${id}/result` : null, "Result", search.title, line, search.rounds.length > 1 && h("p", { class: "mute" }, `Bargaining again for ${rupees(search.rounds.at(-1).target)}`), h("div", { class: "acts", style: "margin-top:8px" }, actions)), page);
+  main.replaceChildren(top(search.rounds.length > 1 || !search.busy ? `#/s/${id}/result` : null, "Result", search.title, line, (search.rounds[round] || search.rounds.at(-1)).target && h("p", { class: "mute" }, `Bargaining again for ${rupees((search.rounds[round] || search.rounds.at(-1)).target)}`), h("div", { class: "acts", style: "margin-top:8px" }, actions)), page);
   main.firstChild.classList.add("act");
   draw(); talk.scrollTop = talk.scrollHeight;
 }
@@ -394,21 +394,27 @@ function showResult() {
   if (!rows.length) return main.replaceChildren(top(`#/s/${id}/calls`, "Calls", s.title), h("div", { class: "card empty" }, h("h2", {}, "No call has finished yet"), h("a", { class: "button main", href: `#/s/${id}/calls` }, "Back to the calls")));
   const good = rows.filter(r => r.available && (r.amount || !s.plan.asks.some(a => a.label === "Price"))), rest = rows.filter(r => !good.includes(r)), won = rows.find(r => r.place.id === best.place);
   const labels = s.plan.asks.filter(a => a.optional).map(a => a.label), covers = s.details.must.length > 0, priced = good.some(r => r.amount);
-  const callOf = r => `#/s/${id}/calls/${r.place.id}`, proof = won?.reply;
+  const callOf = r => `#/s/${id}/calls/${r.place.id}/${r.round}`, proof = won?.reply;
   const wrong = problem(), again = h("div", { class: "full" });
   const cheapest = Math.min(...rows.filter(r => r.to_compare).map(r => r.to_compare));
 
   const bargain = () => {
-    const target = input({ type: "number", min: 1, max: cheapest - 1, inputMode: "numeric", required: true }), send = h("button", { class: "main" }, h("span", {}, "Ring them back"));
-    const can = rows.filter(r => r.to_compare && r.available), chosen = new Set(can.map(r => r.place.id)), bad = problem();
+    const target = input({ type: "number", min: 1, inputMode: "numeric", required: true }), send = h("button", { class: "main" }, h("span", {}, "Ring them back"));
+    const can = rows.filter(r => r.to_compare && r.available), chosen = new Set(can.map(r => r.place.id)), bad = problem(), limit = s.details.limit || Infinity;
+    const box = field("New target price", target, " "), hint = box.querySelector("p, .small") || box.lastChild;
+    const bound = () => {
+      const low = Math.min(...can.filter(r => chosen.has(r.place.id)).map(r => r.to_compare)), most = Math.min(low, limit);
+      if (isFinite(low)) target.max = most - 1;
+      hint.textContent = !isFinite(low) ? "Choose at least one place." : `Below ${rupees(most)}${most === limit ? ", your private upper limit" : ""}. The places may be told the target.`;
+    };
     again.replaceChildren(h("form", { class: "stack", onsubmit: e => {
       e.preventDefault();
       if (!chosen.size) { bad.textContent = "Choose at least one place."; bad.hidden = false; return; }
       busy(send, bad, async () => { search = await api(`searches/${id}/again`, "POST", { target: Math.round(+target.value), places: [...chosen] }); go(`#/s/${id}/calls`); });
-    } }, h("hr", { style: "border:0;border-top:1px solid var(--line);width:100%" }), h("h2", {}, "Bargain again"), field("New target price", target, `Below ${rupees(cheapest)}. The places may be told this.`),
-      h("div", { class: "stack tight" }, can.map(r => h("label", { class: "row", style: "font-weight:400;min-height:40px" }, h("input", { type: "checkbox", checked: true, onchange: e => e.target.checked ? chosen.add(r.place.id) : chosen.delete(r.place.id) }), r.place.name, h("span", { class: "mute" }, r.amount_text)))),
+    } }, h("hr", { style: "border:0;border-top:1px solid var(--line);width:100%" }), h("h2", {}, "Bargain again"), box,
+      h("div", { class: "stack tight" }, can.map(r => h("label", { class: "row", style: "font-weight:400;min-height:40px" }, h("input", { type: "checkbox", checked: true, onchange: e => { e.target.checked ? chosen.add(r.place.id) : chosen.delete(r.place.id); bound(); } }), r.place.name, h("span", { class: "mute" }, r.amount_text)))),
       rows.some(r => r.kind === "person") && h("p", { class: "small mute" }, "Real people get a new link."), bad, h("div", { class: "row" }, send, h("button", { type: "button", onclick: () => again.replaceChildren() }, "Cancel"))));
-    target.focus();
+    bound(); target.focus();
   };
 
   const top_ = h("section", { class: "card best" },

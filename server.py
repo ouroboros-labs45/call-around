@@ -61,6 +61,9 @@ def host_of(value: str) -> str:
     return re.sub(r":\d+$", "", value.split("//")[-1])
 
 
+NO_FRAMES = [(b"content-security-policy", b"frame-ancestors 'none'"), (b"x-frame-options", b"DENY")]
+
+
 class OnlyHere:
     """The app holds your searches and people's numbers: it answers only to this computer, and only to its own page."""
 
@@ -70,13 +73,19 @@ class OnlyHere:
     async def __call__(self, scope, receive, send):
         if scope["type"] in ("http", "websocket"):
             head = {k.decode().lower(): v.decode("latin-1") for k, v in scope["headers"]}
-            origin = head.get("origin")
-            if host_of(head.get("host", "")) not in OURS or origin and origin.split("//")[-1] != head.get("host"):
+            origin, site = head.get("origin"), head.get("sec-fetch-site", "none")
+            opened = head.get("sec-fetch-mode") == "navigate" and head.get("sec-fetch-dest") == "document"       # a link to the app is fine, a frame is not
+            if host_of(head.get("host", "")) not in OURS or origin and origin.split("//")[-1] != head.get("host") or site not in ("none", "same-origin") and not opened:
                 if scope["type"] == "http":
                     return await JSONResponse(dict(detail="This app only answers on the computer it runs on."), 403)(scope, receive, send)
                 await receive()
                 return await send(dict(type="websocket.close", code=4403))
-        await self.app(scope, receive, send)
+
+        async def framed(message):
+            if message["type"] == "http.response.start":
+                message["headers"] = [*message.get("headers", []), *NO_FRAMES]
+            await send(message)
+        await self.app(scope, receive, framed)
 
 
 app.add_middleware(OnlyHere)
@@ -203,8 +212,9 @@ async def one(search_id: str):
 
 @app.delete("/api/searches/{search_id}")
 async def delete(search_id: str):
-    find(search_id).delete()
+    s = find(search_id)
     del open_searches[search_id]
+    await s.delete()
     return dict(ok=True)
 
 
@@ -222,7 +232,10 @@ async def details(search_id: str, body: Details):
     async def work():
         brief, left_out = await finish(sarvam(), new)
         return brief, left_out, await invent_places(sarvam(), brief, owners=OWNERS)
-    s.brief, s.left_out, s.practice = await asking(work())
+    brief, left_out, practice = await asking(work())
+    if find(search_id).rounds:                   # deleted, or started from another tab, while the model was working
+        raise HTTPException(409, "The calls have started, so the details can't change. Start a new search instead.")
+    s.brief, s.left_out, s.practice = brief, left_out, practice
     s.details = new
     s.save()
     return shown(s)
@@ -402,7 +415,7 @@ async def example_part(name: str):
 # ---- what someone with a call link can reach: that one call and nothing else ----
 
 door = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-SAFE = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
+SAFE = {**{k.decode(): v.decode() for k, v in NO_FRAMES}, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
 
 
 @door.get("/c/{token}")
