@@ -100,7 +100,7 @@ def test_the_ways_of_writing_a_number_that_are_accepted(raw):
 
 @pytest.mark.parametrize("raw", [
     "+91 99999999", "0091 99999999", "0091 99999 99999", "+91 0 99999 99999", "+1 999 999 9999", "+ 1 9999 99999", "+44 99999 99999", "999999999 ext 2", "99999 99999 ext 2",
-    "99999 99999 x42", "99999 99999 2", "1.999999999", "1.9999999999", "12345 00001", "99999.99999", "(99999) 99999", "٩٩٩٩٩٩٩٩٩٩", "919999999999", "1800 000 000", "abc", ""])
+    "99999 99999 x42", "99999 99999 2", "1.999999999", "1.9999999999", "12345 00001", "99999.99999", "(99999) 99999", "٩٩٩٩٩٩٩٩٩٩", "999999\u202e9999\u202c", "\u206799999 99999\u2069", "99999\u200f99999", "919999999999", "1800 000 000", "abc", ""])
 def test_any_other_number_is_refused_not_guessed(raw):
     assert number(raw) is None
     got, unread = pasted(raw)
@@ -122,7 +122,7 @@ def test_a_pasted_line_that_is_not_plain_is_handed_back_whole(row):
 
 
 @pytest.mark.parametrize("want", [
-    "Dolo650", "paracetamol500", "amoxicillin500", "DOLO-650", "dolo_650", "650dolo", "p\u200baracetamol", "Crocin.", "(crocin)",
+    "Dolo650", "paracetamol500", "amoxicillin500", "DOLO-650", "dolo_650", "650dolo", "p\u200baracetamol", "D.o.l.o650", "D.o.l.o.6.5.0", "d o l o 650", "Do\ufe0flo650", "d-o-l-o", "Crocin.", "(crocin)",
     "ibuprofen", "Ibuprofen near me", "Dolo 650", "crocin", "amoxicillin", "azithromycin", "metformin", "atorvastatin", "pantoprazole", "ORS sachets",
     "a chemists", "medical", "drug store", "druggist", "dawai", "दवा", "दवाई की दुकान", "మందులు", "मेडिकल स्टोर", "ayurvedic medicine", "vaccine"])
 def test_medicines_are_refused_by_name_even_when_a_shop_matches(tmp_path, want):
@@ -138,7 +138,7 @@ def test_emergencies_are_refused(data, want):
         search(want, data=data)
 
 
-@pytest.mark.parametrize("want", ["tailor", "april calendar printing", "band for a wedding", "tablet repair", "tablets repair", "pan delivery", "drum teacher"])
+@pytest.mark.parametrize("want", ["tailor", "april calendar printing", "band for a wedding", "tablet repair", "tablets repair", "pan delivery", "A.C. repair", "a P.G. in S.R. Nagar", "plan b cafe", "2 BHK shift", "drum teacher"])
 def test_ordinary_requests_are_not_taken_for_medicines(data, want):
     search(want, data=data)
 
@@ -206,7 +206,7 @@ def test_the_download_keeps_only_open_hyderabad_places_with_a_phone(tmp_path):
     assert sorted(r[0] for r in rows) == ["Good Tailor", "Open Tailor", "Some Shop"] and save(rows, tmp_path / "places.sqlite") == 2
 
 
-@pytest.mark.parametrize("request_", ["Get me Dolo650", "paracetamol500 near Ameerpet", "amoxicillin500", "D\u200bolo 650"])
+@pytest.mark.parametrize("request_", ["Get me Dolo650", "paracetamol500 near Ameerpet", "amoxicillin500", "D\u200bolo 650", "D.o.l.o650", "Do\ufe0flo650"])
 def test_the_request_itself_is_checked_before_any_model_sees_it(request_):
     with pytest.raises(NeedMore, match="medicines"):
         asyncio.run(make_brief(None, request_))          # no client: it would fail if it got as far as asking
