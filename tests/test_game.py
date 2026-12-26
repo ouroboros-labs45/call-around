@@ -133,3 +133,10 @@ def test_she_caught_you_is_the_headline_moment():
     r = {"changed": [{"what": "Food", "before": "included", "after": "₹1,500 extra"}, {"what": "Price", "before": "₹9,500", "after": "₹11,000"}]}
     assert caught(r) == ["She caught you: food was included, then ₹1,500 extra.", "She caught you: the price was ₹9,500, then ₹11,000."]
     assert caught({}) == []
+
+
+def test_score_is_on_the_full_monthly_total():
+    """9,500 with food, then 8,800 + 1,500 for food: the total went up to 10,300, so nothing came off."""
+    v = games.verdict(9500, 10300, True)
+    assert (v["off"], v["got"], v["line"]) == (0, 10300, "You held. The total even went up.")
+    assert games.verdict(9500, 8800, True)["off"] == 700
