@@ -16,7 +16,7 @@ from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_M
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
-from .switch import Switch, language_of
+from .switch import Switch, in_english_letters, language_of
 from .tongues import TONGUES
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
 
@@ -456,8 +456,13 @@ class Call:
     async def hear(self, words: str, clip: str | None = None, timing: list[dict] | None = None, mixed: bool = False, tongue: tuple[str | None, float | None] = (None, None)) -> Say:
         """`mixed`: we were still talking when these words began, so they are unclear and we ask again.
         `tongue`: the language the transcription heard, and how sure it is."""
-        self.switched = False
-        if words.strip() and not mixed and self.translate and (new := self.switch.hear(words, *tongue)):
+        self.switched, new = False, None
+        if words.strip() and not mixed and self.translate:
+            if in_english_letters(words) and (guess := await self._which_language(words)):
+                new = self.switch.lean(guess)
+            else:
+                new = self.switch.hear(words, *tongue)
+        if new:
             await self.speak_in(new)
         elif self.translate and self.switch.leaning and not self.getting:       # likely next time: have the words ready
             self.getting = asyncio.ensure_future(self.translate(self.brief, self.switch.leaning))
@@ -468,6 +473,16 @@ class Call:
             return await self._hear(words, clip, timing, mixed)
         finally:
             self.board.unsettled.discard(self.place.id)
+
+    async def _which_language(self, words: str) -> str | None:
+        """"Irukku, maasam 9000": the transcription writes a language in English letters until it has heard a longer sentence in it."""
+        try:
+            got = (await self.client.decide({"they said": words}, {
+                "language": {"type": "choice", "instructions": "This was said on the phone in India and written down in English letters. Which language is it?", "criteria": {g: name for g, name in LANGUAGES.items()}}}))["language"]["probabilities"]
+        except (KeyError, RuntimeError):
+            return None
+        best = max(got, key=got.get)
+        return best if got[best] > 0.75 else None
 
     async def speak_in(self, lang: str) -> None:
         """From the next line on. If the user's own words cannot be put into that language, we go on in the one we had."""
@@ -510,7 +525,7 @@ class Call:
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := in_full(words, heard["price"])):
             words = short                       # their first price: "आठ" was noted as 8000
         only_words = False
-        if spoke in TONGUES and is_english(heard["english"]):       # our lists of words are Hindi, Telugu and English: look in the translation too
+        if (spoke in TONGUES or in_english_letters(words)) and is_english(heard["english"]):       # our lists of words are Hindi, Telugu and English: look in the translation too
             only_words = not self._amounts(words) and bool(self._amounts(heard["english"]))         # an amount we know from the translation alone
             gloss = heard["english"] if not numbers(words) else re.sub(r"\d[\d,]*(?:\.\d+)?", lambda m: m[0] if numbers(m[0]) <= said(words) else " ", heard["english"])
             words = self.history[-1]["check"] = f"{words} . {gloss}"
