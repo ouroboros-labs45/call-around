@@ -13,8 +13,17 @@ from caller.examples import AC, PG
 from caller.lines import LINES
 from caller.own import as_quote, note, to_mention
 from caller.practice import PracticePlace
-from tests.test_app import ASKED, Pretend
+from tests.test_app import DRAFT, WORDS, Pretend
 from tests.test_calls import Fake, hear, settled
+
+ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
+
+
+@pytest.fixture(autouse=True)
+def for_several(groups_on, monkeypatch):
+    monkeypatch.setitem(DRAFT, "want", "stitching of 2 blouses")
+    monkeypatch.setitem(WORDS, "want_in", dict(hi="2 blouse की सिलाई", te="2 blouse కుట్టడం"))
+
 
 THREE = replace(PG.brief, count=3, questions=[], reason={})
 TWO = replace(AC.brief, count=2, per="piece", questions=[], reason={}, budget=1500)
@@ -216,7 +225,6 @@ def test_the_number_has_its_own_place_in_the_sentence(want, n, left):
 
 
 def test_a_number_the_translation_would_lose_is_said_anyway():
-    from tests.test_app import WORDS
     words = WORDS | dict(want_in=dict(hi="blouse की सिलाई", te="blouse కుట్టడం"))
     b, _ = asyncio.run(finish(Pretend(words), asyncio.run(draft(Pretend(), ASKED))))
     assert "2 हैं" in plan(b)["opening"]["hi-IN"] and "2 of them" in plan(b)["opening"]["en-IN"] and b.need.count("2") == 1
@@ -232,7 +240,6 @@ def test_a_month_is_not_a_day_and_the_number_is_not_told_twice(when, about, kept
     class Model:
         async def chat(self, *_, **__):
             import json
-            from tests.test_app import DRAFT
             return json.dumps(DRAFT | dict(want="PG room", kind="thing", per="month", when=when, about=about))
     got = asyncio.run(draft(Model(), "PG for 3 of us, 8000 a month, students, from 5 January"))
     assert (got["when"], got["about"]) == kept and got["count"] == 3
@@ -240,7 +247,6 @@ def test_a_month_is_not_a_day_and_the_number_is_not_told_twice(when, about, kept
 
 def test_the_caller_never_says_us():
     got = asyncio.run(draft(Pretend(), ASKED)) | dict(want="PG room for 3 of us", count=3, per="month", kind="thing", when="", budget=None, budget_for_all=False)
-    from tests.test_app import WORDS
     b, _ = asyncio.run(finish(Pretend(WORDS | dict(want_in=dict(hi="PG room", te="PG room"), when_in=dict(hi="", te=""))), got))
     said = plan(b)["opening"]
     assert "for 3 people" in said["en-IN"] and " us" not in said["en-IN"] and "3 మందికి" in said["te-IN"] and " us" not in b.told
