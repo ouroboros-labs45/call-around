@@ -41,7 +41,7 @@ export function game(show, alive) {
     const off = e.got ? h("div", { class: "game-end" },
       h("p", { class: "label" }, !e.agreed ? "Time’s up. Her best so far" : e.off ? "She took" : "She got"),
       h("p", { class: "game-off" }, e.off ? [rupees(e.off), h("span", {}, " off")] : "Nothing off"),
-      h("p", { class: "game-from" }, h("s", {}, rupees(e.first)), h("b", {}, rupees(e.got)), h("span", {}, " a month in all")),
+      h("p", { class: "game-from" }, h("s", {}, rupees(e.first)), h("b", {}, rupees(e.got)), h("span", {}, (e.not_counted || []).length ? " a month" : " a month in all")),
       e.extra && e.price && h("p", { class: "game-parts" }, `That is ${rupees(e.price)} + ${e.extra}.`),
       (e.not_counted || []).length > 0 && h("p", { class: "game-parts" }, `Not in this price: ${e.not_counted.join(", ")}.`),
       !e.agreed && h("p", { class: "game-not" }, "Not agreed. The call ran out of time."),
