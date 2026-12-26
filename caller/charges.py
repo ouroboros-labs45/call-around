@@ -118,9 +118,14 @@ def metered(charge: Charge) -> Charge:
     return Charge(charge.name, None, "meter") if charge.amount is None and is_electricity(charge.name) else charge
 
 
-def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> tuple[list[Charge], list[str]]:
+# "1500 one time", "when joining". A monthly charge can be noted as a single payment, and then it would be in no total
+ONE_TIME = re.compile(r"\bonce\b|\b(?:one|1|single)[- ]?(?:time|payment)\b|\bonly (?:the )?first (?:time|month)\b|\b(?:at|when|while|on|for) (?:the )?(?:joining|move|moving|shifting|entry|start|beginning)\b|\bjoining\b|\bnon-?refundable\b|"
+                      r"एक ?(?:ही )?बार|वन टाइम|(?:शुरू|शुरुआत) में|जॉइन|ज्वाइन|ఒక్క ?సారి|ఒకసారి|ఒకే ?సారి|వన్ టైమ్|మొదట్లో|జాయిన్", re.I)
+
+
+def heard_charges(form: list, words: str, known: list[Charge] | None = None, english: str | None = None, rent: bool = False) -> tuple[list[Charge], list[str]]:
     """The model's list, with every amount that is not in their words taken out. Also what was taken out.
-    An amount we already had for the same charge was heard earlier."""
+    An amount we already had for the same charge was heard earlier. `rent`: the price is for a month."""
     found, dropped, rates = [], [], percents(words)
     sums = numbers(words) | {n for n in said(words) if n not in rates}
     for x in form:
@@ -128,6 +133,9 @@ def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> 
         amount, per = x.get("amount"), x.get("per") if x.get("per") in (*PER, "if") else "unclear"
         if amount and per == "unclear" and JOINING.search(name):
             per = "once"
+        had = any(_key(k.name) == _key(name) and k.amount == amount and k.per == per for k in known or ())
+        if rent and amount and per == "once" and not had and not any(ONE_TIME.search(t) for t in (name, words, english or "")) and not JOINING.search(name):
+            per = "unclear"                     # beside a rent it may well be for every month: we ask
         if amount and amount <= 30 and is_electricity(name) and by_the_meter(words):       # "8 rupees a unit"
             amount, per = None, "unclear"
         if amount is not None and amount != 0 and not any(_key(k.name) == _key(name) and k.amount == amount for k in known or ()) and (amount < 0 or amount not in (rates if per == "percent" else sums)):
