@@ -38,6 +38,7 @@ WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-I
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ కలిపి {0}", "en-IN": "{0} with everything"}
 # What is never in an amount is said with every amount that leaves it out: electricity by the meter, a joining fee, parts if they are needed
+PARTS_OF = {"hi-IN": ("{0} और {1}, मिलाके {2}", "{0} ₹{1}"), "te-IN": ("{0}, {1}, కలిపి {2}", "{0} ₹{1}"), "en-IN": ("{0} plus {1}, {2}", "₹{1} for {0}")}
 SEPARATE = {"hi-IN": "{0} अलग", "te-IN": "{0} విడిగా", "en-IN": "{0} separate"}
 IF_NEEDED = {"hi-IN": "{0} लगे तो", "te-IN": "{0} అవసరమైతే", "en-IN": "{0} if needed"}
 EXTRA_IF_NEEDED = {"hi-IN": "{0} लगे तो अलग", "te-IN": "{0} అవసరమైతే విడిగా", "en-IN": "{0} extra if needed"}
@@ -84,6 +85,7 @@ LINES = {
         "confirm": ["तो {price}, {covers}। पक्का ना?", "तो {price}, {covers}। Final है ना?", "एक बार बोल दूँ, {price}, {covers}। ठीक है ना?", "तो {price}, {covers}। Final?"],
         "confirm_extra": ["तो {price}, {covers}, और ऊपर से {extra} अलग। पक्का ना?"],
         "bye": "ठीक है, बताती हूँ आपको।",
+        "too_high": "हमने जितना सोचा था, उससे ज़्यादा है। शुक्रिया जी।",
         "bye_none": "कोई बात नहीं, thank you.",
         "bye_stop": "Sorry जी, आपको परेशान किया। अब call नहीं आएगा।",
         "bye_ai": "कोई बात नहीं, समझ गई। Thank you.",
@@ -143,6 +145,7 @@ LINES = {
         "confirm": ["అయితే {covers} {price}, ఖాయమే కదా?", "అయితే {covers} {price} final అనుకోవచ్చా?", "ఒకసారి మళ్ళీ చెప్తాను, {covers} {price}. సరే కదా?", "అయితే {covers} {price}, final?"],
         "confirm_extra": ["అయితే {covers} {price}, దాని పైన విడిగా {extra}, ఖాయమే కదా?"],
         "bye": "సరే అండి, చెప్తాను మీకు.",
+        "too_high": "మేము అనుకున్న దానికన్నా ఎక్కువ అండి. థాంక్యూ.",
         "bye_none": "పర్వాలేదు అండి, thank you.",
         "bye_stop": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
         "bye_ai": "పర్వాలేదు అండి, అర్థమైంది. Thank you!",
@@ -202,6 +205,7 @@ LINES = {
         "confirm": ["So that's {price}, {covers}. Fixed?", "So that's {price}, {covers}. Shall I take that as final?", "Let me say it once. So that's {price}, {covers}. Is that right?", "So that's {price}, {covers}. Final?"],
         "confirm_extra": ["So that's {price}, {covers}, and {extra} extra on top. Fixed?"],
         "bye": "Okay, I'll let you know.",
+        "too_high": "That's more than we were hoping for. Thank you.",
         "bye_none": "No problem, thank you.",
         "bye_stop": "Sorry to have troubled you. We won't call again.",
         "bye_ai": "No problem, I understand. Thank you.",
@@ -306,6 +310,13 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
 
 def price_text(lang: str, amount: int, per: str) -> str:
     return PRICE[lang][per].format(rupees(amount))
+
+
+def in_parts(lang: str, price: int, extras: list[tuple[str, int]], whole: str) -> str:
+    """"₹8,800 plus ₹1,500 for food, ₹10,300 a month": their own price first, then what it comes to."""
+    first, one = PARTS_OF.get(lang, ("{0}, {1}", "{0} ₹{1}"))
+    named = together(lang, [one.format(name, rupees(cost)) for name, cost in extras])
+    return first.format(f"₹{rupees(price)}", named, whole) if lang in PARTS_OF else f"₹{rupees(price)} + {named} = {whole}"
 
 
 def not_total(lang: str, text: str) -> str:
