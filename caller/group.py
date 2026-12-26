@@ -51,6 +51,27 @@ def _for_all(n: int) -> re.Pattern:
                       + (f"|{_BOTH[n]}" if n in _BOTH else ""), re.I)
 
 
+def _all_told(n: int) -> re.Pattern:
+    """Without "for 3", which in the user's own request is only the number."""
+    word = _EN[n] if n < len(_EN) else str(n)
+    return re.compile(TOGETHER.pattern + rf"|\ball\s+(?:the\s+|of\s+)?(?:{n}|{word})\b" + (f"|{_BOTH[n]}" if n in _BOTH else ""), re.I)
+
+
+NOT_BEFORE = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:(?:just|only|for|the|a|price|rate|per|of|it|as)\s+)*$", re.I)
+NOT_AFTER = re.compile(r"^\s*(?:(?:price|rate|वाला|दाम)\s+)?(?:नहीं|नही|nahi+n?\b|కాదు|కాద)", re.I)
+
+
+def marks(text: str, n: int, one: re.Pattern = ONE, whole: re.Pattern | None = None) -> tuple[bool, bool]:
+    """Do the words say "each", and do they say "for all of them"? "Not for one" says the second."""
+    yes, no = set(), set()
+    for name, patterns in (("one", [one]), ("all", [whole] if whole else [_for_all(n), TOGETHER])):
+        for m in (m for p in patterns for m in p.finditer(text)):
+            (no if NOT_BEFORE.search(text[:m.start()]) or NOT_AFTER.search(text[m.end():]) else yes).add(name)
+    if not yes and len(no) == 1:
+        yes = {"one", "all"} - no
+    return "one" in yes, "all" in yes
+
+
 CUT = re.compile(r"(?<=[.;!?।])\s+|,\s+|\s(?=(?:but|लेकिन|मगर|కానీ)\s)", re.I)
 
 
@@ -169,11 +190,34 @@ def text_for_all(lang: str, brief, amount: int) -> str:
     return ALL[lang][not people(brief)].format(n=brief.count, price=f"₹{rupees(amount * brief.count)}") if brief.count and lang in ALL else ""
 
 
-FOR_ONE_BUDGET = re.compile(ONE.pattern + r"|\bper (?!month)", re.I)
+FOR_ONE_BUDGET = re.compile(ONE.pattern + r"|\bper (?!month|week|day|visit|job)", re.I)
+OWN_PARTS = re.compile(CUT.pattern + r"|\s(?=(?:and |but )?(?:max|maximum|limit|up ?to|upto|not more|no more|never|at most|budget|target)\b)", re.I)
 
 
-def means_all(request: str, per: str, n: int) -> bool:
-    """Is the user's own price for all of them? "2 ACs under 1000" means both, "3 of us, 8000 a month" means each, unless they say otherwise."""
-    if FOR_ONE_BUDGET.search(request):
-        return False
-    return per in ("job", "piece", "visit") or re.search(r"\b(?:total|together|in all)\b|कुल|మొత్తం", request, re.I) is not None
+def _of(request: str, amount: int, n: int) -> str | None:
+    """Is this amount of the user's own "one" or "all"? Only if the words beside it say so: "PG for 3 people" is no price for three."""
+    found = set()
+    for part in filter(None, OWN_PARTS.split(request)):
+        if amount in numbers(part):
+            one, whole = marks(part, n, FOR_ONE_BUDGET, _all_told(n))
+            found.add("one" if one and not whole else "all" if whole and not one else None)
+    return found.pop() if len(found) == 1 else None
+
+
+def own_prices(request: str, per: str, n: int, budget: int | None, limit: int | None) -> tuple[bool | None, int | None, int | None]:
+    """The user's target and upper limit, and whether they are for all of them (True), for each (False), or it has to be asked (None).
+    Two that are not alike are both made into the price for each."""
+    if not budget:
+        return None, budget, limit
+    of = {k: v and _of(request, v, n) for k, v in (("budget", budget), ("limit", limit))}
+    if limit and (of["budget"] is None) != (of["limit"] is None):       # one is plain: the other is what makes them a target and a limit just above it
+        near = [(b, l) for b in ("one", "all") for l in ("one", "all") if of["budget"] in (b, None) and of["limit"] in (l, None)
+                and 1 < (limit / (n if l == "all" else 1)) / (budget / (n if b == "all" else 1)) <= 2]
+        if len(near) != 1:
+            return None, budget, limit
+        of = dict(zip(of, near[0]))
+    if of["budget"] is None:            # "2 ACs under 1000" is for both, the lower of the two readings. "3 of us, 8000 a month" can be either
+        return (True if per in ("job", "piece", "visit") else None), budget, limit
+    if limit and of["budget"] != of["limit"]:
+        return False, *(max(1, v // n) if of[k] == "all" else v for k, v in (("budget", budget), ("limit", limit)))
+    return of["budget"] == "all", budget, limit

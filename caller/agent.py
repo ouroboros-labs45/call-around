@@ -470,6 +470,8 @@ class Call:
 
     def _say(self, *moves: str, amount=None, covers=None, prefix=("", ""), done=False, rival=None) -> Say:
         lang = self.place.lang
+        if moves[0] in OFFERS and not (amount and self._fits(amount)):       # no line names an amount of ours without this, whatever chose it
+            moves, amount, covers, self.offer = (self._without_an_amount(),), None, None, None
         if amount is not None and covers is None:
             covers = self.covers
         move, texts = moves[0], ([], [])
@@ -500,15 +502,33 @@ class Call:
     def start_again(self, facts: Facts, target: int) -> Say:
         """Ring back a place we have already spoken to, to ask for a better price. What they told us still stands."""
         self.facts, self.offered_at, self.news = facts, None, False
-        self.offer = target = self._allowed_offer(target) or target
+        self.offer = target = self._allowed_offer(target)
         self.offer_total = facts.price and self.so_far
         self.facts.usual = {u.label: facts.usual.get(u.label) for u in self.usual}
         self.facts.raised_from = None
         if self.total:
             self.first_total = self.last_total = self.total
             self.lowest[self.covers] = self.total
+        hello = self._fixed("hello_again_practice" if self.practice else "hello_again")
+        if not target:                          # with the charges that stand it does not fit: ask for less and name nothing
+            self.bargained.append("push")
+            return self._say("push", prefix=hello)
         self.bargained.append("budget")
-        return self._say("budget", amount=target, covers=tuple(sorted(i.id for i in self.brief.must_include)), prefix=self._fixed("hello_again_practice" if self.practice else "hello_again"))
+        return self._say("budget", amount=target, covers=tuple(sorted(i.id for i in self.brief.must_include)), prefix=hello)
+
+    def _beside(self, amount: int) -> int:
+        """What would still be paid on top of an offer of ours."""
+        vague = sum(c.amount for c in self.facts.charges or () if c.amount and c.per == "unclear" and not THE_DEPOSIT.fullmatch(c.name))        # it may be for every month
+        return max(self.extra, added(self.facts.charges, self.brief.per, amount)) + vague
+
+    def _fits(self, amount: int) -> bool:
+        """The last look at an amount of our own: with every charge that stands it is within the target and the private limit. All of them are for one."""
+        whole = amount + self._beside(amount)
+        return amount > 0 and not self.too_much(whole) and whole <= (self.brief.budget or whole)
+
+    def _without_an_amount(self) -> str:
+        drops = any(c.clear and not THE_DEPOSIT.fullmatch(c.name) for c in self.facts.charges or ())
+        return "waive" if drops and "waive" not in self.bargained else "push"
 
     # ---- listening ----------------------------------------------------
 
@@ -1637,7 +1657,7 @@ class Call:
     def _allowed_offer(self, amount: int) -> int | None:
         """Every amount of ours goes through here as it is spoken: with the charges that stand it is never over the target or the limit.
         None if only a silly amount is left."""
-        beside, target = self.extra, self.brief.budget
+        beside, target = self._beside(amount), self.brief.budget
         if target and amount + beside > target:
             amount = rounded(max(1, target - beside))
         while amount > 1 and self.too_much(amount + beside):

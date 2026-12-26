@@ -332,7 +332,7 @@ class Details(BaseModel):
     limit: int | None = Field(default=None, gt=0, lt=10_000_000)
     per: Literal["job", "month", "day", "visit", "piece"] = "job"
     count: int | None = Field(default=None, ge=2, le=50)       # for so many people or jobs
-    budget_for_all: bool = False         # with a count: budget and limit are for all of them together. False: for each
+    budget_for_all: bool | None = None  # with a count: budget and limit are for all of them together. False: for each. None: still to be asked
     ask_price: bool = True
     bargain: bool = True
     about: str = Field(default="", max_length=200)
