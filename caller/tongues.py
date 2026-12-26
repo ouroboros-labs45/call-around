@@ -58,6 +58,7 @@ TONGUES = {
             "walk_over": "அவ்வளவு முடியாது. அப்போ விட்டுடலாம்.",
             "walk_less": "வேற இடத்துல இதை விட கம்மியா கிடைக்குது. அப்போ விட்டுடலாம்.",
             "walk_same": "இதே rate வேற இடத்துலயும் இருக்கு. அப்போ விட்டுடலாம்.",
+            "details": "ஒரு தடவை check பண்றேன், {details}. சரி தானே?",
             "left": "சரி, பரவாயில்ல.",
         }),
     "kn-IN": dict(
@@ -108,6 +109,7 @@ TONGUES = {
             "walk_over": "ಅಷ್ಟು ಆಗಲ್ಲ. ಹಾಗಾದ್ರೆ ಬಿಟ್ಬಿಡೋಣ.",
             "walk_less": "ಬೇರೆ ಕಡೆ ಇದಕ್ಕಿಂತ ಕಡಿಮೆಗೆ ಸಿಗ್ತಿದೆ. ಹಾಗಾದ್ರೆ ಬಿಟ್ಬಿಡೋಣ.",
             "walk_same": "ಇದೇ rate ಬೇರೆ ಕಡೆನೂ ಇದೆ. ಹಾಗಾದ್ರೆ ಬಿಟ್ಬಿಡೋಣ.",
+            "details": "ಒಂದು ಸಲ check ಮಾಡ್ತೀನಿ, {details}. ಸರಿ ತಾನೇ?",
             "left": "ಸರಿ, ಪರವಾಗಿಲ್ಲ.",
         }),
     "ml-IN": dict(
@@ -158,6 +160,7 @@ TONGUES = {
             "walk_over": "അത്രയും പറ്റില്ല. എന്നാൽ വേണ്ട.",
             "walk_less": "വേറൊരിടത്ത് ഇതിലും കുറവിന് കിട്ടുന്നുണ്ട്. എന്നാൽ വേണ്ട.",
             "walk_same": "ഇതേ rate വേറൊരിടത്തും ഉണ്ട്. എന്നാൽ വേണ്ട.",
+            "details": "ഒന്ന് check ചെയ്യട്ടെ, {details}. ശരിയല്ലേ?",
             "left": "ശരി, സാരമില്ല.",
         }),
     "mr-IN": dict(
@@ -208,6 +211,7 @@ TONGUES = {
             "walk_over": "एवढे नाही जमणार. मग राहू द्या.",
             "walk_less": "दुसरीकडे यापेक्षा कमीत मिळतंय. मग राहू द्या.",
             "walk_same": "हाच rate दुसरीकडेही आहे. मग राहू द्या.",
+            "details": "एकदा check करते, {details}. बरोबर ना?",
             "left": "ठीक आहे, काही हरकत नाही.",
         }),
     "bn-IN": dict(
@@ -258,6 +262,7 @@ TONGUES = {
             "walk_over": "এত হবে না। তাহলে থাক।",
             "walk_less": "অন্য জায়গায় এর চেয়ে কমে হচ্ছে। তাহলে থাক।",
             "walk_same": "এই rate অন্য জায়গাতেও আছে। তাহলে থাক।",
+            "details": "একবার check করে নিই, {details}। ঠিক তো?",
             "left": "ঠিক আছে, অসুবিধা নেই।",
         }),
     "gu-IN": dict(
@@ -308,6 +313,7 @@ TONGUES = {
             "walk_over": "આટલામાં નહીં થાય. તો રહેવા દો.",
             "walk_less": "બીજી જગ્યાએ આનાથી ઓછામાં મળે છે. તો રહેવા દો.",
             "walk_same": "આ જ rate બીજી જગ્યાએ પણ છે. તો રહેવા દો.",
+            "details": "એક વાર check કરી લઉં, {details}. બરાબર ને?",
             "left": "સારું, કંઈ વાંધો નહીં.",
         }),
     "pa-IN": dict(
@@ -358,6 +364,7 @@ TONGUES = {
             "walk_over": "ਇੰਨੇ ਵਿੱਚ ਨਹੀਂ ਹੋਣਾ। ਫਿਰ ਰਹਿਣ ਦਿਓ।",
             "walk_less": "ਦੂਜੀ ਥਾਂ ਇਸ ਤੋਂ ਘੱਟ ਵਿੱਚ ਮਿਲ ਰਿਹਾ ਹੈ। ਫਿਰ ਰਹਿਣ ਦਿਓ।",
             "walk_same": "ਇਹੀ rate ਦੂਜੀ ਥਾਂ ਵੀ ਹੈ। ਫਿਰ ਰਹਿਣ ਦਿਓ।",
+            "details": "ਇੱਕ ਵਾਰ check ਕਰ ਲਈਏ, {details}। ਠੀਕ ਹੈ ਨਾ?",
             "left": "ਠੀਕ ਹੈ ਜੀ, ਕੋਈ ਗੱਲ ਨਹੀਂ।",
         }),
     "od-IN": dict(
@@ -408,6 +415,36 @@ TONGUES = {
             "walk_over": "ଏତେରେ ହେବ ନାହିଁ। ତା ହେଲେ ଥାଉ।",
             "walk_less": "ଅନ୍ୟ ଜାଗାରେ ଏହାଠାରୁ କମ୍‌ରେ ମିଳୁଛି। ତା ହେଲେ ଥାଉ।",
             "walk_same": "ଏଇ rate ଅନ୍ୟ ଜାଗାରେ ବି ଅଛି। ତା ହେଲେ ଥାଉ।",
+            "details": "ଥରେ check କରୁଛି, {details}। ଠିକ୍ ନା?",
             "left": "ହଉ, କିଛି ଅସୁବିଧା ନାହିଁ।",
         }),
+}
+
+
+# Days, weeks, months, years, hours
+UNITS = {
+    "ta-IN": "நாள் வாரம் மாசம் வருஷம் மணி_நேரம்",
+    "kn-IN": "ದಿನ ವಾರ ತಿಂಗಳು ವರ್ಷ ಗಂಟೆ",
+    "ml-IN": "ദിവസം ആഴ്ച മാസം വർഷം മണിക്കൂർ",
+    "mr-IN": "दिवस आठवडे महिने वर्षं तास",
+    "bn-IN": "দিন সপ্তাহ মাস বছর ঘণ্টা",
+    "gu-IN": "દિવસ અઠવાડિયાં મહિના વર્ષ કલાક",
+    "pa-IN": "ਦਿਨ ਹਫ਼ਤੇ ਮਹੀਨੇ ਸਾਲ ਘੰਟੇ",
+    "od-IN": "ଦିନ ସପ୍ତାହ ମାସ ବର୍ଷ ଘଣ୍ଟା",
+    "hi-IN": "दिन हफ़्ते महीने साल घंटे",
+    "te-IN": "రోజులు వారాలు నెలలు సంవత్సరాలు గంటలు",
+    "en-IN": "days weeks months years hours",
+}
+UNITS = {g: [u.replace("_", " ") for u in us.split()] for g, us in UNITS.items()}
+
+# What the lines above say, in English, for the caption: they have one wording each, and it is not always the first English one
+CAPTIONS = {
+    "price": "{how_much}", "covers": "{item}, that's all in it, right?", "item": "Is {item} in that, or extra?", "all_in": "All together, how much will it come to?", "cost": "How much extra for {item}?",
+    "charge_amount": "That extra charge, how much is it, and {charge_per}?", "reason": "{reason} Bring it down a little.",
+    "rival": "Another place is saying {price}, {covers}. Can you go below that?", "budget": "If it's {amount}, {covers}, it works. Can you do that?", "waive": "Okay, keep the rate. Just take off that extra charge.",
+    "confirm": "So that's {price}, {covers}. Final, right?", "confirm_extra": "So that's {price}, {covers}, and {extra} extra on top. Final, right?", "again": "Sorry, I didn't hear that properly. Could you say it once more?",
+    "ok": "Okay.", "high": "{theirs}? That's a lot.", "good": "Yes, that's fine.", "down": "{theirs}? A bit more.", "held": "Okay, I understand.", "same": "I understand.",
+    "counter": "{reason} Can it be {amount}, {covers}?", "climb": "Okay, I'll come up a little. {amount}, okay?", "push": "That's still high. Bring it down a little.",
+    "include": "Okay, keep the rate. Will you include {item} in it?", "went_up": "You just said {before}. How is it {price} now?",
+    "walk_over": "That much won't work. Let's leave it then.", "walk_less": "It's available for less at another place. Let's leave it then.", "walk_same": "Another place has the same rate. Let's leave it then.", "left": "Okay, no problem.",
 }

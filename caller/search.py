@@ -215,13 +215,15 @@ class Search:
             card["partial"] = e["text"]
         elif e["type"] == "line":
             card["partial"] = ""
-            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move"), offer=e.get("offer")))
+            card["lines"].append(dict(n=e["n"], who=e["who"], lang=e.get("lang", card["lang"]), text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move"), offer=e.get("offer")))
         elif e["type"] == "gloss":
             for x in card["lines"]:
                 if x["n"] == e["n"]:
                     x["en"] = e["en"]
         elif e["type"] == "language":
             card |= dict(lang=e["lang"], language=LANGUAGES[e["lang"]])
+            for x in card["lines"]:             # they had already changed in the line that made us change
+                x["lang"] = e["lang"] if x["n"] == e.get("n") else x["lang"]
         elif e["type"] == "facts":
             before, now_at = card["facts"].get("to_compare"), e.get("to_compare")
             card["facts"] = {k: v for k, v in e.items() if k not in ("type", "place", "n")}

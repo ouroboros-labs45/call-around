@@ -65,7 +65,8 @@ def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
 
 
 def settled(c):
-    """What the price usually covers is known already. Asking about that has its own tests, in test_bargaining.py."""
+    """What the price usually covers is known already, and the other numbers were read back. Both have their own tests, in test_bargaining.py and test_languages.py."""
+    c.asked["details"] = 1
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     return c
 

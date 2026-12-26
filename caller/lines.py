@@ -6,7 +6,7 @@ The language model never writes these, so it cannot invent a rival quote. What i
 import re
 
 from .money import has_spelled_amount, numbers, rupees
-from .tongues import NAMES, TONGUES
+from .tongues import CAPTIONS, UNITS, NAMES, TONGUES
 from .tongues import VOICES as MORE_VOICES
 
 VOICES = {"hi-IN": "simran_enhi_customer", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
@@ -55,7 +55,7 @@ LINES = {
         "cost": ["{item} का अलग से कितना?", "और {item} का कितना?"],
         "all_in": ["सब मिलाके कितना पड़ेगा?", "मतलब कुल मिलाके, सब जोड़के कितना?"],
         "charge_amount": "वो अलग वाला कितना है, और {charge_per}?",
-        "reason": ["{reason} थोड़ा तो कम करो।", "{reason} कुछ कम हो जाएगा?", "{reason} इस पर कुछ कम कर दो।", "{reason} तो थोड़ा कम कर दो।"],
+        "reason": ["{reason} थोड़ा कम करो।", "{reason} थोड़ा कम हो जाएगा?", "{reason} इस पर कुछ कम होगा?", "{reason} तो थोड़ा कम कर दो।"],
         "rival": ["दूसरी जगह {amount} बोल रहे हैं, {covers}। उससे कम करो।", "एक और जगह {covers} {amount} बोला है। उससे कम कर दोगे?", "अभी एक जगह बात हुई, {covers} {amount} बोल रहे हैं। आप कितना करोगे?", "दूसरी जगह {amount} चल रहा है, {covers}। थोड़ा नीचे आओ ना।"],
         "your_total": "{covers} आपका {amount} पड़ रहा है।",
         "budget": ["{covers} {amount} हो जाए तो बात बन जाए। हो जाएगा?", "{covers} {amount} सोचा था। इतने में कर दो ना।"],
@@ -66,7 +66,7 @@ LINES = {
         "bye": "ठीक है, बताती हूँ आपको।",
         "bye_none": "कोई बात नहीं, thank you.",
         "bye_stop": "Sorry जी, आपको परेशान किया। अब call नहीं आएगा।",
-        "bye_ai": "कोई बात नहीं, thank you.",
+        "bye_ai": "कोई बात नहीं, समझ गई। Thank you.",
         "ai_reason": "जी, मैं AI ही हूँ, और call record हो रही है। {reason} बस दो minute लगेंगे। चलेगा?",
         "again": ["आवाज़ कट गई। एक बार फिर बोलना?", "Sorry, ठीक से सुनाई नहीं दिया। फिर से बताओ?"],
         "am_ai": "जी, मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
@@ -89,6 +89,7 @@ LINES = {
         "walk_over": ["इतने में नहीं हो पाएगा। रहने दो फिर।", "इतना नहीं हो पाएगा। फिर रहने दो।"],
         "walk_less": ["दूसरी जगह इससे कम में हो रहा है। रहने दो फिर।", "इससे कम में दूसरी जगह मिल रहा है। फिर रहने दो।"],
         "walk_same": ["इतने में तो दूसरी जगह भी हो रहा है। रहने दो फिर।", "यही rate दूसरी जगह भी है। फिर रहने दो।"],
+        "details": "एक बार check कर लूँ, {details}। सही है ना?",
         "left": ["ठीक है, कोई बात नहीं।", "ठीक है।"],
     },
     "te-IN": {
@@ -103,7 +104,7 @@ LINES = {
         "all_in": ["అన్నీ కలిపి ఎంత అవుతుంది?", "అంటే మొత్తం కలిపి ఎంత అండి?"],
         "cost": ["{item} విడిగా ఎంత అండి?", "మరి {item} కి ఎంత తీసుకుంటారు?"],
         "charge_amount": "ఆ విడి charge సరిగ్గా ఎంత అండి, {charge_per}?",
-        "reason": ["{reason} దాన్ని బట్టి తగ్గించండి.", "{reason} కొంచెం తగ్గించండి అండి?", "{reason} దీని మీద ఏమైనా తగ్గుతుందా?", "{reason} కాబట్టి కొంచెం తగ్గించండి."],
+        "reason": ["{reason} కొంచెం తగ్గించండి.", "{reason} కొంచెం తగ్గుతుందా అండి?", "{reason} దీని మీద ఏమైనా తగ్గుతుందా?", "{reason} కాబట్టి కొంచెం తగ్గించండి."],
         "rival": ["వేరే చోట {covers} {price} చెప్పారు. మీరు అంతకంటే తగ్గించండి.", "చూడండి, ఇంకో చోట {covers} {price} చెప్పారు. మీరు అంతకంటే తక్కువకి ఇవ్వగలరా?", "ఇంకో చోట మాట్లాడాను, {covers} {price} అంటున్నారు. మీరు ఎంతకి చేయగలరు?", "వేరే చోట {covers} {price}. మీరు తగ్గిస్తారా?"],
         "your_total": "{covers} మీది {price} పడుతోంది.",
         "budget": ["{covers} {price} అయితే కుదిరిపోతుంది. అవుతుందా అండి?", "{covers} {price} అనుకున్నాం. అంతకి ఇవ్వండి అండి?"],
@@ -111,25 +112,25 @@ LINES = {
         "ease": "సరే, rate అదే ఉంచండి. {less}",
         "confirm": ["అయితే {covers} {price}, ఖాయమే కదా?", "అయితే {covers} {price} final అనుకోవచ్చా?", "ఒకసారి మళ్ళీ చెప్తాను, {covers} {price}. సరే కదా?", "అయితే {covers} {price}, final?"],
         "confirm_extra": ["అయితే {covers} {price}, దాని పైన విడిగా {extra}, ఖాయమే కదా?"],
-        "bye": "సరే అండి, చెప్తాను మీకు. నమస్తే.",
-        "bye_none": "పర్వాలేదు అండి, చెప్పినందుకు thank you.",
+        "bye": "సరే అండి, చెప్తాను మీకు.",
+        "bye_none": "పర్వాలేదు అండి, thank you.",
         "bye_stop": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
         "bye_ai": "పర్వాలేదు అండి, అర్థమైంది. Thank you!",
         "ai_reason": "అవునండి, నేను AI-నే, call record అవుతోంది. {reason} రెండు నిమిషాలే పడుతుంది. పర్వాలేదా?",
-        "again": ["Sorry అండి, సరిగ్గా వినపడలేదు. ఇంకోసారి చెప్తారా?", "Sorry, voice కట్ అయింది. మళ్ళీ చెప్పండి?"],
+        "again": ["Voice కట్ అయింది. ఇంకోసారి చెప్తారా?", "Sorry అండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి?"],
         "am_ai": "నేను AI assistant-ని అండి, {who} కోసం call చేస్తున్నాను, ఈ call record అవుతోంది.",
         "for_who": "{who} కోసం అండి.",
         "dont_know": "అది నాకు తెలియదు అండి, అడగాలి.",
         "no_address": "Address, number ఇప్పుడు ఇవ్వలేను అండి.",
         "no_booking": "Booking, payment నేను చేయలేను అండి.",
-        "ok": ["సరే అండి.", "ఓకే.", "అలాగా అండి."],
-        "high": ["ఇది ఎక్కువే అండి.", "కొంచెం ఎక్కువే ఇది."],
-        "good": ["సరే అండి.", "ఆ, ఇది బాగుంది."],
-        "down": ["సరే అండి.", "సరే, కొంచెం తగ్గింది."],
+        "ok": ["సరే అండి.", "ఓకే.", "ఆ, సరే."],
+        "high": ["{theirs}? ఇది ఎక్కువే అండి.", "{theirs}? చాలా ఎక్కువ అండి."],
+        "good": ["ఆ, ఇది బాగుంది.", "సరే అండి."],
+        "down": ["{theirs}? ఇంకొంచెం అండి.", "{theirs}? లేదు లేదు."],
         "held": ["సరే అండి.", "అర్థమైంది."],
-        "same": ["సరే, అర్థమైంది.", "సరే అండి."],
+        "same": ["అర్థమైంది.", "సరే అండి."],
         "available_short": "అంటే, {can_you}",
-        "counter": ["{covers} {price} చేయండి.", "{reason} {covers} {price} అయితే అవుతుందా అండి?", "{reason} నా వైపు నుంచి {covers} {price}. అంతకి కుదురుతుందా?", "సూటిగా చెప్పాలంటే {covers} {price}. అవుతుందా?"],
+        "counter": ["{covers} {price} చేయండి.", "{reason} {covers} {price} అయితే అవుతుందా అండి?", "{reason} {covers} {price} కి కుదురుతుందా?", "సూటిగా చెప్పాలంటే {covers} {price}. అవుతుందా?"],
         "climb": ["సరే, {price}. అంతకి చేయండి.", "సరే, నేను కొంచెం పెంచుతాను. {price} కి అవుతుందా?", "మీరు కొంచెం తగ్గారు, నేను కొంచెం పెరిగాను. {price}?", "సరే, {price}. అంతకి ఓకేనా?"],
         "push": ["ఇది ఇంకా ఎక్కువే. ఇంకొంచెం తగ్గించండి.", "అంతకి కష్టం అండి. ఇంకొంచెం చూడండి?", "కొంచెం వీలు ఉంటుంది కదా. ఇంకొంచెం తగ్గుతుందా?", "ఇంకొంచెం తగ్గించండి."],
         "include": ["సరే, rate అదే ఉంచండి. {item} ఇందులోనే చేయండి.", "సరే, rate అదే. {item} కూడా ఇందులోనే ఇవ్వండి అండి?", "Rate అలాగే ఉండనివ్వండి. అందులోనే {item} అవుతుందా?", "సరే, rate అదే. {item} ఇందులోనే చేస్తారా?"],
@@ -137,21 +138,22 @@ LINES = {
         "walk_over": ["అంతకి కుదరదు అండి. అయితే వదిలేద్దాం.", "అంత అవ్వదు అండి. అయితే వద్దులెండి."],
         "walk_less": ["వేరే చోట ఇంతకంటే తక్కువకి అవుతోంది. అయితే వదిలేద్దాం.", "ఇంతకంటే తక్కువకి వేరే చోట దొరుకుతోంది అండి. అయితే వద్దులెండి."],
         "walk_same": ["ఇంతకి వేరే చోట కూడా అవుతోంది. అయితే వదిలేద్దాం.", "ఇదే rate వేరే చోట కూడా ఉంది అండి. అయితే వద్దులెండి."],
-        "left": ["సరే అండి, పర్వాలేదు. నమస్తే.", "సరే అండి, నమస్తే."],
+        "details": "ఒకసారి check చేస్తాను, {details}. సరే కదా?",
+        "left": ["సరే అండి, పర్వాలేదు.", "సరే అండి."],
     },
     "en-IN": {
         "open": "Hi, I'm looking for {want}{in_area}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
-        "open_practice": "Hi, I'm calling about {want}{in_area}. {can_you}",
+        "open_practice": "Hi, I'm looking for {want}{in_area}. {can_you}",
         "hello_again_practice": "Hi, we spoke a little while ago.",
         "hello_again": "Hi, I'm calling again for {who}. I'm the AI assistant, and this call is recorded.",
-        "available": "So, it's {want}{in_area}. {can_you}",
+        "available": "So, I'm looking for {want}{in_area}. {can_you}",
         "price": ["{how_much}", "And {how_much}"],
         "covers": ["{item}, that's all in it, right?", "That already has {item} in it, no?", "So {item}, all together, right?", "{item} in that, right?"],
         "item": ["Is {item} in that, or extra?", "And that includes {item}, right?"],
         "all_in": ["All together, how much will it come to?", "So with everything added up, how much is it?"],
         "cost": ["How much more is {item}?", "And how much do you take for {item}?"],
         "charge_amount": "That extra charge, how much is it exactly, and {charge_per}?",
-        "reason": ["{reason} Bring it down for that.", "{reason} Could you bring it down a bit?", "{reason} Can something come off for that?", "{reason} So bring it down a little."],
+        "reason": ["{reason} Bring it down a little.", "{reason} Could you bring it down a bit?", "{reason} Can something come off for that?", "{reason} So bring it down a little."],
         "rival": ["Another place said {price}, {covers}. Go below that.", "See, another place told us {price}, {covers}. Can you do better than that?", "I spoke to another place, they're saying {price}, {covers}. What can you do?", "Another place is at {price}, {covers}. Will you come down?"],
         "your_total": "Yours is coming to {price}, {covers}.",
         "budget": ["If it's {amount}, {covers}, it works. Can you do that?", "The idea was {amount}, {covers}. Can you do it for that?"],
@@ -159,25 +161,25 @@ LINES = {
         "ease": "Fine, keep the rate. {less}",
         "confirm": ["So that's {price}, {covers}. Fixed?", "So that's {price}, {covers}. Shall I take that as final?", "Let me say it once. So that's {price}, {covers}. Is that right?", "So that's {price}, {covers}. Final?"],
         "confirm_extra": ["So that's {price}, {covers}, and {extra} extra on top. Fixed?"],
-        "bye": "Okay, I'll let you know. Bye.",
-        "bye_none": "No problem, thanks for telling me.",
+        "bye": "Okay, I'll let you know.",
+        "bye_none": "No problem, thank you.",
         "bye_stop": "Sorry to have troubled you. We won't call again.",
-        "bye_ai": "No problem, I understand. Thank you!",
+        "bye_ai": "No problem, I understand. Thank you.",
         "ai_reason": "Yes, I'm an AI, and this call is recorded. {reason} It'll only take two minutes. Is that okay?",
-        "again": ["Sorry, your voice cut out. Could you say that again?", "Sorry, I didn't catch that. Once more?"],
+        "again": ["Your voice cut out. Could you say that again?", "Sorry, I didn't hear that properly. Once more?"],
         "am_ai": "I'm an AI assistant calling for {who}, and this call is recorded.",
         "for_who": "It's for {who}.",
         "dont_know": "I don't know that one, I'll have to ask.",
-        "no_address": "I can't give the address or number on this call.",
+        "no_address": "I can't give the address or number right now.",
         "no_booking": "I can't do the booking or payment.",
-        "ok": ["Okay.", "Alright.", "Got it."],
+        "ok": ["Okay.", "Alright.", "Yes, okay."],
         "high": ["{theirs}? That's high.", "{theirs}? That's a lot."],
-        "good": ["Okay.", "Yes, that's fine."],
+        "good": ["Yes, that's fine.", "Okay."],
         "down": ["{theirs}? A bit more.", "{theirs}? No, no."],
         "held": ["Okay.", "I understand."],
-        "same": ["Okay, I see.", "Alright."],
+        "same": ["I understand.", "Alright."],
         "available_short": "So, {can_you}",
-        "counter": ["Make it {amount}, {covers}.", "{reason} Can it be {amount}, {covers}?", "{reason} From my side, {amount}, {covers}. Is that possible?", "Straight away, {amount}, {covers}. Can you do it?"],
+        "counter": ["Make it {amount}, {covers}.", "{reason} Can it be {amount}, {covers}?", "{reason} Is {amount} possible, {covers}?", "Straight away, {amount}, {covers}. Can you do it?"],
         "climb": ["Okay, {amount}. Do it for that.", "Alright, I'll come up a little. {amount}, can you do that?", "You came down a little, I'll go up a little. {amount}?", "Okay, {amount}. Is that fine?"],
         "push": ["That's still high. Bring it down more.", "That's difficult. Can you look at it once more?", "There must be a little room. Can it come down some more?", "Bring it down a little more."],
         "include": ["Fine, keep the rate. Put {item} in it.", "Okay, the same rate. Will you give {item} in that too?", "Leave the rate. Can {item} be part of it?", "Alright, the same rate. Will you include {item}?"],
@@ -185,7 +187,8 @@ LINES = {
         "walk_over": ["That won't work at this price. Let's leave it then.", "That's too much. We'll leave it then."],
         "walk_less": ["Another place is doing it for less. Let's leave it then.", "It's available for less at another place. We'll leave it then."],
         "walk_same": ["Another place is doing it for the same. Let's leave it then.", "Another place has the same rate. We'll leave it then."],
-        "left": ["Okay, no problem. Bye.", "Alright, bye."],
+        "details": "Let me check, {details}. Is that right?",
+        "left": ["Okay, no problem.", "Alright."],
     },
 }
 IN_AREA = {"hi-IN": "{0} में ", "te-IN": "{0}లో ", "en-IN": " in {0}"}
@@ -240,6 +243,21 @@ def together(lang: str, names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + AND[lang] + names[-1] if names else ""
 
 
+def detail_text(lang: str, label: str, answer: str) -> str | None:
+    """"warranty 60 दिन": the one number in an answer, to read back. Numbers are misheard most easily. None if there is no single one."""
+    if len(label.split()) > 3 or len(re.findall(r"\d[\d,]*", answer.replace(":", ""))) != 1:
+        return None
+    label = label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:]
+    if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):
+        unit = ("day", "week", "month", "year", "hour").index(m[2].lower())
+        return f"{label} {m[1]} {m[2].lower() if lang == 'en-IN' and m[1] == '1' else UNITS[lang][unit]}"
+    if m := re.search(r"\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", answer, re.I):
+        return f"{label} {m[1]}{':' + m[2] if m[2] and m[2] != '00' else ''} {m[3].lower()}m"
+    if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})$", answer.strip(" ."), re.I):
+        return f"{label} ₹{rupees(int((m[1] or m[2] or m[3]).replace(',', '')))}"
+    return None
+
+
 def price_text(lang: str, amount: int, per: str) -> str:
     return PRICE[lang][per].format(rupees(amount))
 
@@ -256,9 +274,9 @@ def in_area(lang: str, area: str, needed: bool = True) -> str:
     return IN_AREA[lang].format(area) if needed else ""
 
 
-def line(lang: str, name: str, pick: int = 0, **blanks) -> str:
-    """Fill a fixed line. An empty blank takes its comma with it."""
-    text = LINES[lang][name]
+def line(lang: str, name: str, pick: int = 0, caption_of: str | None = None, **blanks) -> str:
+    """Fill a fixed line. An empty blank takes its comma with it. `caption_of`: the English shown under that language's line."""
+    text = LINES[lang][name] if caption_of not in NEW else CAPTIONS.get(name) or LINES[lang][name]
     if isinstance(text, list):
         text = text[pick % len(text)]
     text = text.format_map({"price": "", "covers": "", "reason": "", "amount": "", "theirs": "", **blanks} | ({"in_area": in_area(lang, blanks["area"])} if "area" in blanks and "in_area" not in blanks else {}))
