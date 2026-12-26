@@ -2,7 +2,7 @@
 import re
 
 from . import changed, group
-from .agent import RIVALS, Brief, Call
+from .agent import NOT_ALL_KNOWN, RIVALS, Brief, Call
 from .lines import covers_text, price_text
 from .money import rupees
 from .own import as_quote
@@ -65,7 +65,7 @@ def row(call: Call) -> dict:
                 amount_text=money(b, amount) + " (rounded)" * call.uneven if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, call.for_all(amount + s["extra"])) if clear and b.count else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
-                extra_text=s["extra_text"] if clear else "", charges_clear=s["charges_clear"],
+                extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
                 usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
 
@@ -90,7 +90,7 @@ def not_mentioned(brief: Brief, r: dict) -> list[str]:
 def rank(r: dict) -> tuple:
     """Best first: a clear price for everything asked, that they said yes to, then the lowest once named extras are added.
     At the same price, a place with nothing else to pay comes first."""
-    return (r["available"] is not True, not r.get("suits", True), not r["clear"], not r["covers_all"], not r["firm"], not r.get("charges_clear", True), r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
+    return (r["available"] is not True, not r.get("suits", True), not r["clear"], not r["covers_all"], not r["firm"], r.get("outcome") != NOT_ALL_KNOWN, not r.get("charges_clear", True), r["to_compare"] or 0, (r["other_charges"] or "").lower() != "none")
 
 
 def _main_question(brief: Brief):
@@ -132,6 +132,9 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     if best["firm"]:
         title = f"{name}: {named}"
         detail.append(f"They said yes to {price}, when it was read back.")
+    elif best.get("outcome") == NOT_ALL_KNOWN:
+        title = f"{name}: {named}, but not everything is counted"
+        detail.append(f"They said yes to {price}, when it was read back. Not in that amount: {'; '.join(best['not_counted'])}. So the full total is not known.")
     else:
         title = f"No one promised a price. The lowest named was {named}, at {name}"
         detail.append(f"That is {price}.")

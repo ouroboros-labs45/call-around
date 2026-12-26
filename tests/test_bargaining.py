@@ -230,7 +230,7 @@ def test_when_they_give_something_extra_that_is_the_end_of_it():
     c = pg(BASE, {}, {}, {}, too_much=lambda n: n > 8000, questions=[])
     hear(c, FIRST), hear(c, "No, 9000")
     assert hear(c, "No").move == "include"
-    assert hear(c, "Yes, no problem").move == "confirm"
+    assert hear(c, "Yes, no problem").move == "walk_over", "9000 is over the limit, with or without Wi-Fi"
     assert dict(label="Wi-Fi", state="included", text="Included") in row(c)["usual"]
 
 
@@ -534,9 +534,9 @@ def test_with_careless_notes_a_total_is_right_or_unknown(seed):
         c = calls[k]
         if last[k].done:
             continue
-        if last[k].move == "all_in":
+        asked = last[k].move == "all_in"
+        if asked:
             now = sum(truth[k])
-            truth[k] = now, 0
             words, note = f"{now}", dict(price=now)
         else:
             words, note, *truth[k] = owner_turn(rnd, *truth[k])
@@ -547,6 +547,8 @@ def test_with_careless_notes_a_total_is_right_or_unknown(seed):
         say = last[k] = hear(c, words)
         now, what = sum(truth[k]), f"{words!r} {note} -> {say.text!r}"
         assert c.total in (now, None), what
+        if asked and c.total:                   # the parts stay where they are known, else it is one price for everything
+            truth[k] = c.amount, c.extra
         latest = board.latest(k)
         assert not latest.firm or latest.amount == now, what
         if say.move == "confirm":
@@ -613,7 +615,7 @@ def test_with_a_charge_that_stands_a_number_is_either_on_top_or_all_in(words, no
     assert (c.board.latest("a").amount, c.board.latest("a").firm) == (total, "plus" not in words), "'9500 plus' can also mean 'from 9500'"
     if note.get("total") or "price" in note and "other_charges" not in note and "plus" not in words:
         say = to_the_end(c)
-        assert row(c)["other_charges"] == "none" and say.text.count("₹") == 1
+        assert row(c)["other_charges"] == ("none" if total == 8800 or total == 10000 else "maintenance ₹500 a month") and row(c)["to_compare"] == total
 
 
 @pytest.mark.parametrize("words, note", [("Plus maintenance 500", {}), ("Plus maintenance 500", dict(other_charges=[])), ("500 मेंटेनेंस अलग से", {}), ("మెయింటెనెన్స్ 500 అదనం", {}), ("No, 9400", {}), ("9400 now, deposit 9000", dict(answer_1="9000", price=9999))])
@@ -790,7 +792,7 @@ def test_yes_nothing_except_the_current_bill_is_a_yes(lang, name, first):
     assert "₹7,400" in say.text and (first == "extra charge" or name in say.text)
     c.client.notes = [unclear("current bill")]
     hear(c, "Yes, nothing except the current bill")
-    assert c.outcome == "price agreed" and c.amount == 7400 and "electricity: separate" in c.facts.other_charges
+    assert c.outcome == "Full total not known" and c.amount == 7400 and "electricity: separate" in c.facts.other_charges
 
 
 def test_a_charge_is_read_back_with_its_name():

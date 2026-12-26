@@ -98,9 +98,30 @@ def merged(known: list[Charge] | None, new: list[Charge], naming: bool = False) 
     return out
 
 
-def added(charges: list[Charge] | None, per: str, price: int | None) -> int:
-    """Rupees to add to the price: only charges that are for the same thing as the price."""
-    return sum(c.rupees(price) for c in charges or [] if c.clear and c.per in SAME[per])
+# The deposit itself, which comes back. "Deposit processing fee" and "non-refundable deposit" are charges like any other
+THE_DEPOSIT = re.compile(r"\W*(?:(?:refundable )?(?:security )?deposit|advance)\W*", re.I)
+
+
+@dataclass(frozen=True)
+class Total:
+    """What a price comes to with every charge they named. This is the only place where that is worked out."""
+    price: int
+    beside: int = 0                 # rupees on top, for the same thing as the price
+    left_out: tuple = ()            # charges that have no amount for that: by meter, one payment beside a rent, or not said
+
+    @property
+    def so_far(self) -> int:
+        return self.price + self.beside
+
+    @property
+    def whole(self) -> int | None:
+        """None while anything is left out: then nobody knows the total."""
+        return None if self.left_out else self.so_far
+
+
+def total(price: int, charges: list[Charge] | None, per: str) -> Total:
+    counted = [(c, in_unit(c, per, price)) for c in charges or () if not THE_DEPOSIT.fullmatch(c.name)]
+    return Total(price, sum(n for _, n in counted if n), tuple(c for c, n in counted if n is None))
 
 
 def in_unit(charge: Charge, per: str, price: int | None) -> int | None:
@@ -133,5 +154,5 @@ def spoken(charges: list[Charge], lang: str, per: str, price: int | None) -> str
 
 def shown_total(charges: list[Charge] | None, per: str, price: int | None) -> str:
     """"₹300", "₹300 and ₹500 one time", or "" if nothing with a clear amount."""
-    same = added(charges, per, price)
-    return together("en-IN", [f"₹{rupees(same)}"] * bool(same) + [c.spoken("en-IN", per) for c in charges or [] if c.clear and c.per not in SAME[per]])
+    same = total(price or 0, charges, per).beside
+    return together("en-IN", [f"₹{rupees(same)}"] * bool(same) + [c.spoken("en-IN", per) for c in charges or [] if c.clear and in_unit(c, per, price) is None])
