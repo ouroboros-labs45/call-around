@@ -246,7 +246,7 @@ def test_one_visitor_never_reaches_the_search_of_another(open_app, tmp_path):
         if "{search_id}" in getattr(route, "path", "") and hasattr(route, "methods"):
             path = re.sub(r"\{(\w+)\}", lambda m: key if m[1] == "search_id" else "0", route.path)
             for method in route.methods - {"HEAD"}:
-                body = dict(want="x", text="hello", practice=["p1"], target=5, places=["p1"], place=None) if method != "GET" else None
+                body = dict(want="x", text="hello", practice=["p1"], target=5, places=["p1"], place=None, lang="hi-IN") if method != "GET" else None
                 if route.path.endswith("/saved"):
                     body = dict(places=[])
                 assert other.request(method, path, json=body).status_code == 404, (method, path)
