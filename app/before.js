@@ -31,6 +31,7 @@ export function beforeYouGo(s, { short, callOf }) {
   const verdict = h("section", { class: "byg pink" },
     h("p", { class: "kick" }, go ? "Before you go" : "Before you book", b.practice && h("span", { class: "tag" }, "Practice")),
     h("h2", { class: "huge" }, headline.map(l => h("span", {}, l))),
+    h("p", {}, "Hate calling? Good. We called."),
     b.practice && h("p", { class: "small" }, "Practice owners are AI, their prices are made up."));
 
   const picks = see.length && h("section", { class: "byg ink" }, see.map(id => { const r = rows[id]; return h("div", { class: "pick" },
