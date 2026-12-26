@@ -288,3 +288,13 @@ def check(c, say, owner, limit, target, where):
 @pytest.mark.parametrize("seed", range(300))
 def test_in_any_order_the_total_holds(seed):
     play(seed)
+
+
+@pytest.mark.parametrize("name", ["monthly maintenance", "room maintenance", "maintenance charges", "मेंटेनेंस", "మెయింటెనెన్స్", "society maintenance"])
+def test_one_charge_under_two_names_is_counted_once(name):
+    c = call(ROOM, 7500, FOOD | dict(price=7600, other_charges="maintenance 300"), dict(price=7000, other_charges=[dict(name=name, amount=300, per="month")]))
+    hear(c, "7600 with food, 300 maintenance a month"), hear(c, "7000 last, plus 300 maintenance a month")
+    assert c.total == 7300
+    c = call(replace(ROOM, questions=[Question("Maintenance", "amount", {g: "How much is the maintenance?" for g in ("hi-IN", "te-IN", "en-IN")})]), 7500, FOOD | dict(price=4800, answer_1="300 a month", other_charges=[dict(name=name, amount=300, per="month")]))
+    hear(c, "4800 with food, 300 maintenance a month")
+    assert c.total == 5100
