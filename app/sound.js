@@ -17,7 +17,7 @@ export class Listener {
 
   feed(call) {
     if (call.id !== this.id) return;
-    for (const l of call.lines) if (!this.seen.has(l.n)) { this.seen.add(l.n); this.queue.push(l); }
+    for (const l of call.lines) if (!this.seen.has(l.n) && (l.clip || call.kind !== "person")) { this.seen.add(l.n); this.queue.push(l); }
     if (!this.now) this.next();
     this.onChange();
   }

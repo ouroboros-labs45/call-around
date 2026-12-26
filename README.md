@@ -32,10 +32,12 @@ cp .env.example .env                   # put your key in .env, and set LIVE=1
 .venv/bin/python server.py             # the app at http://localhost:8000
 ```
 
-1. Type or say what you need, and check the details it understood.
-2. Tick practice owners, or add a call link for each real person.
-3. Watch the calls. You can stop one or all of them.
-4. Compare the offers, copy a summary, or bargain again with a new target.
+1. Type or say what you need. It comes back as one sentence: tap a part to change it.
+2. Tap **Call 5 places**. Those are practice owners; under **Change** you can pick others, or add a call link for a real person.
+3. Watch the prices come down. The lower a face hangs, the lower its price. Tap one to follow that call, and **Listen** to hear it.
+4. Get one answer, with what is included and what nobody mentioned. Share it, or bargain again with a new target.
+
+Practice calls are written, so **Listen** has each line spoken when you ask for it, about ₹2 for 1,000 letters. Nothing is spoken, or paid for, until then.
 
 In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
 
@@ -115,8 +117,8 @@ PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use a
 
 - No one has taken a call by link in real life yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
 - Practice owners are easier to talk to than real people. It has not been tested on a phone line.
-- The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read the exact words" shows them before the calls.
-- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove on the details page.
+- The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read what it will say" shows them before the calls.
+- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove from the sentence.
 - If the person on a call link speaks while the caller is speaking, nothing in it is written down and the caller asks again. Without earphones, on a phone that does not remove echo, that can end the call without a price.
 - If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
 - The searches cover Hyderabad only.

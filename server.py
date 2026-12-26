@@ -521,7 +521,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
 @door.get("/app/{name:path}")
 async def call_part(name: str):
     """Only what the call page itself loads."""
-    if name not in ("call.js", "ui.js", "mic.js", "style.css", "icon.svg") and not name.startswith("fonts/"):
+    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "style.css", "icon.svg") and not name.startswith("fonts/"):
         raise HTTPException(404)
     return await part(name)
 

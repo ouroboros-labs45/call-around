@@ -173,5 +173,5 @@ def test_the_customer_is_named_only_when_they_ask_or_in_the_opening_that_says_it
 
 def test_a_person_gets_the_short_opening_only_from_a_page_with_the_notice():
     page = (WEB.parent / "app" / "call.js").read_text()
-    assert page.index("The caller is an AI, and the call is recorded.") < page.index("}, join, no)") and "told=ai-recorded" in page
+    assert page.index("The caller is an AI, and the call is recorded.") < page.index("}, no, join)") and "told=ai-recorded" in page
     assert PersonLine(None, Place("x", "X", "en-IN")).knows_ai is False

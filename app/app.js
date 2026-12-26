@@ -25,8 +25,7 @@ export const short = name => { const type = state.search?.details.place_type; re
 
 function show(phase, { words, body, bar = [] }) {
   const moved = state.phase !== phase; state.phase = phase; app.dataset.phase = phase;
-  const swap = () => { say.replaceChildren(...[words].flat().filter(Boolean)); sheet.replaceChildren(...[body].flat().filter(Boolean)); tools.replaceChildren(...bar.filter(Boolean)); };
-  swap();
+  for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
   if (moved) { scrollTo(0, 0); sheet.scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
 }
 
@@ -34,7 +33,7 @@ async function route() {
   leave?.(); leave = null; hush(); ear.stop();
   const turn = ++going, [, a, id] = location.hash.split("/");
   try {
-    if (a !== "s") { disconnect(); state.search = null; return await home(turn); }
+    if (a !== "s") { disconnect(); state.search = null; state.people = []; state.off.clear(); return await home(turn); }
     if (state.search?.id !== id) {
       disconnect(); state.people = []; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false;
       waitFor("Opening it");
@@ -130,7 +129,7 @@ async function home(turn, text = "", trouble = "") {
 async function submit(request) {
   leave?.(); leave = null;
   const turn = ++going;
-  show("wait", { words: h("p", { class: "reading", role: "status", "aria-label": "Reading your request" }, h("span", {}, request)), body: null, bar: [] });
+  show("wait", { words: h("p", { class: "reading", role: "status", "aria-label": "Reading your request" }, h("span", {}, request)), body: h("p", { class: "mute" }, "Working out what to ask…"), bar: [] });
   stage.setMode("peek");
   try {
     const got = await api("searches", "POST", { request }); if (turn !== going) return;
@@ -194,12 +193,12 @@ function check() {
       h("p", {}, "They may ask: ", h("b", {}, open.ask)), h("div", { class: "line" }, answer, h("button", { class: "quiet", type: "submit" }, "Add"), h("button", { type: "button", class: "quiet mute", onclick: () => { skipped.add(s.id + at); check(); } }, "Skip")));
   const where = question && question.querySelector("#where");
 
-  const adds = [!d.when && ["when", "a day"], d.ask_price && !d.budget && ["price", "a price"], d.ask_price && d.budget && !d.limit && ["price", "a private top price"], d.ask_price && !d.must.length && ["must", "a must-have"], ["questions", "a question"], ["about", d.about || d.who ? null : "about you"]].filter(x => x && x[1]);
+  const adds = [!d.when && ["when", "a day"], d.ask_price && !d.budget && ["price", "a price"], d.ask_price && d.budget && !d.limit && ["price", "a top price"], d.ask_price && !d.must.length && ["must", "a must-have"], ["questions", "a question"], ["about", d.about || d.who ? null : "about you"]].filter(x => x && x[1]);
   show("check", {
     bar: [historyTool()], words: sentence(d, edit),
     body: [question, h("div", { class: "adds" }, h("span", { class: "mute" }, "Add"), adds.map(([key, text]) => h("button", { type: "button", class: "add", onclick: () => edit(key) }, text))),
-      h("button", { type: "button", class: "whom", onclick: who }, h("span", {}, whoText(), tag("practice", state.people.length ? "Practice and people" : "Practice")), h("span", { class: "change" }, "Change")),
-      more, wrong, h("div", { class: "dock" }, go, h("button", { type: "button", class: "quiet", onclick: words }, "Read what it will say"))],
+      h("button", { type: "button", class: "whom", onclick: who }, h("span", {}, whoText(), h("small", {}, state.off.size === state.status.owners.length ? "" : state.people.length ? "Practice owners are AI, with made-up prices" : "Played by AI, with made-up prices")), h("span", { class: "change" }, "Change")),
+      h("button", { type: "button", class: "add read", onclick: words }, "Read what it will say"), more, wrong, h("div", { class: "dock" }, go)],
   });
   cast(); stage.setMode("peek"); check.more();
 }
@@ -240,8 +239,10 @@ function who() {
 
 // ---- live ----
 
-const cost = c => c.facts?.available !== false && (c.facts?.to_compare ?? c.facts?.amount) || null;
-const first = c => c.facts?.amount ? Math.max(c.facts.first_amount || 0, cost(c) || 0) : null;
+const settled = c => c.facts?.available !== false && (c.facts?.to_compare ?? c.facts?.amount) || null;
+/** While a total is being asked about again, the last one they gave stays on the board, marked as not sure. */
+const cost = c => settled(c) || c.state === "live" && c.facts?.available !== false && c.lines.findLast(l => l.price)?.price || null;
+const first = c => cost(c) ? Math.max(c.facts.first_amount || 0, cost(c) || 0) : null;
 const round = () => state.search.rounds.at(-1);
 const reacting = new Map();              // a face that just heard something: until when, and how it looks
 let since = 0, weight = 0;
@@ -271,10 +272,14 @@ function changed(old, c) {
 }
 const react = (id, mood, ms) => reacting.set(id, { mood, until: performance.now() + ms });
 
+/** A link nobody has sent yet stays in view. */
+const open = c => c.link && (c.state === "waiting" || c.state === "ringing");
+const held = () => { const c = round().calls.find(c => c.id === state.focus); return c?.link && open(c) && talk.sent !== c.link; };
+
 function look(id, pinned, w = 9) {
   const now = performance.now();
   if (pinned) { if (ear.on && ear.id !== id) ear.stop(); state.pinned = true; }
-  else if (state.pinned || state.focus === id && w <= weight || state.focus && state.focus !== id && now - since < (w > weight ? 1800 : 4500)) return;
+  else if (state.pinned || held() || state.focus === id && w <= weight || state.focus && state.focus !== id && now - since < (w > weight ? 1800 : 4500)) return;
   if (state.focus !== id) talk.turn();
   state.focus = id; since = now; weight = w;
   if (pinned) drawLive();
@@ -292,7 +297,7 @@ function drawBoard() {
   const best = [...set].sort((a, b) => cost(a) - cost(b))[0];
   for (const c of calls) {
     const last = ear.id === c.id && heard ? heard : c.lines.at(-1);
-    stage.set(c.id, { mood: mood(c), price: cost(c), first: first(c), talk: c.state !== "live" ? "" : c.partial ? "them" : last?.who || "", chosen: c.id === state.focus, low: c === best, says: wire.state(c) });
+    stage.set(c.id, { mood: mood(c), price: cost(c), unsure: !!cost(c) && !settled(c), first: first(c), talk: c.state !== "live" ? "" : c.partial ? "them" : last?.who || "", offer: c.state === "live" ? c.lines.findLast(l => l.offer)?.offer : null, chosen: c.id === state.focus, low: c === best, says: wire.state(c) });
   }
   stage.place();
   const lead = $("lead"), line = $("leadline"); if (!lead) return;
@@ -309,10 +314,10 @@ function rollTo(el, from, to) {
 
 function drawTalk() {
   const c = round().calls.find(c => c.id === state.focus); if (!c) return;
-  talk.draw(c, { heard: ear.id === c.id ? heard : null, listening: ear.id === c.id, behind: ear.queue.length, pinned: state.pinned, name: short(c.name), minutes: state.search.minutes, canNudge: state.status.nudge });
+  talk.draw(c, { heard: ear.id === c.id ? heard : null, listening: ear.id === c.id, behind: ear.queue.length, pinned: state.pinned, name: short(c.name), short, minutes: state.search.minutes, canNudge: state.status.nudge });
 }
 function drawLive() {
-  if (!state.focus) { const calls = round().calls, c = calls.find(c => c.state === "waiting") || calls.find(c => c.state === "live") || calls[0]; state.focus = c.id; }
+  if (!state.focus) { const calls = round().calls, c = calls.find(open) || calls.find(c => c.state === "live") || calls[0]; state.focus = c.id; }
   drawBoard(); drawTalk();
 }
 
@@ -333,8 +338,8 @@ function finish() {
 // ---- done ----
 
 function done() {
-  const again = h("a", { class: "tool", href: "#/" }, "New");
-  const view = result(state.search, { short, live: state.status.live, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
+  const again = h("a", { class: "button tool", href: "#/" }, "New");
+  const view = result(state.search, { short, live: state.status.live, onSaved: next => state.search = next, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   show("done", { words: view.words, body: view.body, bar: [historyTool(), again] });
   cast(); stage.target = null;
   if (view.win) stage.set(view.win, { mood: view.happy ? "happy" : "flat" });
