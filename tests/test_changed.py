@@ -204,3 +204,8 @@ def test_a_new_deposit_on_a_call_that_breaks_off_is_kept_beside_the_rent(tmp_pat
     assert (now["changed"][0]["after"], now["changed"][0]["r_after"]) == ("₹9,000", 1)
     s.again(Fake(), 6900, [key])
     assert s.hunt.known[key].answers[DEPOSIT] == "9000", "the next call begins with it"
+
+
+def test_nothing_else_in_telugu():
+    from caller.agent import NOTHING_ELSE
+    assert NOTHING_ELSE.search("అన్నీ ఇందులోనే, వేరే ఏమీ లేదు") and not NOTHING_ELSE.search("వేరే ఛార్జీ ఉంది")
