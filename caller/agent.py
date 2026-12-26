@@ -275,6 +275,7 @@ class Call:
         self.first_ask: int | None = None
         self.asked_our_offer = False
         self.reacted_at = 0
+        self.reacted = None, ("", "")
         self.annoyed = False                    # our first offer did not go down well: the next one goes up more
         self.reaction = False                   # does the line being made begin with "okay" and the like?
         self.last_words = 0                     # times they said this is as low as they go, or that they have no time: after the second we stop
@@ -407,6 +408,8 @@ class Call:
         if amount is not None and covers is None:
             covers = self.covers
         move, texts = moves[0], ([], [])
+        if prefix == self.reacted[1] and (self.reacted[0] == "down" and move not in MOVES or self.reacted[0] == "good" and move in MOVES):
+            prefix = "", ""                     # "a bit more" before we settle, or "that's fine" before we ask for less
         for m in moves:
             pick = self.style + self.asked.get(m, 0)       # places hear different wordings, and so does a second try
             for part, g in zip(texts, (lang, "en-IN")):
@@ -1103,7 +1106,8 @@ class Call:
 
     def _react(self, move: str, was: int | None) -> tuple[str, str]:
         """The small word a person says before going on. It only comments on what they just told us."""
-        now, b, words = self.so_far, self.brief, self.history[-1]["text"]
+        now, b, words = self.so_far or self.facts.price, self.brief, self.history[-1]["text"]
+        self.reacted = None, ("", "")
         if self.facts.available is not True:
             return "", ""
         came_down = was and now and now < was
@@ -1122,7 +1126,8 @@ class Call:
             return "", ""
         self.reacted_at = self.place_turns
         pick = self.style + self.place_turns
-        return tuple(line(g, name, pick, theirs=f"₹{rupees(now or 0)}") for g in (self.place.lang, "en-IN"))
+        self.reacted = name, tuple(line(g, name, pick, theirs=f"₹{rupees(now)}" if now else "") for g in (self.place.lang, "en-IN"))
+        return self.reacted[1]
 
     def _next(self, prefix: tuple[str, str]) -> Say:
         f, b = self.facts, self.brief
