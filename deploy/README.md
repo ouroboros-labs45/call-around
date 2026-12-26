@@ -11,7 +11,9 @@ One small Ubuntu 24.04 server is enough: 1 processor, 1 GB of memory. Everything
    sudo bash setup.sh your-name.duckdns.org
    ```
 
-   It asks for the Sarvam key once, and keeps it in `/etc/call-around/env`, which only root can read. It ends with a list of checks.
+   Use a Sarvam key made only for this app, not one you use elsewhere: whoever owns the server can read everything on it. Delete the key at dashboard.sarvam.ai when the app comes down, or at once if anything looks wrong.
+
+   The script asks for the key once, and keeps it in `/etc/call-around/env`, which only root can read. It ends with a list of checks.
 4. `sudo bash /opt/call-around/deploy/check.sh restart` kills the app and checks that it comes back. Then `sudo reboot`, wait a minute, and run `check.sh` again.
 
 | To | Run |

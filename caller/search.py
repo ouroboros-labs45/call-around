@@ -174,6 +174,11 @@ class Search:
         if self.busy:
             self.hunt.stop(place_id)
 
+    def listened(self, number: int, place_id: str, n: int, seconds: float) -> None:
+        """Someone is playing this line of a written call now. If the call is still going, it keeps to their pace."""
+        if self.busy and number == len(self.rounds) - 1:
+            self.hunt.listened(place_id, n, seconds)
+
     async def nudge(self, place_id: str | None, text: str) -> None:
         """The user adds something while calls are going on, for one place or for all of them. Each caller says it at its next turn."""
         hunt, cards = self.hunt, self.rounds[-1]["calls"] if self.rounds else {}
@@ -209,11 +214,15 @@ class Search:
             card["partial"] = e["text"]
         elif e["type"] == "line":
             card["partial"] = ""
-            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move"), offer=e.get("offer")))
+            card["lines"].append(dict(n=e["n"], who=e["who"], lang=e.get("lang", card["lang"]), text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move"), offer=e.get("offer")))
         elif e["type"] == "gloss":
             for x in card["lines"]:
                 if x["n"] == e["n"]:
                     x["en"] = e["en"]
+        elif e["type"] == "language":
+            card |= dict(lang=e["lang"], language=LANGUAGES[e["lang"]])
+            for x in card["lines"]:             # they had already changed in the line that made us change
+                x["lang"] = e["lang"] if x["n"] == e.get("n") else x["lang"]
         elif e["type"] == "facts":
             before, now_at = card["facts"].get("to_compare"), e.get("to_compare")
             card["facts"] = {k: v for k, v in e.items() if k not in ("type", "place", "n")}

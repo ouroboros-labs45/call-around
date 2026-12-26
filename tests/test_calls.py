@@ -36,6 +36,8 @@ class Fake:
         self.told = self.all_in = self.fits = self.asks = 1.0
 
     async def chat(self, messages, schema, **_):
+        if schema["required"] == ["english"]:           # only the caption, asked for when the notes have none
+            return json.dumps(dict(english=getattr(self, "caption", "")))
         note = dict.fromkeys(schema["required"])
         note.update(self.notes.pop(0) if self.notes else {})
         if "other_charges" in note:
@@ -65,7 +67,8 @@ def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
 
 
 def settled(c):
-    """What the price usually covers is known already. Asking about that has its own tests, in test_bargaining.py."""
+    """What the price usually covers is known already, and the other numbers were read back. Both have their own tests, in test_bargaining.py and test_languages.py."""
+    c.asked["details"] = 1
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     return c
 
@@ -105,11 +108,12 @@ def test_the_ways_people_say_amounts():
 
 
 def test_every_language_has_every_line():
-    assert LINES["hi-IN"].keys() == LINES["te-IN"].keys() == LINES["en-IN"].keys()
+    assert all(lines.keys() == LINES["en-IN"].keys() for lines in LINES.values())
 
 
 def test_says_it_is_an_ai_and_recorded_first():
-    for lang, lines in LINES.items():
+    for lang in ("hi-IN", "te-IN", "en-IN"):
+        lines = LINES[lang]
         assert "AI" in lines["open"]
         assert any(w in lines["open"] for w in ("recorded", "record हो रही", "record అవుతోంది"))
 

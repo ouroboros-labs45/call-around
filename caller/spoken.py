@@ -1,8 +1,12 @@
 """How an amount sounds. Inside the program our lines have digits, so that they can be checked; what is spoken and shown has words:
 ₹6,500 is "साढ़े छह हज़ार", or just "साढ़े छह" when both sides are talking in thousands. And the other way round: "8 कर दो" is 8000."""
 import re
+import unicodedata
+from functools import cache, partial
 
 from .money import _plain, numbers
+from .numerals import ONES, THOUSANDS
+from .tongues import TONGUES
 
 HINDI = ("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस "
          "तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास "
@@ -30,21 +34,67 @@ def _hindi(n: int, top: bool = True) -> str:
     raise ValueError(n)
 
 
-WORDS = {"hi-IN": _hindi}
+# hundreds one to nine: on their own, and with something after them
+HUNDREDS = {
+    "ta-IN": ("நூறு இருநூறு முந்நூறு நானூறு ஐநூறு அறுநூறு எழுநூறு எண்ணூறு தொள்ளாயிரம்", "நூற்று இருநூற்று முந்நூற்று நானூற்று ஐநூற்று அறுநூற்று எழுநூற்று எண்ணூற்று தொள்ளாயிரத்து"),
+    "kn-IN": ("ನೂರು ಇನ್ನೂರು ಮುನ್ನೂರು ನಾನೂರು ಐನೂರು ಆರುನೂರು ಏಳುನೂರು ಎಂಟುನೂರು ಒಂಬೈನೂರು", "ನೂರ ಇನ್ನೂರ ಮುನ್ನೂರ ನಾನೂರ ಐನೂರ ಆರುನೂರ ಏಳುನೂರ ಎಂಟುನೂರ ಒಂಬೈನೂರ"),
+    "ml-IN": ("നൂറ് ഇരുന്നൂറ് മുന്നൂറ് നാനൂറ് അഞ്ഞൂറ് അറുനൂറ് എഴുനൂറ് എണ്ണൂറ് തൊള്ളായിരം", "നൂറ്റി ഇരുന്നൂറ്റി മുന്നൂറ്റി നാനൂറ്റി അഞ്ഞൂറ്റി അറുനൂറ്റി എഴുനൂറ്റി എണ്ണൂറ്റി തൊള്ളായിരത്തി"),
+    "mr-IN": ("शंभर दोनशे तीनशे चारशे पाचशे सहाशे सातशे आठशे नऊशे", "एकशे दोनशे तीनशे चारशे पाचशे सहाशे सातशे आठशे नऊशे"),
+    "bn-IN": ("একশো দুশো তিনশো চারশো পাঁচশো ছশো সাতশো আটশো নশো",) * 2,
+    "gu-IN": ("સો બસો ત્રણસો ચારસો પાંચસો છસો સાતસો આઠસો નવસો", "એકસો બસો ત્રણસો ચારસો પાંચસો છસો સાતસો આઠસો નવસો"),
+    "pa-IN": ("ਸੌ|ਦੋ ਸੌ|ਤਿੰਨ ਸੌ|ਚਾਰ ਸੌ|ਪੰਜ ਸੌ|ਛੇ ਸੌ|ਸੱਤ ਸੌ|ਅੱਠ ਸੌ|ਨੌਂ ਸੌ", "ਇੱਕ ਸੌ|ਦੋ ਸੌ|ਤਿੰਨ ਸੌ|ਚਾਰ ਸੌ|ਪੰਜ ਸੌ|ਛੇ ਸੌ|ਸੱਤ ਸੌ|ਅੱਠ ਸੌ|ਨੌਂ ਸੌ"),
+    "od-IN": ("ଶହେ|ଦୁଇ ଶହ|ତିନି ଶହ|ଚାରି ଶହ|ପାଞ୍ଚ ଶହ|ଛଅ ଶହ|ସାତ ଶହ|ଆଠ ଶହ|ନଅ ଶହ", "ଶହେ|ଦୁଇ ଶହ|ତିନି ଶହ|ଚାରି ଶହ|ପାଞ୍ଚ ଶହ|ଛଅ ଶହ|ସାତ ଶହ|ଆଠ ଶହ|ନଅ ଶହ"),
+    "te-IN": ("వంద|రెండు వందలు|మూడు వందలు|నాలుగు వందలు|ఐదు వందలు|ఆరు వందలు|ఏడు వందలు|ఎనిమిది వందలు|తొమ్మిది వందలు", "నూట|రెండు వందల|మూడు వందల|నాలుగు వందల|ఐదు వందల|ఆరు వందల|ఏడు వందల|ఎనిమిది వందల|తొమ్మిది వందల"),
+}
+# one thousand, several thousand, and the same two with something after them
+THOUSAND = {"kn-IN": ("ಸಾವಿರ", "{0} ಸಾವಿರ", "ಸಾವಿರದ", "{0} ಸಾವಿರದ"), "te-IN": ("వెయ్యి", "{0} వేలు", "వెయ్యి", "{0} వేల"),
+            **{g: (f"{one} {w}", "{0} " + w) * 2 for g, one, w in (("mr-IN", "एक", "हजार"), ("bn-IN", "এক", "হাজার"), ("gu-IN", "એક", "હજાર"), ("pa-IN", "ਇੱਕ", "ਹਜ਼ਾਰ"), ("od-IN", "ଏକ", "ହଜାର"))}}
+LAKH = {"ta-IN": ("லட்சம்", "லட்சத்து"), "kn-IN": ("ಲಕ್ಷ", "ಲಕ್ಷದ"), "ml-IN": ("ലക്ഷം", "ലക്ഷത്തി"), "te-IN": ("లక్ష", "లక్ష"),
+        "mr-IN": ("लाख",) * 2, "bn-IN": ("লাখ",) * 2, "gu-IN": ("લાખ",) * 2, "pa-IN": ("ਲੱਖ",) * 2, "od-IN": ("ଲକ୍ଷ",) * 2}
+# one and a half, two and a half, and "half more than" for the rest, said with thousands
+HALF = {"mr-IN": ("दीड", "अडीच", "साडे{0}"), "bn-IN": ("দেড়", "আড়াই", "সাড়ে {0}"), "gu-IN": ("દોઢ", "અઢી", "સાડા {0}"), "pa-IN": ("ਡੇਢ", "ਢਾਈ", "ਸਾਢੇ {0}"), "od-IN": ("ଦେଢ଼", "ଅଢ଼େଇ", "ସାଢ଼େ {0}")}
+
+
+def _words(g: str, n: int) -> str:
+    if n < 100:
+        return ONES[g][n]
+    if n < 1000:
+        hundreds = [x.split("|" if "|" in x else " ") for x in HUNDREDS[g]]
+        return hundreds[0][n // 100 - 1] if n % 100 == 0 else f"{hundreds[1][n // 100 - 1]} {ONES[g][n % 100]}"
+    if n < 100_000:
+        whole, rest = divmod(n, 1000)
+        if rest == 500 and g in HALF:
+            one, two, more = HALF[g]
+            return f"{one if whole == 1 else two if whole == 2 else more.format(ONES[g][whole])} {THOUSAND[g][1].split()[-1]}"
+        if g in THOUSANDS:
+            said = THOUSANDS[g][whole - 1]
+            said = said if not rest else said[:-2] + "த்து" if g == "ta-IN" else said[:-1] + "ത്തി"
+        else:
+            said = THOUSAND[g][(whole > 1) + 2 * bool(rest)].format(ONES[g][whole])
+        return said + (f" {_words(g, rest)}" if rest else "")
+    if n < 10_000_000:
+        whole, rest = divmod(n, 100_000)
+        return f"{'ஒரு' if g == 'ta-IN' and whole == 1 else 'ഒരു' if g == 'ml-IN' and whole == 1 else 'ఒక' if g == 'te-IN' and whole == 1 else ONES[g][whole]} {LAKH[g][bool(rest)]}" + (f" {_words(g, rest)}" if rest else "")
+    raise ValueError(n)
+
+
+WORDS = {"hi-IN": _hindi} | {g: partial(_words, g) for g in ("te-IN", *TONGUES)}
 MONTH = {"hi-IN": "महीना"}
 RUPEE = re.compile(r"₹(\d[\d,]*)")
 
 
 def aloud(text: str, lang: str, per: str = "job") -> str:
-    """Our line, as it is said. An amount on its own, in a month's rent, loses its "thousand", the way people bargain. With "a month" next to it, it is said in full."""
+    """Our line, as it is said. An amount on its own, in a month's rent, loses its "thousand" when the sentence goes on, the way people bargain: "छह कर दो". With "a month" next to it, or at the end of a clause, it is said in full."""
     if not (words := WORDS.get(lang)):
         return text
 
     def say(m: re.Match) -> str:
-        n, full = int(m[1].replace(",", "")), text[m.end():].lstrip().startswith(MONTH[lang])
+        n, full = int(m[1].replace(",", "")), lang != "hi-IN" or text[m.end():].lstrip().startswith(MONTH[lang]) or not re.match(r"\s+[\u0900-\u0963]", text[m.end():])
         said = words(n)
         return re.sub(r" हज़ार$", "", said) if per == "month" and not full and 3000 <= n < 100_000 and n % 500 == 0 else said
     text = RUPEE.sub(say, text)
+    if lang == "te-IN":                         # "ఏడు వేలు కి" is said "ఏడు వేలకి"
+        text = re.sub(r"(వే|వంద)లు కి(?!\w)", r"\1లకి", text)
     return re.sub(r"(?<![\d:.,-])(\d{1,2})(?![\d:.,-]*\d|:|\s*(?:am|pm)\b)", lambda m: words(int(m[1])), text)
 
 
@@ -55,9 +105,12 @@ NUMBER |= {w: i for i, w in enumerate("సున్నా ఒకటి రెం
 NUMBER |= {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 HALVES = {"साढ़े": 0.5, "साढे": 0.5, "saadhe": 0.5, "sadhe": 0.5, "सवा": 0.25, "पौने": -0.25}
 _SMALL = "|".join(sorted(map(re.escape, NUMBER), key=len, reverse=True))
+MONTHS = (r"(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|aug|sept?|oct|nov|dec|जनवरी|फरवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|सितम्बर|अक्टूबर|अक्तूबर|नवंबर|नवम्बर|दिसंबर|दिसम्बर|"
+         r"జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జూలై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్)(?!\w)")
+AFTER_MONTH = re.compile(rf"(?<!\w){MONTHS}\s*$", re.I)       # "January 5"
 # what makes a small number something else: a time, a date, a count, or a thousand said in full
-NOT_SHORT = (r"(?!\s*(?:%|per ?cent|बजे|तारी|दिन|महीन|साल|घंट|मिनट|मंज़िल|लोग|किलो|जन|बार|नंबर|हज़ार|हजार|सौ|लाख|k\b|am\b|pm\b|o'clock|days?\b|months?\b|years?\b|hours?\b|minutes?\b|th\b|st\b|nd\b|rd\b|people|persons?\b|box(?:es)?\b|trips?\b|pieces?\b|sharing|times?\b|km\b|floors?\b|beds?\b|rooms?\b|thousand|hundred|"
-             r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|జనవరి|january|february|जनवरी|फरवरी|[:/]\d))")
+NOT_SHORT = (r"(?!\s*-?\s*(?:%|per ?cent|बजे|तारी|दिन|महीन|साल|घंट|मिनट|मंज़िल|लोग|किलो|जन|बार|नंबर|हज़ार|हजार|सौ|लाख|k\b|am\b|pm\b|o'clock|days?\b|months?\b|years?\b|hours?\b|minutes?\b|th\b|st\b|nd\b|rd\b|people|persons?\b|box(?:es)?\b|trips?\b|pieces?\b|sharing|times?\b|km\b|floors?\b|beds?\b|rooms?\b|thousand|hundred|"
+             r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|" + MONTHS + r"|[:/]\d|तारख|वाज|दिवस|वर्ष|तास|मिनिट|माणस|[\u0980-\u0bff\u0c80-\u0d7f]))")      # in the newer languages a word after it could be any of these: then it stays as it is
 SHORT = re.compile(rf"(?<![\w.:/₹])(?:(?P<part>{'|'.join(HALVES)})\s+)?(?:(?P<digits>\d{{1,2}}(?:\.5)?)|(?P<word>{_SMALL}))(?![\w.:/]|\.\d)(?:\s*(?P<half>and a half|న్నర))?(?:\s+(?P<tail>\d00|[1-9]\s*(?:सौ|hundred|వందల?)|(?P<tw>{_SMALL})\s+(?:सौ|hundred|వందల?)))?{NOT_SHORT}", re.I)
 
 # a small number next to one of these is that charge, not the rent
@@ -71,6 +124,8 @@ def in_full(text: str, near: int | None) -> str:
         return text
 
     def full(m: re.Match) -> str:
+        if AFTER_MONTH.search(m.string[:m.start()]):
+            return m[0]
         if A_CHARGE.search(re.split(r"[,.।?!;]", m.string[:m.start()])[-1] + re.split(r"[,.।?!;]", m.string[m.end():])[0]):
             return m[0]
         value = float(m["digits"]) if m["digits"] else NUMBER[(m["word"]).lower()]
@@ -83,3 +138,31 @@ def in_full(text: str, near: int | None) -> str:
     plain = _plain(text)
     out = SHORT.sub(full, plain)
     return out if out != plain else text
+
+
+# ---- amounts said in words, in the newer languages ----
+
+KILO = {"ta-IN": "ஆயிரத்து|ஆயிரம்", "kn-IN": "ಸಾವಿರದ|ಸಾವಿರ", "ml-IN": "ആയിരത്തി|ആയിരം", "mr-IN": "हजार|हज़ार", "bn-IN": "হাজার", "gu-IN": "હજાર", "pa-IN": "ਹਜ਼ਾਰ|ਹਜਾਰ", "od-IN": "ହଜାର", "te-IN": "వేల|వేలు"}
+CENTUM = {"ta-IN": "நூறு|நூத்தி|நூற்று", "kn-IN": "ನೂರು|ನೂರ", "ml-IN": "നൂറ്|നൂറ്റി", "mr-IN": "शे", "bn-IN": "শো|শ", "gu-IN": "સો", "pa-IN": "ਸੌ", "od-IN": "ଶହ", "te-IN": "వందలు|వందల"}
+
+
+def _letters(text: str) -> str:
+    return unicodedata.normalize("NFC", text).replace("\u200c", "").replace("\u200d", "")
+
+
+@cache
+def _amounts_said(g: str) -> tuple[re.Pattern, dict]:
+    said = {_letters(WORDS[g](n)): n for n in range(99_900, 99, -100)}
+    end = r"(?![\w\u0900-\u0dff])" if g not in KILO or g in ("mr-IN", "bn-IN", "gu-IN", "pa-IN", "od-IN") else ""      # the southern languages put endings on the number itself
+    return re.compile(r"(?<![\w\u0900-\u0dff])(?:" + "|".join(sorted(map(re.escape, said), key=len, reverse=True)) + ")" + end), said
+
+
+def in_digits(text: str, lang: str) -> str:
+    """"ஏழாயிரம்" and "7 ஆயிரம்" as 7000, so that an amount can be found in what they said."""
+    if lang not in KILO:
+        return text
+    pattern, said = _amounts_said(lang)
+    text = _plain(_letters(text))
+    text = re.sub(rf"(\d+(?:\.\d+)?)\s*(?:{KILO[lang]})(?:\s*(\d{{3}})(?!\d)|\s*(\d)\s*(?:{CENTUM[lang]}))?",
+                  lambda m: str(round(float(m[1]) * 1000) + int(m[2] or 0) + 100 * int(m[3] or 0)), text)
+    return pattern.sub(lambda m: str(said[m[0]]), text)
