@@ -721,7 +721,7 @@ def test_an_amount_that_was_not_heard_is_not_taken(words):
 def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words):
     c, r = finished(*START[:2], dict(other_charges=[charge]), dict(), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "it depends", "Yes, fixed"])
     moves = [h.get("move") for h in c.history]
-    assert moves.count("charge_amount") == 1 and "one more charge" in c.history[-3]["text"]
+    assert moves.count("charge_amount") == 1 and f"and {charge['name']} extra on top" in c.history[-3]["text"]
     assert c.outcome == "price not fixed" and not r["firm"] and "extra charge, amount unclear" in r["other_charges"] and r["to_compare"] == 8800
     c, r = finished(*START[:2], dict(other_charges=[charge]), dict(other_charges=[note(charge["name"], 60, "month")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "60 every month", "Yes, fixed"])
     assert r["firm"] and r["to_compare"] == 8860 and charge["name"] in r["other_charges"]
