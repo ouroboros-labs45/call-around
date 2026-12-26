@@ -148,6 +148,26 @@ def own_meters(words: str, asked: str | None = None) -> dict[str, bool]:
     return out
 
 
+A_GUESS = re.compile(r"\b(?:around|about|approx\w*|roughly|nearly|almost|usually|normally|maybe|some)\b|लगभग|करीब|क़रीब|तकरीबन|आसपास|దాదాపు|సుమారు|అటూ ?ఇటూ|మామూలుగా", re.I)
+
+NOTHING_NEW = re.compile(r"\b(?:it|its|it's|that|is|will|be|comes?|coming|gets?|goes|to|of|a|per|every|each|month(?:ly)?|rupees|rs|bucks|or|so|only|the|bill)\b|महीने|महीना|रुपये|रुपए|रुपया|आता|आती|होता|होगा|पड़ता|है|का|के|बिल|में|నెలకు|నెలకి|రూపాయలు|వస్తుంది|అవుతుంది|ఉంటుంది|బిల్లు|\W", re.I)
+
+
+def estimates(words: str, asked: bool = False) -> set[int]:
+    """"Electricity by the meter, around 900": that 900 is no charge of its own and no part of the price. It has to follow the meter at once."""
+    out, after = set(), False
+    for p in re.split(r"[;!?।]+|[.,](?!\d)|\b(?:and|but|plus)\b|और|लेकिन|మరియు|కానీ", words):
+        if not p.strip():
+            continue
+        metered = by_the_meter(p, asked) or any(own_meters(p).values()) or (after is None and METER.search(p) and not NOT_SO.search(p))
+        if (metered or after) and A_GUESS.search(p) and not JOINING.search(p):
+            if metered or not NOTHING_NEW.sub("", re.sub(r"[\d,₹]+", " ", A_GUESS.sub(" ", p))).strip():
+                out |= numbers(p)
+        named = BY_USE.search(p) or any(x.search(p) for x in OWN_METER.values())
+        after = True if metered else None if named else False         # None: "electricity separate", and the meter may come next
+    return out
+
+
 def meter_of(name: str) -> str | None:
     """"water" for "Water charges". "Gas refill" and "hot water geyser" are something else."""
     return next((k for k, x in OWN_METER.items() if x.search(name) and all(x.search(w) or w in ("bill", "bills", "meter", "usage", "बिल", "బిల్లు") for w in _key(name))), None)

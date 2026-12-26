@@ -58,6 +58,14 @@ def part_of(thing, words: str) -> bool:
     return any(x.search(words) for k, x in BELONGS.items() if k.lower() in names or k == "Food" and re.search(r"\bmeals?\b|\bmess\b|lunch|dinner|breakfast|tiffin", names))
 
 
+# How such a part is called when it is paid apart. "AC room" is another room
+PAID_APART = {
+    "AC": r"\bacs?\b(?! rooms?\b)|एसी(?! (?:रूम|कमर|वाला))|ఏసీ(?! (?:రూమ్|గది))", "geyser": r"geyser|गीज़र|गीजर|గీజర్", "heater": r"\bheater|हीटर|హీటర్", "power backup": r"power backup|inverter|इनवर्टर|ఇన్వర్టర్",
+    "hot water": r"hot water|गरम पानी|వేడి నీ", "drinking water": r"drinking water|पीने का पानी|తాగే నీ", "bathroom cleaning": r"(?:bathroom|washroom|toilet)s? clean|बाथरूम की सफ|బాత్రూమ్ క్లీ", "housekeeping": r"housekeeping",
+}
+PAID_APART = {k: re.compile(v, re.I) for k, v in PAID_APART.items()}
+
+
 FOOD = Thing("Food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"}, ())
 GAS = Thing("Gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ())
 KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI, DELIVERY, FOOD, GAS)}
