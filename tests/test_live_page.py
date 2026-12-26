@@ -109,6 +109,19 @@ def test_a_search_becomes_a_recording_without_its_secrets(tmp_path):
     assert (folder / "search.json").read_text() == before
 
 
+@pytest.mark.parametrize("who, said, offer, refused", [("us", "Can you do ₹6,543?", None, True), ("us", "Up to 7654 is fine.", None, True), ("us", "Can you do it?", 6543, True), ("us", "It is for Secretname.", None, True), ("them", "So you are Secretname?", None, True), ("them", "6543 is my price.", None, False), ("us", "Can you do 5500?", 5500, False)])
+def test_a_call_that_gives_away_the_target_or_the_user_is_refused(tmp_path, who, said, offer, refused):
+    folder, run = saved(tmp_path)
+    kept = json.loads((folder / "search.json").read_text())
+    kept["rounds"][0]["calls"]["p1"]["lines"][0] |= dict(who=who, text=said, offer=offer)
+    (folder / "search.json").write_text(json.dumps(kept))
+    roman = {NATIVE: "Namaste, 6200 mein de doonga."}
+    if refused:
+        with pytest.raises(SystemExit, match="--checked"):
+            make.fresh(folder, run, roman)
+    assert make.fresh(folder, run, roman, checked=refused)[0]["story"]
+
+
 def test_a_line_without_english_letters_stops_it(tmp_path):
     for roman in ({}, {NATIVE: "Namaste, 6300 mein de doonga."}):
         with pytest.raises(SystemExit, match="no English letters"):
