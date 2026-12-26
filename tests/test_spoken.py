@@ -97,3 +97,41 @@ def test_a_written_call_waits_for_the_person_listening_and_only_for_them(tmp_pat
         h.listened("p1", 1, 0.1)
         assert 0.35 < await took(5) < 0.8, "they stopped listening, so it goes on"
     asyncio.run(go())
+
+
+def test_hindi_amounts_in_english_letters_come_from_the_number():
+    from caller.spoken import _hindi, hindi_number_runs, roman_amount
+    want = {1500: "dedh hazaar", 2500: "dhaai hazaar", 6000: "chhah hazaar", 6500: "saadhe chhah hazaar", 9500: "saadhe nau hazaar"}
+    for n in range(1500, 10_000, 500):
+        roman = roman_amount(n)
+        assert roman == want.get(n, roman) and roman.endswith("hazaar") and roman.isascii()
+        line = f"चलो, {_hindi(n)} महीना, खाना मिलाके। पक्का?"
+        assert [r for *_, r in hindi_number_runs(line)] == [roman]
+
+
+def test_roman_line_never_sends_an_amount_to_transliteration():
+    import asyncio
+    import server
+
+    class Fake:
+        sent = []
+        async def roman(self, text, lang="auto"):
+            self.sent.append(text)
+            return "<" + text.strip() + ">"
+
+    fake = Fake()
+    got = asyncio.run(server.roman_line(fake, "चलो, साढ़े छह हज़ार महीना। पक्का?"))
+    assert "saadhe chhah hazaar" in got and not any("छह" in t for t in fake.sent)
+
+
+def test_roman_line_keeps_spaces_and_capitals():
+    import asyncio
+    import server
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            return {"चलो,": "Chalo,", "महीना। पक्का?": "Mahina. Pakka?", "। अरे बाप रे।": ". Are baap re."}.get(text.strip(), text)
+
+    got = asyncio.run(server.roman_line(Fake(), "चलो, साढ़े छह हज़ार महीना। पक्का?"))
+    assert got == "Chalo, saadhe chhah hazaar mahina. Pakka?"
+    assert asyncio.run(server.roman_line(Fake(), "डेढ़ हज़ार। अरे बाप रे।")) == "Dedh hazaar. Are baap re."
