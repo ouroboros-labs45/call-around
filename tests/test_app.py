@@ -1184,9 +1184,42 @@ def test_romanised_lines_are_paid_for_once(monkeypatch):
             calls.append(text)
             return {"नमस्ते 500": "namaste 500", "बस 700": "bas 800"}[text]
     monkeypatch.setattr(server, "sarvam", lambda: Fake())
-    server.romans.clear()
+    server.LOCAL_ROMANS.clear()
     body = server.Native(texts=["नमस्ते 500", "plain words", "बस 700", "नमस्ते 500"])
     got = asyncio.run(server.romanise(body))["roman"]
     assert got == ["namaste 500", "plain words", None, "namaste 500"]
     asyncio.run(server.romanise(body))
     assert sorted(calls) == ["नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
+
+
+
+def test_roman_only_for_lines_of_your_own_search_and_kept_with_it(monkeypatch):
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            calls.append(text)
+            return "namaste 500"
+
+    class S:
+        request, details = "PG", {}
+        def view(self):
+            return dict(rounds=[dict(lines=["नमस्ते 500"])])
+    s = S()
+    server.LOCAL_ROMANS.clear()
+    monkeypatch.setattr(server, "sarvam", lambda: Fake())
+    monkeypatch.setattr(server, "find", lambda i: s if i == "mine" else (_ for _ in ()).throw(server.HTTPException(404)))
+    got = asyncio.run(server.romanise(server.Native(texts=["नमस्ते 500", "कुछ भी 900"], search="mine")))["roman"]
+    assert got == ["namaste 500", None] and calls == ["नमस्ते 500"]          # a line nobody said is not sent anywhere
+    assert s.romans == {"नमस्ते 500": "namaste 500"} and not server.LOCAL_ROMANS
+    with pytest.raises(server.HTTPException):
+        asyncio.run(server.romanise(server.Native(texts=["नमस्ते 500"], search="someone-else")))
+
+
+def test_call_link_roman_needs_the_link(monkeypatch):
+    monkeypatch.setattr(server, "live", lambda: True)
+    assert asyncio.run(server.call_roman("nope", server.Native(texts=["नमस्ते"])))["roman"] == [None]
+
+
+def test_same_numbers_knows_every_script():
+    assert server.same_numbers("৫০০ টাকা", "500 taka") and server.same_numbers("೫೦೦", "500") and not server.same_numbers("௫௦௦", "600")

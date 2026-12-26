@@ -9,7 +9,7 @@ const unit = node => node.parentElement?.closest("[lang]:not([lang^=en])") || no
 function show(el, native) {
   const roman = done.get(native);
   el.dataset.native = native;
-  el.textContent = roman === undefined ? "…" : roman || "";
+  el.textContent = roman === undefined ? "…" : roman || native;      // no English letters: the line itself, never an empty gap
   el.classList.toggle("noroman", roman === null);
   el.dataset.shown = el.textContent;
 }
@@ -21,7 +21,8 @@ async function fetchAll() {
   texts.forEach(t => asked.add(t));
   let roman = [];
   try {
-    const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texts }) });
+    const [, page, search = ""] = location.hash.split("/");      // the search on screen: only its own lines are turned
+    const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(where.includes("/c/") ? { texts } : { texts, search: page === "s" ? search : "" }) });
     roman = r.ok ? (await r.json()).roman : [];
   } catch { /* shown as nothing; the English line under it stays */ }
   texts.forEach((t, i) => {
