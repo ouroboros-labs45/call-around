@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from http.cookies import CookieError, SimpleCookie
@@ -27,6 +28,7 @@ from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
 
 from caller import bill, dictate, places
+from caller.spoken import hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
 from caller.aloud import aloud, must_haves
@@ -382,6 +384,32 @@ INDIC = re.compile(r"[\u0900-\u0DFF]")
 romans: dict[str, str] = {}             # the same line is shown many times: pay for it once
 
 
+async def roman_line(client, text: str) -> str:
+    """Transliterate the words, but spell each amount ourselves from the number: "साढ़े छह हज़ार" is always "saadhe chhah hazaar"."""
+    runs, parts, at = hindi_number_runs(text), [], 0
+    text = unicodedata.normalize("NFC", text)
+    for start, end, roman in runs:
+        parts += [text[at:start], roman]
+        at = end
+    parts.append(text[at:])
+    if not runs:
+        return await client.roman(text)
+
+    async def piece(p: str, n: int) -> str:
+        if not INDIC.search(p):
+            return p
+        got = (await client.roman(p.strip(), "hi-IN")).strip()        # a short piece is too little to guess its language
+        if n and got[:1].isupper() and not re.search(r"[.?!।]\s*$", parts[n - 2] if n >= 2 else ""):
+            got = got[0].lower() + got[1:]                             # the middle of a sentence
+        return p[:len(p) - len(p.lstrip())] + got + p[len(p.rstrip()):]
+    done = await asyncio.gather(*(piece(p, i) for i, p in enumerate(parts) if i % 2 == 0))
+    joined = [done[i // 2] if i % 2 == 0 else p for i, p in enumerate(parts)]
+    for i in range(1, len(joined), 2):                                 # an amount that begins a sentence
+        if not "".join(joined[:i]).strip() or re.search(r"[.?!।]\s*$", joined[i - 1]):
+            joined[i] = joined[i][:1].upper() + joined[i][1:]
+    return "".join(joined)
+
+
 def same_numbers(native: str, roman: str) -> bool:
     """A price must read the same in both: if any number changed, show only the English line."""
     digits = lambda t: sorted(re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", t.translate(DIGITS))))
@@ -402,7 +430,7 @@ async def romanise(body: Native):
     todo = sorted({t for t in texts if INDIC.search(t) and t not in romans})
     if todo:
         client = sarvam()
-        got = await asyncio.gather(*(client.roman(t) for t in todo), return_exceptions=True)
+        got = await asyncio.gather(*(roman_line(client, t) for t in todo), return_exceptions=True)
         romans.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
     return dict(roman=[romans.get(t, t if not INDIC.search(t) else None) for t in texts])
 
