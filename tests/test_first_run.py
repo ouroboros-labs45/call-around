@@ -271,3 +271,23 @@ def test_okay_with_a_question_is_a_yes_to_our_offer(words, lang, yes):
     assert hear(c, "9000, food included").move == "counter"
     say = hear(c, words)
     assert (say.move == "confirm" and c.amount == 5500) if yes else (c.amount == 9000 and say.move != "confirm")
+
+
+@pytest.mark.parametrize("ask, per, more", [("How much is the deposit?", "month", True), ("What is the security deposit?", "month", True), ("How much is the deposit?", "job", False),
+                                            ("When do I get the deposit back?", "month", False), ("How many months of deposit?", "month", False), ("What about parking?", "month", False)])
+def test_the_deposit_is_asked_with_what_is_usual(ask, per, more):
+    from caller.agent import Question
+    from caller.brief import _expecting
+    q = _expecting(Question("Deposit", "amount", {"en-IN": ask, "hi-IN": "Deposit?"}), per)
+    assert ("Not more than a month" in q.ask["en-IN"]) == ("ज़्यादा नहीं" in q.ask["hi-IN"]) == more and q.ask["en-IN"].startswith(ask)
+
+
+@pytest.mark.parametrize("words, note, kept", [("Yes", "1 month", None), ("Yes, right", "not more than 1 month", None), ("Yes, 8500", "8500", "8500"), ("No, 2 months", "2 months", "2 months"), ("One month, yes", "1 month", "1 month")])
+def test_what_we_expect_of_the_deposit_is_never_written_down_as_their_answer(words, note, kept):
+    from caller.examples import PG
+    from tests.test_calls import Fake, hear, settled
+    c = settled(Call(Fake(dict(available="yes", price=7000, item_1="included"), dict(answer_1=note)), replace(PG.brief, limit=None, bargain=False), Place("a", "A PG", "en-IN"), Board(), practice=True))
+    c.start()
+    assert "Not more than a month" in hear(c, "Yes, 7000 with food").text
+    say = hear(c, words)
+    assert c.facts.answers.get("Deposit") == kept and ("How much is the deposit" in say.text or kept)

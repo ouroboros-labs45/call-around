@@ -22,6 +22,7 @@ REPEAT = 4               # the same, when all we heard was our own line
 ROOM = 0.1               # how long our voice may still ring in their room after our line
 LAG = 2.5                # how far behind us their loudspeaker can be
 TRAIL = 0.6              # how long after our line its last words may still be on their way back
+SETTLED = 0.25           # no new words for so long: work on an answer begins, in case that was all
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
 
 
@@ -61,8 +62,12 @@ class PersonLine:
         self.before = 0                      # bytes sent before the current transcription link
         self.heard_words: list[dict] = []
         self.timing: list[dict] = []
+        self.wait_for_end: float | None = None       # seconds from their last word until we took it as the end
+        self.first_sound: float | None = None        # when the first of our line went out
         self.turn = 0
         self.socket = None
+        self.guess = None                    # told what they have said so far when they seem to have finished
+        self.guessing: asyncio.TimerHandle | None = None
         self.waiting: asyncio.TimerHandle | None = None      # until a dropped connection counts as gone
         self.cutoff: asyncio.TimerHandle | None = None       # the end of the longest call
 
@@ -187,6 +192,7 @@ class PersonLine:
                         continue
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
+                self._maybe_done(text)
                 if self.speaking:
                     self.interrupted.set()
             elif event["event"] == "transcript.final":
@@ -199,6 +205,13 @@ class PersonLine:
                 self.heard_words += words
                 self.tongue = event.get("language"), float(event.get("language_confidence") or 0)
                 self.finals.put_nowait((said, mixed))
+
+    def _maybe_done(self, text: str) -> None:
+        """No new words for a moment: probably all of it."""
+        if self.guessing:
+            self.guessing.cancel()
+        if self.guess and not self.over_us and not self._still_loud():
+            self.guessing = asyncio.get_running_loop().call_later(SETTLED, self.guess, text)
 
     async def _back(self) -> None:
         """Wait for them to be connected, or raise."""
@@ -218,6 +231,7 @@ class PersonLine:
 
     async def say(self, text: str) -> str | None:
         self.interrupted.clear()
+        self.first_sound = None
         self.saying, self.over_us, self.unsure, sound = text, False, False, bytearray()
         self.said_from = self.fed / 2 / RATE
         self.words = aloud(text, self.place.lang, self.hunt.brief.per)       # with amounts in words. Transcription may write them either way
@@ -261,6 +275,7 @@ class PersonLine:
                 await socket.send_bytes(pcm)
                 if not sent:
                     started = time.monotonic()
+                    self.first_sound = self.first_sound or started
                 sent += len(pcm)
                 self.ends_at = started + sent / 2 / RATE
         except CLOSED as error:
@@ -288,7 +303,7 @@ class PersonLine:
             raise ConnectionError(self.why_gone)
 
     async def hear(self) -> tuple[str, str | None]:
-        words, self.mixed = "", False
+        words, self.mixed, self.wait_for_end = "", False, None
         quiet = time.monotonic() + QUIET
         while not words and (time.monotonic() < quiet or self.talking and time.monotonic() < quiet + 30):
             try:
@@ -305,6 +320,8 @@ class PersonLine:
         self._check_line()
         if words:                            # they may only have paused for breath
             until = time.monotonic() + 20
+            if self.guess and not self.mixed:
+                self.guess(words)
             await asyncio.sleep(PAUSE)
             while (self.talking or not self.finals.empty()) and time.monotonic() < until and not self.gone.is_set():
                 try:
@@ -316,6 +333,8 @@ class PersonLine:
         name = f"{self.place.id}-{self.turn:02d}-them.wav"
         save_wav(self.hunt.folder / name, bytes(self.recording))
         starts = (self.fed - len(self.recording)) / 2 / RATE
+        if self.heard_words:
+            self.wait_for_end = round(self.fed / 2 / RATE - self.heard_words[-1]["end"], 2)
         self.timing = [{**w, "start": round(w["start"] - starts, 3), "end": round(w["end"] - starts, 3)}
                        for w in self.heard_words if w["end"] > starts]
         self.heard_words = []
@@ -324,7 +343,7 @@ class PersonLine:
 
     async def close(self) -> None:
         self.over = True
-        for timer in (self.waiting, self.cutoff):
+        for timer in (self.waiting, self.cutoff, self.guessing):
             if timer:
                 timer.cancel()
         if self.socket:
