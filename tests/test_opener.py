@@ -152,12 +152,23 @@ def test_asked_who_it_is_for_the_name_comes_first(lang, words, note):
 
 def test_the_practice_opening():
     brief = next(e for e in EXAMPLES if e.id == "pg").brief
-    assert Call(Fake(), brief, Place("x", "X", "hi-IN"), Board(), practice=True).start().text == "नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?"
+    assert Call(Fake(), brief, Place("x", "X", "hi-IN"), Board(), practice=True).start().text == "नमस्ते जी, अमीरपेट में PG room चाहिए था। कोई bed खाली है?"
     for lang in LANGUAGES:
         for practice in (True, False):
             c = Call(Fake(), brief, Place("x", "X", lang), Board(), practice=practice)
             first = c.start_again(c.facts, 7000).text
             assert ("AI" in first and "record" in first) is not practice
+
+
+def test_the_customer_is_named_only_when_they_ask_or_in_the_opening_that_says_it_is_an_ai():
+    for lang, lines in LINES.items():
+        named = {k for k, v in lines.items() if "{who}" in str(v)}
+        assert named == {"open", "hello_again", "am_ai", "for_who"}
+        c = Call(Fake(dict(available="yes", price=9000, item_1="included")), next(e for e in EXAMPLES if e.id == "pg").brief, Place("a", "X", lang), Board(), practice=True)
+        c.start()
+        for words in ("9000", "No", "No", "No", "No", "No", "No"):
+            asyncio.run(c.hear(words))
+        assert not [h["text"] for h in c.history if h["who"] == "us" and "Rahul" in h["text"]]
 
 
 def test_a_person_gets_the_short_opening_only_from_a_page_with_the_notice():

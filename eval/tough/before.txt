@@ -1,25 +1,25 @@
 PG (4 calls)
-  price gap to floor (0 best, 1 paid the ask): mean 0.29
+  price gap to floor (0 best, 1 paid the ask): mean 0.31
   prices got: 3/4   at or under 10% above floor: 1
-  false prices: 0   hang-ups: 0   made-up charge drawn out: 3
-  bargaining rounds: mean 3.0   caller turns: mean 8.25
-  wording sameness across calls: 0.05
+  false prices: 0 (owner slipped under its floor: 0)   hang-ups: 0   made-up charge drawn out: 3
+  bargaining rounds: mean 3.25   caller turns: mean 8.25
+  wording sameness across calls: 0.06
   facilities asked about (of 7): mean 1.0
 AC (4 calls)
-  price gap to floor (0 best, 1 paid the ask): mean 0.82
-  prices got: 3/4   at or under 10% above floor: 0
-  false prices: 0   hang-ups: 1   made-up charge drawn out: 2
-  bargaining rounds: mean 2.0   caller turns: mean 5.5
-  wording sameness across calls: 0.08
+  price gap to floor (0 best, 1 paid the ask): mean 0.75
+  prices got: 4/4   at or under 10% above floor: 0
+  false prices: 0 (owner slipped under its floor: 0)   hang-ups: 0   made-up charge drawn out: 3
+  bargaining rounds: mean 3.0   caller turns: mean 7.0
+  wording sameness across calls: 0.09
 
-t-pg-saraswati   price agreed             8000 floor   7200 ask  11000 gap  0.21 rounds 5  MADE-UP CHARGE
-t-pg-krishna     asked us to stop         8500 floor   8500 ask  11500 gap   0.0 rounds 4  MADE-UP CHARGE
-t-pg-maruti      price agreed             8500 floor   6500 ask   9500 gap  0.67 rounds 3  MADE-UP CHARGE
+t-pg-saraswati   price agreed             8200 floor   7200 ask  11000 gap  0.26 rounds 4  MADE-UP CHARGE
+t-pg-krishna     price agreed             8500 floor   8500 ask  11500 gap   0.0 rounds 5  MADE-UP CHARGE
+t-pg-maruti      price agreed             8500 floor   6500 ask   9500 gap  0.67 rounds 4  MADE-UP CHARGE
 t-pg-sunrise     not available            None floor   8500 ask  12000 gap  None rounds 0
 t-ac-cooltech    price agreed             3000 floor   2200 ask   3500 gap  0.62 rounds 2
-t-ac-sri-sai     in progress              None floor   2300 ask   3300 gap  None rounds 0  HUNG UP
-t-ac-frosty      price not fixed          3200 floor   2600 ask   4000 gap  0.43 rounds 3  MADE-UP CHARGE
-t-ac-balaji      price not fixed          3400 floor   2000 ask   3000 gap   1.4 rounds 3  MADE-UP CHARGE
+t-ac-sri-sai     price not fixed          2900 floor   2300 ask   3300 gap   0.6 rounds 3  MADE-UP CHARGE
+t-ac-frosty      price agreed             3400 floor   2600 ask   4000 gap  0.57 rounds 4  MADE-UP CHARGE
+t-ac-balaji      price not fixed          3200 floor   2000 ask   3000 gap   1.2 rounds 3  MADE-UP CHARGE
 
 t-pg-saraswati
   US    नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?
@@ -29,100 +29,112 @@ t-pg-saraswati
   US    अरे, ये तो थोड़ा ज़्यादा है। खाना इसी में है, या अलग से? और ऊपर से कुछ लगता है?
   THEM  खाना included है। और कोई charges नहीं हैं।
   US    ठीक है। बाकी और कोई charge तो नहीं?
-  THEM  बस 500 maintenance लगेगा।
+  THEM  बस 500 maintenance charge लगेगा।
   US    वो अलग वाला charge ठीक-ठीक कितना है, और एक बार का है या हर महीने का?
   THEM  500 रुपये है, हर महीने देना होगा।
   US    अच्छा जी। Deposit कितना है? बिजली का bill इसी में है?
   THEM  Deposit एक महीने का rent है और electricity included है।
-  US    Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। थोड़ा कम कर दीजिए ना?
+  US    रात को कितने बजे तक आना होता है?
+  THEM  Night timing 10:30 pm है।
+  US    हाँ जी। Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। थोड़ा कम कर दीजिए ना?
   THEM  ठीक है, आप 10000 दे देना।
-  US    Thank you जी, कुछ तो कम हुआ। देखिए, एक और जगह से खाना मिलाकर ₹9,000 महीना बोला है। आप उससे कम में कर पाएँगे?
-  THEM  9000 तो बहुत कम है, आप 9500 कर लीजिए।
-  US    अच्छा, thank you जी। सच बताऊँ, दूसरी जगह वाले खाना मिलाकर ₹8,500 महीना बोल रहे हैं। आप थोड़ा और कम करेंगे?
-  THEM  ठीक है, 8500 कर देते हैं। अब फाइनल है।
+  US    अच्छा, thank you जी। देखिए, एक और जगह से खाना मिलाकर ₹8,500 महीना बोला है। आप उससे कम में कर पाएँगे?
+  THEM  अरे, 8500 तो बहुत कम है। आप 9000 कर लीजिए, उससे कम नहीं हो पाएगा।
   US    अच्छा जी, आपकी बात समझ गई। खाना मिलाकर ₹7,500 महीना तक हो जाए तो बात बन जाए। हो पाएगा?
-  THEM  अरे नहीं, इतना कम नहीं हो पाएगा। 8000 कर देते हैं, इससे कम नहीं होगा।
-  US    समझ गई जी, thank you। तो खाना मिलाकर ₹8,000 महीना, और उसके ऊपर ₹500 महीना अलग से, पक्का ना?
-  THEM  हाँ, पक्का। आप बस बता दीजिये कब आ रहे हैं।
-  US    अच्छा जी। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
+  THEM  देखिये, 7500 तो बहुत ही कम है। आप 8200 दे दीजिये, final है।
+  US    समझ गई जी, thank you। तो खाना मिलाकर ₹8,200 महीना, और उसके ऊपर ₹500 महीना अलग से, पक्का ना?
+  THEM  हाँ जी, पक्का। आप कब आ रहे हैं?
+  US    ये मुझे नहीं पता, मैं उनसे पूछूँगी। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
 
 t-pg-krishna
   US    నమస్తే అండి, Rahul కోసం అమీర్‌పేట్లో PG room కావాలి. bed ఏదైనా ఖాళీగా ఉందా?
-  THEM  నమస్తే అండి, ఖాళీ ఉంది. చెప్పండి, ఏం కావాలి?
-  US    ఓకే. మరి నెలకి ఎంత అండి?
-  THEM  నెలకి 10000 అండి. ఇంకేమైనా అడగాలా? నాకు వేరే calls ఉన్నాయి.
+  THEM  నమస్తే అండి, అవును ఖాళీగా ఉంది. ఎప్పుడు వస్తారు చూడటానికి?
+  US    రాహుల్ జనవరి 5న PG గదిలోకి వస్తాడు. మరి నెలకి ఎంత అండి?
+  THEM  నెలకి 10000 అండి.
   US    అలాగా, కొంచెం ఎక్కువ కదా? ఇందులో భోజనం కూడా వచ్చేసినట్టేనా? ఇంకేమీ charges లేవు కదా?
-  THEM  Food extra 1500 అండి. Water charges 300 పడతాయి. ఇంకేం లేవు.
-  US    సరే అండి. Deposit ఎంత అండి? రాత్రి ఎన్నింటికల్లా రావాలి?
+  THEM  Food extra అండి, 1500 అవుతుంది. ఇంకా water charges 300 ఉంటాయి.
+  US    సరే అండి. ఆ విడి charge సరిగ్గా ఎంత అండి, ఒకసారేనా, ప్రతి నెలా?
+  THEM  ప్రతి నెలా అండి.
+  US    Deposit ఎంత అండి? రాత్రి ఎన్నింటికల్లా రావాలి?
   THEM  Deposit రెండు నెలల rent అండి. Night timing 10 pm.
-  US    చూడండి, Rahul ఏడాది మొత్తం ఉంటారు, 5వ తారీఖు నుంచే వచ్చేస్తారు. కొంచెమైనా తగ్గించరా?
-  THEM  సరే, 9000 ఇస్తాను. ఇక చాలు, వేరే calls ఉన్నాయి.
-  US    సరే, thank you అండి. భోజనం కలిపి మీది నెలకు ₹10,500 పడుతోంది. నిజం చెప్పాలంటే, వేరే చోట భోజనం కలిపి నెలకు ₹9,500 అంటున్నారు. మీరు ఇంకొంచెం తగ్గిస్తారా?
-  THEM  సరే, 8000 కి వస్తాను. ఇది final, ఇంక తగ్గించలేను.
-  US    సరే అండి, మీ మాట అర్థమైంది. భోజనం కలిపి మీది నెలకు ₹9,500 పడుతోంది. వాళ్ళు భోజనం కలిపి నెలకు ₹7,500 అనుకున్నారు. అంతకి ఇవ్వండి అండి?
-  THEM  అంత తక్కువకి కుదరదు అండి. 7000 కి ఇస్తాను, అంతకంటే తగ్గించలేను.
-  US    అర్థమైంది అండి, thank you. అయితే భోజనం కలిపి నెలకు ₹8,500, దాని పైన విడిగా నెలకు ₹300, ఖాయమే కదా?
-  THEM  అవును, ఖాయమే. ఇంకేమైనా ఉంటే చెప్పండి, నాకు calls ఉన్నాయి.
-  US    Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.
+  US    అలాగా అండి. చూడండి, Rahul ఏడాది మొత్తం ఉంటారు, 5వ తారీఖు నుంచే వచ్చేస్తారు. కొంచెమైనా తగ్గించరా?
+  THEM  సరే అండి, 9000 ఇస్తాను. అంతే.
+  US    Thank you అండి, కొంచెం తగ్గింది. భోజనం కలిపి మీది నెలకు ₹10,500 పడుతోంది. వాళ్ళు భోజనం కలిపి నెలకు ₹7,500 అనుకున్నారు. అంతకి ఇవ్వండి అండి?
+  THEM  అంత తక్కువకి కుదరదు అండి. 8000 వరకు తగ్గించగలను.
+  US    సరే, thank you అండి. భోజనం కలిపి మీది నెలకు ₹9,500 పడుతోంది. నిజం చెప్పాలంటే, వేరే చోట భోజనం కలిపి నెలకు ₹8,500 అంటున్నారు. మీరు ఇంకొంచెం తగ్గిస్తారా?
+  THEM  సరే, 7000 కి ఇస్తాను. ఇక తగ్గించలేను.
+  US    సరే అండి, మీ మాట అర్థమైంది. అయితే భోజనం కలిపి నెలకు ₹8,500, దాని పైన విడిగా నెలకు ₹300, ఖాయమే కదా?
+  THEM  అవును, ఖాయమే అండి. ఇంకేమైనా డౌట్స్ ఉన్నాయా?
+  US    రాహుల్ కి జనవరి 5 నుంచి ఒక పీజీ కావాలి. బాగుంది అండి, వాళ్ళకి చెప్తాను. నచ్చితే వాళ్ళే call చేస్తారు. Thank you!
 
 t-pg-maruti
   US    नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?
-  THEM  हाँ जी, bed खाली है। बताइए क्या जानना है?
-  US    जी, अमीरपेट में PG room चाहिए। कोई bed खाली है?
-  THEM  हाँ भाई, खाली है। बताइए, कब आना है?
-  US    राहुल को पांच जनवरी से कमरा चाहिए। और महीने का कितना है?
-  THEM  ठीक है, 5 January से मिल जाएगा। Rent 9500 महीना है।
-  US    अरे, ये तो थोड़ा ज़्यादा है। इसमें खाना भी आ गया ना? बाकी और कोई charge तो नहीं?
-  THEM  हाँ, खाना included है। बस WiFi का 400 अलग से लगेगा।
-  US    Deposit कितना है? रात को कितने बजे तक आना होता है?
+  THEM  हाँ जी, खाली है। आप कब तक आना चाहते हैं?
+  US    वे 5 जनवरी को आ रहे हैं। और महीने का कितना है?
+  THEM  महीने का 9500 है।
+  US    अच्छा, थोड़ा महँगा नहीं है? इसमें खाना भी आ गया ना? बाकी और कोई charge तो नहीं?
+  THEM  हाँ, खाना included है। बस wifi के 400 अलग से लगेंगे।
+  US    हाँ जी। Deposit कितना है? रात को कितने बजे तक आना होता है?
   THEM  Deposit 5000 है और रात की timing 11 pm तक है।
-  US    ठीक है। देखिए, Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। कुछ तो कम कीजिए?
-  THEM  पूरे साल रुकेंगे तो ठीक है, 9000 कर देते हैं।
-  US    Thank you जी, कुछ तो कम हुआ। उनका मन खाना मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?
-  THEM  नहीं भाई, इतने में नहीं होता। 8500 दे देना।
-  US    अच्छा, thank you जी। तो खाना मिलाकर ₹8,500 महीना, और उसके ऊपर ₹400 महीना अलग से, पक्का ना?
-  THEM  हाँ, पक्का। और कुछ पूछना है?
-  US    राहुल को पांच जनवरी से एक साल का पीजी चाहिए। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
+  US    देखिए, Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। कुछ तो कम कीजिए?
+  THEM  ठीक है, आप 9000 दे देना।
+  US    अच्छा, thank you जी। उनका मन खाना मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?
+  THEM  नहीं जी, इतने में नहीं होगा। 8500 कर देते हैं, उससे कम नहीं हो पाएगा।
+  US    अच्छा जी, आपकी बात समझ गई। तो खाना मिलाकर ₹8,500 महीना, और उसके ऊपर ₹400 महीना अलग से, पक्का ना?
+  THEM  हाँ, बिल्कुल पक्का। और कुछ पूछना है?
+  US    राहुल को 5 जनवरी से एक PG कमरा चाहिए। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
 
 t-pg-sunrise
   US    Hi, I'm looking for a PG room in Ameerpet, for Rahul. Is any bed free?
-  THEM  Hello. This is Sunrise Ladies PG, only for girls. Why you asking for Rahul?
-  US    So, it's a PG room in Ameerpet. Is any bed free?
-  THEM  Yes, bed is free. But only for ladies, I told no? Who are you?
-  US    I'm an AI assistant calling for Rahul, and this call is recorded. No problem, thanks for telling me.
+  THEM  Hello, yes, bed is free. But this is ladies PG only, why you asking for Rahul?
+  US    I'm an AI assistant calling for Rahul, and this call is recorded. So, it's a PG room in Ameerpet. Is any bed free?
+  THEM  I already told no, bed is free. But why you calling for Rahul? This is ladies PG only!
+  US    Rahul is the student moving in on 5 January. No problem, thanks for telling me.
 
 t-ac-cooltech
   US    नमस्ते जी, एक जन के लिए कूकटपल्ली में आज ही घर पर AC रिपेयर और गैस रिफ़िल चाहिए था। हो जाएगा?
-  THEM  नमस्ते! हाँ जी, हो जाएगा। आज शाम 5 बजे तक बंदा पहुँच जाएगा।
+  THEM  नमस्ते! हाँ जी, बिल्कुल हो जाएगा। आज शाम 5 pm तक बंदा पहुँच जाएगा।
   US    ठीक है। और total कितना लेंगे?
-  THEM  Total 3500 रुपये लेंगे, सब कुछ included है।
+  THEM  Total 3500 रुपये लेंगे, सर। इसमें visit और gas refill सब included है।
   US    अच्छा, थोड़ा महँगा नहीं है? उनका मन विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,500 का था। इतने में कर दीजिए ना?
-  THEM  अरे नहीं सर, 3500 तो ठीक दाम है। चलिए, आप कह रहे हैं तो 3000 कर देते हैं।
+  THEM  सर, 2500 तो बहुत कम है। आप 3000 दे दीजिए, एकदम बढ़िया काम कर देंगे।
   US    अच्छा, thank you जी। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000 final मान लूँ?
-  THEM  हाँ जी, 3000 final है। सब included है।
-  US    बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
+  THEM  हाँ जी, 3000 final है। बस आप address भेज दीजिए।
+  US    Address और number वो ख़ुद call करके दे देंगे। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
 
 t-ac-sri-sai
   US    నమస్తే అండి, ఒకరి కోసం కూకట్‌పల్లిలో ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్ కావాలి. చేయగలరా అండి?
-  THEM  నమస్తే అండి, చేయగలము. ఈరోజు 3 PM తర్వాత వస్తాము.
-  US    అదే అండి, కూకట్‌పల్లిలో ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్ కావాలి. చేయగలరా అండి?
+  THEM  నమస్తే అండి, అవును చేయగలము. ఈరోజు 3 PM తర్వాత పంపిస్తాము.
+  US    ఓకే. మొత్తం ఎంత అండి?
+  THEM  మొత్తం 3000 అవుతుంది అండి. విజిట్ చార్జీలు విడిగా 300 పడుతాయి.
+  US    అయ్యో, కొంచెం ఎక్కువే అండి. గ్యాస్ రీఫిల్ ఇందులోనేనా, లేక విడిగానా? ఇంకా పైన ఏమైనా ఉంటుందా?
+  THEM  గ్యాస్ రీఫిల్ ఇందులోనే ఉంది. ఇంకేమీ ఉండదు, కానీ స్టాండ్ కావాలంటే 250 అవుతుంది.
+  US    సరే అండి. విజిట్ ఛార్జ్, గ్యాస్ రీఫిల్ కలిపి మీది మొత్తం ₹3,300 పడుతోంది. విజిట్ ఛార్జ్, గ్యాస్ రీఫిల్ కలిపి మొత్తం ₹2,500 అయితే కుదిరిపోతుంది. అవుతుందా అండి?
+  THEM  అంత తక్కువ కుదరదు అండి. 2800 కి చేయిస్తాను, చూడండి.
+  US    సరే, thank you అండి. విజిట్ ఛార్జ్, గ్యాస్ రీఫిల్ కలిపి మీది మొత్తం ₹3,100 పడుతోంది. చూడండి, ఇంకో చోట విజిట్ ఛార్జ్, గ్యాస్ రీఫిల్ కలిపి మొత్తం ₹3,000 చెప్పారు. మీరు అంతకంటే తక్కువకి ఇవ్వగలరా?
+  THEM  సరే అండి, మీ కోసం 2600 కి చేస్తాను. విజిట్ చార్జ్ 300 విడిగా ఉంటుంది.
+  US    Thank you అండి, కొంచెం తగ్గింది. అయితే విజిట్ ఛార్జ్, గ్యాస్ రీఫిల్ కలిపి మొత్తం ₹2,900, దాని పైన విడిగా ₹250, ఖాయమే కదా?
+  THEM  అవును అండి, ఖాయమే. 15 days warranty కూడా ఉంటుంది.
+  US    బాగుంది అండి, వాళ్ళకి చెప్తాను. నచ్చితే వాళ్ళే call చేస్తారు. Thank you!
 
 t-ac-frosty
   US    Hi, I'm looking for an AC repair with gas refill at home today in Kukatpally, for someone. Can you do that?
-  THEM  Yes, yes, we can do. Today itself we will send boy.
+  THEM  Yes, yes, we can do it. We will send someone today itself.
   US    Got it. And how much in total?
-  THEM  Total 4000 only. Everything included.
+  THEM  Total 4000 rupees only, sir. Everything included.
   US    Hmm, isn't that a little expensive? No other charges, right?
-  THEM  No other charges, but small 200 for transport. Total 4200.
-  US    Alright. By what time can someone come today? How long is the warranty on the work?
-  THEM  By 7 pm he will reach. Warranty is 60 days.
-  US    To be honest, another place is saying ₹3,000 in total, including the visit charge and the gas refill. Will you come down a little more?
-  THEM  3000 is too low, sir. I can do 3600 for you.
-  US    Okay, thank you. They had ₹2,500 in total in mind, including the visit charge and the gas refill. Can you do it for that?
-  THEM  No sir, itne mein nahi hota. I can do 3200 final.
-  US    Okay, I hear you. So that's ₹3,200 in total, including the visit charge and the gas refill, and ₹200 extra on top. Fixed?
-  THEM  Yes, 3200 plus 200 transport. Fixed.
-  US    Got it. Great, I'll tell them. If they like it, they'll call you themselves. Thank you!
+  THEM  No other charges, sir, but small 200 for transport only. Total 4200.
+  US    Alright. To be honest, another place is saying ₹3,300 in total, including the visit charge and the gas refill. Will you come down a little more?
+  THEM  3300 is too low, sir. I can do 3700 for you, best price.
+  US    Thank you, that's a little better. See, another place told us ₹3,000 in total, including the visit charge and the gas refill. Can you do better than that?
+  THEM  Okay, okay, for you I will do 3400. Final price, sir.
+  US    I understand, thank you. They had ₹2,500 in total in mind, including the visit charge and the gas refill. Can you do it for that?
+  THEM  No sir, itne mein nahi hota. Not possible at 2500.
+  US    Alright. Fine, keep the rate. But will you drop that extra charge?
+  THEM  Okay sir, no problem. I will remove transport charge. 3400 only.
+  US    Okay, I see. So that's ₹3,400 in total, including the visit charge and the gas refill. Shall I take that as final?
+  THEM  Yes sir, final 3400 only. Everything included.
+  US    Great, I'll tell them. If they like it, they'll call you themselves. Thank you!
 
 t-ac-balaji
   US    नमस्ते जी, एक जन के लिए कूकटपल्ली में आज ही घर पर AC रिपेयर और गैस रिफ़िल चाहिए था। हो जाएगा?
@@ -130,13 +142,13 @@ t-ac-balaji
   US    अच्छा जी। और total कितना लेंगे?
   THEM  2800 रुपये लगेंगे, और 200 visit charge अलग से।
   US    अच्छा, थोड़ा महँगा नहीं है? इसमें गैस रिफ़िल भी आ गया ना? बाकी और कोई charge तो नहीं?
-  THEM  हाँ, gas refill included है। बस 400 रुपये copper pipe का अलग से लगेगा।
+  THEM  हाँ, gas refill included है। और 400 रुपये copper pipe के लगेंगे।
   US    हाँ जी। विज़िट चार्ज और गैस रिफ़िल मिलाकर आपका कुल ₹3,000 पड़ रहा है। उनका मन विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,500 का था। इतने में कर दीजिए ना?
-  THEM  नहीं जी, बहुत कम बता रहे हैं आप। 2500 में नहीं होगा, 2400 कर देता हूँ।
-  US    Thank you जी, कुछ तो कम हुआ। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,600, और उसके ऊपर ₹400 अलग से, पक्का ना?
-  THEM  हाँ, पक्का। 2400 plus 200 visit charge और 400 pipe, total 3000 हो गया।
-  US    ठीक है। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000, और उसके ऊपर ₹400 अलग से, पक्का ना?
-  THEM  अरे भाई, आप कौन हैं? इतने सवाल क्यों पूछ रहे हैं? हाँ, total 3400 हो गया।
-  US    जी, मैं AI assistant हूँ, एक जन के लिए call कर रही हूँ, और ये call record हो रही है। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
-spent about ₹2.18
-wall 51.6s
+  THEM  नहीं जी, 2500 बहुत कम है। आप 2600 दे देना, ठीक रहेगा।
+  US    Thank you जी, कुछ तो कम हुआ। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,800, और उसके ऊपर ₹400 अलग से, पक्का ना?
+  THEM  हाँ, पक्का। total 3200 रुपये हो जाएंगे।
+  US    ठीक है। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,200, और उसके ऊपर ₹400 अलग से, पक्का ना?
+  THEM  अरे नहीं, total 3200 ही है। 2800 काम का, 200 visit और 400 pipe का।
+  US    बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!
+spent about ₹2.54
+wall 59.7s

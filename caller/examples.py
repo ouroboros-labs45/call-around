@@ -56,7 +56,7 @@ PG = Example(
     Brief(
         want="a PG room", area="Ameerpet", budget=7500, per="month", kind="thing",
         about="They are a student, moving in on 5 January.", limit=8000, who="Rahul",
-        reason={"hi-IN": "Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे।", "te-IN": "Rahul ఏడాది మొత్తం ఉంటారు, 5వ తారీఖు నుంచే వచ్చేస్తారు.", "en-IN": "Rahul will stay the full year, starting on the 5th."},
+        reason={"hi-IN": "पूरे साल के लिए चाहिए, 5 तारीख से ही।", "te-IN": "ఏడాది మొత్తానికి కావాలి, 5వ తారీఖు నుంచే.", "en-IN": "It's for the full year, starting on the 5th."},
         first_ask={"hi-IN": "कोई bed खाली है?", "te-IN": "bed ఏదైనా ఖాళీగా ఉందా?", "en-IN": "Is any bed free?"},
         must_include=[Item("food", "food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"},
                            ["खान", "भोजन", "मेस", "टिफ़िन", "భోజన", "ఫుడ్", "తిండి", "మెస్", "meal", "mess", "tiffin", "फ़ूड", "फूड"])],
@@ -64,7 +64,7 @@ PG = Example(
             Question("Deposit", "amount", {"hi-IN": "Deposit कितना है?", "te-IN": "Deposit ఎంత అండి?", "en-IN": "How much is the deposit?"},
                      {"hi-IN": "Deposit थोड़ा कम हो जाएगा?", "te-IN": "Deposit కొంచెం తగ్గిస్తారా?", "en-IN": "Can the deposit come down a bit?"}),
             Question("Electricity", "text", {"hi-IN": "बिजली का bill इसी में है?", "te-IN": "Current bill ఇందులోనేనా?", "en-IN": "Is electricity in that too?"}),
-            Question("Night timing", "text", {"hi-IN": "रात को कितने बजे तक आना होता है?", "te-IN": "రాత్రి ఎన్నింటికల్లా రావాలి?", "en-IN": "What time do they have to be back at night?"}),
+            Question("Night timing", "text", {"hi-IN": "रात को कितने बजे तक आ सकते हैं?", "te-IN": "రాత్రి ఎన్నింటికల్లా రావాలి?", "en-IN": "What time does the gate close at night?"}),
         ],
         want_in={"hi-IN": "PG room", "te-IN": "PG room", "en-IN": "a PG room"},
         area_in={"hi-IN": "अमीरपेट", "te-IN": "అమీర్‌పేట్", "en-IN": "Ameerpet"},
