@@ -566,7 +566,7 @@ class Call:
 
         self.truth = self._who_we_are(heard, words)
         # "yes, fixed, I have other calls", "7200, now let me work" and "fine, leave it" after we said so are not requests never to call
-        settled = before["move"] == "confirm" and mood == "firm" or MORE.search(words) is not None or before["move"] in HAGGLE and (numbers(words) or before["move"].startswith("walk"))
+        settled = before["move"] == "confirm" and mood == "firm" or bool(heard["price"] or heard["total"]) and bool(numbers(words)) or MORE.search(words) is not None or before["move"] in HAGGLE and (numbers(words) or before["move"].startswith("walk"))
         if heard["wants_no_calls"] and (not (price_changed or settled) or STOP.search(words)):       # "8200, and not a word more!" is bargaining
             self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
             return self._say("bye_stop", done=True)
