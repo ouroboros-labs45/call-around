@@ -105,7 +105,7 @@ def test_late_we_cannot_come_ends_the_price_too():
 def test_no_to_a_lower_price_is_not_not_available():
     c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(available="no"))
     assert hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days").move == "counter"
-    assert hear(c, "Can't do less").move == "include" and c.facts.available
+    assert hear(c, "Can't do less").move == "confirm" and c.facts.available
 
 
 # ---- bargaining only with a true, like-for-like price ----
