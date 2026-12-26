@@ -1,10 +1,10 @@
 // "Before you go": what to see, what to skip, and what to check yourself. Only what the calls stored.
 // One thing per screen: verdict → a place's file (tea, Prove it) → side by side → what a month costs. The rest is behind a tap.
-// Tea: confirmed on the call. Leaves: check this yourself. The user's own target comes from the search details, never from the page data.
+// Shown as "Confirmed on the call" (tea in the data) and "Check this yourself" (leaves in the data). The user's own target comes from the search details, never from the page data.
 import { h, api, rupees, spoken } from "./ui.js";
 import { hear } from "./talk.js";
 
-const TEA = "Tea · Confirmed on the call", LEAF = "Leaves · Check this yourself", NOBODY = "Didn’t say";
+const TEA = "Confirmed on the call", LEAF = "Check this yourself", NOBODY = "Didn’t say";
 const TICKS = [["yes", "True"], ["no", "Not true"], ["cant", "Can’t tell"]], ASKED = [["yes", "Fine"], ["no", "Not fine"], ["cant", "Can’t tell"]];
 const per = r => (r.amount_text || "").replace(/^[^\d₹]*₹?[\d,]+\s*/, "");      // "a month each": a group price never reads as one person's
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -60,7 +60,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     const checks = [...f.leaves.map(l => ({ ...l, level: LEAF })), ...f.nobody.map(x => ({ ...x, level: NOBODY, why: "" }))].slice(0, 5);
     const check = c => { const k = `${id}:${c.label}`, ticksBox = h("div", { class: "tick" }), note = h("p", { class: "small" });
       const draw = () => { const v = ticks.get(k); ticksBox.replaceChildren(...(c.level === NOBODY ? ASKED : TICKS).map(([val, t]) => h("button", { type: "button", "aria-pressed": String(v === val), onclick: () => { ticks.set(k, v === val ? null : val); draw(); } }, t)));
-        note.textContent = c.level === LEAF && v === "yes" ? "You checked. Now it’s tea." : c.level === LEAF && v === "no" ? "You checked. We were wrong about this one." : ""; };
+        note.textContent = c.level === LEAF && v === "yes" ? "You checked. Now it’s confirmed." : c.level === LEAF && v === "no" ? "You checked. We were wrong about this one." : ""; };
       draw(); return h("li", {}, h("span", { class: "lv" + (c.level === NOBODY ? " none" : "") }, c.level), h("p", { class: "q" }, cap(c.label)), c.why && h("p", { class: "small" }, c.why),
         (c.lines || []).length > 0 && h("div", { class: "heard" }, c.lines.map((at, i) => { const b = play(s, at); return b && h("span", {}, b, c.lines.length > 1 ? (i ? "Later" : "First") : "Hear it"); })), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
     return [back(),
