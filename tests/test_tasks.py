@@ -29,6 +29,7 @@ REST = dict(other_charges="none", answer_1="by 6 pm", answer_2="30 days")
 def ac(*notes, board=None, firm=0.95, place="a", lang="en-IN", **brief):
     c = Call(Fake(*notes, firm=firm), replace(AC.brief, **brief), Place(place, "A Repairs", lang), board if board is not None else Board())
     c.start()
+    c.asked["details"] = 1              # the other numbers were read back: that has its own tests, in test_languages.py
     return c
 
 
