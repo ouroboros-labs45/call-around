@@ -67,3 +67,33 @@ def test_we_do_not_ask_for_more_and_settle_in_one_breath():
     c.reacted_at = 0
     say = hear(c, "Okay, 8500")
     assert say.move == "confirm" and "bit more" not in say.text and "No, no" not in say.text
+
+
+def test_an_offer_at_the_end_of_a_clause_is_said_in_full():
+    assert "छह हज़ार" in aloud("अच्छा, ₹6,000। इतने में ठीक है ना?", "hi-IN", "month")
+    assert "छह हज़ार" in aloud("ठीक है, थोड़ा मैं बढ़ती हूँ। ₹6,000?", "hi-IN", "month")
+    assert "हज़ार" not in aloud("₹6,000 कर दो।", "hi-IN", "month")
+
+
+def test_a_written_call_waits_for_the_person_listening_and_only_for_them(tmp_path, monkeypatch):
+    import asyncio
+    import time
+
+    from caller import hunt as hunts
+    from caller.examples import PG
+    monkeypatch.setattr(hunts, "RUNS", tmp_path)
+    monkeypatch.setattr(hunts, "STILL_THERE", 0.4)
+    h = hunts.Hunt(None, PG.brief)
+
+    async def took(n):
+        began = time.monotonic()
+        await h._keep_pace("p1", n)
+        return time.monotonic() - began
+
+    async def go():
+        assert await took(0) < 0.05, "nobody is listening"
+        h.listened("p1", 0, 0.3)
+        assert 0.25 < await took(0) < 0.5
+        h.listened("p1", 1, 0.1)
+        assert 0.35 < await took(5) < 0.8, "they stopped listening, so it goes on"
+    asyncio.run(go())

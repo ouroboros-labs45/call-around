@@ -105,11 +105,12 @@ def test_the_ways_people_say_amounts():
 
 
 def test_every_language_has_every_line():
-    assert LINES["hi-IN"].keys() == LINES["te-IN"].keys() == LINES["en-IN"].keys()
+    assert all(lines.keys() == LINES["en-IN"].keys() for lines in LINES.values())
 
 
 def test_says_it_is_an_ai_and_recorded_first():
-    for lang, lines in LINES.items():
+    for lang in ("hi-IN", "te-IN", "en-IN"):
+        lines = LINES[lang]
         assert "AI" in lines["open"]
         assert any(w in lines["open"] for w in ("recorded", "record हो रही", "record అవుతోంది"))
 

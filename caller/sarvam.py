@@ -146,12 +146,12 @@ class Sarvam:
 
 
 class Listener:
-    """Live transcription for one call. Feed PCM, read events."""
+    """Live transcription for one call. Feed PCM, read events. With "auto", each finished sentence says which language it was in."""
 
     def __init__(self, client: Sarvam, lang: str, silence_ms: int = 600):
         self.client = client
         query = urllib.parse.urlencode(dict(
-            language_code=lang, model="saaras:v4", stream_type="fast", mode="codemix",
+            language_code="or-IN" if lang == "od-IN" else lang, model="saaras:v4", stream_type="fast", mode="codemix",
             silence_duration_ms=silence_ms, timestamp_granularity="word"))
         self.url = f"wss://api.sarvam.ai/speech-to-text-realtime/ws?{query}"
 

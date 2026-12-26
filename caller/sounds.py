@@ -7,10 +7,10 @@ SOUNDS = {k: v for letters, v in (("कखक़ख़", "k"), ("गघ", "g"), 
 
 
 def sounds(text: str, loose: bool = True) -> str:
-    """The consonants of a name, whichever of the three scripts it is in. Telugu letters sit in the same order as Hindi ones."""
+    """The consonants of a name, whichever script it is in. The letters of all these scripts sit in the same order as the Hindi ones."""
     text = unicodedata.normalize("NFD", text.lower())
-    if re.search(r"[\u0900-\u097f\u0c00-\u0c7f]", text):
-        letters = [SOUNDS.get(chr(ord(c) - 0x300) if "\u0c00" <= c <= "\u0c7f" else c, "") for c in text]
+    if re.search(r"[\u0900-\u0d7f]", text):
+        letters = [SOUNDS.get(chr(0x900 + ord(c) % 0x80) if "\u0980" <= c <= "\u0d7f" else c, "") for c in text]
     else:
         for a, b in (("ch", "c"), ("sh", "s"), ("ph", "p"), ("f", "p"), ("w", "v"), ("z", "j"), ("x", "ks"), ("q", "k")):
             text = text.replace(a, b)

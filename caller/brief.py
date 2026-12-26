@@ -6,10 +6,11 @@ from dataclasses import replace
 
 from .agent import Brief, Item, Question
 from .haggle import usual_for
-from .lines import CAN_YOU, HOW_MUCH, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
+from .lines import CAN_YOU, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
 from .sounds import same_name
+from .switch import SCRIPTS
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
 
@@ -97,21 +98,21 @@ def _langs(got: dict) -> dict:
     return {code: got[k].strip() for k, code in LANGS.items()}
 
 
-SCRIPT = {"hi-IN": r"[\u0900-\u097f]", "te-IN": r"[\u0c00-\u0c7f]", "en-IN": r"[A-Za-z]"}
+SCRIPT = {g: f"[{letters}]" for g, letters in SCRIPTS.items()} | {"mr-IN": f"[{SCRIPTS['hi-IN']}]", "en-IN": r"[A-Za-z]"}
 
 
 def in_script(g: str, text: str) -> bool:
-    return re.search(SCRIPT[g], text) is not None and not any(re.search(SCRIPT[o], text) for o in ("hi-IN", "te-IN") if o != g)
+    return re.search(SCRIPT[g], text) is not None and not any(re.search(SCRIPT[o], text) for o in SCRIPTS if SCRIPT[o] != SCRIPT[g])
 
 
 def right_script(say: dict) -> bool:
     """Hindi in Devanagari, Telugu in Telugu, English in neither. English words inside the first two are normal."""
-    return all(in_script(g, say[g]) for g in SCRIPT)
+    return all(in_script(g, say[g]) for g in say)
 
 
 def spoken_mix(say: dict) -> bool:
     """For a thing's name. "lining" and "PG room" are what people say in Hindi and Telugu too."""
-    return all(say.values()) and re.search(SCRIPT["en-IN"], say["en-IN"]) is not None and not any(re.search(SCRIPT[o], say[g]) for g in say for o in ("hi-IN", "te-IN") if o != g) and all(
+    return all(say.values()) and re.search(SCRIPT["en-IN"], say["en-IN"]) is not None and not any(re.search(SCRIPT[o], say[g]) for g in say for o in SCRIPTS if SCRIPT[o] != SCRIPT[g]) and all(
         re.search(SCRIPT[g], say[g]) or len(say[g].split()) <= 5 for g in say)
 
 
@@ -233,19 +234,22 @@ class WrongScript(Exception):
         self.result = result
 
 
-async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=lambda got: got):
-    """A form filled in by the model, and what `use` makes of it. Tried again if it comes back broken or cannot be used."""
+async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=lambda got: got, longest: int = 1800, part: bool = False):
+    """A form filled in by the model, and what `use` makes of it. Tried again if it comes back broken or cannot be used.
+    `part`: the last time, take it with fields missing, as empty text."""
     again = ""
     for temperature in (0, 0.3, 0.6):
-        raw = await client.chat([dict(role="system", content=prompt), dict(role="user", content=text + again)], schema=schema, temperature=temperature, max_tokens=1800)
+        raw = await client.chat([dict(role="system", content=prompt), dict(role="user", content=text + again)], schema=schema, temperature=temperature, max_tokens=longest)
         try:
+            if part and temperature == 0.6 and not raw.rstrip().endswith("}"):         # it wrote some fields, then only spaces
+                raw = json.dumps({k: "" for k in schema["required"]} | json.loads(raw.rstrip().rstrip(",") + "}"))
             got = json.loads(raw)
             if got.keys() >= set(schema["required"]):
                 return use(got)
         except WrongScript as error:
             if temperature == 0.6:                               # say what was left out rather than stop
                 return error.result
-            again = "\n\nYour last answer had a question in the wrong script. hi: Hindi, only in Devanagari letters. te: Telugu, only in Telugu letters."
+            again = "\n\nYour last answer had a line in the wrong language or letters, or with a changed number. " + ("Write every one in the language asked for, as a question where it is one." if part else "hi: Hindi, only in Devanagari letters. te: Telugu, only in Telugu letters.")
             continue
         except NeedMore as error:
             trouble = str(error)
@@ -407,6 +411,41 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
     if len(brief.questions) < len(d["questions"]) and any(x["why"] == WRONG_SCRIPT for x in left_out):
         raise WrongScript((brief, left_out))
     return brief, left_out
+
+
+IN_ANOTHER = """An assistant is on the phone with a place in India and has to go on in {language}. Say these details in simple spoken {language}, the way people talk on the phone, in {language}'s own script. Common English words such as "AC", "booking" or "PG room" may stay in English letters. Change nothing and add nothing: keep every number, count, size and day.
+- want: the text in "want" as one noun phrase, never a sentence, and without a word for "a" or "one". area: only the name of the area, spelled in {language} letters by its sound.
+- thing_1, thing_2: that thing as a noun alone.
+- question_1, question_2: that question as one short polite spoken question to the place, ending in a question mark.
+- first_question: as short as it is. reason: the same, in full. The reason leaves the person out: no name, no "they", no "I"."""
+
+
+async def in_language(client, brief: Brief, lang: str) -> Brief:
+    """The user's own words in one more language, checked like the first ones. What fails a check is said in English, which people know too."""
+    if lang in brief.want_in and all(lang in x.say for x in brief.must_include) and all(lang in q.ask for q in brief.questions):
+        return brief
+    things, asks = [i.say["en-IN"] for i in brief.must_include], [q.ask["en-IN"] for q in brief.questions]
+    ask = dict(want=brief.want_in.get("en-IN") or brief.need, area=brief.area) | {k: v for k, v in (("first_question", brief.first_ask.get("en-IN")), ("reason", brief.reason.get("en-IN"))) if v} \
+        | {f"thing_{n}": x for n, x in enumerate(things, 1)} | {f"question_{n}": x for n, x in enumerate(asks, 1)}
+    allowed = set().union(*(said(t) | numbers(t) for t in ask.values()))
+    form = _obj(**{k: _S for k in ask})
+
+    def use(got: dict) -> Brief:
+        def fits(text: str, plain: str, question=False) -> bool:
+            return bool(text.strip()) and in_script(lang, text) and unsafe(text, allowed, question) is None and numbers(plain) <= said(text) and not tells_money(text)
+        if not spoken_mix({lang: got["want"], "en-IN": ask["want"]}) or re.search(r"[.?!।]", got["want"]) or not numbers(ask["want"]) <= said(got["want"]) or not numbers(got["want"]) <= allowed:
+            raise NeedMore("not usable")
+        told = {k: got[k].strip() for k in ("first_question", "reason") if k in ask and fits(got[k], ask[k], k != "reason")}
+        done = replace(
+            brief, want_in=brief.want_in | {lang: got["want"].strip()}, area_in=brief.area_in | {lang: got["area"].strip() if in_script(lang, got["area"]) and len(got["area"]) < 60 else brief.area},
+            first_ask=brief.first_ask | ({lang: told["first_question"]} if "first_question" in told else {}), reason=brief.reason | ({lang: told["reason"]} if "reason" in told else {}),
+            must_include=[replace(i, say=i.say | {lang: re.sub("^the ", "", new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}) and not unsafe(new, allowed) else i.say["en-IN"])})
+                          for n, i in enumerate(brief.must_include, 1) for new in [got[f"thing_{n}"]]],
+            questions=[replace(q, ask=q.ask | {lang: new.strip() if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}) for n, q in enumerate(brief.questions, 1) for new in [got[f"question_{n}"]]])
+        if any(q.ask[lang] == q.ask["en-IN"] for q in done.questions) or len(told) < sum(k in ask for k in ("first_question", "reason")):
+            raise WrongScript(done)
+        return done
+    return await _form(client, IN_ANOTHER.replace("{language}", LANGUAGES[lang]), json.dumps(ask, ensure_ascii=False) + "\n\nFill in every field, down to the last: " + ", ".join(ask), form, f"The details could not be put into {LANGUAGES[lang]}.", use, 700, True)
 
 
 async def make_brief(client, request: str) -> tuple[Brief, list[dict]]:
