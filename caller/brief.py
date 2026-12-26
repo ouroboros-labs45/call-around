@@ -44,9 +44,9 @@ PROMPT = """Someone in India wants an everyday thing done and would normally pho
 - per: what the price is for. "job" is one total price for everything and is usual, also for several of the same thing. "month" for rent, tuition and subscriptions, "day" for hire by the day.
 - ask_price: false only if the request is a plain question where price does not matter, such as "is it open at 5 am?". bargain: false if they say so, or if ask_price is false. Otherwise true.
 - about: other facts from the request a place may be told, one short sentence starting with "They". It may be what the person does or how they live, but only if the request says so. Empty if it would only repeat want, when or area, which is usual. Never the budget, a phone number or an exact address, and never something to ask the place: that goes in questions.
-- must: 0 to 2 things that some places charge extra for and that this person needs: "food" in a PG, "visit charge" for a repair at home, "delivery" of a cake, "packing" for a move, "pickup" for a bike. A noun of 1 to 3 words. Never the thing itself, its size or its quality.
+- must: 0 to 2 things that some places charge extra for and that this person needs: "food" in a PG, "visit charge" for a repair at home, "delivery" of a cake, "packing" for a move, "pickup" for a bike. A part the request says is needed or probably needed belongs here too: "AC not cooling, gas refill probably" gives "gas refill" and "visit charge". A noun of 1 to 3 words. Never the thing itself, its size or its quality.
 - to_ask: everything the request tells you to ask or find out from the place, in any language ("ask about X", "X bhi pooch lena", "X adugu", "does X?"), each in 1 to 5 English words, such as "warranty" or "deposit". Empty only if it tells you nothing to ask.
-- questions: 0 to 3 short questions to the place, first one for each thing in to_ask, then others that matter. Say "you" to the place. Leave out the price, extra charges, anything in must, and whether they can do it, because those are always asked.
+- questions: 0 to 3 short questions to the place, first one for each thing in to_ask, then others that matter. Say "you" to the place. Leave out the price, extra charges, anything in must in any words ("do you give meals?" when must has "food"), and whether they can do it, because those are always asked.
 - basics: 0 to 2 facts about the customer or the job that such a place would almost surely ask back before giving a price and that the request does NOT already answer. For a PG: "What do they do?". For movers: "Which floors, and is there a lift?". For a cake: "Any message on the cake?". Read the request again: if it already says it, leave it out. Never the budget, a phone number, an exact address or anything private such as health or religion, and never something only the place knows, such as its timings, or the floor or lift of a room it lets. label is 1 to 3 words, ask is one short question to the user."""
 
 REFUSALS = {
@@ -186,8 +186,9 @@ def _heading(text: str) -> str:
 def _bargain_text(brief: Brief, budget: str) -> str:
     if not brief.bargain:
         return "It will not bargain."
-    tell = f" It may tell them your budget, {budget}." if budget else ""
-    return "It will ask for less a few times. It may mention another place's price, only if that place really said it on one of these calls." + tell
+    most = f", never past your target of {budget}" if budget else ""
+    return (f"It first offers well under their price and goes up a little when they come down{most}. It may mention another place's price, only if that place really said it on one of these calls. "
+            "If the price will not move, it asks for something extra, or leaves politely.")
 
 
 def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
@@ -415,11 +416,12 @@ async def make_brief(client, request: str) -> tuple[Brief, list[dict]]:
 
 def _telling(text: str) -> set:
     """The words that carry meaning, without plural endings."""
-    return {re.sub(r"(?<=\w{3})(?:ing|ed|es|s)$", "", w) for w in re.findall(r"[^\W_]+", text.lower()) if w not in DULL}
+    return {SAME.get(w, w) for w in (re.sub(r"(?<=\w{3})(?:ing|ed|es|s)$", "", w) for w in re.findall(r"[^\W_]+", text.lower()) if w not in DULL)}
 
 
 DULL = "is are do does did can could will would you your the a an it what which how much many i we they them there have has any for of to in at on be this that with"
 DULL = set(DULL.split())
+SAME = dict(meal="food", mess="food", tiffin="food", wifi="internet", bijli="electricity", power="electricity", bill="electricity")
 
 
 def _short(question: str) -> str:

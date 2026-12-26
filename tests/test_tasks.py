@@ -286,7 +286,7 @@ def test_the_plan_shows_the_exact_words(example):
             if ask["optional"]:
                 assert c._words(lang, f"ask:{ask['label']}", None, None) == ask["text"][lang]
                 assert unsafe(ask["text"][lang], set(), True) is None or ask["label"] == "Deposit"
-    assert "another place" in shown["bargain_text"] and "budget" in shown["bargain_text"]
+    assert "another place" in shown["bargain_text"] and "your target of" in shown["bargain_text"]
 
 
 # ---- the answer ----

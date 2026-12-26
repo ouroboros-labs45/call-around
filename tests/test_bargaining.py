@@ -309,3 +309,38 @@ def test_things_the_user_asks_about_are_not_spoken_of_as_settled():
     assert [t.label for t in usual_for(PG.brief)] == ["Water", "Cleaning"] and not usual_for(AC.brief) and sweetener(AC.brief).label == "Filter cleaning"
     assert [t.label for t in usual_for(replace(AC.brief, must_include=[], questions=[]))] == ["Visit charge"]
     assert not usual_for(replace(PG.brief, ask_price=False)) and not usual_for(replace(PG.brief, place_type="tailor", want="a kurta"))
+
+
+# ---- around the calls ----
+
+def test_a_recording_goes_with_its_search(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import server
+    monkeypatch.setattr(server, "RUNS", tmp_path)
+    (tmp_path / "round1").mkdir()
+    (tmp_path / "round1" / "p1-01-us.wav").write_bytes(b"RIFF")
+    monkeypatch.setattr(server, "open_searches", {"s": SimpleNamespace(rounds=[dict(id="round1")])})
+    assert asyncio.run(server.clip("round1", "p1-01-us.wav")).path == tmp_path / "round1" / "p1-01-us.wav"
+    server.open_searches.clear()
+    with pytest.raises(server.HTTPException):
+        asyncio.run(server.clip("round1", "p1-01-us.wav"))
+
+
+def test_practice_owners_have_names_that_fit_the_trade():
+    from caller.practice import trade_name
+    assert trade_name("Blue Door", 0, PG.brief) == "Blue Door Residency" and trade_name("Blue Door", 0, AC.brief) == "Blue Door Cooling"
+    assert trade_name("Blue Door", 0, replace(PG.brief, place_type="book binder", want="a bound thesis")) == "Blue Door book binder"
+
+
+def test_a_question_that_repeats_a_must_have_is_left_out():
+    import json
+
+    from caller.brief import draft
+    from tests.test_app import DRAFT
+
+    class Model:
+        async def chat(self, *_, **__):
+            return json.dumps(DRAFT | dict(want="a PG room", kind="thing", place_type="PG", area="Ameerpet", must=["food"], questions=["Do you provide meals?", "What time does the gate close?"], basics=[], per="month", budget=None))
+    got = asyncio.run(draft(Model(), "PG room in Ameerpet with food"))
+    assert got["must"] == ["food"] and got["questions"] == ["What time does the gate close?"]
