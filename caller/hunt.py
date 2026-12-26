@@ -11,7 +11,7 @@ from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
 from .brief import in_language
-from .haggle import OFFERS
+from .haggle import OFFERS, STYLES
 from .lines import VOICES
 from .person import PersonLine, save_wav
 from .practice import PracticePlace, PretendPlace
@@ -293,7 +293,7 @@ class Hunt:
                     call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
             call.practice = line.knows_ai            # a person's page says whether they had read it
-            self.tell("state", place.id, state="live")
+            self.tell("state", place.id, state="live", style=STYLES[call.style].name)
             say = call.start_again(self.known[place.id], self.brief.budget) if place.id in self.known else call.start()
             n = 0
             while True:

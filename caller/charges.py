@@ -6,6 +6,7 @@ to the price only if it is for the same thing: a monthly charge on a monthly ren
 import re
 from dataclasses import dataclass
 
+from .haggle import known_words
 from .lines import PRICE, together
 from .money import numbers, percents, rupees, said
 from .tongues import TONGUES
@@ -16,6 +17,7 @@ ONCE = {"hi-IN": "₹{0} एक बार", "te-IN": "₹{0} ఒకసారి"
 MORE = {"hi-IN": "एक और charge", "te-IN": "ఇంకో charge", "en-IN": "one more charge"}
 ONCE |= {g: t["once"] for g, t in TONGUES.items()}
 MORE |= {g: t["more"] for g, t in TONGUES.items()}
+BY_USE = re.compile(r"electric|\bcurrent\b|\bbijli\b|light bill|power bill|बिजली|करंट|లైట్ బిల్|కరెంట్|కరెంటు|విద్యుత్", re.I)
 EMPTY = {"charge", "charges", "fee", "fees", "extra", "cost", "costs", "other", "additional", "separate", "the", "a", "an", "of", "for", "and"}
 
 
@@ -29,11 +31,18 @@ class Charge:
     def clear(self) -> bool:
         return self.amount is not None and self.per != "unclear"
 
+    @property
+    def by_use(self) -> bool:
+        """Electricity on its own meter. Nobody can name that amount beforehand, so it leaves nothing open."""
+        return self.amount is None and BY_USE.search(self.name) is not None
+
     def rupees(self, price: int | None) -> int:
         return round((price or 0) * self.amount / 100) if self.per == "percent" else self.amount
 
     def text(self, per: str) -> str:
         """In English, for the page."""
+        if self.by_use:
+            return "electricity: separate, by use"
         if not self.clear:
             return f"{self.name}: extra charge, amount unclear" if _key(self.name) else "extra charge, amount unclear"
         if self.per == "percent":
@@ -50,6 +59,8 @@ class Charge:
 
 def _key(name: str) -> tuple:
     """The whole name, without words like "charge": "delivery charge" is "delivery", but "delivery insurance" is something else."""
+    if BY_USE.search(name):
+        return ("electricity",)
     return tuple(w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in EMPTY)
 
 
@@ -68,12 +79,14 @@ def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> 
     return found, dropped
 
 
-def merged(known: list[Charge] | None, new: list[Charge]) -> list[Charge]:
+def merged(known: list[Charge] | None, new: list[Charge], naming: bool = False) -> list[Charge]:
     """What we knew, with what they said now. Only charges with the same name are one charge.
-    An amount of 0 means they will not charge it after all."""
+    An amount of 0 means they will not charge it after all. `naming`: we had just asked about a charge without a name, so this is its name."""
     out = list(known or [])
     for c in new:
         at = next((i for i, old in enumerate(out) if _key(c.name) == _key(old.name)), None)
+        if at is None and naming:
+            at = next((i for i, old in enumerate(out) if not _key(old.name) and not old.clear), None)
         if at is None:
             out += [c] if c.amount != 0 else []
         elif c.amount == 0:
@@ -91,7 +104,7 @@ def added(charges: list[Charge] | None, per: str, price: int | None) -> int:
 
 
 def all_clear(charges: list[Charge] | None) -> bool:
-    return all(c.clear for c in charges or [])
+    return all(c.clear or c.by_use for c in charges or [])
 
 
 def as_text(charges: list[Charge] | None, per: str) -> str | None:
@@ -100,7 +113,13 @@ def as_text(charges: list[Charge] | None, per: str) -> str | None:
 
 def spoken(charges: list[Charge], lang: str, per: str, price: int | None) -> str:
     """Every charge we know of, for the read-back."""
-    return together(lang, [c.spoken(lang, per, price) for c in charges])
+    def named(c: Charge) -> str:
+        name = "electricity" if c.by_use else " ".join(w for w in c.name.split() if w.lower() not in ("extra", "separate", "additional", "other"))
+        name = known_words(name).get(lang) or name
+        if not _key(name) or len(name) > 30 or re.search(r"\d", name) or c.per == "percent" or lang == "en-IN" and not name.isascii():
+            return c.spoken(lang, per, price)
+        return f"{name.removeprefix('the ')} {c.spoken(lang, per, price)}" if c.clear else name.removeprefix("the ")
+    return together(lang, [named(c) for c in charges])
 
 
 def shown_total(charges: list[Charge] | None, per: str, price: int | None) -> str:

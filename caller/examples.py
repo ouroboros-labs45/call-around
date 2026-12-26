@@ -1,5 +1,5 @@
 """Ready-made tasks: the brief, and four pretend places with a hidden truth. The first one leads the page."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .agent import Brief, Item, Place, Question
 from .practice import PracticePlace
@@ -49,6 +49,63 @@ AC = Example(
                       "When asked whether a price is fixed, avoid committing: say let him see the AC first, then we will talk.", item_names=_AC_ITEMS),
     ])
 
+APPLIANCE = "geyser"         # what the second example is about: one of MACHINES, or "ac"
+
+
+@dataclass
+class Machine:
+    names: dict             # in each language
+    fault: str              # what the user says is wrong
+    part: Item              # the usual fix, which the price has to cover
+    budget: int
+    asks: str               # what a shop asks to understand the fault
+
+
+MACHINES = {
+    "geyser": Machine({"hi-IN": "गीज़र", "te-IN": "గీజర్", "en-IN": "geyser"}, "is not heating",
+                      Item("element", "heating element", {"hi-IN": "हीटिंग एलिमेंट", "te-IN": "హీటింగ్ ఎలిమెంట్", "en-IN": "the heating element"},
+                           ["element", "एलिमेंट", "ఎలిమెంట్", "coil", "कॉइल", "heater", "हीटर"]), 1200, "whether the geyser trips the power"),
+    "washing machine": Machine({"hi-IN": "वॉशिंग मशीन", "te-IN": "వాషింగ్ మెషీన్", "en-IN": "washing machine"}, "is not spinning",
+                               Item("belt", "drive belt", {"hi-IN": "बेल्ट", "te-IN": "బెల్ట్", "en-IN": "the drive belt"}, ["belt", "बेल्ट", "బెల్ట్"]), 1200, "whether it is a front or a top loader"),
+    "fridge": Machine({"hi-IN": "फ्रिज", "te-IN": "ఫ్రిజ్", "en-IN": "fridge"}, "is not cooling",
+                      Item("gas", "gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ["gas", "गैस", "గ్యాస్"]), 2000, "how old the fridge is"),
+    "RO purifier": Machine({"hi-IN": "RO", "te-IN": "RO", "en-IN": "RO purifier"}, "gives very little water",
+                           Item("filter", "filter change", {"hi-IN": "फ़िल्टर", "te-IN": "ఫిల్టర్", "en-IN": "the filter change"}, ["filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్", "membrane"]), 800, "when the filters were last changed"),
+}
+
+
+def repair(name: str) -> Example:
+    """A home appliance that has to be fixed today. The amounts go by what the user wants to pay."""
+    if name == "ac":
+        return AC
+    m = MACHINES[name]
+    said, part, items = m.names, m.part, {"visit": "visit charge", m.part.id: m.part.label}
+    a = "an" if name[0] in "aeiouR" else "a"
+
+    def rupees(share: float) -> int:
+        return round(m.budget * share / 50) * 50
+
+    def shop(key: str, called: str, lang: str, voice: str, what: str, asks: float, lowest: float, visit, today: str, warranty: str, manner: str, available: bool = True) -> PracticePlace:
+        return PracticePlace(Place(key, called, lang), voice, what, rupees(asks), rupees(lowest), "job", {"visit": visit, part.id: "included"},
+                             {"Coming today": today, "Warranty": warranty}, manner, available=available, item_names=items)
+    return Example(
+        name.replace(" ", "-").lower(), f"{name[0].upper()}{name[1:]} repair today",
+        f"My {name} {m.fault}. Get someone in Kukatpally to come today and fix it, {part.label} included, for up to ₹{m.budget:,}. I'm home after 4 pm. Ask about warranty.",
+        replace(AC.brief, want=f"{a} {name} repair at home today, {part.label} included", budget=m.budget, about=f"They are at home after 4 pm. The {name} {m.fault}.",
+                must_include=[AC.brief.must_include[0], part], place_type=f"{name} repair shop",
+                want_in={"hi-IN": f"आज ही घर पर {said['hi-IN']} रिपेयर", "te-IN": f"ఈరోజే ఇంటి దగ్గర {said['te-IN']} రిపేర్", "en-IN": f"{a} {name} repair at home today"}),
+        [
+            shop("blue", "Blue Door Appliances", "hi-IN", "shubh_hi_customer", f"{a} {name} repair shop, one man free today", 0.95, 0.75, 200, "by 6 pm", "30 days",
+                 "You are friendly and quick. Say the price first; mention the visit charge only if asked whether something is extra."),
+            shop("neem", "Neem Tree Home Service", "te-IN", "kavitha_te_conversation", f"{a} {name} repair shop, technician free this evening", 1.15, 0.85, "included", "by 5:30 pm", "60 days",
+                 f"You are polite and a little curious: once, ask {m.asks}."),
+            shop("station", "Station Road Electricals", "hi-IN", "aparna_hi_customer", "an electrical shop, everyone is out on jobs today", 0.75, 0.65, "included", "no, only tomorrow morning", "15 days",
+                 "You are busy and brief. If asked about today, say not today, tomorrow morning.", available=False),
+            shop("corner", "Corner House Appliances", "en-IN", "simran_en_sales", "an appliance repair company, slots free today", 1.1, 0.9, "included", "by 7 pm", "90 days",
+                 f"When asked whether a price is fixed, avoid committing: say let him see the {name} first, then we will talk."),
+        ])
+
+
 _PG_ITEMS = {"food": "food"}
 PG = Example(
     "pg", "A PG room",
@@ -87,4 +144,4 @@ PG = Example(
     ],
     "PG means paying guest: a room or a bed in a shared house, often with meals.")
 
-EXAMPLES = [PG, AC]       # the order on the page
+EXAMPLES = [PG, repair(APPLIANCE)]       # the order on the page

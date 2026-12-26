@@ -232,7 +232,7 @@ class Search:
         elif e["type"] == "state":
             card |= dict(state=e["state"], outcome=e.get("outcome"), partial="")
             if e["state"] == "live":
-                card["since"] = time.time()
+                card |= dict(since=time.time(), style=e.get("style"))
             if e["state"] == "ended":
                 self._note(key)
         self._nudged(key, card, over=card["state"] == "ended")

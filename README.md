@@ -29,7 +29,7 @@ Sarvam powers the entire conversation loop—dictation, briefing, live streaming
 
 | Step | Sarvam product / model | Code |
 |---|---|---|
-| Dictate your request by voice | `saaras:v4` (real-time streaming STT / Dictate) | `server.py` (`/ws/dictate/{lang}`), `caller/sarvam.py` |
+| Dictate your request by voice | `saaras:v4` (real-time) | `server.py` (`/ws/dictate/{lang}`), `caller/sarvam.py` |
 | Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
 | Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
 | Keep a search, its rounds and its result | none | `caller/search.py` |
@@ -63,7 +63,7 @@ cp .env.example .env                   # put your key in .env, and set LIVE=1
 
 Practice calls are written, so **Listen** has each line spoken when you ask for it, about ₹2 for 1,000 letters. Nothing is spoken, or paid for, until then.
 
-In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
+In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it). `FIRST_OFFER` sets the first offer as a percent of what a place asks, for example `45`, or `month=45,service=35` for rent and for someone who comes to do a job.
 
 Searches are kept in `data/searches/` and recordings in `runs/`, on your computer, until you delete the search. What you type, and the voice of anyone who takes a call, goes to Sarvam.
 
