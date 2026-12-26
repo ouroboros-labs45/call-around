@@ -79,12 +79,20 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v)); })))]; };
 
   // a month really costs: the price they said, plus your own travel if you type it. Empty is not counted
-  const costs = () => { const travel = store(s.id + ":travel"), picks = b.see.map(id => rows[id]), sum = picks.map(() => h("b", { class: "num" }));
-    const draw = () => picks.forEach((r, i) => { sum[i].textContent = rupees(price(r) + +(travel.get(r.place.id) || 0)) + (r.charges_clear === false ? " + extra" : ""); });
-    const cells = picks.map((r, i) => h("label", {}, h("span", {}, name(r.place.id)), h("input", { type: "number", inputmode: "numeric", min: 0, placeholder: "Travel a month", value: travel.get(r.place.id) || "", oninput: e => { travel.set(r.place.id, e.target.value); draw(); } }), sum[i]));
-    draw();
-    return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, h("span", {}, "What a month"), h("span", {}, "really costs.")), h("div", { class: "cost" }, cells),
-      h("p", { class: "small" }, "The price they said, plus the travel you type. Leave it empty and it isn’t counted. Your travel stays on this phone."))]; };
+  // a month really costs: what they said it covers, what is on top, and your own travel if you type it. Nothing guessed, empty is not counted
+  const costs = () => { const travel = store(s.id + ":travel"), picks = b.see.map(id => rows[id]), sum = picks.map(() => h("b", { class: "num huge2" }));
+    const said = (id, l) => files[id].tea.find(t => cap(t.label) === l);
+    const open_ = r => ["Electricity", "Water", "Other charges"].filter(l => !said(r.place.id, l) || /extra|meter|separate|alag/i.test(said(r.place.id, l).text));
+    const draw = () => picks.forEach((r, i) => { const t = +(travel.get(r.place.id) || 0); sum[i].textContent = rupees(price(r) + t) + (open_(r).length ? " +" : ""); });
+    const card = (r, i) => { const id = r.place.id, parts = [["Rent they agreed", rupees(price(r)) + (r.count > 1 ? " each" : "")],
+        ...["Food", "Electricity", "Water", "Other charges"].map(l => [l, said(id, l) ? cap(said(id, l).text) : "Didn’t say, ask"])];
+      return h("div", { class: "cost-card" }, h("h3", { class: "big2" }, name(id)),
+        h("ul", { class: "parts" }, parts.map(([l, v]) => h("li", { class: "line" }, h("span", {}, l), h("b", { class: /ask$/.test(v) ? "mute" : "" }, v)))),
+        h("label", { class: "line" }, h("span", {}, "Your travel a month"), h("input", { type: "number", inputmode: "numeric", min: 0, placeholder: "₹", value: travel.get(id) || "", oninput: e => { travel.set(id, e.target.value); draw(); } })),
+        sum[i], open_(r).length > 0 && h("p", { class: "small" }, "+ " + open_(r).join(", ").toLowerCase() + ", not settled on the call.")); };
+    const cards = picks.map(card); draw();
+    return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, h("span", {}, "What a month"), h("span", {}, "really costs.")), cards,
+      h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Empty isn’t counted. Your travel stays on this phone."))]; };
 
   open(home); box.scrollIntoView = () => {}; const real = Element.prototype.scrollIntoView; queueMicrotask(() => { box.scrollIntoView = real; });
   return box;
