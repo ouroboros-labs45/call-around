@@ -1,7 +1,10 @@
 """The app when it is open to everyone: who sees what, who may do how much, and what happens to it afterwards."""
 import asyncio
 import hashlib
+import os
 import re
+import subprocess
+import sys
 import threading
 import time
 
@@ -307,6 +310,57 @@ def test_off_means_off(open_app):
     server.visitors.set_enabled(False)
     assert web.post(f"/api/searches/{key}/calls", json=dict(practice=["p1"])).json()["code"] == "off"
     assert web.get(f"/api/searches/{key}").status_code == 200 and web.get("/api/status").json()["public"]["enabled"] is False
+
+
+def test_off_stops_calls_that_are_going_on(open_app, tmp_path):
+    web = visitor(open_app)
+    key = prepared(web)["id"]
+    assert web.post(f"/api/searches/{key}/calls", json=dict(practice=["p1"])).status_code == 200
+    s = server.open_searches[key]
+    assert s.busy
+    Visitors(tmp_path / "v.db").set_enabled(False)          # as `python -m caller.visitors off` does, from another process
+    for _ in range(100):
+        if not s.busy:
+            break
+        time.sleep(0.05)
+    assert not s.busy
+    time.sleep(0.1)
+    with server.visitors.lock:
+        assert server.visitors._one("select count(*) from runs where spent is null") == 0
+
+
+def test_the_switch_from_a_terminal(tmp_path):
+    def run(*words):
+        env = {k: v for k, v in os.environ.items() if k != "PUBLIC_HOST"} | dict(STATE_DIR=str(tmp_path), DAILY_RUPEES="30")
+        return subprocess.run([sys.executable, "-m", "caller.visitors", *words], env=env, capture_output=True, text=True)
+    assert run("status").stdout == "Calls are on. Today: ₹0.00 of ₹30.\n" and (tmp_path / "visitors.db").exists()
+    assert run("off").stdout.startswith("Calls are off.") and run("status").stdout.startswith("Calls are off.")
+    assert run("on").stdout.startswith("Calls are on.") and run().returncode and run("of").returncode
+
+
+@pytest.mark.parametrize("trusted, headers, address", [
+    ("", {"x-forwarded-for": "6.6.6.6", "cf-connecting-ip": "6.6.6.6"}, "testclient"),
+    ("cf-connecting-ip", {"cf-connecting-ip": "1.1.1.1", "x-forwarded-for": "6.6.6.6"}, "1.1.1.1"),
+    ("X-Forwarded-For", {"x-forwarded-for": "6.6.6.6, 1.1.1.1"}, "1.1.1.1"),
+    ("cf-connecting-ip", {"x-forwarded-for": "6.6.6.6"}, "testclient"),
+])
+def test_an_address_in_a_header_counts_only_when_we_trust_that_header(open_app, monkeypatch, trusted, headers, address):
+    monkeypatch.setenv("IP_HEADER", trusted)
+    web = visitor(open_app)
+    seen = []
+    known = server.visitors.network
+    monkeypatch.setattr(server.visitors, "network", lambda a: seen.append(a.strip()) or known(a))
+    web.headers.pop("x-forwarded-for")
+    web.get("/api/status", headers=headers)
+    assert seen == [address]
+
+
+def test_answers_are_marked_for_https_and_long_bodies_refused(open_app):
+    web = visitor(open_app)
+    r = web.get("/api/status")
+    assert r.headers["strict-transport-security"] and r.headers["x-content-type-options"] == "nosniff" and r.headers["cache-control"] == "no-store"
+    assert web.post("/api/searches", content=b"x" * 100_001, headers={"content-type": "application/json"}).status_code == 413
+    assert web.get("/healthz").json() == dict(ok=True)
 
 
 def test_a_call_link_still_needs_no_session(open_app):

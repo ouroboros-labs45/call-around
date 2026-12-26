@@ -1,6 +1,6 @@
 """Who may do what when the app is open to everyone: private sessions, daily limits, the human check, deletion, the off switch.
 
-    python -m caller.visitors on|off|today
+    python -m caller.visitors on|off|status
 
 Kept in one small database next to the searches. A visitor is a random cookie, stored only as a hash, and so is the network they come from.
 Money is held before anything starts and settled with what was really spent, so several visitors together cannot pass the daily limit."""
@@ -194,9 +194,9 @@ def opened() -> Visitors:
 
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) == 2 else ""
-    if what not in ("on", "off", "today"):
-        raise SystemExit("python -m caller.visitors on|off|today")
+    if what not in ("on", "off", "status", "today"):
+        raise SystemExit("python -m caller.visitors on|off|status")
     here = opened()
-    if what != "today":
+    if what in ("on", "off"):
         here.set_enabled(what == "on")
     print(f"Calls are {'on' if here.enabled() else 'off'}. Today: ₹{here.spent_today():.2f} of ₹{here.daily_rupees:.0f}.")
