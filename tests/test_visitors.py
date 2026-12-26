@@ -92,7 +92,7 @@ def test_three_searches_and_one_link_a_day_until_midnight_in_india(tmp_path):
 
 
 def test_the_daily_money_is_held_first_and_settled_after(tmp_path):
-    v, _ = crowd(tmp_path, daily_rupees=10)
+    v, _ = crowd(tmp_path, daily_rupees=10, network_rupees=10)
     a, b, c = (person(v, x) for x in "abc")
     assert v.start(a, "1", "n", searches=1, rupees=4) is None and v.start(b, "2", "n", searches=1, rupees=4) is None
     assert v.start(c, "3", "n", searches=1, rupees=4) == "budget"
@@ -102,7 +102,7 @@ def test_the_daily_money_is_held_first_and_settled_after(tmp_path):
 
 
 def test_many_at_the_same_moment_cannot_pass_the_limit(tmp_path):
-    v, _ = crowd(tmp_path, daily_rupees=20, running_max=100)
+    v, _ = crowd(tmp_path, daily_rupees=20, network_rupees=20, running_max=100)
     people, got = [person(v, x) for x in "abcdefghijklmnop"], []
     threads = [threading.Thread(target=lambda p=p, n=n: got.append(v.start(p, f"r{n}", "n", searches=1, rupees=4))) for n, p in enumerate(people)]
     [t.start() for t in threads], [t.join() for t in threads]
@@ -132,6 +132,19 @@ def test_a_new_cookie_does_not_help_past_the_network_limit(tmp_path):
     for n, x in enumerate("ab"):
         assert v.start(person(v, x), f"{n}", "home", searches=1, rupees=1) is None
     assert v.start(person(v, "c"), "9", "home", searches=1, rupees=1) == "network" and v.start(person(v, "c"), "10", "other", searches=1, rupees=1) is None
+
+
+def test_new_cookies_from_one_network_cannot_use_up_the_day(tmp_path):
+    v, _ = crowd(tmp_path, daily_rupees=30)
+    got = []
+    for n, x in enumerate("abcdefgh"):
+        for k in range(20):
+            got.append(v.start(person(v, x), f"{n}-{k}", "home", prepares=1, rupees=.7))
+            v.finished(f"{n}-{k}", .5)
+    assert "network" in got and 14 < v.spent_today() <= 15
+    assert v.start(person(v, "z"), "x", "home", searches=1, rupees=4) == "network" and v.start(person(v, "y"), "y", "other", searches=1, rupees=4) is None
+    v.forget(person(v, "a"))
+    assert v.start(person(v, "a"), "w", "home", prepares=1, rupees=.7) == "network", "deleting does not give the network a new share"
 
 
 def test_after_a_restart_what_was_held_counts_as_spent(tmp_path):
@@ -302,6 +315,23 @@ def test_delete_everything_now(open_app, tmp_path):
     r = web.delete("/api/me")
     assert r.status_code == 200 and "Max-Age=0" in r.headers["set-cookie"]
     assert not (tmp_path / "searches" / key).exists() and key not in server.open_searches
+
+
+@pytest.mark.parametrize("step", ["create", "details"])
+def test_what_was_still_being_worked_out_is_not_kept_after_deleting(open_app, tmp_path, monkeypatch, step):
+    web = visitor(open_app)
+    s = web.post("/api/searches", json=dict(request=ASKED)).json() if step == "details" else None
+    name = "draft" if step == "create" else "finish"
+    real, seen = getattr(server, name), []
+
+    async def slow(*a, **k):
+        got = await real(*a, **k)
+        seen.append((await server.forget()).status_code)          # the same visitor, in another request
+        return got
+    monkeypatch.setattr(server, name, slow)
+    r = web.post("/api/searches", json=dict(request=ASKED)) if step == "create" else web.put(f"/api/searches/{s['id']}/details", json=s["details"])
+    assert seen == [200] and r.status_code == (409 if step == "create" else 404)
+    assert not server.open_searches and not list((tmp_path / "searches").glob("*")) and server.visitors._one("select count(*) from owned") == 0
 
 
 def test_off_means_off(open_app):

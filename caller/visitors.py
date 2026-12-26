@@ -28,8 +28,9 @@ create index if not exists runs_day on runs (day);
 
 class Visitors:
     def __init__(self, path, daily_rupees: float = 30, visitor_rupees: float = 12, searches_per_day: int = 3, links_per_day: int = 1, prepares_per_day: int = 20,
-                 network_searches_per_day: int = 30, running_max: int = 4, keep_hours: float = 24, now=time.time):
+                 network_searches_per_day: int = 30, network_rupees: float | None = None, running_max: int = 4, keep_hours: float = 24, now=time.time):
         self.daily_rupees, self.visitor_rupees, self.searches_per_day, self.links_per_day, self.prepares_per_day = daily_rupees, visitor_rupees, searches_per_day, links_per_day, prepares_per_day
+        self.network_rupees = daily_rupees / 2 if network_rupees is None else network_rupees          # a new cookie must not be a way to use up everyone's day
         self.network_searches_per_day, self.running_max, self.keep, self.now = network_searches_per_day, running_max, keep_hours * 3600, now
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -102,6 +103,10 @@ class Visitors:
         with self.lock:
             return [r[0] for r in self.db.execute("select search from owned where visitor=?", (visitor,))]
 
+    def still(self, visitor: str, run: str) -> bool:
+        """They have not asked us to forget them since this run began."""
+        return self._one("select 1 from runs where id=? and visitor=?", run, visitor) is not None
+
     def drop(self, search: str) -> None:
         self._do("delete from owned where search=?", search)
 
@@ -152,6 +157,8 @@ class Visitors:
                 return "busy"
         if used["rupees"] + rupees > self.visitor_rupees:
             return "share"
+        if (self._one("select sum(coalesce(spent, held)) from runs where day=? and network=?", self.day, network) or 0) + rupees > self.network_rupees:
+            return "network"
         if self.spent_today() + rupees > self.daily_rupees:
             return "budget"
         return None

@@ -115,7 +115,7 @@ SORRY = {
     "daily_searches": "That was your last search for today. You can start again after midnight, or watch the recorded example.",
     "daily_links": "One call link a day is the limit here. You can make another after midnight.",
     "daily_prepares": "That's all the changes you can make today. You can start again after midnight.",
-    "network": "Too many searches came from your network today. You can start again after midnight.",
+    "network": "Your network has used its share for today. You can start again after midnight, or watch the recorded example.",
     "busy": "Other calls are running right now. Try again in a minute.",
     "share": "You have used your share for today. You can start again after midnight, or watch the recorded example.",
     "budget": "Today's calls are used up for everyone. You can start again after midnight, or watch the recorded example.",
@@ -376,7 +376,10 @@ async def history():
 async def create(body: Ask):
     s = Search(body.request, await asking(draft(sarvam(), body.request)))
     if visitors:
-        visitors.add(visit.get().visitor, s.id)
+        now = visit.get()
+        if not visitors.still(now.visitor, now.run[0]):
+            raise HTTPException(409, "You deleted everything while this was being read, so it was not kept.")
+        visitors.add(now.visitor, s.id)
     open_searches[s.id] = s
     s.save()
     return shown(s)
@@ -684,7 +687,7 @@ async def main() -> None:
     if PUBLIC:
         print(f"Call Around is running for https://{PUBLIC}" + ("" if live() else "  (calls are off: LIVE=1 and SARVAM_API_KEY are needed)"), flush=True)
         if not setting("IP_HEADER"):
-            print("IP_HEADER is not set: behind a proxy, all visitors count as one network and share its daily searches.", flush=True)
+            print("IP_HEADER is not set: behind a proxy, all visitors count as one network, which can use half of the daily limit.", flush=True)
         return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=MAX_BODY, proxy_headers=False)).serve()
     servers = [uvicorn.Server(uvicorn.Config(a, host=host, port=p, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10)) for a, p in ((app, port), (door, call_port))]
     print(f"Call Around is running at http://localhost:{port}" + ("" if live() else "  (calls are off: add SARVAM_API_KEY and set LIVE=1)"), flush=True)
