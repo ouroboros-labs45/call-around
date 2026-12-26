@@ -42,6 +42,22 @@ WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"} | _
 FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
 DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"} | _more("delivery"), ("deliver", "डिलीवरी", "డెలివరీ"))
 
+# What belongs to one of these: "lunch we don't give" is about the food, and "AC is separate" about the electricity
+BELONGS = {
+    "Food": r"lunch|dinner|breakfast|supper|meals?|tiffin|snacks?|mess|(?:non-?)?veg|\btea\b|coffee|लंच|डिनर|ब्रेकफास्ट|ब्रेकफ़ास्ट|नाश्त|टिफिन|टिफ़िन|भोजन|मेस|चाय|खाने|दोपहर का|रात का|లంచ్|డిన్నర్|బ్రేక్|టిఫిన్|అల్పాహారం|మీల్స్|మెస్|అన్నం|టీ(?!\w)|మధ్యాహ్నం|రాత్రి భోజ",
+    "Electricity": r"\bac\b|\bacs\b|geysers?|heaters?|\blights?\b|power|inverter|\bfans?\b|एसी|गीज़र|गीजर|हीटर|लाइट|ఏసీ|గీజర్|హీటర్|లైట్",
+    "Water": r"\bro\b|tanker|\bborewell\b|hot water|drinking|गरम पानी|टैंकर|వేడి నీ|ట్యాంకర్|తాగే",
+    "Cleaning": r"housekeeping|sweeping|mopping|\bmaid\b|bathrooms?|washrooms?|toilets?|झाड़ू|पोछा|बाथरूम|టాయిలెట్|బాత్రూమ్|ఊడ్చ",
+}
+BELONGS = {k: re.compile(v if k != "Food" else rf"\b(?:lunch|dinner|breakfast)\b|{v}", re.I) for k, v in BELONGS.items()}
+
+
+def part_of(thing, words: str) -> bool:
+    """Do they speak of a part of it: lunch, when we asked about food?"""
+    names = f"{thing.label} {thing.say.get('en-IN', '')}".lower()
+    return any(x.search(words) for k, x in BELONGS.items() if k.lower() in names or k == "Food" and re.search(r"\bmeals?\b|\bmess\b|lunch|dinner|breakfast|tiffin", names))
+
+
 FOOD = Thing("Food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"}, ())
 GAS = Thing("Gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ())
 KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI, DELIVERY, FOOD, GAS)}

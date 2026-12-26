@@ -66,3 +66,33 @@ def test_the_rest_also_settles_the_things_the_user_named():
     assert c._open_line()["move"] == "covers"
     hear(c, "Visit charge is extra, 300. The rest is included.")
     assert (c.facts.covers["gas"].state, c.facts.covers["visit"].cost) == ("included", 300)
+
+
+LEFT_OUT = [("en-IN", "Lunch we don't give. The rest is included."), ("en-IN", "Dinner is separate. Everything else is included."), ("en-IN", "Breakfast only. The rest is included."), ("en-IN", "No lunch, all others included."), ("en-IN", "Non-veg is extra, the rest is included."),
+            ("en-IN", "Everything is included except lunch."), ("en-IN", "All included, but lunch we don't give."), ("en-IN", "The rest is included, only dinner is extra."), ("en-IN", "Lunch you have outside. The rest is included."),
+            ("hi-IN", "डिनर का अलग से है। बाकी सब शामिल है।"), ("hi-IN", "दोपहर का नहीं देते। बाकी सब शामिल है।"), ("hi-IN", "नाश्ता नहीं मिलता, बाकी सब इसी में है।"),
+            ("te-IN", "డిన్నర్ వేరే. మిగతావి అన్నీ కలిపే."), ("te-IN", "లంచ్ ఇవ్వము. మిగతావి అన్నీ కలిపే."), ("te-IN", "టిఫిన్ బయట తినాలి. మిగతావి అన్నీ కలిపే.")]
+
+
+@pytest.mark.parametrize("noted", [{}, dict(item_1="included")])
+@pytest.mark.parametrize("lang, words", LEFT_OUT)
+def test_a_meal_left_out_is_no_yes_to_the_food(lang, words, noted):
+    c = pg(dict(available="yes", price=7400, english="7400"), noted, {}, ready=False, lang=lang, questions=[])
+    assert hear(c, "7400").move == "covers"
+    say = hear(c, words)
+    assert c.facts.covers["food"].state is None and say.move == "item:food" and c.total is None
+
+
+@pytest.mark.parametrize("words, open_", [("AC is separate. The rest is included.", "Electricity"), ("Hot water is extra. The rest is included.", "Water"), ("Bathroom cleaning you do yourself. The rest is included.", "Cleaning")])
+def test_a_part_of_the_usual_things_left_out_is_no_yes_to_them(words, open_):
+    c = pg(dict(available="yes", price=7400), ready=False, questions=[])
+    hear(c, "7400"), hear(c, words)
+    assert c.facts.covers["food"].state == "included"
+    assert c.facts.usual[open_] is None and {v for k, v in c.facts.usual.items() if k != open_} == {"included"}
+
+
+@pytest.mark.parametrize("words", ["Yes, lunch and dinner both, all included.", "All meals included. The rest is included too.", "Food is included, breakfast and dinner. The rest is included.", "Laundry is extra. The rest is included.", "Yes, all included."])
+def test_meals_that_are_in_it_stay_in_it(words):
+    c = pg(dict(available="yes", price=7400), dict(item_1="included"), ready=False, questions=[])
+    hear(c, "7400"), hear(c, words)
+    assert c.facts.covers["food"].state == "included" and set(c.facts.usual.values()) == {"included"}
