@@ -10,3 +10,4 @@ eval/judge_log.jsonl
 data/
 eval/sealed/test_ac.json
 eval/tough/last_run.json
+out/
