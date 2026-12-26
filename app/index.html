@@ -2,21 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#d3005e">
 <title>Call Around</title>
 <link rel="icon" href="app/icon.svg">
-<link rel="preload" href="app/fonts/hind-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="app/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app/style.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="bar"><div class="wrap">
-  <a class="brand" href="#/">Call Around</a>
-  <nav aria-label="Main"><a href="#/" data-nav="home">New search</a><a href="#/history" data-nav="history">History</a></nav>
-</div></header>
-<main id="main" class="wrap" tabindex="-1"></main>
-<dialog id="ask"></dialog>
+<a class="skip" href="#sheet" id="skip">Skip to content</a>
+<div id="app" data-phase="home">
+  <div id="stage">
+    <header class="bar">
+      <a class="brand" href="#/" aria-label="Call Around, start again">call ar<span class="o"></span>und</a>
+      <div id="tools"></div>
+    </header>
+    <section id="say"></section>
+    <div id="board" role="group" aria-label="Calls"></div>
+  </div>
+  <main id="sheet" tabindex="-1"></main>
+</div>
+<p id="news" class="unseen" role="status" aria-live="polite"></p>
 <p id="toast" role="status" aria-live="polite"></p>
 <noscript>This app needs JavaScript.</noscript>
 <script type="module" src="app/app.js"></script>

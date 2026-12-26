@@ -22,6 +22,8 @@ from caller import places
 from caller import search as searches
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
+from caller.lines import LANGUAGES, VOICES
+from caller.person import save_wav
 from caller.practice import OWNERS, invent_places
 from caller.sarvam import OverBudget, Sarvam, setting
 from caller.search import Search, links
@@ -189,7 +191,8 @@ class Text(BaseModel):
 async def status():
     client = app.state.sarvam
     return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
-                share=bool(setting("SHARE_URL")))
+                share=bool(setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, nudge=hasattr(Search, "nudge"),
+                owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
 
 
 @app.get("/api/searches")
@@ -305,6 +308,57 @@ async def again(search_id: str, body: Again):
 async def stop(search_id: str, body: Which):
     find(search_id).stop(body.place)
     return dict(ok=True)
+
+
+class Nudge(BaseModel):
+    text: str = Field(min_length=2, max_length=160)
+    place: str | None = None                # None: every call that is still going
+
+
+@app.post("/api/searches/{search_id}/nudge")
+async def nudge(search_id: str, body: Nudge):
+    """Tell the caller something during a call. `Search.nudge(place, text)` checks the words, says when they can't be used
+    (NeedMore), and keeps each one on its call as nudges: [{id, text, state: waiting | asked | answered | left_out, why}]."""
+    s = find(search_id)
+    if not hasattr(s, "nudge"):
+        raise HTTPException(501, "You can't tell the caller anything during a call yet.")
+    if not s.busy:
+        raise HTTPException(409, "That call is over.")
+    if about_medicine(body.text):
+        raise HTTPException(422, "It doesn't phone about medicines.")
+    try:
+        got = s.nudge(body.place, body.text.strip())
+        await got if asyncio.iscoroutine(got) else got
+    except NeedMore as error:
+        raise HTTPException(422, str(error))
+    return dict(ok=True)
+
+
+speaking: dict[str, asyncio.Lock] = {}
+
+
+@app.post("/api/searches/{search_id}/speech/{number}/{place}/{n}")
+async def speech(search_id: str, number: int, place: str, n: int):
+    """One line of a written practice call, spoken. Made only when someone listens, and kept, so it is paid for once."""
+    s, client = find(search_id), sarvam()
+    if not 0 <= number < len(s.rounds) or not (call := s.rounds[number]["calls"].get(place)) or not (line := next((x for x in call["lines"] if x["n"] == n), None)):
+        raise HTTPException(404, "That line is not there.")
+    if line.get("clip"):
+        return dict(clip=line["clip"])
+    owner = next((p for p in s.practice if p.place.id == place), None)
+    if not owner:                                # a real person's words are only ever played from the recording
+        raise HTTPException(404, "There is no recording of that line.")
+    folder = RUNS / s.rounds[number]["id"]
+    name = f"{place}-{n:03d}-said.wav"
+    async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
+        if not (folder / name).exists():
+            pcm = await asking(client.speak_all(line["text"], call["lang"], VOICES[call["lang"]] if line["who"] == "us" else owner.voice))
+            if s.deleted:
+                raise HTTPException(404, "That search is not on this computer any more.")
+            folder.mkdir(parents=True, exist_ok=True)
+            save_wav(folder / name, pcm)
+    speaking.pop(f"{folder}/{name}", None)
+    return dict(clip=f"/clips/{folder.name}/{name}")
 
 
 def shown(s: Search) -> dict:

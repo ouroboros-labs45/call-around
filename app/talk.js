@@ -1,0 +1,95 @@
+// The conversation of the call being watched, as it is spoken: the newest line is large, the ones before it step back.
+import { h, icon, toast, panel, busy } from "./ui.js";
+import { play } from "./sound.js";
+
+export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "Practice"));
+
+const ENDED = { "price agreed": "Agreed on a price", "price not fixed": "Gave a price, promised nothing", "not available": "Can’t do it", "answered": "Answered", "did not want to talk to an AI": "Won’t talk to an AI", "asked us to stop": "Asked not to be called",
+  "would not give a price": "Gave no price", "would not say what it covers": "Wouldn’t say what the price covers", "would not say": "Wouldn’t say", "could not hear them": "Couldn’t hear them", "you stopped this call": "You stopped this call", "the call broke": "The call broke off", "in progress": "Ran out of time" };
+const STATE = { waiting: "Waiting for them to open the link", ringing: "Ringing", live: "On the call" };
+export const wire = {
+  ended: text => ENDED[text] || text && text[0].toUpperCase() + text.slice(1) || "Ended",
+  state: c => c.state === "ended" ? wire.ended(c.outcome) : STATE[c.state],
+};
+const LANG = { Hindi: "hi", Telugu: "te" };
+
+/** One line. `fresh`: its words arrive one after the other, as if spoken. */
+function said(l, name, code, fresh) {
+  const words = l.text.split(/(\s+)/), pace = Math.min(90, 1500 / words.length);
+  return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") },
+    h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${l.rival.name}`), l.nudge && h("span", { class: "used" }, "You asked for this")),
+    h("p", { class: "words", lang: code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
+    l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en", lang: "en" }, l.en));
+}
+
+let parts, last = "", stick = true;
+export const talk = {
+  shell() {
+    last = ""; stick = true;
+    parts = { head: h("div", { class: "head" }), list: h("ol", { class: "lines", tabindex: 0, "aria-label": "What is being said" }), foot: h("div", { class: "foot" }), link: h("div", {}) };
+    parts.list.onscroll = () => { stick = parts.list.scrollHeight - parts.list.scrollTop - parts.list.clientHeight < 50; };
+    return [parts.head, parts.link, parts.list, parts.foot];
+  },
+  open(on) { talk.on = on; talk.everyone = false; talk.foot = ""; },
+  turn() { stick = true; },
+
+  draw(c, { heard, listening, behind, pinned, name, minutes, canNudge }) {
+    if (!parts) return;
+    const live = c.state === "live";
+    parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name, " ", tag(c.kind)), h("p", { class: "mute small" }, `${c.language.replace("Indian ", "")} · ${wire.state(c)}`)),
+      ...[live && (c.kind === "practice" || listening) && h("button", { type: "button", class: "listen", "aria-pressed": String(!!listening), onclick: talk.on.onListen }, icon(listening ? "mute" : "sound"), listening ? "Mute" : "Listen"),
+        c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));
+
+    const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = upto.map(l => ({ ...l }));
+    if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial" });
+    const key = `${c.id}/${rows.at(-1)?.n}`, fresh = key !== last && last.startsWith(c.id + "/") && rows.at(-1)?.n !== "partial" && !last.endsWith("/partial");
+    const same = key === last && parts.shown === rows.map(l => l.text.length + (l.en || "").length).join();
+    parts.shown = rows.map(l => l.text.length + (l.en || "").length).join();
+    if (!same) {
+      const still = key === last;                // only the English arrived: do not say the words again
+      if (still && parts.list.lastChild?.classList.contains("fresh") && rows.at(-1).en && !parts.list.lastChild.querySelector(".en")) parts.list.lastChild.append(...said(rows.at(-1), name, LANG[c.language]).querySelectorAll(".en"));
+      else parts.list.replaceChildren(...(rows.length ? rows.map((l, i) => said(l, name, LANG[c.language], fresh && i === rows.length - 1)) : [h("li", { class: "quietly" }, c.state === "ended" ? "Nothing was said." : c.state === "waiting" ? "" : "Ringing…")]));
+      if (stick) parts.list.scrollTop = parts.list.scrollHeight;
+    }
+    last = key;
+
+    const link = c.link && c.state === "waiting" ? c.link : "";
+    if (parts.link.dataset.link !== link) { parts.link.dataset.link = link; parts.link.replaceChildren(...(link ? [invite(c, name, minutes)] : [])); }
+
+    // the box is only built again when it has to be, so that typing is never lost
+    const foot = `${canNudge && live}|${pinned}|${listening ? behind : ""}`;
+    const notes = (c.nudges || []).map(n => h("li", { class: n.state }, h("span", {}, n.text), h("small", {}, { waiting: "Waiting for a good moment", asked: "Asking now", answered: "Asked", left_out: n.why || "Could not be asked" }[n.state])));
+    if (talk.foot !== foot) {
+      talk.foot = foot;
+      const typed = parts.foot.querySelector("input")?.value || "", had = parts.foot.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+      const box = h("input", { type: "text", maxLength: 160, value: typed, placeholder: "Tell your caller, “ask about parking”", "aria-label": "Tell your caller something", enterKeyHint: "send" }), send = h("button", { class: "round main", "aria-label": "Send" }, icon("up"));
+      const all = h("button", { type: "button", class: "chip", "aria-pressed": String(talk.everyone), onclick: () => { talk.everyone = !talk.everyone; all.setAttribute("aria-pressed", String(talk.everyone)); } }, "On every call");
+      parts.foot.replaceChildren(...[
+        (pinned || listening && behind > 1) && h("div", { class: "row" }, pinned && h("button", { type: "button", class: "chip", onclick: () => talk.on.onFollow() }, "Follow all calls"), listening && behind > 1 && h("button", { type: "button", class: "chip", onclick: () => talk.on.onSkip?.() }, `${behind} lines behind, skip`)),
+        h("ul", { class: "notes" }),
+        canNudge && live && h("form", { class: "tell", onsubmit: async e => { e.preventDefault(); const v = box.value.trim(); if (v.length < 2) return box.focus(); send.disabled = true; try { await talk.on.onNudge(v, talk.everyone); box.value = ""; } catch (x) { toast(x.message); } send.disabled = false; box.focus(); } }, box, all, send),
+      ].filter(Boolean));
+      if (had) parts.foot.querySelector("input")?.focus();
+    }
+    parts.foot.querySelector(".notes").replaceChildren(...notes);
+  },
+};
+
+function invite(c, name, minutes) {
+  const copied = h("button", { type: "button", class: "main", onclick: async () => { try { await navigator.clipboard.writeText(c.link); copied.textContent = "Copied"; setTimeout(() => copied.textContent = "Copy the link", 2000); } catch { box.select(); toast("Couldn’t copy. Select the link and copy it."); } } }, "Copy the link");
+  const box = h("input", { type: "text", readOnly: true, value: c.link, "aria-label": "Call link", onfocus: e => e.target.select() });
+  return h("div", { class: "invite" }, h("p", {}, `Send this to ${name}. It works once, for ${minutes[0]} minutes.`), box, h("div", { class: "row" }, copied, navigator.share && h("button", { type: "button", class: "quiet", onclick: () => navigator.share({ title: "Call Around", text: "Please take this call for me:", url: c.link }).catch(() => {}) }, icon("share"), "Share")),
+    h("p", { class: "small mute" }, "Before joining they read that the caller is an AI and that the call is recorded."));
+}
+
+/** A finished call, to read or to hear. */
+export function readCall(search, number, call, name) {
+  panel(name, () => h("div", { class: "stack" }, h("p", { class: "mute" }, tag(call.kind), ` ${call.language.replace("Indian ", "")} · ${wire.state(call)}`),
+    h("ol", { class: "lines all" }, call.lines.map(l => { const row = said(l, name, LANG[call.language]); if (l.clip) row.append(hear(async () => l.clip)); return row; })), !call.lines.length && h("p", { class: "mute" }, "Nothing was said.")));
+}
+
+export function hear(get, label = "Play") {
+  const b = h("button", { type: "button", class: "hear" }), idle = () => { b.replaceChildren(icon("play"), label); b.onclick = start; };
+  const start = () => { b.replaceChildren(icon("stop"), "Stop"); let on = true; const done = () => { on = false; idle(); }; play(get, done); b.onclick = () => import("./sound.js").then(m => m.hush()); };
+  idle(); return b;
+}
