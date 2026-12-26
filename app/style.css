@@ -212,3 +212,8 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .game-say { position:sticky; bottom:0; background:var(--paper); padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper); z-index:2 } .game-lines { padding-bottom:8px; scroll-margin-bottom:96px } .game-lines li { scroll-margin-bottom:96px }
 .game-dock { position:sticky; bottom:0; z-index:2; background:var(--paper); display:grid; gap:8px; padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper) }
 .game-dock .game-say { position:static; padding:0; box-shadow:none } .game-dock .chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none } .game-dock .chip { flex:none }
+
+.game-caught { background: var(--sun, #ffd23f); color: #1c0a14; padding: 14px 16px; margin: 0 0 14px; }
+.game-caught p { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+.game-caught p + p { margin-top: 8px; }
+.game-parts { margin: 4px 0 0; font-size: 1rem; opacity: .85; }
