@@ -1,0 +1,33 @@
+[Unit]
+Description=Call Around
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=callaround
+WorkingDirectory=/opt/call-around
+EnvironmentFile=/etc/call-around/env
+Environment=PUBLIC_HOST=HOST_NAME STATE_DIR=/var/lib/call-around PORT=8000 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/call-around/.venv/bin/python server.py
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+MemoryMax=600M
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/call-around
+
+[Install]
+WantedBy=multi-user.target
