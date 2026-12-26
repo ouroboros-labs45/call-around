@@ -8,6 +8,7 @@ import re
 from .agent import Brief
 
 TESTS = [   # (words in the detail, the check on the visit): fixed, nothing written by a model
+    (r"visit time|come and see|appointment", "Message before you leave to say you are coming."),
     (r"food|meal|tiffin|veg", "Ask to see the menu, and ask someone who lives there what is extra."),
     (r"deposit|advance|refund", "Ask someone who lives there how much of the deposit came back."),
     (r"electric|meter|power|current", "Ask to see the meter and last month's bill."),
@@ -20,6 +21,7 @@ TESTS = [   # (words in the detail, the check on the visit): fixed, nothing writ
     (r"warranty|guarantee", "Get it written on the bill, and keep the old part."),
     (r"price|rent|charge|extra|total", "Ask for the price in writing before you pay anything."),
 ]
+QUESTION = re.compile(r"\?\s*$|^\s*(when|what|how|where|which|who|why)\b", re.I)
 DEFAULT_TEST = "Ask again on the visit and get it in writing."
 
 
@@ -50,7 +52,12 @@ def place(brief: Brief, row: dict, rows: list[dict]) -> dict:
         leaves.append(dict(rule=rule, label=label, why=why, test=test_for(label), lines=at))
 
     # tea: every detail they answered, with the line it was said in
+    for item in brief.must_include:                                      # what you said you need, and they said is in the price
+        if item.id in (row.get("covers") or ()):
+            tea.append(dict(label=item.label, text="Included", line=_where(row, f"item:{item.id}")))
     for label, text in (row.get("answers") or {}).items():
+        if QUESTION.search(text or ""):
+            continue                                                     # they asked back instead of answering: nobody said
         tea.append(dict(label=label, text=text, line=_where(row, f"answer:{label}")))
     for u in row.get("usual") or ():
         if u["state"]:
@@ -85,7 +92,7 @@ def place(brief: Brief, row: dict, rows: list[dict]) -> dict:
     # nobody said: asked for, never answered. Never called a dodge
     answered = {t["label"].lower() for t in tea} | changed
     for q in brief.questions:
-        if q.label.lower() not in answered and q.label not in (row.get("answers") or {}):
+        if q.label.lower() not in answered:
             nobody.append(dict(label=q.label, test=test_for(q.label)))
     for u in row.get("usual") or ():
         if not u["state"] and u["label"].lower() not in answered:
@@ -101,6 +108,10 @@ def skip_reason(row: dict) -> str:
         return f"Can't, offered {row['instead']}" if row.get("instead") else "Said they can't"
     if not row.get("amount"):
         return {"they hung up": "Hung up before a price", "the call broke": "Call broke off"}.get(row.get("outcome") or "", "Gave no price")
+    if row.get("outcome") == "they hung up":
+        return "Hung up before agreeing"
+    if not row.get("firm"):
+        return "Price not fixed"
     if not row.get("covers_all"):
         return "Not everything you asked for"
     return ""

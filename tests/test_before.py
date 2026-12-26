@@ -77,3 +77,19 @@ def test_page_never_holds_the_private_numbers():
 def test_repair_is_book():
     b = Brief(want="geyser repair", area="Kukatpally", per="visit")
     assert before.page(b, [])["mode"] == "book"
+
+
+def test_a_question_back_is_not_tea():
+    r = row("p1", answers={"Notice period": "when will you come"})
+    p = before.place(brief(), r, [r])
+    assert not any(t["label"] == "Notice period" for t in p["tea"]) and "Notice period" in {n["label"] for n in p["nobody"]}
+
+
+def test_skip_says_hung_up_and_not_fixed():
+    assert before.skip_reason(row("a", outcome="they hung up", firm=False)) == "Hung up before agreeing"
+    assert before.skip_reason(row("a", firm=False, outcome="price not fixed")) == "Price not fixed"
+
+
+def test_what_you_need_is_tea_when_covered():
+    r = row("p1", covers=["food"], moments={"item:food": dict(value=[], n=4)})
+    assert before.place(brief(), r, [r])["tea"][0] == dict(label="Food", text="Included", line=dict(round=0, place="p1", n=4))
