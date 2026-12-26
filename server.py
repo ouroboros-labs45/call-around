@@ -381,7 +381,6 @@ class Text(BaseModel):
 
 
 INDIC = re.compile(r"[\u0900-\u0DFF]")
-romans: dict[str, str] = {}             # the same line is shown many times: pay for it once
 
 
 async def roman_line(client, text: str) -> str:
@@ -416,23 +415,43 @@ def same_numbers(native: str, roman: str) -> bool:
     return digits(native) == digits(roman)
 
 
-DIGITS = str.maketrans("०१२३४५६७८९౦౧౨౩౪౫౬౭౮౯", "01234567890123456789")
+DIGITS = str.maketrans({chr(zero + i): str(i) for zero in (0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66) for i in range(10)})      # every Indian script's digits
+
+
+LOCAL_ROMANS: dict[str, str] = {}      # only when there are no visitors: your own computer
 
 
 class Native(BaseModel):
     texts: list[str] = Field(max_length=20)
+    search: str = Field("", max_length=40)
+
+
+def _flat(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+async def _romanise(client, texts: list[str], said: str, cache: dict) -> dict:
+    """Only lines that were really said or shown in this search or call; kept with it, so they go when it goes."""
+    texts = [t[:400] for t in texts]
+    todo = sorted({t for t in texts if INDIC.search(t) and t not in cache and _flat(t) in said})
+    if todo and client:
+        got = await asyncio.gather(*(roman_line(client, t) for t in todo), return_exceptions=True)
+        if len(cache) > 2000:
+            cache.clear()
+        cache.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
+    return dict(roman=[cache.get(t, t if not INDIC.search(t) else None) for t in texts])
 
 
 @app.post("/api/roman")
 async def romanise(body: Native):
     """Indian script shown in English letters. The words spoken and stored stay in their own script."""
-    texts = [t[:400] for t in body.texts]
-    todo = sorted({t for t in texts if INDIC.search(t) and t not in romans})
-    if todo:
-        client = sarvam()
-        got = await asyncio.gather(*(roman_line(client, t) for t in todo), return_exceptions=True)
-        romans.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
-    return dict(roman=[romans.get(t, t if not INDIC.search(t) else None) for t in texts])
+    if not body.search:
+        if visitors:
+            raise HTTPException(404)
+        return await _romanise(sarvam(), body.texts, _flat(" ".join(body.texts)), LOCAL_ROMANS)      # on your own computer
+    s = find(body.search)
+    said = _flat(json.dumps(dict(view=s.view(), request=s.request, details=s.details), ensure_ascii=False))
+    return await _romanise(sarvam(), body.texts, said, s.__dict__.setdefault("romans", {}))
 
 
 @app.get("/api/status")
@@ -818,6 +837,16 @@ async def call_info(token: str):
         raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
     return JSONResponse(dict(who=b.who, want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+
+
+@door.post("/c/{token}/roman")
+async def call_roman(token: str, body: Native):
+    """The call page's own lines, paid for by the search that made the link: nothing for anyone without the link."""
+    line = links.get(token)
+    if not line or not live():
+        return dict(roman=[None] * len(body.texts))
+    said = _flat(json.dumps(line.hunt.tape, ensure_ascii=False))
+    return await _romanise(line.hunt.client, body.texts, said, line.__dict__.setdefault("romans", {}))
 
 
 @door.post("/c/{token}/decline")
