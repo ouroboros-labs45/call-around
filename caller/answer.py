@@ -3,6 +3,7 @@ import re
 
 from . import changed, group
 from .agent import NOT_ALL_KNOWN, RIVALS, Brief, Call
+from .charges import Charge, beside_it
 from .lines import covers_text, price_text
 from .money import rupees
 from .own import as_quote
@@ -65,7 +66,7 @@ def row(call: Call) -> dict:
                 amount_text=money(b, amount) + " (rounded)" * call.uneven if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, call.for_all(amount + s["extra"])) if clear and b.count else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
-                extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], metered=bool(clear and s["metered"]),
+                extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], separate=[x | dict(text=shown_charges(x["text"])) for x in s["separate"]] if clear else [],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
                 usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
 
@@ -103,6 +104,16 @@ def _names(rows: list[dict]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
+def beside(r: dict) -> str:
+    """What this place's price leaves out, with the amounts they named: "electricity, by use; joining fee ₹1,000 one time"."""
+    return "; ".join(r.get("not_counted") or ())
+
+
+def with_separate(text: str, r: dict) -> str:
+    """"₹7,000 a month, electricity separate"."""
+    return beside_it(text, [Charge(x["name"], x["amount"], x["per"]) for x in r["separate"]], "en-IN") if r.get("separate") else text
+
+
 def answer(brief: Brief, rows: list[dict]) -> dict:
     """title and detail for the top of the page. rows must be ranked."""
     can, total = [r for r in rows if r["available"]], len(rows)
@@ -130,14 +141,14 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}{f', plus {more}' if more else ''}"
     named = best["amount_text"] + (f" plus {more}" if more else "")
     if best["firm"]:
-        title = f"{name}: {named}" + ", electricity separate" * bool(best.get("metered"))
-        detail.append(f"They said yes to {price}, when it was read back." + (f" Not in that amount: {'; '.join(best['not_counted'])}." if best.get("not_counted") else ""))
+        title = f"{name}: {with_separate(named, best)}"
+        detail.append(f"They said yes to {price}, when it was read back." + f" Not in that amount: {beside(best)}." * bool(beside(best)))
     elif best.get("outcome") == NOT_ALL_KNOWN:
-        title = f"{name}: {named}, but not everything is counted"
-        detail.append(f"They said yes to {price}, when it was read back. Not in that amount: {'; '.join(best['not_counted'])}. So the full total is not known.")
+        title = f"{name}: {with_separate(named, best)}, but not everything is counted"
+        detail.append(f"They said yes to {price}, when it was read back. Not in that amount: {beside(best)}. So the full total is not known.")
     else:
-        title = f"No one promised a price. The lowest named was {named}, at {name}"
-        detail.append(f"That is {price}." + (f" Not in that amount: {'; '.join(best['not_counted'])}." if best.get("not_counted") else ""))
+        title = f"No one promised a price. The lowest named was {with_separate(named, best)}, at {name}"
+        detail.append(f"That is {price}." + f" Not in that amount: {beside(best)}." * bool(beside(best)))
     if best.get("for_all_text"):
         detail.append(f"That is {best['for_all_text']}{', with the extra' if best.get('extra_text') else ''}.")
     if best["came_down"]:
@@ -153,12 +164,14 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         detail.append(f"{NOT_MENTIONED}: {', '.join(missing)}.")
     if (own := as_quote(brief)) and set(own.covers) == set(best["covers"]) and best.get("charges_clear", True):
         less = own.amount - best["to_compare"]
-        detail.append(f"The quote you already have is {money(brief, own.amount)}. Check if electricity is in it." if best.get("metered") else "That is the same as the quote you already have." if not less else f"That is ₹{rupees(less)} less than the quote you already have." if less > 0 else f"The quote you already have, {money(brief, own.amount)}, is lower.")
+        detail.append(f"The quote you already have is {money(brief, own.amount)}. Check if it also leaves out what is separate here." if best.get("separate") else "That is the same as the quote you already have." if not less else f"That is ₹{rupees(less)} less than the quote you already have." if less > 0 else f"The quote you already have, {money(brief, own.amount)}, is lower.")
     for r in clear[1:]:
         if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
-    if best.get("metered") and (whole := next((r for r in clear[1:] if r["firm"] and r["covers_all"] and any(u["state"] == "included" and u["label"] == "Electricity" for u in r["usual"])), None)):
-        detail.append(f"{whole['place']['name']} agreed to {whole['total_text']} with electricity in it.")
+    other = next((r for r in clear[1:] if r["firm"] and r["covers"] == best["covers"] and beside(r) != beside(best)), None)
+    if best["firm"] and other:                  # a lower price may leave out more
+        power = any(x["per"] == "meter" for x in best.get("separate") or ()) and any(u["state"] == "included" and u["label"] == "Electricity" for u in other["usual"])
+        detail.append(f"{other['place']['name']} agreed to {other['total_text']}" + (f", and separate there: {beside(other)}." if beside(other) else ", with electricity in it." if power else ", and named nothing separate."))
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
     if brief.budget and best["to_compare"] > (brief.limit or brief.budget):
@@ -182,7 +195,7 @@ def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
             after = next((q for q in quotes if q.turn == h["turn"] + 1), None)
             if after and after.amount < before and call.facts.available:
                 found.append(((call.outcome == "price agreed", before - after.amount), dict(
-                    rival=dict(name=rival["name"], amount_text=money(brief, rival["amount"]), said=rival["said"], en=english, clip=rival["clip"], other_charges=source and shown_charges(source.facts.other_charges)),
+                    rival=dict(name=rival["name"], amount_text=with_separate(money(brief, rival["amount"]), dict(separate=rival.get("separate"))), said=rival["said"], en=english, clip=rival["clip"], other_charges=source and shown_charges(source.facts.other_charges)),
                     place=dict(name=call.place.name, before_text=money(brief, before), after_text=money(brief, after.amount), said=reply["text"], en=reply.get("en"), clip=reply.get("clip"), other_charges=shown_charges(call.facts.other_charges)),
                     line=h["text"], line_en=h.get("en"), line_clip=h.get("clip"))))
     return max(found, key=lambda x: x[0])[1] if found else None

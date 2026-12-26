@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from .haggle import known_words
-from .lines import PRICE, together
+from .lines import BESIDE, EXTRA_IF_NEEDED, IF_NEEDED, PRICE, SEPARATE, WITHOUT, together
 from .money import numbers, percents, rupees, said
 from .tongues import TONGUES
 
@@ -32,11 +32,16 @@ EMPTY = {"charge", "charges", "fee", "fees", "extra", "cost", "costs", "other", 
 class Charge:
     name: str
     amount: int | None = None       # rupees, or a rate if per is "percent"
-    per: str = "unclear"
+    per: str = "unclear"            # or "meter": electricity by the meter. "if": only if something is needed, like parts in a repair
 
     @property
     def clear(self) -> bool:
-        return self.amount is not None and self.per != "unclear"
+        return self.amount is not None and self.per not in ("unclear", "if")
+
+    @property
+    def settled(self) -> bool:
+        """There is nothing left to ask about it."""
+        return self.clear or self.per in ("meter", "if")
 
     @property
     def by_use(self) -> bool:
@@ -55,6 +60,8 @@ class Charge:
         """In English, for the page."""
         if self.by_use:
             return "electricity: separate, by use"
+        if self.per == "if":
+            return f"{self.name}{f' ₹{rupees(self.amount)}' if self.amount else ''}: extra, only if needed"
         if not self.clear:
             return f"{self.name}: extra charge, amount unclear" if _key(self.name) else "extra charge, amount unclear"
         if self.per == "percent":
@@ -69,6 +76,7 @@ class Charge:
         return (ONCE if self.per == "once" else {g: PRICE[g][self.per] for g in PRICE})[lang].format(rupees(self.amount))
 
 
+JOINING = re.compile(r"\bjoining\b|\bregistration\b|\badmission\b|\bbrokerage\b|\bnon-?refundable\b", re.I)       # nobody pays these twice
 # The same charge in another script, and the words that do not make it another charge
 SPELLED = {"maintenance": "मेंटेनेंस मेंटेनेन्स मेन्टेनेंस मेंटनेंस మెయింటెనెన్స్ మెయింటనెన్స్ మేంటెనెన్స్", "lift": "लिफ्ट लिफ़्ट లిఫ్ట్", "parking": "पार्किंग పార్కింగ్", "laundry": "लॉन्ड्री लांड्री लॉन्ड्रि లాండ్రీ", "parts": "part पार्ट पार्ट्स పార్ట్ పార్ట్స్", "visit": "visiting विज़िट विजिट విజిట్", "gst": "जीएसटी జీఎస్టీ"}
 SPELLED = {w: name for name, ws in SPELLED.items() for w in ws.split()}
@@ -112,7 +120,9 @@ def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> 
     sums = numbers(words) | {n for n in said(words) if n not in rates}
     for x in form:
         name = " ".join(str(x.get("name") or "").split())[:40] or "extra charge"
-        amount, per = x.get("amount"), x.get("per") if x.get("per") in PER else "unclear"
+        amount, per = x.get("amount"), x.get("per") if x.get("per") in (*PER, "if") else "unclear"
+        if amount and per == "unclear" and JOINING.search(name):
+            per = "once"
         if amount and amount <= 30 and is_electricity(name) and by_the_meter(words):       # "8 rupees a unit"
             amount, per = None, "unclear"
         if amount is not None and amount != 0 and not any(_key(k.name) == _key(name) and k.amount == amount for k in known or ()) and (amount < 0 or amount not in (rates if per == "percent" else sums)):
@@ -138,7 +148,9 @@ def merged(known: list[Charge] | None, new: list[Charge], naming: bool = False) 
             out.pop(at)
         elif not c.clear and not out[at].clear:              # "delivery is extra", then "40"
             out[at] = Charge(c.name, c.amount if c.amount is not None else out[at].amount, c.per if c.per != "unclear" else out[at].per)
-        elif c.clear or c.amount != out[at].amount:          # a clear amount can become unclear again
+        elif c.per == "if" and c.amount is None:
+            pass                                             # "parts 900", then "other parts extra if needed": the 900 stands
+        elif c.clear or c.amount != out[at].amount or c.per == "if":          # a clear amount can become unclear again
             out[at] = c
     return out
 
@@ -152,8 +164,8 @@ class Total:
     """What a price comes to with every charge they named. This is the only place where that is worked out."""
     price: int
     beside: int = 0                 # rupees on top, for the same thing as the price
-    left_out: tuple = ()            # charges that have no amount for that: one payment beside a rent, or not said
-    metered: tuple = ()             # electricity by the meter: never in an amount, and said so wherever one is named or shown
+    left_out: tuple = ()            # charges that should be in it and have no amount for that
+    separate: tuple = ()            # not a part of it: electricity by the meter, one payment beside a rent, parts if they are needed. Said wherever the amount is named or shown
 
     @property
     def so_far(self) -> int:
@@ -161,13 +173,14 @@ class Total:
 
     @property
     def whole(self) -> int | None:
-        """None while anything is left out: then nobody knows the total. Electricity by the meter is paid beside it."""
+        """None while anything is left out: then nobody knows the total. What is separate is never in it, and is named beside it."""
         return None if self.left_out else self.so_far
 
 
 def total(price: int, charges: list[Charge] | None, per: str) -> Total:
+    apart = lambda c: c.per in ("meter", "if") or c.clear and (c.per, per) == ("once", "month")
     counted = [(c, in_unit(c, per, price)) for c in charges or () if not THE_DEPOSIT.fullmatch(c.name)]
-    return Total(price, sum(n for _, n in counted if n), tuple(c for c, n in counted if n is None and not c.by_use), tuple(c for c, _ in counted if c.by_use))
+    return Total(price, sum(n for _, n in counted if n), tuple(c for c, n in counted if n is None and not apart(c)), tuple(c for c, _ in counted if apart(c)))
 
 
 def in_unit(charge: Charge, per: str, price: int | None) -> int | None:
@@ -180,25 +193,49 @@ def in_unit(charge: Charge, per: str, price: int | None) -> int | None:
 
 
 def all_clear(charges: list[Charge] | None) -> bool:
-    return all(c.clear or c.by_use for c in charges or [])
+    return all(c.settled for c in charges or [])
 
 
 def as_text(charges: list[Charge] | None, per: str) -> str | None:
     return None if charges is None else "; ".join(c.text(per) for c in charges) or "none"
 
 
+def _name(c: Charge, lang: str) -> str | None:
+    """How the charge is called in a line of ours, or None if we can't say its name."""
+    name = "electricity" if is_electricity(c.name) else " ".join(w for w in c.name.split() if w.lower() not in ("extra", "separate", "additional", "other"))
+    name = known_words(name).get(lang) or name
+    if not _key(name) or len(name) > 30 or re.search(r"\d", name) or c.per == "percent" or lang == "en-IN" and not name.isascii():
+        return None
+    return name.removeprefix("the ")
+
+
+def beside_it(amount: str, charges: list[Charge], lang: str) -> str:
+    """"₹7,000 a month, electricity separate": the amount, and what it leaves out."""
+    names = lambda per: list(dict.fromkeys(_name(c, lang) or MORE[lang] for c in charges if (c.per == "if") == per))
+    if lang not in SEPARATE:
+        return f"{amount}, {WITHOUT[lang].format(together(lang, [*names(False), *names(True)]))}"
+    parts = [words[lang].format(together(lang, names(per))) for words, per in ((SEPARATE, False), (EXTRA_IF_NEEDED, True)) if names(per)]
+    return BESIDE[lang].format(amount, ", ".join(parts)) if parts else amount
+
+
 def spoken(charges: list[Charge], lang: str, per: str, price: int | None) -> str:
     """Every charge we know of, for the read-back."""
     def named(c: Charge) -> str:
-        name = "electricity" if is_electricity(c.name) else " ".join(w for w in c.name.split() if w.lower() not in ("extra", "separate", "additional", "other"))
-        name = known_words(name).get(lang) or name
-        if not _key(name) or len(name) > 30 or re.search(r"\d", name) or c.per == "percent" or lang == "en-IN" and not name.isascii():
-            return c.spoken(lang, per, price)
-        return f"{name.removeprefix('the ')} {c.spoken(lang, per, price)}" if c.clear else name.removeprefix("the ")
+        name = _name(c, lang)
+        if c.per == "if":
+            return IF_NEEDED.get(lang, IF_NEEDED["en-IN"]).format(f"{name or MORE[lang]}{f' ₹{rupees(c.amount)}' if c.amount else ''}")
+        return c.spoken(lang, per, price) if name is None else f"{name} {c.spoken(lang, per, price)}" if c.clear else name
     return together(lang, [named(c) for c in charges])
 
 
 def shown_total(charges: list[Charge] | None, per: str, price: int | None) -> str:
     """"₹300", "₹300 and ₹500 one time", or "" if nothing with a clear amount."""
-    same = total(price or 0, charges, per).beside
-    return together("en-IN", [f"₹{rupees(same)}"] * bool(same) + [c.spoken("en-IN", per) for c in charges or [] if c.clear and in_unit(c, per, price) is None])
+    t = total(price or 0, charges, per)
+    return together("en-IN", [f"₹{rupees(t.beside)}"] * bool(t.beside) + [c.spoken("en-IN", per) for c in t.left_out if c.clear])
+
+
+# "Parts extra if needed": it depends on what turns up, so it is no part of the price. "2900 extra if you take the room" is
+WAITS = re.compile(r"\b(?:only )?if (?:(?:it(?:'s| is)|they(?:'re| are)|that(?:'s| is)) )?(?:needed|required|necessary|any|used|replaced|changed|applicable)\b|\b(?:if|when) (?:any|some|a|an|the|something|anything|parts?|spares?|it)\b[^.,;]{0,25}\b(?:needed|required|needs?|replaced|replacing|changed|changing|used|fitted|gone|damaged|broken|faulty|burnt|burned|bad|goes)\b|\bas needed\b|"
+                   r"लग(?:ा|े|ी|ता है|ते हैं) तो|(?:ज़रूरत|जरूरत) (?:हो|हुई|पड़ी|पड़े) तो|(?:ज़रूरत|जरूरत) (?:पड़ने|होने) पर|(?:ज़रूरी|जरूरी) हुआ तो|बदल(?:ना|नी|ने|ा|ी|े)(?: पड़ा| पड़ी| पड़े)? तो|डल(?:ा|ी|े) तो|ख़?राब (?:हुआ|हुई|निकला) तो|"
+                   r"అవసరమైతే|అవసరం (?:అయితే|ఉంటే|పడితే|వస్తే)|కావాల్సి వస్తే|మార్చాల్సి వస్తే|మారిస్తే|వేస్తే|పడితే", re.I)
+PARTS = re.compile(r"\bparts?\b|spare|पार्ट|పార్ట్", re.I)

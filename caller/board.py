@@ -1,6 +1,8 @@
 """What every place has really said about its price. All calls share one board."""
 from dataclasses import asdict, dataclass, field, replace
 
+from .charges import _key
+
 
 @dataclass
 class Quote:
@@ -13,7 +15,8 @@ class Quote:
     turn: int                 # which of their turns, so we can play the recording
     clip: str | None = None
     answering: str | None = None   # our line, when they only said "yes" to it
-    apart: str = ""           # what is not in the amount: "meter" for electricity by the meter, "open" for a charge without an amount for it
+    separate: tuple = ()      # what is not in the amount and has to be said with it: name, amount and what that is for
+    open: bool = False        # there is a charge we can't put an amount on: nobody is told this price
 
 
 @dataclass
@@ -36,23 +39,22 @@ class Board:
     def latest(self, place_id: str) -> Quote | None:
         return next((q for q in reversed(self.quotes) if q.place_id == place_id), None)
 
-    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = (), metered: bool = False) -> Quote | None:
+    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = ()) -> Quote | None:
         """The cheapest price we may truthfully mention to this place.
 
         It has to be another place's current price, firmly given, covering
-        exactly the same things, and lower than what this place asks. One that
-        leaves out electricity is only for a place that does so too (`metered`).
+        exactly the same things, and lower than what this place asks. What it leaves out is said with it.
         """
         current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.unsettled - {place_id, *besides}]
-        usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount and q.apart in ("", "meter" * metered)]
+        usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount and not q.open]
         return min(usable, key=lambda q: q.amount, default=None)
 
-    def as_good(self, place_id: str, amount: int, covers: tuple[str, ...], metered: bool = False) -> Quote | None:
-        """Another place that firmly gives exactly the same for this much or less, and that we have not left."""
+    def as_good(self, place_id: str, amount: int, covers: tuple[str, ...], separate: tuple = ()) -> Quote | None:
+        """Another place that firmly gives exactly the same for this much or less, with nothing separate that is in the price here, and that we have not left."""
         if place_id in self.relied_on:
             return None
         current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.leaving - self.unsettled - {place_id}]
-        return min((q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount <= amount and q.apart in ("", "meter" * metered)), key=lambda q: q.amount, default=None)
+        return min((q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount <= amount and not q.open and {_key(x[0]) for x in q.separate} <= {_key(c.name) for c in separate}), key=lambda q: q.amount, default=None)
 
     def as_dicts(self) -> list[dict]:
         return [asdict(q) for q in self.quotes]

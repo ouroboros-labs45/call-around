@@ -177,12 +177,15 @@ class Owner:
         if name == "electricity":
             self.fees[name] = self.rnd.choice([(None, "meter"), (1500, "month")])
         else:
-            self.fees[name] = self.rnd.choice([(1200, "month"), (2900, "month"), (300, "month"), (50, "day"), (100, "day"), (1000, "once"), (self.price, "month")])
+            self.fees[name] = self.rnd.choice([(1200, "month"), (2900, "month"), (300, "month"), (50, "day"), (100, "day"), (1000, "once"), (None, "if"), (450, "if"), (self.price, "month")])
         return name
 
     def beside(self):
-        found = [None if unit == "once" else 0 if unit == "meter" else amount * (30 if unit == "day" else 1) for amount, unit in self.fees.values()]
-        return None if None in found else sum(found)
+        return sum(amount * (30 if unit == "day" else 1) for amount, unit in self.fees.values() if unit in ("month", "day"))
+
+    def separate(self):
+        """What is not in the monthly amount, and has to be said with it."""
+        return sorted(n for n, (_, unit) in self.fees.items() if unit in ("meter", "once", "if"))
 
     def fee(self, name, bare=False):
         amount, unit = self.fees[name]
@@ -193,6 +196,8 @@ class Owner:
             self.untold.add(name)
             return f"{name} is extra", dict(name=name, amount=None, per="unclear")
         self.untold.discard(name)
+        if unit == "if":
+            return f"{name} {f'{amount} ' if amount else ''}extra if needed", dict(name=name, amount=amount, per="unclear")
         return f"{amount} {name} {dict(month='a month', day='a day', once='one time')[unit]} extra", dict(name=name, amount=amount, per=unit)
 
 
@@ -276,11 +281,11 @@ def check(c, say, owner, limit, target, where):
     if say.move in OFFERS:
         amount = c.last_amount
         assert beside is not None, "OFFER " + what
-        assert ("electricity separate" in say.text) == ((None, "meter") in owner.fees.values()), "METER " + what
+        assert all(n in say.text or n in c.facts.folded and "with everything" in say.text for n in owner.separate()), "SEPARATE " + what
         assert amount + ("with everything" not in say.text) * beside <= min(limit, target), "OFFER " + what
     if c.outcome == "price agreed" or r["firm"]:
         assert beside is not None and owner.price + beside <= r["to_compare"] <= limit, "AGREED " + what
-        assert (r["not_counted"] == ["electricity, by use"]) == ((None, "meter") in owner.fees.values()), "NOT COUNTED " + what
+        assert {x["name"].lower() for x in r["separate"]} | {*c.facts.folded} >= {*owner.separate()}, "NOT COUNTED " + what
     if r["to_compare"] and r["charges_clear"] and not owner.untold:
         assert r["to_compare"] >= owner.price + sum(a * (30 if u == "day" else 1) for a, u in owner.fees.values() if u in ("month", "day")), "SHOWN " + what
 

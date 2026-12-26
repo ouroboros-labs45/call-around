@@ -1,6 +1,8 @@
 """The answer, said aloud: fixed sentences with blanks, filled only from the result that is on the page. No model writes any of it."""
 from .group import price_for_one
-from .haggle import ELECTRICITY, usual_for
+from .answer import shown_charges
+from .charges import Charge, spoken
+from .haggle import usual_for
 from .lines import price_text, together
 
 SAY = {
@@ -67,10 +69,11 @@ def aloud(brief, best: dict | None, row: dict | None, facts: dict | None, lang: 
         usual = {t.label: t.say.get(lang, t.label) for t in usual_for(brief)}
         things += [(usual.get(u["label"], u["label"]), u["state"]) for u in row["usual"]]
         other = row["other_charges"]
-        if row.get("metered"):                  # by the meter: never one of the charges in the price
-            other = other and ("; ".join(x for x in other.split("; ") if x != "electricity: separate, by use") or "none")
-            power = ELECTRICITY.say.get(lang, "electricity"), "extra"
-            things += [power] * (power not in things)
+        apart = [Charge(x["name"], x["amount"], x["per"]) for x in row.get("separate") or ()]
+        if apart:                               # never one of the charges in the price
+            texts = {shown_charges(c.text(brief.per)) for c in apart}
+            other = other and ("; ".join(x for x in other.split("; ") if x not in texts) or "none")
+            things = [(w, state) for w, state in things if not (state == "extra" and w == usual.get("Electricity"))] + [(spoken([c], lang, brief.per, None), "extra") for c in apart]
         extra = [other] if other and other.lower() != "none" else []
         priced = {words[m["id"]] for m in must_haves(brief, facts) if m["state"] == "extra" and (m["cost"] or m["percent"])}          # its cost is part of the price said above
         add("inside", [w for w, state in things if state == "included" or w in priced])

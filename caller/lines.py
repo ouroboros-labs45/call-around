@@ -37,8 +37,11 @@ COME_AND_SEE = {"hi-IN": "और देखने के लिए कब आ स
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ కలిపి {0}", "en-IN": "{0} with everything"}
-# Electricity by the meter is never in an amount: said with every amount that leaves it out
-METERED = {"hi-IN": "बिजली अलग, {0}", "te-IN": "కరెంట్ విడిగా, {0}", "en-IN": "{0}, electricity separate"}
+# What is never in an amount is said with every amount that leaves it out: electricity by the meter, a joining fee, parts if they are needed
+SEPARATE = {"hi-IN": "{0} अलग", "te-IN": "{0} విడిగా", "en-IN": "{0} separate"}
+IF_NEEDED = {"hi-IN": "{0} लगे तो", "te-IN": "{0} అవసరమైతే", "en-IN": "{0} if needed"}
+EXTRA_IF_NEEDED = {"hi-IN": "{0} लगे तो अलग", "te-IN": "{0} అవసరమైతే విడిగా", "en-IN": "{0} extra if needed"}
+BESIDE = {"hi-IN": "{1}, {0}", "te-IN": "{1}, {0}", "en-IN": "{0}, {1}"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
 CAN_YOU = {
     "hi-IN": {"thing": "मिल जाएगा?", "service": "हो जाएगा?"},
