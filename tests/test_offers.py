@@ -96,7 +96,7 @@ class Owner:
 
     def beside(self):
         """What has to be paid on top, or None if that is not known in the unit of the price."""
-        rates = {" a month": 1, " a day": 30, " one time": 0} if self.monthly else {" one time": 1}         # one payment beside a rent is said to be separate
+        rates = {" a month": 1, " a day": 30, " one time": 0} if self.monthly else {" one time": 1, " a visit": 1}         # one payment beside a rent is said to be separate
         return None if any(unit not in rates for _, unit in self.fees.values()) else sum(a * rates[unit] for a, unit in self.fees.values())
 
     def fee(self, name):
