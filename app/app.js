@@ -1,5 +1,5 @@
 import { words as message } from "./words.js";
-import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble } from "./ui.js";
+import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble, know, unchecked } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 import { Stage } from "./stage.js";
 import { Listener, hush } from "./sound.js";
@@ -226,7 +226,7 @@ async function words() {
 function who() {
   panel("Who to call", close => {
     const s = state.search, all = s.practice.length ? s.practice : state.status.owners, list = h("ul", { class: "people" }), wrong = problem();
-    const name = h("input", { type: "text", maxLength: 40, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, v)));
+    const name = h("input", { type: "text", maxLength: 40, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
     const drawPeople = () => list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, state.status.languages[p.lang])), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
     drawPeople();
     return h("div", { class: "stack loose" },
@@ -271,6 +271,7 @@ function changed(old, c) {
   else if (!was && now) look(c.id, false, 2);
   if (fresh && line.rival) { const from = round().calls.find(x => x.name === line.rival.name); if (from) stage.carry(from.id, c.id, line.rival.amount_text.split(" ")[0].replace(/[^\d₹,]/g, "") || line.rival.amount_text); react(c.id, "shock", 3200); look(c.id, false, 3); }
   else if (fresh) look(c.id, false, 1);
+  if (old.lang !== c.lang) { const name = c.language.replace("Indian ", ""); stage.note(c.id, name); look(c.id, false, 3); $("news").textContent = `${short(c.name)}: switched to ${name}.`; }
   if (old.state !== c.state && c.state === "ended") { look(c.id, false, 2); $("news").textContent = `${short(c.name)}: ${wire.ended(c.outcome)}.`; }
 }
 const react = (id, mood, ms) => reacting.set(id, { mood, until: performance.now() + ms });
@@ -369,4 +370,4 @@ function openHistory() {
 
 addEventListener("hashchange", route);
 $("skip").onclick = e => { e.preventDefault(); sheet.focus(); };
-api("status").then(s => state.status = s).catch(() => {}).finally(route);
+api("status").then(s => know(state.status = s)).catch(() => {}).finally(route);

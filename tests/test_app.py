@@ -956,6 +956,28 @@ def test_a_practice_line_is_spoken_only_when_asked_for_and_paid_for_once(web, mo
     assert len(said) == 2
 
 
+def test_a_call_waits_for_whoever_listens(web, monkeypatch):
+    async def speak_all(self, text, lang, voice):
+        return bytes(2 * server.RATE * 3)                       # three seconds
+    monkeypatch.setattr(Pretend, "speak_all", speak_all, raising=False)
+    monkeypatch.setattr(server, "RUNS", hunts.RUNS)
+    s, who = called(web)
+    told = []
+    monkeypatch.setattr(Search, "listened", lambda self, *a: told.append(a))
+    for _ in range(2):                                          # made now, and then the kept one
+        web.post(f"/api/searches/{s.id}/speech/0/{who}/1")
+    assert told == [(0, who, 1, 3.0)] * 2
+
+
+def test_messages_are_in_one_place_and_none_of_them_talks_about_this_computer_on_a_server():
+    kept = json.loads((server.APP / "words.json").read_text())
+    for key, words in kept.items():
+        assert isinstance(words, str) or len(words) == 2, key
+        assert not any(x in (words if isinstance(words, str) else words[1]) for x in ("this computer", "LIVE=1", "MAX_RUPEES", ".env", "scripts/")), key
+    used = set(re.findall(r'(?:message\(|WORDS\[)"(\w+)"', "".join(f.read_text() for f in [*server.APP.glob("*.js"), server.APP.parent / "server.py"])))
+    assert used == set(kept)
+
+
 def test_telling_the_caller_something_during_a_call(web, monkeypatch):
     s, who = called(web)
     told = []

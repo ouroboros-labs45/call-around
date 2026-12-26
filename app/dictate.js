@@ -1,11 +1,11 @@
 // Speak the request instead of typing it.
 import { words as message } from "./words.js";
-import { h, icon } from "./ui.js";
+import { h, icon, unchecked } from "./ui.js";
 import { openMic } from "./mic.js";
 
 export function dictation({ box, languages, onText, onTrouble }) {
   const codes = Object.entries(languages).sort(([a], [b]) => (a === "en-IN") - (b === "en-IN"));
-  const pick = h("select", { class: "lang", "aria-label": "Language you will speak" }, codes.map(([k, v]) => h("option", { value: k }, v)));
+  const pick = h("select", { class: "lang", "aria-label": "Language you will speak" }, codes.map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
   try { if (languages[localStorage.lang]) pick.value = localStorage.lang; } catch {}
   pick.onchange = () => { try { localStorage.lang = pick.value; } catch {} };
   const button = h("button", { type: "button", class: "speak" });
