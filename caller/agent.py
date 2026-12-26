@@ -13,7 +13,7 @@ from .board import Board, Quote
 from .charges import BY_USE, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, metered, same_charge, shown_total, spoken, total
 from . import changed, group
 from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
-from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
+from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
@@ -537,6 +537,8 @@ class Call:
             blanks |= {k: beside_it(blanks[k], separate, lang) for k in ("price", "amount")}
         if move == "confirm" and self.standing and not plain:
             move = "confirm_extra"
+            if self.separate:
+                blanks["price"] = not_total(lang, blanks["price"])
             blanks["extra"] = spoken(self.standing, lang, b.per, self.amount)
         name, _, item = move.partition(":")
         if name == "covers":
@@ -1461,7 +1463,7 @@ class Call:
                 mine = [x for x in free if about(x)] or [x for x in free if (PARTS.search(p) and PARTS.search(str(x.get("name") or ""))) or not any(set(_key(str(x.get("name") or ""))) & {w for t in q.split() for w in _key(t)} for q in parts)][:1]
                 for x in mine:
                     x["per"] = "if"
-                if not mine and ON_TOP.search(p) and not any(x.get("per") == "if" for x in form):
+                if not mine and ON_TOP.search(p) and not any(x.get("per") == "if" for x in form) and not any(c.per == "if" for c in self.facts.charges or ()):
                     heard["other_charges"] = [*form, dict(name="parts" if PARTS.search(p) else "extra charge", amount=None, per="if")]
         if self.brief.per == "job" and self._open_line()["move"] == "charge_amount" and DEPENDS.search(words) and not numbers(words):       # "how much is it?" "Depends on what it needs"
             self.facts.note_charges([replace(c, per="if") if not c.settled and c.amount is None and PARTS.search(c.name) else c for c in self.facts.charges or ()] or self.facts.charges, self.brief.per)
@@ -2155,7 +2157,7 @@ class Call:
         first = next((q for q in self.board.quotes if q.place_id == self.place.id), None)
         return dict(place=asdict(self.place), outcome=self.outcome, facts=asdict(self.facts), amount=self.amount,
                     covers=list(self.covers), covers_all=self.covers_all, clear=self.price_is_clear,
-                    firm=self.outcome == "price agreed", extra=self.extra, not_counted=["electricity, by use" if c.by_use else c.text(self.brief.per) for c in (*self.reckon().left_out, *self.separate)] if self.amount else [], separate=[asdict(c) | dict(text=c.text(self.brief.per)) for c in self.separate] if self.amount else [], extra_text=shown_total(self.standing, self.brief.per, self.amount),
+                    firm=self.outcome == "price agreed", extra=self.extra, not_counted=[c.beside(self.brief.per) for c in (*self.reckon().left_out, *self.separate)] if self.amount else [], separate=[asdict(c) | dict(text=c.text(self.brief.per)) for c in self.separate] if self.amount else [], extra_text=shown_total(self.standing, self.brief.per, self.amount),
                     charges_clear=all_clear(self.standing), first_amount=self.first_total or (first.amount if first else None),
                     quote=asdict(latest) if latest else None, trust=asdict(self.trust) if self.trust else None,
                     history=self.history, dropped=self.dropped, unanswered=self.unanswered, news=self.news, learned=self.learned)

@@ -41,6 +41,7 @@ WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ 
 SEPARATE = {"hi-IN": "{0} अलग", "te-IN": "{0} విడిగా", "en-IN": "{0} separate"}
 IF_NEEDED = {"hi-IN": "{0} लगे तो", "te-IN": "{0} అవసరమైతే", "en-IN": "{0} if needed"}
 EXTRA_IF_NEEDED = {"hi-IN": "{0} लगे तो अलग", "te-IN": "{0} అవసరమైతే విడిగా", "en-IN": "{0} extra if needed"}
+FOR_THE_WORK = {"hi-IN": "काम का {0}", "te-IN": "పనికి {0}", "en-IN": "{0} for the work"}
 BESIDE = {"hi-IN": "{1}, {0}", "te-IN": "{1}, {0}", "en-IN": "{0}, {1}"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
 CAN_YOU = {
@@ -305,6 +306,12 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
 
 def price_text(lang: str, amount: int, per: str) -> str:
     return PRICE[lang][per].format(rupees(amount))
+
+
+def not_total(lang: str, text: str) -> str:
+    """"₹1,000 for the work": a price that leaves something out is never called the total."""
+    before, after = PRICE[lang]["job"].split("₹{0}")
+    return re.sub(rf"{re.escape(before)}(₹[\d,]+){re.escape(after)}", lambda m: FOR_THE_WORK.get(lang, "{0}").format(m[1]), text) if before + after else text
 
 
 def covers_text(lang: str, inside: list[str], outside: list[str]) -> str:

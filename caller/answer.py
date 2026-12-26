@@ -4,7 +4,7 @@ import re
 from . import changed, group
 from .agent import NOT_ALL_KNOWN, RIVALS, Brief, Call
 from .charges import Charge, beside_it
-from .lines import covers_text, price_text
+from .lines import covers_text, not_total, price_text
 from .money import rupees
 from .own import as_quote
 
@@ -61,14 +61,15 @@ def row(call: Call) -> dict:
     asked = [q for q in s["unanswered"] if q]
     f, amount = s["facts"], s["amount"]
     clear = s["clear"] and f["available"] is True and b.ask_price
+    told = lambda n: not_total("en-IN", money(b, n)) if n is not None and s["separate"] else money(b, n)
     suits = b.ask_price or not (main := _main_question(b)) or f["answers"].get(main.label, "").lower().startswith("yes")
     return dict(suits=suits, place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
-                amount_text=money(b, amount) + " (rounded)" * call.uneven if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
-                came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, call.for_all(amount + s["extra"])) if clear and b.count else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
+                amount_text=told(amount) + " (rounded)" * call.uneven if clear else None, first_amount=s["first_amount"], first_text=told(s["first_amount"]),
+                came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=told(amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, call.for_all(amount + s["extra"])) if clear and b.count else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], separate=[x | dict(text=shown_charges(x["text"])) for x in s["separate"]] if clear else [],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
-                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
+                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=told(f["raised_from"]) if clear and f["raised_from"] else None)
 
 
 def changes(call: Call) -> list[dict]:

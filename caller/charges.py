@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 from .haggle import known_words
-from .lines import BESIDE, EXTRA_IF_NEEDED, IF_NEEDED, PRICE, SEPARATE, WITHOUT, together
+from .lines import BESIDE, EXTRA_IF_NEEDED, IF_NEEDED, PRICE, SEPARATE, WITHOUT, not_total, together
 from .money import numbers, percents, rupees, said
 from .tongues import TONGUES
 
@@ -67,6 +67,11 @@ class Charge:
         if self.per == "percent":
             return self.name if percents(self.name) else f"{self.name} {self.amount}%"
         return f"{self.name} {self.spoken('en-IN', per)}"
+
+    def beside(self, per: str) -> str:
+        """The same after "not in this price:"."""
+        amount = f" ₹{rupees(self.amount)}" if self.amount else ""
+        return "electricity, by use" if self.by_use else f"{self.name}{amount}, only if needed" if self.per == "if" else self.text(per)
 
     def spoken(self, lang: str, per: str, price: int | None = None) -> str:
         if not self.clear:
@@ -213,6 +218,7 @@ def _name(c: Charge, lang: str) -> str | None:
 
 def beside_it(amount: str, charges: list[Charge], lang: str) -> str:
     """"₹7,000 a month, electricity separate": the amount, and what it leaves out."""
+    amount = not_total(lang, amount)
     names = lambda per: list(dict.fromkeys(_name(c, lang) or MORE[lang] for c in charges if (c.per == "if") == per))
     if lang not in SEPARATE:
         return f"{amount}, {WITHOUT[lang].format(together(lang, [*names(False), *names(True)]))}"

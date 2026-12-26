@@ -27,7 +27,8 @@ def test_she_bargains_on_the_work_and_says_parts_are_beside_it(lang, words, said
     r = end(c, {"hi-IN": "हाँ, पक्का", "te-IN": "అవును, ఖాయం"}.get(lang, "Yes, fixed"))
     assert c.outcome == "price agreed" and r["to_compare"] == 1000 and [x["per"] for x in r["separate"]] == ["if"]
     page = answer(FIX, [r])
-    assert "parts extra if needed" in page["title"] and "Not in that amount: parts: extra, only if needed" in page["detail"] and "full total" not in page["detail"]
+    assert "parts extra if needed" in page["title"] and "Not in that amount: parts, only if needed" in page["detail"] and "total" not in page["title"] + page["detail"] and "₹1,000 for the work, parts" in page["title"]
+    assert not any(w in h["text"] for h in c.history[2:] if h["who"] == "us" for w in ("in total", "कुल", "మొత్తం"))
     assert any(x in next(h["text"] for h in c.history if h.get("move") == "confirm") for x in ("if needed", "लगे तो", "అవసరమైతే"))
 
 
@@ -35,7 +36,7 @@ def test_an_amount_for_it_is_shown_and_not_added():
     c = call(FIX, 1200, dict(available="yes", price=1000, other_charges=[dict(name="capacitor", amount=450, per="once")]), *[{}] * 9)
     hear(c, "1000 for the work, capacitor 450 extra if needed")
     r = end(c)
-    assert c.outcome == "price agreed" and r["to_compare"] == 1000 and "capacitor ₹450: extra, only if needed" in answer(FIX, [r])["detail"]
+    assert c.outcome == "price agreed" and r["to_compare"] == 1000 and "capacitor ₹450, only if needed" in answer(FIX, [r])["detail"]
 
 
 def test_once_it_is_needed_it_counts():
@@ -56,3 +57,9 @@ def test_each_visit_is_counted_once_and_named():
     hear(c, "900, plus 200 visit charge for every visit")
     r = end(c)
     assert r["to_compare"] == 1100 and "₹200" in answer(FIX, [r])["detail"] and "visit" in r["other_charges"]
+
+
+def test_the_same_condition_again_is_no_second_charge():
+    c = call(FIX, 1200, dict(available="yes", price=1100, other_charges=[dict(name="capacitor", amount=450, per="once")]), dict(price=1000), *[{}] * 9)
+    hear(c, "1100, capacitor 450 extra if needed"), hear(c, "1000 final, capacitor extra if needed")
+    assert [(x.name, x.amount, x.per) for x in c.facts.charges] == [("capacitor", 450, "if")]
