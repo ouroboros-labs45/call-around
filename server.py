@@ -35,6 +35,7 @@ APP, WEB = HERE / "app", HERE / "web"
 LANGS = ("hi-IN", "te-IN", "en-IN")
 MAX_AT_ONCE = 2                         # searches calling at the same time, on top of the spending limit
 PUBLIC = setting("PUBLIC_HOST")          # set only on a server that is open to everyone
+WORDS = {k: w if isinstance(w, str) else w[bool(PUBLIC)] for k, w in json.loads((Path(__file__).parent / "app" / "words.json").read_text()).items()}      # what is said when something is wrong: [on your own computer, open to everyone]
 OURS = {PUBLIC} if PUBLIC else {"localhost", "127.0.0.1", "[::1]"}
 open_searches: dict[str, Search] = {}
 
@@ -84,7 +85,7 @@ class OnlyHere:
                 return await JSONResponse(dict(ok=True))(scope, receive, send)
             if host_of(head.get("host", "")) not in OURS or origin and origin.split("//")[-1] != head.get("host") or site not in ("none", "same-origin") and not opened:
                 if scope["type"] == "http":
-                    return await JSONResponse(dict(detail="This app only answers its own page." if PUBLIC else "This app only answers on the computer it runs on."), 403)(scope, receive, send)
+                    return await JSONResponse(dict(detail=WORDS["own_page_only"]), 403)(scope, receive, send)
                 await receive()
                 return await send(dict(type="websocket.close", code=4403))
 
@@ -100,13 +101,13 @@ app.add_middleware(OnlyHere)
 
 def sarvam() -> Sarvam:
     if not live():
-        raise HTTPException(403, "Calls are switched off. Add your Sarvam key and start the app with LIVE=1.")
+        raise HTTPException(403, WORDS["calls_off"])
     return app.state.sarvam
 
 
 def find(search_id: str) -> Search:
     if search_id not in open_searches:
-        raise HTTPException(404, "That search is not on this computer any more.")
+        raise HTTPException(404, WORDS["search_gone"])
     return open_searches[search_id]
 
 
@@ -117,13 +118,13 @@ async def asking(work):
     except NeedMore as error:
         raise HTTPException(422, str(error))
     except OverBudget:
-        raise HTTPException(402, "The spending limit is used up. Restart the app with a higher MAX_RUPEES to go on.")
+        raise HTTPException(402, WORDS["limit"])
     except (RuntimeError, ValueError, KeyError, OSError) as error:
         print("model trouble", repr(error)[:300], flush=True)
-        raise HTTPException(502, "Sarvam did not answer properly. Please try again.")
+        raise HTTPException(502, WORDS["sarvam_wrong"])
     except Exception as error:
         if type(error).__module__.startswith("httpx"):
-            raise HTTPException(502, "Could not reach Sarvam. Check your internet connection and try again.")
+            raise HTTPException(502, WORDS["sarvam_unreachable"])
         raise
 
 
@@ -231,7 +232,7 @@ async def details(search_id: str, body: Details):
     """What the user agreed to. Practice owners are made up to match."""
     s = find(search_id)
     if s.rounds:
-        raise HTTPException(409, "The calls have started, so the details can't change. Start a new search instead.")
+        raise HTTPException(409, WORDS["calls_started"])
     new = body.model_dump() | dict(kind=s.details["kind"])
     new["must"], new["questions"] = ([t.strip() for t in new[k] if t.strip()] for k in ("must", "questions"))
     if s.brief and new == s.details:
@@ -242,7 +243,7 @@ async def details(search_id: str, body: Details):
         return brief, left_out, await invent_places(sarvam(), brief, owners=OWNERS)
     brief, left_out, practice = await asking(work())
     if find(search_id).rounds:                   # deleted, or started from another tab, while the model was working
-        raise HTTPException(409, "The calls have started, so the details can't change. Start a new search instead.")
+        raise HTTPException(409, WORDS["calls_started"])
     s.brief, s.left_out, s.practice = brief, left_out, practice
     s.details = new
     s.save()
@@ -252,6 +253,8 @@ async def details(search_id: str, body: Details):
 @app.get("/api/places")
 async def look_up(want: str, area: str = ""):
     """Real places. They are shown on their own, to ring yourself."""
+    if not places.DATA.exists():
+        raise HTTPException(422, WORDS["no_places"])
     try:
         got = await asyncio.to_thread(places.search, want[:200], area[:80])
     except NeedMore as error:
@@ -275,9 +278,9 @@ async def save_places(search_id: str, body: Saved):
 
 def begin(s: Search, set_up) -> dict:
     if s.busy:
-        raise HTTPException(409, "These calls are already running.")
+        raise HTTPException(409, WORDS["already_running"])
     if sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
-        raise HTTPException(429, "Two searches are already calling. Wait for one to finish, or stop it.")
+        raise HTTPException(429, WORDS["too_many"])
     try:
         set_up()
     except NeedMore as error:
@@ -291,11 +294,11 @@ def begin(s: Search, set_up) -> dict:
 async def start(search_id: str, body: Start):
     s, client = find(search_id), sarvam()
     if not s.brief or s.rounds:
-        raise HTTPException(409, "Finish the details first." if not s.brief else "These calls were already made.")
+        raise HTTPException(409, WORDS["details_first"] if not s.brief else WORDS["already_made"])
     if not body.practice and not body.people:
-        raise HTTPException(422, "Choose at least one call.")
+        raise HTTPException(422, WORDS["choose_one"])
     if any(about_medicine(p.name) for p in body.people):
-        raise HTTPException(422, "It doesn't phone about medicines.")
+        raise HTTPException(422, WORDS["no_medicines"])
     return begin(s, lambda: s.start(client, body.practice, [p.model_dump() for p in body.people]))
 
 
@@ -303,9 +306,9 @@ async def start(search_id: str, body: Start):
 async def again(search_id: str, body: Again):
     s, client = find(search_id), sarvam()
     if not s.rounds:
-        raise HTTPException(409, "Make the first calls first.")
+        raise HTTPException(409, WORDS["first_calls_first"])
     if len(s.rounds) >= 5:
-        raise HTTPException(409, "Five rounds is enough. Start a new search instead.")
+        raise HTTPException(409, WORDS["enough_rounds"])
     return begin(s, lambda: s.again(client, body.target, body.places))
 
 
@@ -325,7 +328,7 @@ async def nudge(search_id: str, body: Nudge):
     """Tell the caller something during a call. It is checked first, and refused with a reason when it can't be said."""
     s = find(search_id)
     if not s.busy:
-        raise HTTPException(409, "That call is over.")
+        raise HTTPException(409, WORDS["call_over"])
     try:
         await asking(s.nudge(body.place, body.text.strip()))
     except NeedMore as error:
@@ -341,19 +344,19 @@ async def speech(search_id: str, number: int, place: str, n: int):
     """One line of a written practice call, spoken. Made only when someone listens, and kept, so it is paid for once."""
     s, client = find(search_id), sarvam()
     if not 0 <= number < len(s.rounds) or not (call := s.rounds[number]["calls"].get(place)) or not (line := next((x for x in call["lines"] if x["n"] == n), None)):
-        raise HTTPException(404, "That line is not there.")
+        raise HTTPException(404, WORDS["no_line"])
     if line.get("clip"):
         return dict(clip=line["clip"])
     owner = next((p for p in s.practice if p.place.id == place), None)
     if not owner:                                # a real person's words are only ever played from the recording
-        raise HTTPException(404, "There is no recording of that line.")
+        raise HTTPException(404, WORDS["no_recording"])
     folder = RUNS / s.rounds[number]["id"]
     name = f"{place}-{n:03d}-said.wav"
     async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
         if not (folder / name).exists():
             pcm = await asking(client.speak_all(line["text"], call["lang"], VOICES[call["lang"]] if line["who"] == "us" else owner.voice))
             if s.deleted:
-                raise HTTPException(404, "That search is not on this computer any more.")
+                raise HTTPException(404, WORDS["search_gone"])
             folder.mkdir(parents=True, exist_ok=True)
             save_wav(folder / name, pcm)
     speaking.pop(f"{folder}/{name}", None)
@@ -442,6 +445,8 @@ PARTS = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", "
 
 
 async def part(name: str):
+    if name == "words.json":
+        return JSONResponse(WORDS, headers={"Cache-Control": "no-cache"})
     path = APP / name
     if not re.fullmatch(r"(?:fonts/)?[\w-]+\.(?:js|css|woff2|svg)", name) or not path.exists():
         raise HTTPException(404)
@@ -482,7 +487,7 @@ async def call_info(token: str):
     """What the person sees before they decide."""
     line = links.get(token)
     if not line or line.over or line.gone.is_set():
-        raise HTTPException(404, "This call is over, or the link has expired.")
+        raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
     return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
@@ -520,7 +525,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
 @door.get("/app/{name:path}")
 async def call_part(name: str):
     """Only what the call page itself loads."""
-    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "style.css", "icon.svg") and not name.startswith("fonts/"):
+    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "words.js", "words.json", "style.css", "icon.svg") and not name.startswith("fonts/"):
         raise HTTPException(404)
     return await part(name)
 

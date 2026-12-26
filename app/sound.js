@@ -1,4 +1,5 @@
 // Listening in on one call. A practice call is written, so its lines are spoken only while someone listens: nothing is made, or paid for, before that.
+import { words as message } from "./words.js";
 import { api, toast } from "./ui.js";
 
 export class Listener {
@@ -36,7 +37,7 @@ export class Listener {
       await this.sound.play();
     } catch (error) {
       if (run !== this.run || error.name === "AbortError") return;
-      toast(error.name === "NotAllowedError" ? "The browser blocked the sound. Tap Listen again." : error.message); this.stop();
+      toast(error.name === "NotAllowedError" ? message("sound_blocked") : error.message); this.stop();
     }
   }
   done() { this.now = null; if (this.on) this.next(); }
@@ -52,6 +53,6 @@ export async function play(get, onEnd) {
   const end = () => { if (over) return; over = true; sound.pause(); if (stop === end) stop = null; onEnd(); };
   stop = end;
   try { sound.src = await get(); if (over) return; sound.onended = sound.onerror = end; await sound.play(); }
-  catch (error) { if (!over) toast(error.message || "Couldn’t play that."); end(); }
+  catch (error) { if (!over) toast(error.message || message("no_sound")); end(); }
 }
 export const hush = () => stop?.();
