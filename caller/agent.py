@@ -770,7 +770,7 @@ class Call:
         if self.facts.price != old[1] and self.so_far == self.facts.price and ON_TOP.search(words) and not DENIES.search(words) and not EVERYTHING.search(words):
             return True                         # "2200, the visit is separate", noted as if there was nothing beside it
         left = amounts - self._placed()
-        if line["move"] != "went_up" and ("?" in words or DENIES.search(words)):
+        if line["move"] != "went_up" and ("?" in words or DENIES.search(words) or TOO_LOW.search(words)):
             left -= numbers(line["text"])       # "5600? No way"
         if {self.facts.price, self.amount, self.so_far} & amounts and not ON_TOP.search(words):
             left -= {n for n in self.earlier if n >= (self.amount or 0) / 2}        # "I said 9000, now 8500"

@@ -1,6 +1,6 @@
 # Call Around
 
-Tell it what you need. It asks several places at the same time, in Hindi, Telugu or English, asks each one the same questions, bargains, and tells you which gave the best price.
+Tell it what you need. It asks several places at the same time, in eleven Indian languages, asks each one the same questions, bargains, and tells you which gave the best price.
 
 It is an app you run on your own computer. Two kinds of owner can answer:
 
