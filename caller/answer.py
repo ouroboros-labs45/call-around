@@ -1,6 +1,7 @@
 """The one honest answer: which place came out best, in sentences made only from what was heard."""
 import re
 
+from . import group
 from .agent import RIVALS, Brief, Call
 from .lines import covers_text, price_text
 from .money import rupees
@@ -8,7 +9,12 @@ from .own import as_quote
 
 
 def money(brief: Brief, amount: int | None) -> str | None:
-    return price_text("en-IN", amount, brief.per) if amount is not None else None
+    return group.price_for_one("en-IN", brief, price_text("en-IN", amount, brief.per)) if amount is not None else None
+
+
+def for_all(brief: Brief, amount: int | None) -> str | None:
+    """"₹24,000 a month for all 3", when a price was asked for several."""
+    return f"{price_text('en-IN', amount * brief.count, 'job' if brief.per == 'piece' else brief.per).removesuffix(' in total')} for all {brief.count}" if brief.count and amount is not None else None
 
 
 def covered(brief: Brief, covers) -> str:
@@ -57,7 +63,7 @@ def row(call: Call) -> dict:
     suits = b.ask_price or not (main := _main_question(b)) or f["answers"].get(main.label, "").lower().startswith("yes")
     return dict(suits=suits, place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
                 amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
-                came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
+                came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, amount + s["extra"]) if clear else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", charges_clear=s["charges_clear"],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], asked_you=asked,
@@ -118,6 +124,8 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     else:
         title = f"No one promised a price. The lowest named was {named}, at {name}"
         detail.append(f"That is {price}.")
+    if best.get("for_all_text"):
+        detail.append(f"That is {best['for_all_text']}{', with the extra' if best.get('extra_text') else ''}.")
     if best["came_down"]:
         detail.append(f"They first asked {best['first_text']}{', with the extra' if best.get('extra_text') else ''}.")
     if best.get("went_up_from"):
