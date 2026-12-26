@@ -148,9 +148,9 @@ def asking(lang: str, brief, question: str) -> str:
 
 
 def price_for_one(lang: str, brief, text: str) -> str:
-    if not brief.count or brief.per == "piece" or lang not in EACH:
+    if not brief.count or brief.per == "piece":
         return text
-    return f"{text} each" if lang == "en-IN" else f"{EACH[lang][not people(brief)]} {text}"
+    return f"{text} each" if lang == "en-IN" or lang not in EACH else f"{EACH[lang][not people(brief)]} {text}"
 
 
 def text_for_all(lang: str, brief, amount: int) -> str:

@@ -84,6 +84,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
     h("div", { class: "who" }, slot, h("h1", {}, won.firm ? name : h("span", {}, name, h("small", {}, "Lowest price named, not promised")))),
     h("p", { class: "total" }, rupees(total(won)), h("small", {}, per(won))),
     h("p", { class: "below" }, off > 0 ? [h("s", {}, rupees(won.first_amount)), ` ${rupees(off)} less than they first asked `] : "Their first price ", tag(won.kind)),
+    won.for_all_text && h("p", { class: "below" }, won.for_all_text),
     mine && h("p", { class: "below" }, cap(mine)),
   ] : [won && h("div", { class: "who" }, slot, h("h1", {}, name)), h("h1", { class: won ? "plain" : "" }, best ? best.title : "No call was finished."), best && h("p", { class: "below" }, tag(best.kind))];
 
@@ -98,7 +99,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
   const asked = rows.map(r => [short(r.place.name), [...new Set((r.asked_you || []).map(q => (q.match(/[^.!?]*\?/g) || [q]).join(" ").trim()))]]).filter(a => a[1].length);      // only the question, not all they said
   const reply = won?.reply;
 
-  const offer = r => { const b = behind(s, r, won); return h("li", {}, h("details", {}, h("summary", {}, face(r.place.id, r.kind, r.place.name), h("span", { class: "grow" }, h("b", {}, short(r.place.name)), h("small", {}, !r.amount ? "Said yes" : b ? b.why : "Agreed")), r.amount && h("span", { class: "cost" }, r.came_down && h("s", {}, rupees(r.first_amount)), h("b", {}, rupees(total(r))), b && h("small", { class: "why" }, b.tag))),
+  const offer = r => { const b = behind(s, r, won); return h("li", {}, h("details", {}, h("summary", {}, face(r.place.id, r.kind, r.place.name), h("span", { class: "grow" }, h("b", {}, short(r.place.name)), h("small", {}, !r.amount ? "Said yes" : b ? b.why : "Agreed")), r.amount && h("span", { class: "cost" }, r.came_down && h("s", {}, rupees(r.first_amount)), h("b", {}, rupees(total(r))), r.count && h("small", {}, "each"), b && h("small", { class: "why" }, b.tag))),
     h("div", { class: "stack" }, factList(facts(s, r)), changes(s, r), h("button", { type: "button", class: "quiet", onclick: callOf(r) }, "Read the call")))); };
 
   const body = [
@@ -123,12 +124,12 @@ export function result(s, { short, live, onCalls, onSaved }) {
 
 /** Ring them back with a new number. */
 function bargain(s, rows, total, short, onCalls) {
-  const cheapest = Math.min(...rows.map(total)), limit = s.details.limit || Infinity, step = cheapest >= 5000 ? 100 : cheapest >= 1000 ? 50 : cheapest >= 200 ? 10 : 1;
+  const cheapest = Math.min(...rows.map(total)), limit = s.plan.limit ?? (s.details.limit || Infinity), each = s.plan.count ? " each" : "", step = cheapest >= 5000 ? 100 : cheapest >= 1000 ? 50 : cheapest >= 200 ? 10 : 1;
   const most = Math.min(cheapest, limit) - 1, least = Math.max(1, Math.round(cheapest * .6 / step) * step), round = n => Math.min(most, Math.max(least, Math.round(n / step) * step));
   let target = round(cheapest * .93); const chosen = new Set(rows.map(r => r.place.id));
   panel("Bargain again", close => {
     const big = h("output", { class: "target" }), off = h("p", { class: "mute" }), slide = h("input", { type: "range", min: least, max: most, step: 1, "aria-label": "New price to aim for" }), wrong = h("p", { class: "error", role: "alert", hidden: true }), go = h("button", { class: "main big" });
-    const draw = () => { big.textContent = rupees(target); slide.value = target; slide.setAttribute("aria-valuetext", rupees(target)); slide.style.setProperty("--at", `${(target - least) / (most - least) * 100}%`); off.textContent = `${rupees(cheapest - target)} below the best price so far. They may be told this number.`; go.textContent = chosen.size ? `Ring ${chosen.size === 1 ? "it" : chosen.size} back` : "Choose who to ring"; go.disabled = !chosen.size; };
+    const draw = () => { big.textContent = rupees(target) + each; slide.value = target; slide.setAttribute("aria-valuetext", rupees(target)); slide.style.setProperty("--at", `${(target - least) / (most - least) * 100}%`); off.textContent = `${rupees(cheapest - target)} below the best price so far. They may be told this number.`; go.textContent = chosen.size ? `Ring ${chosen.size === 1 ? "it" : chosen.size} back` : "Choose who to ring"; go.disabled = !chosen.size; };
     const move = by => () => { target = round(target + by); draw(); };
     slide.oninput = () => { target = round(+slide.value); draw(); }; draw();
     return h("form", { class: "stack loose", onsubmit: async e => { e.preventDefault(); go.disabled = true; go.setAttribute("aria-busy", "true"); wrong.hidden = true;
