@@ -10,9 +10,9 @@ from dataclasses import asdict, dataclass, field, replace
 
 from . import trust
 from .board import Board, Quote
-from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
+from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, estimates, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import asked_back, changed, group
-from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, is_everyday, next_offer, part_of, rounded, sweetener, usual_for
+from .haggle import MOVES, OFFERS, PAID_APART, STYLES, first_offer, first_share, is_everyday, next_offer, part_of, rounded, sweetener, usual_for
 from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
@@ -259,6 +259,7 @@ OKAY_THEN = re.compile(r"\W*(?:(?:okay|ok|alright|fine|done|yes,? (?:okay|ok|don
 NOT_YET = re.compile(r"\b(?:talk|see|check|think|look|leave|if|less|lower|more|reduce|final|last|rate|price)\b|देख|सोच|बात|कम|रहने|फिर|మాట్లాడ|చూ|ఆలోచ|తగ్గ|వద్దు|వదిలే|అయితే", re.I)
 CLAUSES = re.compile(r"[.,;!?।\n]+|\s(?=(?:but|only|except|just)\b)|\s(?=(?:लेकिन|मगर|पर|सिर्फ़|सिर्फ|बस|కానీ|కాని)(?:\s|$))", re.I)
 PLAIN_NO = re.compile(r"\b(?:no|not|but|only|sir|madam)\b|(?<!\w)(?:नहीं|नही|जी|లేదు|కాదు|అండి)(?!\w)", re.I)
+VERE = re.compile(r"వేరే|వేరు|విడిగా")
 APART = re.compile(r"\bpaid\b|\bcharge(?:d|able)?\b|\bon your own\b|\byourself\b|\boutside\b|బయట|వేరే|వేరు|ఇవ్వ|बाहर|खुद|ख़ुद", re.I)
 THE_REST = re.compile(r"\b(?:the )?(?:rest|remaining)\b|\b(?:everything|all) else\b|\ball (?:the )?other\b|\b(?:the )?others\b|बाकी|बाक़ी|మిగతా|మిగిలిన", re.I)
 IS_IN_IT = re.compile(r"\b(?:includ\w*|covered|in (?:it|this|that|the (?:price|rent)))\b|शामिल|इसी में|इसमें|इस में|मिला ?(?:के|कर)|इंक्लूड|కలిపే|కలిపి|ఇందులో|ఇన్‌క్లూడ్|ఇంక్లూడ్", re.I)
@@ -297,6 +298,19 @@ DEPENDS = re.compile(r"\bdepend|\bafter (?:check|see|look|open)|\bif needed\b|\b
 # "All meals", "both times": all of one thing, not all there is to pay
 ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
+
+
+# "Be quick, I have other calls". Not "no hurry", "a busy road" or "come quickly"
+HURRIED = re.compile(r"\bbusy\b|\bhurry\b|\b(?:be|make it|tell|say|speak|talk|ask|come on|bit) (?:me |it |a bit |a little )*(?:quick(?:ly)?|fast)\b|^\W*(?:quick(?:ly)?|fast)\W|\bquick(?:ly)?\W*$|\b(?:other|more) calls\b|\b(?:have|got) (?:some |other |a lot of |lots of )?work\b|\bno time\b|\bdon't have (?:much |the )?time\b|"
+                     r"जल्दी (?:से )?(?:बोल|बता|कर|पूछ)|बिज़ी|बिजी|काम है|(?:टाइम|time|समय) नहीं|calls? (?:आ रहे|आ रही)|త్వరగా (?:చెప్ప|మాట్లాడ|అడగ|అడుగ)|బిజీ|పని ఉంది|(?:టైమ్|టైం|time) లేదు|calls? (?:ఉన్నాయి|వస్తున్నాయి)", re.I)
+NOT_HURRIED = re.compile(r"\b(?:no|not in a|not in any|without) hurry\b|\b(?:not|never|n't) (?:very |so |that )?busy\b|\bbusy (?:road|street|area|market|place|locality|junction|main road|season|line|time)s?\b|\bquick (?:breakfast|bite|meals?|snacks?|service|wash|walk)\b|\bcome (?:back )?(?:quick(?:ly)?|fast|soon)\b|\bmany calls for (?:this|the)\b|"
+                         r"\bno jok(?:e|ing)\b|\bonly (?:for )?serious (?:people|persons?|tenants?|customers?|buyers?)\b|\bserious (?:people|persons?|tenants?|customers?) only\b|"
+                         r"(?:कोई )?जल्दी (?:नहीं|नही)|(?:आने|जाने|खाने|बंद होने) का (?:कोई )?(?:टाइम|time|समय) (?:नहीं|नही)|कोई (?:टाइम|time|समय) (?:नहीं|नही)|(?:बिज़ी|बिजी) (?:रोड|सड़क|इलाक|मार्केट)|(?:बिज़ी|बिजी) (?:नहीं|नही)|బిజీ (?:రోడ్|ఏరియా)|బిజీ (?:లేదు|కాదు)|తొందర(?:ేమీ)? లేదు", re.I)
+
+
+def impatient(words: str) -> bool:
+    words = NOT_HURRIED.sub(" ", words)
+    return HURRIED.search(words) is not None or ANNOYED.search(words) is not None
 
 
 def talks_of(item: Item, words: str) -> bool:
@@ -377,6 +391,7 @@ class Call:
         self.prompt = listen_prompt(brief, place.lang)
         self.history: list[dict] = []     # {"who": "us" | "them", "text": ..., "move": ...}
         self.asked: dict[str, int] = {}
+        self.estimated: set[int] = set()   # "by the meter, around 900", in their last words: explained, and in no total
         self.bargained: list[str] = []
         self.early: dict[str, asyncio.Future] = {}       # answers of a model that were asked for before we were sure of the question
         self.unused: set[asyncio.Future] = set()         # the same, not answered yet
@@ -784,6 +799,7 @@ class Call:
         before, was, known = self._open_line(), self.so_far, dict.fromkeys(self._charge_keys(), 0) | self._charge_keys()
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
+        self.estimated = set()
         words, either, wholes = self._made_plain(words)
         for_all = bool(wholes)
         if for_all:
@@ -1422,7 +1438,14 @@ class Call:
         told = " . ".join(t for t in ([self.history[-1]["text"]] if self.place.lang == "en-IN" else []) + [heard["english"] or ""])
         known = {_key(c.name) for c in self.standing} | {_key(str(x.get("name") or "")) for x in heard["other_charges"] or ()} | {*map(_key, self.facts.folded)}
         names = [re.sub(r"^(?:(?:and|but|also|plus|only|yes|the)\s+)+", "", m[1], flags=re.I) for m in IS_EXTRA.finditer(told) if not NOT_A_CHARGE.search(m[1]) and not is_electricity(m[1])]
-        return [n for n in dict.fromkeys(names) if _key(n) and not {*_key(n)} & POINTS and _key(n) not in known and not any(talks_of(x, n) for x in (*self.brief.must_include, *self.usual)) and numbers(n) == set()]
+        if self._open_line()["move"] == "covers":        # "एसी अलग, बाकी सब शामिल": a part of what we asked about, paid apart
+            parts = [p for t in dict.fromkeys((self.history[-1]["text"], told)) for p in CLAUSES.split(NO_EXTRA.sub(" ", t)) if p and (ON_TOP.search(p) or NOT_IN_IT.search(p) or VERE.search(p)) and not (THE_REST.search(p) or re.search(r"\bnot\b|n't\b|\bno\b|नहीं|नही|లేదు|కాదు", p, re.I))]
+            names = [k for k, x in PAID_APART.items() if any(x.search(p) for p in parts)] + names
+            names = [n for i, n in enumerate(names) if _key(n) not in map(_key, names[:i])]
+            told_apart = {k for k in PAID_APART if k in names}
+        else:
+            told_apart = set()
+        return [n for n in dict.fromkeys(names) if _key(n) and not {*_key(n)} & POINTS and _key(n) not in known and (n in told_apart or not any(talks_of(x, n) for x in (*self.brief.must_include, *self.usual))) and numbers(n) == set()]
 
     def _power_missed(self, words: str) -> None:
         """"Electricity is separate", in plain words and in no note of ours: it stands."""
@@ -1441,9 +1464,11 @@ class Call:
 
     def _only_a_guess(self, words: str, asked: bool) -> None:
         """"By the meter, around 300", with no unit: nobody can name that amount beforehand, so it is by the meter."""
+        self.estimated = {n for n in estimates(words, asked) if n < (self.facts.price or 0) / 2} if any(c.by_use for c in self.standing) else set()
         said = own_meters(words, next((k for c in self.standing if not c.settled and (k := meter_of(c.name))), None))
         by_use = lambda c: is_electricity(c.name) and by_the_meter(words, asked) or said.get(meter_of(c.name))
         if any(c.per == "unclear" and c.amount and by_use(c) for c in self.facts.charges or ()):
+            self.estimated |= {c.amount for c in self.facts.charges if c.per == "unclear" and by_use(c) and c.amount}
             self.facts.note_charges([Charge(c.name, None, "meter") if c.per == "unclear" and by_use(c) else c for c in self.facts.charges], self.brief.per)
 
     def _own_meters(self, words: str, moves: list[str]) -> None:
@@ -1832,7 +1857,7 @@ class Call:
     def _placed(self) -> set[int]:
         """Every number we have written down somewhere."""
         f = self.facts
-        return {n for n in (f.price, self.amount, self.so_far, *(c.cost for c in f.covers.values()), *(c.amount for c in f.charges or ())) if n} | set().union(*map(said, f.answers.values()))
+        return {n for n in (f.price, self.amount, self.so_far, *(c.cost for c in f.covers.values()), *(c.amount for c in f.charges or ()), *self.estimated) if n} | set().union(*map(said, f.answers.values()))
 
     def _post_quote(self, words: str, firm: bool, clip: str | None, our_line: str) -> None:
         answering = None if {self.amount, self.so_far} & numbers(words) else our_line
@@ -1993,8 +2018,7 @@ class Call:
 
     def _in_a_hurry(self) -> bool:
         """"I have other calls, be quick": then the offer comes first, and the questions after it."""
-        words = self._their_words()
-        return re.search(r"\bhurry\b|\bquick(?:ly)?\b|जल्दी", words, re.I) is not None or BUSY.search(words) is not None or ANNOYED.search(words) is not None
+        return any(impatient(t) for h in self.history if h["who"] == "them" and not h.get("unclear") for t in (h.get("check") or h["text"], h.get("en") or ""))
 
     def _everyday(self) -> list[str]:
         """The questions about what living there costs and when to see it come before the bargaining: after five rounds of it many hang up."""
