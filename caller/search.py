@@ -17,7 +17,7 @@ from .brief import NeedMore, plan
 from .lines import LANGUAGES
 from .nudge import MOST, understood
 from .money import reveals
-from .own import why_not
+from .own import note
 from .person import LONGEST, PICK_UP, PersonLine
 from .practice import OWNERS, PracticePlace
 from .sarvam import STATE
@@ -292,7 +292,7 @@ class Search:
 
     def view(self) -> dict:
         shown, own = self.brief and plan(self.brief, self.left_out), self.brief and self.details.get("own_quote")
-        return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown, own_quote_note=own and why_not(replace(self.brief, own_quote=own)),
+        return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown, own_quote_note=own and note(replace(self.brief, own_quote=own)),
                     practice=[dict(id=p.place.id, name=p.place.name, language=LANGUAGES[p.place.lang], note=NOTES.get(p.place.id, "")) for p in self.practice],
                     saved=self.saved, rounds=[{k: r[k] for k in ("id", "target", "at", "done")} | dict(calls=list(r["calls"].values())) for r in self.rounds],
                     results=self.results(), best=self.best(), summary=self.summary() if self.rounds else "", minutes=[PICK_UP // 60, LONGEST // 60])
