@@ -162,4 +162,4 @@ def test_a_place_with_electricity_in_its_price_is_named_beside_it():
     _, r = agreed()
     other = dict(r, place=dict(r["place"], id="b", name="B Place"), separate=[], not_counted=[], to_compare=7200, total_text="₹7,200 a month", other_charges="none", usual=[dict(label="Electricity", state="included", text="Included")])
     rows = sorted([other, r], key=rank)
-    assert "B Place agreed to ₹7,200 a month with electricity in it." in answer(ROOM, rows)["detail"]
+    assert "B Place agreed to ₹7,200 a month, with electricity in it." in answer(ROOM, rows)["detail"]

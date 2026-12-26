@@ -47,7 +47,7 @@ def test_a_charge_in_another_unit_leaves_no_room_for_an_amount_of_ours(brief, li
     for c in (one, two):
         for line in named(c):               # only where it is known in the unit of the price, and fits with it
             assert c._fits(min(n for n in map(int, "".join(x if x.isdigit() or x == " " else "" for x in line).split()) if n >= 100))
-    if not brief.count and "a day" not in words:
+    if not brief.count and "a day" not in words and "for the visit" not in words:         # one visit is counted: 1300 and 700
         assert not named(one) and not named(two) and two.again.move in ("push", "all_in")
 
 

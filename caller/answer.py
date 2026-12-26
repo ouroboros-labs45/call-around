@@ -168,7 +168,7 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     for r in clear[1:]:
         if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
-    other = next((r for r in clear[1:] if r["firm"] and r["covers"] == best["covers"] and beside(r) != beside(best)), None)
+    other = next((r for r in clear[1:] if r["firm"] and r.get("covers") == best.get("covers") and beside(r) != beside(best)), None)
     if best["firm"] and other:                  # a lower price may leave out more
         power = any(x["per"] == "meter" for x in best.get("separate") or ()) and any(u["state"] == "included" and u["label"] == "Electricity" for u in other["usual"])
         detail.append(f"{other['place']['name']} agreed to {other['total_text']}" + (f", and separate there: {beside(other)}." if beside(other) else ", with electricity in it." if power else ", and named nothing separate."))
