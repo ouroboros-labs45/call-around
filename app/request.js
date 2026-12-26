@@ -14,12 +14,12 @@ export function sentence(d, edit) {
   const inWant = d.area && d.want.toLowerCase().includes(d.area.toLowerCase());
   return [
     h("h1", { class: "sentence" }, part("want", d.want, "What"), !inWant && [" in ", d.area ? part("area", d.area, "Area") : tap("which area?", "Set the area", () => document.getElementById("where")?.focus())],
-      d.when && [", ", part("when", d.when, "When")], d.ask_price && d.must.length > 0 && [", with ", part("must", listed(d.must), "Must be in the price")],
+      d.when && [", ", part("when", d.when, "When")], d.ask_price && d.must.length > 0 && [", including ", part("must", listed(d.must), "Must be in the price")],
       d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${PER[d.per]}`, "Price")], "."),
     h("p", { class: "also" }, [
       d.ask_price && d.limit && h("span", {}, icon("lock"), part("price", `Up to ${rupees(d.limit)}`, "Top price"), ", kept private"),
       d.questions.length > 0 && h("span", {}, icon("ask"), "Asks: ", part("questions", d.questions.map(topic).join(", "), "Questions")),
-      (d.about || d.who || d.basics.some(b => b.answer)) && h("span", {}, icon("tick"), "Tells them: ", part("about", [d.who && `for ${d.who}`, d.about.replace(/\.$/, ""), ...d.basics.map(b => b.answer)].filter(Boolean).join(", "), "About you")),
+      (d.about || d.who || d.basics.some(b => b.answer)) && h("span", {}, icon("tick"), "Tells them: ", part("about", [d.who && `for ${d.who}`, d.about.replace(/\.$/, ""), ...d.basics.map(b => b.answer && `${b.label.toLowerCase()}: ${b.answer}`)].filter(Boolean).join(", "), "About you")),
       d.ask_price && !d.bargain && h("span", {}, part("price", "Will not bargain", "Bargaining")),
     ].filter(Boolean)),
   ];
