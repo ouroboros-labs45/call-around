@@ -11,6 +11,8 @@ It is not connected to a phone line, and it does not book or pay. You can also l
 
 **Live demo:** [ouroboros-labs45.github.io/call-around](https://ouroboros-labs45.github.io/call-around/) — interactive replay of four spoken calls about a PG (paying guest) room in Hyderabad, with live captions, cross-call bargaining, and playable voice clips.
 
+**Demo video (15s live run with Hindi & Telugu voices):** [Watch on YouTube](https://youtu.be/mE9EygWyiDQ)
+
 The English translations in the recording were corrected by hand. The voices and the original words are unchanged.
 
 ![The answer page: the best price, and how a price from one call was used to lower another](docs/answer.png)
