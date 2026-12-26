@@ -307,8 +307,10 @@ SAID = ["Yes", "8800 with food", "nothing else"]
 def test_a_charge_named_at_the_end_is_read_back_before_it_counts_as_promised():
     late = dict(agreed_to_our_amount=True, other_charges="delivery 300")
     c, r = finished(*START, late, words=[*SAID, "Yes, 8800, but delivery is 300 extra"])
+    assert not r["firm"] and c.history[-1]["move"] == "went_up" and "₹8,800" in c.history[-1]["text"] and "₹9,100" in c.history[-1]["text"]
+    c, r = finished(*START, late, {}, words=[*SAID, "Yes, 8800, but delivery is 300 extra", "That is how it is"])
     assert not r["firm"] and "₹300 a month extra on top" in c.history[-1]["text"] and "₹8,800" in c.history[-1]["text"]
-    c, r = finished(*START, late, dict(agreed_to_our_amount=True), words=[*SAID, "Yes, 8800, but delivery is 300 extra", "Yes, fixed"])
+    c, r = finished(*START, late, {}, dict(agreed_to_our_amount=True), words=[*SAID, "Yes, 8800, but delivery is 300 extra", "That is how it is", "Yes, fixed"])
     assert r["firm"] and r["to_compare"] == 9100 and r["reply"]["said"] == "Yes, fixed"
     assert answer(c.brief, [r])["title"] == "A: ₹8,800 a month plus ₹300 extra."
 
@@ -700,7 +702,7 @@ ORDERS = ["delivery 40.", "delivery 4", "10 boxes, delivery 40", "delivery is �
 def test_a_charge_is_counted_and_read_back_however_it_was_said(words):
     amount = 4 if words == "delivery 4" else 40
     charge = [note(amount=amount)]
-    late = finished(*START, dict(agreed_to_our_amount=True, other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID, f"Yes, 8800, {words}", "Yes, fixed"], **JOB)
+    late = finished(*START, dict(agreed_to_our_amount=True, other_charges=charge), {}, dict(agreed_to_our_amount=True), words=[*SAID, f"Yes, 8800, {words}", "Delivery is like that", "Yes, fixed"], **JOB)
     early = finished(*START[:2], dict(other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "Yes, fixed"], **JOB)
     for c, r in (late, early):
         assert r["to_compare"] == 8800 + amount and r["firm"] and r["reply"]["said"] == "Yes, fixed"

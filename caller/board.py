@@ -18,6 +18,8 @@ class Quote:
 @dataclass
 class Board:
     quotes: list[Quote] = field(default_factory=list)
+    leaving: set[str] = field(default_factory=set)       # places we walked away from
+    relied_on: set[str] = field(default_factory=set)     # places whose price was the reason for that: we do not leave them too
 
     def add(self, quote: Quote) -> None:
         self.quotes.append(quote)
@@ -40,6 +42,13 @@ class Board:
         current = [self.latest(p) for p in {q.place_id for q in self.quotes} if p != place_id]
         usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount]
         return min(usable, key=lambda q: q.amount, default=None)
+
+    def as_good(self, place_id: str, amount: int, covers: tuple[str, ...]) -> Quote | None:
+        """Another place that firmly gives exactly the same for this much or less, and that we have not left."""
+        if place_id in self.relied_on:
+            return None
+        current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.leaving - {place_id}]
+        return min((q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount <= amount), key=lambda q: q.amount, default=None)
 
     def as_dicts(self) -> list[dict]:
         return [asdict(q) for q in self.quotes]
