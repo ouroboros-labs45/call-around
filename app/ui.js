@@ -15,7 +15,8 @@ export function h(tag, props, ...kids) {
 const PATHS = {
   mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
   stop: "M7 7h10v10H7z", x: "M6 6l12 12M18 6L6 18", next: "M9 5l7 7-7 7", back: "M15 5l-7 7 7 7", play: "M8 5l11 7-11 7z", plus: "M12 5v14M5 12h14",
-  copy: "M9 9h11v11H9zM5 15H4V4h11v1", share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8", bin: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3", search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1", share: "M12 15V3M8 7l4-4 4 4M5 12v8h14v-8", bin: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3", sound: "M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11", mute: "M4 10v4h4l5 4V6l-5 4zM17 10l5 5M22 10l-5 5", up: "M12 20V5M6 11l6-6 6 6", tick: "M5 13l4 4L19 7", ask: "M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18v.01", clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
 };
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -37,6 +38,8 @@ export async function api(path, method = "GET", body) {
   return data;
 }
 
+export const calm = matchMedia("(prefers-reduced-motion:reduce)");
+
 let timer;
 export function toast(text) {
   const el = document.getElementById("toast");
@@ -49,14 +52,21 @@ export async function copy(text, done = "Copied") {
   catch { toast("Couldn’t copy. Select the text and copy it yourself."); }
 }
 
+// A panel over the page: from the bottom on a phone, in the middle on a wide screen. Escape and a tap outside close it.
+export function panel(title, body, { onclose } = {}) {
+  const box = h("dialog", { class: "panel", "aria-label": title }), close = () => box.close();
+  box.append(h("div", { class: "inside" }, h("header", {}, h("h2", {}, title), h("button", { type: "button", class: "round quiet", "aria-label": "Close", onclick: close }, icon("x"))), body(close)));
+  box.addEventListener("close", () => { box.remove(); onclose?.(); });
+  box.addEventListener("pointerdown", e => { if (e.target === box) close(); });
+  document.body.append(box); box.showModal();
+  return { close, box };
+}
+
 export function sure(title, detail, yes) {
-  const box = document.getElementById("ask");
   return new Promise(resolve => {
-    const end = value => { box.close(); resolve(value); };
-    box.replaceChildren(h("div", { class: "stack" }, h("h2", {}, title), h("p", { class: "mute" }, detail),
-      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { type: "button", onclick: () => end(false) }, "Cancel"), h("button", { type: "button", class: "danger", onclick: () => end(true) }, yes))));
-    box.oncancel = () => resolve(false);
-    box.showModal();
+    let answer = false;
+    panel(title, close => h("div", { class: "stack" }, h("p", { class: "mute" }, detail), h("div", { class: "row end" },
+      h("button", { type: "button", onclick: close }, "Cancel"), h("button", { type: "button", class: "main", onclick: () => { answer = true; close(); } }, yes))), { onclose: () => resolve(answer) });
   });
 }
 
