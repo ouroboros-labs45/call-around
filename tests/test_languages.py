@@ -199,3 +199,19 @@ def test_marathi_is_known_from_its_words_and_tamil_in_english_letters_is_not_eng
     assert language_of("हाँ, एक bed खाली है और खाना भी है", None, "mr-IN") == "hi-IN"
     assert language_of("Aama, oru bed empty-ah iruku", None, "hi-IN") is None
     assert language_of("Yes, one bed is free for you", None, "hi-IN") == "en-IN"
+
+
+def test_tamil_in_english_letters_twice_changes_to_tamil():
+    c = pg("hi-IN", dict(available="yes", english="Yes, tell me."), dict(price=9000, english="There is, 9000 a month."))
+    check = c.client.decide
+
+    async def decide(state, questions):
+        return {"language": {"probabilities": {"ta-IN": 0.97, "hi-IN": 0.02}}} if "language" in questions else await check(state, questions)
+    c.client.decide = decide
+    hear(c, "Hello, sollunga.", "en-IN", None)
+    assert c.place.lang == "hi-IN"
+    assert "9,000" in hear(c, "Irukku maasam 9000.", "en-IN", None).text and c.place.lang == "ta-IN"
+
+
+def test_one_misheard_word_does_not_change_it():
+    assert Switch("ta-IN").hear("Sorry okay, 2100 K.U.P.N.Dalam address అనుపుంగా.", "te-IN", 0.9) is None

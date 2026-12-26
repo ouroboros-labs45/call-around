@@ -42,6 +42,11 @@ def language_of(text: str, hint: str | None, now: str) -> str | None:
     return best
 
 
+def in_english_letters(text: str) -> bool:
+    """An Indian language written down in English letters, like "Irukku, maasam 9000"?"""
+    return len(_words(text)) > 1 and not re.search("[\u0900-\u0d7f]", text) and language_of(text, None, "hi-IN") is None
+
+
 def _words(text: str) -> list[str]:
     return [w for w in re.split(r"[\s.,!?।;:…-]+", unicodedata.normalize("NFC", text)) if w and not re.fullmatch(r"[₹\d]+", w)]
 
@@ -59,6 +64,13 @@ class Switch:
         self.now = lang
         return lang
 
+    def lean(self, lang: str) -> str | None:
+        """A guess at the language: it takes two in a row."""
+        if lang != self.now and self.leaning == lang:
+            return self._to(lang)
+        self.leaning = lang if lang != self.now else None
+        return None
+
     def hear(self, text: str, hint: str | None = None, sure: float | None = None) -> str | None:
         """The language to change to before the next line, or None. `hint` and `sure` come from the transcription."""
         hint = code(hint)
@@ -73,11 +85,12 @@ class Switch:
             if len(words) > 1:
                 self.leaning = None
             return None
-        if len(words) < 2:                                              # "okay", "hello", "அலோ"
+        own = len(words) if lang == "en-IN" else sum(re.search(f"[{SCRIPTS['hi-IN' if lang == 'mr-IN' else lang]}]", w) is not None for w in words)
+        if own < 2:                                                     # "okay", "hello", "அலோ", or one word misheard among English ones
             return None
         agrees = hint is None or hint == lang
         long = LONG + 2 if lang == "en-IN" else LONG                    # English words are part of every one of these languages
-        if self.leaning == lang or len(words) >= long and agrees and (sure if sure is not None else 0.9) >= SURE:
+        if self.leaning == lang or own > 2 and len(words) >= long and agrees and (sure if sure is not None else 0.9) >= SURE:
             return self._to(lang)
         self.leaning = lang
         return None
