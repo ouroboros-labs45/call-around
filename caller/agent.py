@@ -14,7 +14,9 @@ from .haggle import MOVES, OFFERS, STYLES, first_offer, next_offer, rounded, swe
 from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .private import sentences
 from .sounds import not_ours
-from .spoken import aloud, in_full
+from .spoken import aloud, in_digits, in_full
+from .switch import Switch, language_of
+from .tongues import TONGUES
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
 
 FIRM_ENOUGH = 0.7
@@ -262,11 +264,12 @@ def is_english(text: str | None) -> bool:
 
 
 class Call:
-    def __init__(self, client, brief: Brief, place: Place, board: Board, practice: bool = False, too_much=None):
+    def __init__(self, client, brief: Brief, place: Place, board: Board, practice: bool = False, too_much=None, translate=None):
         """`practice`: the other side is an AI, or a person who has just read on their screen that an AI is calling and that
         the call is recorded. Only then the opening leaves that out. Asked, it always says so.
         `too_much`: says yes or no to an amount. A call may know that a price is over the private limit, never what the limit is."""
         self.too_much = too_much or (lambda amount: False)
+        self.translate, self.switch, self.switched = translate, Switch(place.lang), False       # the brief in another language, when they speak one
         self.style = sum(map(ord, place.id)) % 4
         self.usual = usual_for(brief)
         self.offer: int | None = None           # the last amount we named ourselves
@@ -448,14 +451,34 @@ class Call:
 
     # ---- listening ----------------------------------------------------
 
-    async def hear(self, words: str, clip: str | None = None, timing: list[dict] | None = None, mixed: bool = False) -> Say:
-        """`mixed`: we were still talking when these words began, so they are unclear and we ask again."""
+    async def hear(self, words: str, clip: str | None = None, timing: list[dict] | None = None, mixed: bool = False, tongue: tuple[str | None, float | None] = (None, None)) -> Say:
+        """`mixed`: we were still talking when these words began, so they are unclear and we ask again.
+        `tongue`: the language the transcription heard, and how sure it is."""
+        self.switched = False
+        if words.strip() and not mixed and self.translate and (new := self.switch.hear(words, *tongue)):
+            await self.speak_in(new)
         if not mixed and (TAKES_BACK.search(words) or any(n >= (self.so_far or 0) / 2 for n in numbers(words) - {self.so_far, self.amount})):
             self.board.unsettled.add(self.place.id)      # their price may be changing in these words: nobody else is told the old one meanwhile
         try:
             return await self._hear(words, clip, timing, mixed)
         finally:
             self.board.unsettled.discard(self.place.id)
+
+    async def speak_in(self, lang: str) -> None:
+        """From the next line on. If the user's own words cannot be put into that language, we go on in the one we had."""
+        try:
+            self.brief = await self.translate(self.brief, lang)
+        except (RuntimeError, ValueError, KeyError) as error:
+            print("could not change to", lang, repr(error)[:200], flush=True)
+            self.switch.now = self.place.lang
+            return
+        self.place, self.switched = replace(self.place, lang=lang), True
+        self.reacted = None, ("", "")
+        self._new_forms()
+
+    def _their_words(self) -> str:
+        """Their last words, to look for "no", "last price" and the like: in a newer language with the English beside them."""
+        return next((h.get("check") or h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
 
     async def _hear(self, words: str, clip: str | None, timing: list[dict] | None, mixed: bool) -> Say:
         words = words.strip().replace("’", "'")
@@ -469,6 +492,8 @@ class Call:
         if mixed:
             return await self._unclear(words, clip, timing)
         self.unclear = 0
+        spoke = language_of(words, self.switch.now, self.place.lang) or self.place.lang
+        words = in_digits(words, spoke) if spoke in TONGUES else words
         before, was, known = self._open_line(), self.so_far, dict.fromkeys(self._charge_keys(), 0) | self._charge_keys()
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
@@ -479,6 +504,13 @@ class Call:
         heard = await self._listen(words)
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := in_full(words, heard["price"])):
             words = short                       # their first price: "आठ" was noted as 8000
+        only_words = False
+        if spoke in TONGUES and is_english(heard["english"]):       # our lists of words are Hindi, Telugu and English: look in the translation too
+            only_words = not self._amounts(words) and bool(self._amounts(heard["english"]))         # an amount we know from the translation alone
+            gloss = heard["english"] if not numbers(words) else re.sub(r"\d[\d,]*(?:\.\d+)?", lambda m: m[0] if numbers(m[0]) <= said(words) else " ", heard["english"])
+            words = self.history[-1]["check"] = f"{words} . {gloss}"
+            new_numbers |= numbers(words) - self.heard_numbers - numbers(before["text"])
+            self.heard_numbers |= numbers(words)
         if heard["asked_us_something"] and (ASKS_OFFER.search(words) or MORE.search(words)):
             heard |= dict(asked_us_something=False, our_answer=None, our_answer_in_english=None)
         if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and not CONTACT.search(words):
@@ -505,7 +537,7 @@ class Call:
             mood = await self._price_mood(before["line"], words)
             if price_changed or before["move"] == "confirm":
                 # an amount in words, or a range, is not a price we can rely on yet
-                unsure = has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(words) or trust.WORD_RANGE.search(words) or not all_clear(self.facts.charges)
+                unsure = self.switched or only_words or has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(words) or trust.WORD_RANGE.search(words) or not all_clear(self.facts.charges)
                 if before["move"] == "confirm":              # "yes, and 40 for delivery": an amount the notes did not place anywhere
                     unsure = unsure or any(n >= 10 for n in new_numbers - self._placed())
                 self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
@@ -1037,7 +1069,7 @@ class Call:
             self.trust.start, self.trust.end, self.trust.clip = *span, quote.clip       # where to press Play
 
     def _reply(self, heard: dict) -> tuple[str, str]:
-        words = next((h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
+        words = self._their_words()
         for_whom = FOR_WHOM.search(words)
         if self._asked_what_we_are(heard, words):
             return "", ""                       # already in self.truth
@@ -1108,7 +1140,7 @@ class Call:
 
     def _react(self, move: str, was: int | None) -> tuple[str, str]:
         """The small word a person says before going on. It only comments on what they just told us."""
-        now, b, words = self.so_far or self.facts.price, self.brief, self.history[-1]["text"]
+        now, b, words = self.so_far or self.facts.price, self.brief, self._their_words()
         self.reacted = None, ("", "")
         if self.facts.available is not True:
             return "", ""

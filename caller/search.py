@@ -214,6 +214,8 @@ class Search:
             for x in card["lines"]:
                 if x["n"] == e["n"]:
                     x["en"] = e["en"]
+        elif e["type"] == "language":
+            card |= dict(lang=e["lang"], language=LANGUAGES[e["lang"]])
         elif e["type"] == "facts":
             before, now_at = card["facts"].get("to_compare"), e.get("to_compare")
             card["facts"] = {k: v for k, v in e.items() if k not in ("type", "place", "n")}

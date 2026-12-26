@@ -8,11 +8,14 @@ from dataclasses import dataclass
 
 from .lines import PRICE, together
 from .money import numbers, percents, rupees, said
+from .tongues import TONGUES
 
 PER = ("once", "month", "day", "visit", "piece", "percent", "unclear")
 SAME = {"job": ("once", "percent"), "month": ("month", "percent"), "day": ("day", "percent"), "visit": ("visit", "percent"), "piece": ("piece", "percent")}
 ONCE = {"hi-IN": "₹{0} एक बार", "te-IN": "₹{0} ఒకసారి", "en-IN": "₹{0} one time"}
 MORE = {"hi-IN": "एक और charge", "te-IN": "ఇంకో charge", "en-IN": "one more charge"}
+ONCE |= {g: t["once"] for g, t in TONGUES.items()}
+MORE |= {g: t["more"] for g, t in TONGUES.items()}
 EMPTY = {"charge", "charges", "fee", "fees", "extra", "cost", "costs", "other", "additional", "separate", "the", "a", "an", "of", "for", "and"}
 
 
