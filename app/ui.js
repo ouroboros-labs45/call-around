@@ -48,7 +48,8 @@ async function checkHuman() {
 export async function api(path, method = "GET", body, retried = false) {
   let response;
   try {
-    response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+    const file = body instanceof Blob;              // a photo or PDF goes as it is
+    response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": file ? body.type || "application/octet-stream" : "application/json" } : {}, body: file ? body : body && JSON.stringify(body) });
   } catch {
     throw new Trouble(message("no_answer"));
   }
