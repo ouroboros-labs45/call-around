@@ -1,0 +1,118 @@
+"""A place says one thing first and another later: asked about once, and both kept with the moment each was said."""
+from dataclasses import replace
+
+import pytest
+
+from caller import changed
+from caller.agent import Call, Place
+from caller.answer import answer, row
+from caller.board import Board
+from caller.examples import PG
+from caller.search import load_facts
+from tests.test_calls import Fake, hear, settled
+
+DEPOSIT, NIGHT = PG.brief.questions[0].label, next(q.label for q in PG.brief.questions if q.kind != "amount")
+QUIET = replace(PG.brief, reason={}, bargain=False, budget=None, limit=None, questions=[replace(q, less={}) for q in PG.brief.questions])
+FIRST = dict(available="yes", price=8000, item_1="included", other_charges="none", answer_1="5000", english="x")
+SAID = "Yes, 8000 with food, deposit 5000, nothing else"
+
+
+def call(*notes, lang="en-IN", brief=QUIET, **more):
+    c = Call(Fake(*notes, **more), brief, Place("a", "A PG", lang), Board(), practice=True)
+    c.start()
+    return settled(c)
+
+
+def asks(c):
+    return [m for h in c.history if h["who"] == "us" for m in h["moves"] if m.startswith("changed:")]
+
+
+@pytest.mark.parametrize("lang, both", [("en-IN", ("₹5,000", "₹8,000")), ("hi-IN", ("₹5,000", "₹8,000")), ("te-IN", ("₹5,000", "₹8,000")), ("ta-IN", ("₹5,000", "₹8,000"))])
+def test_a_deposit_that_moved_is_asked_about_once_and_both_are_kept(lang, both):
+    b = QUIET if lang != "ta-IN" else replace(QUIET, must_include=[], questions=[replace(q, ask=q.ask | {"ta-IN": q.ask["en-IN"]}) for q in QUIET.questions])
+    first = FIRST if lang != "ta-IN" else {k: v for k, v in FIRST.items() if k != "item_1"}
+    c = call(first, dict(answer_1="8000", english="8000"), dict(answer_1="8000", english="8000"), *[dict(english="yes")] * 5, lang=lang, brief=b)
+    hear(c, SAID)
+    say = hear(c, "The deposit is 8000")
+    assert say.move == f"changed:answer:{DEPOSIT}" and all(x in say.text for x in both)
+    for _ in range(4):
+        hear(c, "8000 is right")
+    assert len(asks(c)) == 1 and c.facts.answers[DEPOSIT] == "8000" and c.facts.price == 8000 and not c.muddled
+    assert [{k: x[k] for k in ("what", "before", "after", "n_before", "n_after")} for x in row(c)["changed"]] == [dict(what=DEPOSIT, before="₹5,000", after="₹8,000", n_before=1, n_after=3)]
+    assert c.history[1]["text"] == SAID and c.history[3]["text"] == "The deposit is 8000", "the numbers of the lines on the page"
+
+
+@pytest.mark.parametrize("words, note", [("5000, sorry", dict(answer_1="5000")), ("No no, 5000", {}), ("The first one", {}), ("5000, not 8000", dict(answer_1="5000"))])
+def test_back_to_the_first_is_no_change(words, note):
+    c = call(FIRST, dict(answer_1="8000", english="8000"), dict(note, english=words), *[dict(english="yes")] * 5)
+    hear(c, SAID), hear(c, "The deposit is 8000"), hear(c, words)
+    assert c.facts.answers[DEPOSIT] == "5000" and row(c)["changed"] == [] and not c.muddled and c.facts.price == 8000
+
+
+@pytest.mark.parametrize("words", ["Food is extra", "Food is separate"])
+def test_what_is_included_can_change_too(words):
+    c = call(FIRST, dict(item_1="extra", english=words), dict(item_1="extra", item_1_cost=1500, english="1500"), *[dict(english="yes")] * 6)
+    hear(c, SAID)
+    say = hear(c, words)
+    assert say.move == "changed:item:food" and "included" in say.text and "extra" in say.text
+    hear(c, "It is extra, 1500")
+    assert len(asks(c)) == 1 and c.amount == 9500
+    assert row(c)["changed"][0] | dict(r_before=0, r_after=0) == dict(what="Food", before="included", after="extra, ₹1,500", n_before=1, n_after=3, r_before=0, r_after=0)
+    assert "Food changed: first included, later extra, ₹1,500." in answer(c.brief, [row(c)])["detail"]
+
+
+def test_no_other_charges_and_then_one():
+    c = call(FIRST, dict(other_charges="maintenance 1000 once", english="x"), *[dict(english="yes")] * 6)
+    hear(c, SAID)
+    say = hear(c, "There is maintenance, 1000 once")
+    assert say.move == "changed:charges" and "maintenance ₹1,000 one time" in say.text
+    assert row(c)["changed"][0]["what"] == "Other charges" and row(c)["changed"][0]["before"] == "none"
+
+
+def test_a_price_that_went_up_is_asked_about_the_way_it_was_and_kept_with_both_moments():
+    c = call(FIRST, dict(price=9000, english="9000"), *[dict(english="yes")] * 6)
+    hear(c, SAID)
+    assert hear(c, "It is 9000 with food").move == "went_up"
+    assert [{k: x[k] for k in ("what", "before", "after", "n_before", "n_after")} for x in row(c)["changed"]] == [dict(what="Price", before="₹8,000 a month", after="₹9,000 a month", n_before=1, n_after=3)] and not asks(c)
+
+
+@pytest.mark.parametrize("words, note", [
+    ("7000, but without food", dict(price=7000, item_1="extra")), ("7500", dict(price=7500)), ("Deposit is 5000", dict(answer_1="5000")), ("5000, only for students", dict(answer_1="5000, only for students")),
+    ("Deposit 2 months", dict(answer_1="2 months")), ("Electricity by meter", dict(other_charges="electricity")), ("Okay", {})])
+def test_an_offer_or_more_detail_is_no_clash(words, note):
+    c = call(FIRST, dict(note, english=words), *[dict(english="yes")] * 6)
+    hear(c, SAID)
+    assert not hear(c, words).move.startswith("changed") and row(c)["changed"] == []
+
+
+def test_a_smaller_deposit_after_we_asked_for_less_is_what_we_wanted():
+    assert changed.lower(("5000",), ("4000",)) and not changed.lower(("5000",), ("8000",)) and not changed.lower(("yes",), ("no",))
+    assert changed.clash("answer:x", ("yes",), ("no, not here",)) and not changed.clash("answer:x", ("yes",), ("yes, 30 days",)) and not changed.clash("answer:x", ("1 month",), ("5000",)) and changed.clash("answer:x", ("10 pm",), ("9 pm",))
+
+
+def test_an_earlier_call_counts_too():
+    from dataclasses import asdict
+    one = call(FIRST, *[dict(english="yes")] * 4)
+    hear(one, SAID)
+    for m in one.facts.moments.values():
+        m.setdefault("round", 0)
+    two = Call(Fake(dict(answer_1="8000", english="x"), dict(english="x")), replace(QUIET, bargain=True), Place("a", "A PG", "en-IN"), Board(), practice=True)
+    two.start_again(load_facts(asdict(one.facts)), 7000)
+    say = hear(two, "The deposit is 8000 now")
+    assert say.move == f"changed:answer:{DEPOSIT}"
+    c = row(two)["changed"][0]
+    assert (c["n_before"], c["r_before"], c["n_after"], c["r_after"]) == (1, 0, 1, None)
+
+
+def test_the_words_are_neutral_and_the_model_does_not_see_the_list():
+    from caller.lines import LINES
+    assert not any(w in str([LINES[g]["changed"] for g in LINES if "changed" in LINES[g]]).lower() for w in (" lie", "lied", "झूठ", "అబద్ధ", "cheat", "wrong"))
+    c = call(FIRST)
+    hear(c, SAID)
+    assert "moments" not in str(c._form("x", c.history)["messages"][1])
+
+
+def test_a_yes_does_not_replace_an_amount():
+    c = call(FIRST, dict(answer_1="yes", english="yes"), *[dict(english="yes")] * 3)
+    hear(c, SAID), hear(c, "Yes")
+    assert c.facts.answers[DEPOSIT] == "5000" and not c.facts.changed
