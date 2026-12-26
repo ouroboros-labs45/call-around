@@ -168,3 +168,5 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .game-from { font-size:clamp(28px,8vw,44px); font-weight:700; display:flex; flex-wrap:wrap; gap:.4em; align-items:baseline; margin:0 0 10px } .game-from s { opacity:.55; font-weight:600 } .game-from span { font-size:.55em; font-weight:500 }
 .game-not { font-weight:700; background:var(--sun, #ffd23f); color:var(--ink, #1c0a14); display:inline-block; padding:4px 10px; border-radius:6px }
 .game-say { position:sticky; bottom:0; background:var(--paper); padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper); z-index:2 } .game-lines { padding-bottom:8px; scroll-margin-bottom:96px } .game-lines li { scroll-margin-bottom:96px }
+.game-dock { position:sticky; bottom:0; z-index:2; background:var(--paper); display:grid; gap:8px; padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper) }
+.game-dock .game-say { position:static; padding:0; box-shadow:none } .game-dock .chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none } .game-dock .chip { flex:none }
