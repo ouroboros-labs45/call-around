@@ -30,7 +30,7 @@ export function verdictWords(s, short, slot) {
       h("p", { class: "verdict" }, t ? `${b.totals.length} said every fee.` : "None said every fee."),
       t && h("p", { class: "total" }, rupees(t.first_year), h("small", {}, " first year")),
       t && h("p", { class: "below" }, `At ${short(s.results.find(r => r.place.id === t.id).place.name)}, every fee said.`),
-      b.no_total.length > 0 && h("p", { class: "below" }, `${b.no_total.length} dodged or changed a fee.`), h("p", { class: "below" }, "Find out only. Nobody bargained.")]; }
+      b.no_total.length > 0 && h("p", { class: "below" }, `${b.no_total.length} didn’t say or changed a fee.`), h("p", { class: "below" }, "Find out only. Nobody bargained.")]; }
   const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
   const lines = !b.see.length ? [`${n} ${n === 1 ? "place" : "places"}.`, "None is worth the trip yet."]
     : go ? [`${n} places. We know.`, `See ${b.see.length}.`] : [`${n} ${n === 1 ? "shop" : "shops"}. We know.`, `Book ${short(rows[b.see[0]].place.name)}.`];
@@ -120,7 +120,7 @@ function mine(s, r) {
 }
 
 /** Find out only (school fees): what each place answered, dodged or changed. A yearly total only when every fee was said clearly. */
-const STATE = { answered: "", dodged: "Dodged", changed: "Changed", "not said": "Didn’t say" };
+const STATE = { answered: "", dodged: "Didn’t say", changed: "Changed", "not said": "Didn’t say" };
 const OFTEN = { year: " a year", once: " once", month: " a month", term: " a term" };
 export function findOut(s, { short, acts, extra = [] }) {
   const b = s.before, names = Object.fromEntries(s.results.map(r => [r.place.id, short(r.place.name)])), box = h("div", { class: "byg-flow" });
