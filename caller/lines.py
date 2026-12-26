@@ -36,6 +36,7 @@ A_MONTH_AT_MOST = {"hi-IN": "एक महीने के किराए स�
 COME_AND_SEE = {"hi-IN": "और देखने के लिए कब आ सकते हैं?", "te-IN": "చూడటానికి ఎప్పుడు రావచ్చు అండి?", "en-IN": "When can someone come and see it?"}
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
+WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ కలిపి {0}", "en-IN": "{0} with everything"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
 CAN_YOU = {
     "hi-IN": {"thing": "मिल जाएगा?", "service": "हो जाएगा?"},
