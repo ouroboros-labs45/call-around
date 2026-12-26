@@ -1,5 +1,6 @@
 // The request as one sentence. Every part of it can be tapped and changed.
 import { h, icon, api, busy, panel, rupees } from "./ui.js";
+import { state } from "./app.js";
 
 export const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
@@ -24,9 +25,16 @@ export function sentence(d, edit) {
       d.ask_price && !d.bargain && h("span", {}, part("price", "Will not bargain", "Bargaining")),
     ].filter(Boolean)),
     d.ask_price && h("p", { class: "also" }, d.own_quote
-      ? h("span", {}, icon("tick"), "Your quote: ", part("quote", [rupees(d.own_quote.amount), d.own_quote.what, d.own_quote.covers, d.own_quote.from && `from ${d.own_quote.from}`].filter(Boolean).join(", "), "Your quote"))
+      ? h("span", {}, icon("tick"), "Your quote: ", part("quote", [rupees(d.own_quote.amount), d.own_quote.what, d.own_quote.covers, d.own_quote.from && `from ${d.own_quote.from}`].filter(Boolean).join(", "), "Your quote"), quoteNote())
       : h("span", {}, icon("plus"), tap("I already have a quote", "Add a quote you already have", () => edit("quote")))),
   ];
+}
+
+/** Why the calls don't use all of the quote. The server says so once it has read the new details. */
+function quoteNote() {
+  const note = h("small", { class: "note", role: "status" }), fill = () => { note.textContent = state.prep?.state === "ready" && state.search?.own_quote_note || ""; };
+  fill(); state.prep?.done?.then(fill);
+  return note;
 }
 
 /** A photo, made smaller before it is sent. Drawing it again also drops where and when it was taken. */
