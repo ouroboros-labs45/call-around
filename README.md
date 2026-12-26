@@ -124,7 +124,7 @@ It mentioned another place's price 27 times. Each time, the amount matched a fir
 The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
 
 ```bash
-.venv/bin/python -m pytest                          # 3,789 tests, no key needed
+.venv/bin/python -m pytest                          # 3,919 tests, no key needed
 PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
 ```
 
