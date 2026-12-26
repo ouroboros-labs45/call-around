@@ -12,7 +12,7 @@ from . import trust
 from .board import Board, Quote
 from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import asked_back, changed, group
-from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, is_everyday, next_offer, rounded, sweetener, usual_for
+from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, is_everyday, next_offer, part_of, rounded, sweetener, usual_for
 from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
@@ -258,6 +258,7 @@ OTHERWISE = re.compile(r"(?:quality|क्वालिटी|बात|माम
 OKAY_THEN = re.compile(r"\W*(?:(?:okay|ok|alright|fine|done|yes,? (?:okay|ok|done|fine))(?!\w)|(?:ठीक है|चलो ठीक|चलिए ठीक|हाँ ठीक|हो जाएगा|డన్|సరే|ఓకే|అలాగే)(?!\w))", re.I)
 NOT_YET = re.compile(r"\b(?:talk|see|check|think|look|leave|if|less|lower|more|reduce|final|last|rate|price)\b|देख|सोच|बात|कम|रहने|फिर|మాట్లాడ|చూ|ఆలోచ|తగ్గ|వద్దు|వదిలే|అయితే", re.I)
 CLAUSES = re.compile(r"[.,;!?।\n]+|\s(?=(?:but|only|except|just)\b)|\s(?=(?:लेकिन|मगर|पर|सिर्फ़|सिर्फ|बस|కానీ|కాని)(?:\s|$))", re.I)
+APART = re.compile(r"\bpaid\b|\bcharge(?:d|able)?\b|\bon your own\b|\byourself\b|\boutside\b|బయట|వేరే|వేరు|ఇవ్వ|बाहर|खुद|ख़ुद", re.I)
 THE_REST = re.compile(r"\b(?:the )?(?:rest|remaining)\b|\b(?:everything|all) else\b|\ball (?:the )?other\b|\b(?:the )?others\b|बाकी|बाक़ी|మిగతా|మిగిలిన", re.I)
 IS_IN_IT = re.compile(r"\b(?:includ\w*|covered|in (?:it|this|that|the (?:price|rent)))\b|शामिल|इसी में|इसमें|इस में|मिला ?(?:के|कर)|इंक्लूड|కలిపే|కలిపి|ఇందులో|ఇన్‌క్లూడ్|ఇంక్లూడ్", re.I)
 EXCEPT = re.compile(r"\b(?:except|excluding|apart from|other than|besides)\b|के अलावा|के सिवा|తప్ప", re.I)
@@ -1343,9 +1344,12 @@ class Call:
             if asked_back.only_asks(words):
                 items = {k: (None, None) if state == "included" else (state, cost) for k, (state, cost) in items.items()}
             elif any(THE_REST.search(p) for p in self._yes_to_all(words)[1]):       # all we named, but what they set apart
+                spoken_of += self._set_apart(words)
                 items = {x.id: ("included", None) if x not in spoken_of and f.covers[x.id].state is None and items[x.id][0] is None else items[x.id] for x in self.brief.must_include}
             elif spoken_of and not self._everything(words):
                 items = {k: (None, cost) if state == "included" and k not in {getattr(x, "id", None) for x in spoken_of} else (state, cost) for k, (state, cost) in items.items()}
+            apart = [x.id for x in self.brief.must_include if x in self._set_apart(words)]
+            items = {k: (None, None) if k in apart and state == "included" else (state, cost) for k, (state, cost) in items.items()}
         self._note_usual(heard, words)
         if ("charges" in moves or move == "covers") and self.price_is_clear:
             # smaller amounts here are extras, not a new price. "All included, 9400" after 9000 is one
@@ -1588,8 +1592,11 @@ class Call:
         if asked_back.only_asks(words):
             return
         yes, plainly = self._yes_to_all(words) if asked else (False, [])
+        apart = self._set_apart(words) if asked else []
         for i, u in enumerate(self.usual, 1):
-            if talks_of(u, words):
+            if u in apart:                      # "AC is separate, the rest is included" is no yes about the electricity
+                known[u.label] = said if (said := heard.get(f"usual_{i}")) != "included" else known[u.label]
+            elif talks_of(u, words):
                 known[u.label] = heard.get(f"usual_{i}") or known[u.label] or ("included" if any(talks_of(u, part) for part in ([words] if yes and not NOT_IN_IT.search(NO_EXTRA.sub(" ", words)) else plainly)) else None)
             elif yes and known[u.label] is None:
                 known[u.label] = "included"
@@ -1611,6 +1618,13 @@ class Call:
             return False, []                    # a no to we do not know what
         whole = any(self._everything(p) for p in plainly) or bool(plainly) and not against and NO_EXTRA.search(words) is not None        # "yes, food is included, no other charges"
         return bool(whole or plainly and not against and not any(talks_of(x, words) for x in things)), plainly
+
+    def _set_apart(self, words: str) -> list:
+        """The things we just asked about of which they leave out a part: "lunch we don't give, the rest is included". That is no yes to the food."""
+        rest, parts = THE_REST.search(words), [p for p in CLAUSES.split(NO_EXTRA.sub(" ", words)) if p and p.strip()]
+        leaves_out = lambda p: bool(DENIES.search(p) or NOT_IN_IT.search(p) or EXCEPT.search(p) or ON_TOP.search(p) or APART.search(p))
+        says_yes = lambda p: bool(self._everything(p) or SAYS_YES.search(p) or IS_IN_IT.search(p))
+        return [x for x in (*self.brief.must_include, *self.usual) if any(part_of(x, p) and (leaves_out(p) or rest and not says_yes(p) and not any(talks_of(x, q) and says_yes(q) and not leaves_out(q) for q in parts)) for p in parts)]
 
     def _has_sweetener(self) -> bool:
         """They have already told us that it is in the price."""
