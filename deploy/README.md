@@ -27,7 +27,7 @@ One small Ubuntu 24.04 server is enough: 1 processor, 1 GB of memory. Everything
 
 ## Limits
 
-Each visitor has a private session, 3 searches and 1 voice link a day. Everything is deleted after 24 hours, or at once when they ask. All visitors together can spend `DAILY_RUPEES` a day (30 unless you change it); after that the app shows the recorded example until midnight, Indian time.
+Each visitor has a private session, 3 searches and 1 voice link a day. Everything is deleted after 24 hours, or at once when they ask. All visitors together can spend `DAILY_RUPEES` a day (30 unless you change it); after that the app shows the recorded example until midnight, Indian time. One network can use at most half of it.
 
 ## Settings
 
@@ -38,7 +38,7 @@ Each visitor has a private session, 3 searches and 1 voice link a day. Everythin
 | `STATE_DIR` | the only folder the app writes to. The switch needs the same value |
 | `HOST`, `PORT` | where it listens: 127.0.0.1 and 8000 |
 | `DAILY_RUPEES` | what all visitors together can spend a day: 30 |
-| `IP_HEADER` | the header in which your proxy puts the visitor's address. Set it only if nothing reaches the app except through that proxy, and the proxy writes the header itself: `x-forwarded-for` for the Caddyfile here, `cf-connecting-ip` for a Cloudflare tunnel. Without it all visitors count as one network |
+| `IP_HEADER` | the header in which your proxy puts the visitor's address. Set it only if nothing reaches the app except through that proxy, and the proxy writes the header itself: `x-forwarded-for` for the Caddyfile here, `cf-connecting-ip` for a Cloudflare tunnel. Without it all visitors count as one network, and share its half of the day |
 
 `/healthz` answers `{"ok":true}` while the app is running, whatever the host name. It does not show whether calls are on.
 
