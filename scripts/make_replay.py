@@ -7,6 +7,7 @@ Nothing is sent anywhere, except that --app asks your own running app for lines 
 Instead, or as well, --roman FILE takes them from a JSON file: {"the line in its own script": "the same in English letters"}.
 
 Left out: your target, your limit, your own quote, what you wrote about yourself, phone numbers, real places you saved, what the owners were told, and all paths and ids.
+A search where your caller names your target or limit, or a call repeats what you wrote about yourself, is refused unless you add --checked.
 A search with a real person in it is refused: their voice and words are not ours to publish.
 For sound, open the finished search in the app, read a call and press Play on its lines, and press "Listen to the answer" in English. Lines that were never spoken have no Play button on the page."""
 import argparse
@@ -56,6 +57,18 @@ def problems(data) -> list[str]:
             found.extend([f"{at} is not in English letters: {x[:80]}"] if INDIC.search(x) else [])
     walk(data)
     return found + (["search/details/who is private"] if "who" in data.get("search", {}).get("details", {}) else [])
+
+
+def told(data: dict, amounts: set[int], about: str) -> list[str]:
+    """Lines where a call gives away what the user kept to themselves: their target or limit, unless an owner named that amount, or words from what they wrote about themselves."""
+    figures = lambda t: {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", t)}
+    words = lambda t: {w for w in re.findall(r"[^\W\d_]{4,}", t.lower())}
+    d = data["search"].get("details", {})
+    own = words(about) - words(" ".join(str(d.get(k, "")) for k in ("want", "area", "when", "place_type"))) - {"they", "their", "them", "this", "that", "with", "from", "have", "want", "wants", "need", "needs", "will", "looking"}
+    lines = [(c["name"], x, f"{x['text']} {x.get('en') or ''}") for c in data["search"]["rounds"][0]["calls"] for x in c["lines"]]
+    owners = set().union(*(figures(t) for _, x, t in lines if x["who"] == "them"))
+    found = [f"{name}, line {x['n']}, says your target or limit: {t.strip()[:120]}" for name, x, t in lines if x["who"] == "us" and (figures(t) | {x.get("offer")}) & (amounts - owners)]
+    return found + [f"{name}, line {x['n']}, may say something about you: {t.strip()[:120]}" for name, x, t in lines if own & words(t)]
 
 
 def native(x) -> set[str]:
@@ -121,7 +134,7 @@ def story(timed: list[dict], calls: dict) -> list[dict]:
     return [f for f in found if "after" in f][:1]
 
 
-def fresh(folder: Path, run: Path, roman: dict, ask=None) -> tuple[dict, list[tuple[Path, str]]]:
+def fresh(folder: Path, run: Path, roman: dict, ask=None, checked=False) -> tuple[dict, list[tuple[Path, str]]]:
     """The recording, and the sounds that go with it."""
     s = Search.load(folder)
     if len(s.rounds) != 1:
@@ -129,10 +142,10 @@ def fresh(folder: Path, run: Path, roman: dict, ask=None) -> tuple[dict, list[tu
     if any(c["kind"] != "practice" for c in s.rounds[0]["calls"].values()):
         raise SystemExit("There is a real person in this search. Only practice searches can be published.")
     day, d = time.localtime(s.rounds[0]["at"]), s.details
+    amounts = {round(x) for x in (s.brief.budget, s.brief.limit, d.get("budget"), d.get("limit")) if x}
+    about = " ".join([s.brief.about or "", s.brief.who or "", d.get("about") or "", d.get("who") or "", *(str(b.get("answer") or "") for b in d.get("basics") or [])])
     s.brief = replace(s.brief, budget=None, limit=None)              # before the answer is written, so that no sentence compares with them
     s.details = {k: v for k, v in d.items() if k not in PRIVATE and k != "who"} | dict(budget=None, limit=None)
-    if s.brief.about or d.get("about") or d.get("who"):
-        print("Note: the calls may mention what you wrote about yourself. Read them before you publish.")
     s.id = "recorded"
     calls = {c["id"]: c for c in s.rounds[0]["calls"].values()}
     sounds = []
@@ -167,7 +180,10 @@ def fresh(folder: Path, run: Path, roman: dict, ask=None) -> tuple[dict, list[tu
         known |= ask(missing)
     if wrong := [t for t in texts if t not in known or INDIC.search(known[t]) or not same_numbers(t, known[t])]:
         raise SystemExit("These lines have no English letters yet, or a number in them changed. Give --app or --roman:\n" + json.dumps({t: known.get(t, "") for t in wrong}, ensure_ascii=False, indent=1))
-    return letters(data, known), sounds
+    data = letters(data, known)
+    if not checked and (bad := told(data, amounts, about)):
+        raise SystemExit("Not written. Pick another search or, if you have read and heard these lines and they may be public, add --checked:\n" + "\n".join(bad))
+    return data, sounds
 
 
 def write(data: dict, sounds, out: Path) -> None:
@@ -189,6 +205,7 @@ def main() -> None:
     p.add_argument("--runs", type=Path, help="where the runs are, if not found by itself")
     p.add_argument("--roman", type=Path, help="lines in English letters, as JSON")
     p.add_argument("--app", help="the address of your own running app, for lines that are not in --roman")
+    p.add_argument("--checked", action="store_true", help="publish even though a call names your target or limit, or something about you: only after reading and hearing those lines")
     p.add_argument("--out", type=Path, default=OUT, help="where to write the recording (default: web/replays/latest)")
     a = p.parse_args()
     run_id = json.loads((a.search / "search.json").read_text())["rounds"][0]["id"]
@@ -196,7 +213,7 @@ def main() -> None:
     run = next((r / run_id for r in tried if (r / run_id / "tape.json").exists()), None)
     if not run:
         raise SystemExit(f"No runs/{run_id}/tape.json found. Give --runs.")
-    data, sounds = fresh(a.search, run, json.loads(a.roman.read_text()) if a.roman else {}, a.app and (lambda texts: ask_app(a.app, texts)))
+    data, sounds = fresh(a.search, run, json.loads(a.roman.read_text()) if a.roman else {}, a.app and (lambda texts: ask_app(a.app, texts)), a.checked)
     write(data, sounds, a.out)
     size = sum(f.stat().st_size for f in a.out.iterdir())
     print(f"Written to {a.out}: {len(data['events'])} events in {data['seconds']} s, {len(sounds)} sounds, {size / 1024:.0f} KB.")
