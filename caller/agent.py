@@ -126,6 +126,9 @@ class Facts:
     usual: dict[str, str | None] = field(default_factory=dict)      # what the price usually covers in this trade: included / extra / none, or None: not mentioned
     moments: dict[str, dict] = field(default_factory=dict)          # when they last said each thing: its value, the number of the line, and the round of calls once that is over
     changed: list[dict] = field(default_factory=list)               # what they said one way first and another way later. See changed.py
+    whole: int | None = None              # for several people or jobs: what they said for all of them, when the price is worked out from that
+    whose: bool = False                   # is their price for one, or for all of them? Not clear yet
+    muddled: bool = False                 # an amount they said does not fit what we noted: no total until they say it all together
     raised_from: int | None = None        # what everything came to before they put it up in the same call
 
     def note_charges(self, charges: list[Charge] | None, per: str) -> None:
@@ -324,7 +327,6 @@ class Call:
         self.insisted = False                   # we asked once more after a "final" that was over the target
         self.heard_turns = 0
         self.clashes: list[str] = []            # what they said differently before, and we have not asked about yet
-        self.whose = False                      # is their price for one, or for all of them? Not clear yet
         self.last_words = 0                     # times they said this is as low as they go, or that they have no time: after the second we stop
         self.heard_us = False                   # they did not ask what we want: no need to say it all again
         self.raise_to: int | None = None        # they put the total up and we have not asked about it yet
@@ -356,7 +358,6 @@ class Call:
         self.dropped: list[str] = []      # things the model noted that the words did not support
         self.asked_for_booking = False
         self.told_about: set[str] = set()       # words of what we have said about the user: nothing is told twice
-        self.muddled = False                    # an amount they said does not fit what we noted: no total until they say it all together
         self.unanswered: list[str] = []         # what they wanted to know about the user and we could not say
         self.price_after_looking = False
         self.said_other_day = False
@@ -422,6 +423,20 @@ class Call:
         return self.facts.price is not None and not self.muddled and not self.whose and all(
             c.state in ("included", "none") or (c.state == "extra" and (c.cost is not None or c.percent is not None)) for c in self.facts.covers.values())
 
+    whose = property(lambda self: self.facts.whose, lambda self, value: setattr(self.facts, "whose", value))
+    muddled = property(lambda self: self.facts.muddled, lambda self, value: setattr(self.facts, "muddled", value))
+
+    def for_all(self, amount: int) -> int:
+        """For all of them: exactly what they said, where the price for one was worked out from that."""
+        f, n = self.facts, self.brief.count or 1
+        return (amount - f.price) * n + f.whole if self.uneven else amount * n
+
+    @property
+    def uneven(self) -> bool:
+        """The price for one had to be rounded up."""
+        f, n = self.facts, self.brief.count
+        return bool(n and f.whole and f.price and f.whole % n and group.each(f.whole, n) == f.price)
+
     # ---- speaking -----------------------------------------------------
 
     def _words(self, lang: str, move: str, amount: int | None = None, covers: tuple[str, ...] | None = None, pick: int = 0, plain: bool = False) -> str:
@@ -436,8 +451,11 @@ class Call:
             if b.count and move != "for_one":
                 blanks["price"] = group.price_for_one(lang, b, blanks["price"])
                 blanks["amount"] = blanks["price"] if lang == "en-IN" else blanks["amount"]
-            if move == "confirm" and not plain and not self.extra and (whole := group.text_for_all(lang, b, amount)):
-                blanks["price"] += f", {whole}"
+            if move == "confirm" and not plain:
+                if self.uneven:
+                    blanks["price"] = group.about(lang, blanks["price"])
+                if not self.extra and (whole := group.text_for_all(lang, b, self.for_all(amount))) if b.count else "":
+                    blanks["price"] += f", {whole}"
         if covers is not None and move != "for_one" and not (move in OFFERS[:2] and self.covers_all and not self.has_extras):       # an offer names what is in it only if some places leave it out
             blanks["covers"] = covers_text(lang, [i.say[lang] for i in b.must_include if i.id in covers], [i.say[lang] for i in b.must_include if i.id not in covers])
         if move == "confirm" and self.facts.charges and not plain:
@@ -570,18 +588,18 @@ class Call:
             self.guesses += 1
             self._soon(ask, self.client.chat)
 
-    def _made_plain(self, words: str) -> tuple[str, bool]:
-        """"8 कर दो" is 8000, and "24000 for all three" is 8000 for one. Also whether an amount could be either."""
+    def _made_plain(self, words: str) -> tuple[str, set[int], dict[int, int]]:
+        """"8 कर दो" is 8000, and "24000 for all three" is 8000 for one. Also the amounts that could be either, and what was divided."""
         b, near = self.brief, self.so_far or self.amount or self.offer or self.brief.budget
         if not b.ask_price:
-            return words, False
+            return words, set(), {}
         if b.count:
             words = group.mark(words, b.count)
         words = in_full(words, near) if b.per == "month" else words
         if not b.count:
-            return words, False
+            return words, set(), {}
         known, move = None if self.whose else self.facts.price and self.amount, self._open_line()["move"]
-        if self.whose and move == "for_one" and (answer := group.answered(words, b.count)):
+        if self.whose and move == "for_one" and (answer := group.answered(words, b.count, self.facts.price)):
             known = group.each(self.facts.price, b.count) if answer == "all" else self.facts.price
         return group.for_one(words, b.count, known, move == "for_one" or move == "price" and self.place.lang in group.EACH)
 
@@ -649,8 +667,8 @@ class Call:
         before, was, known = self._open_line(), self.so_far, dict.fromkeys(self._charge_keys(), 0) | self._charge_keys()
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
-        plain, either = self._made_plain(words)
-        for_all, words = self.brief.count and numbers(plain) != numbers(words) and re.match("each |.*[.,;!?।] ?each ", plain) is not None, plain
+        words, either, wholes = self._made_plain(words)
+        for_all = bool(wholes)
         if for_all:
             self.history[-1]["check"] = words
         new_numbers = numbers(words) - self.heard_numbers - numbers(before["text"])
@@ -691,12 +709,16 @@ class Call:
         self.heard_us = _content(words) != set() and not _is_question(words) and not (self.brief.for_today and OTHER_DAY.search(words))
         whose = None
         if self.whose and before["move"] == "for_one":
-            whose = next((a for t in (self.history[-1]["text"], heard["english"] or "") if (a := group.answered(t, self.brief.count))), None)
+            whose = next((a for t in (self.history[-1]["text"], heard["english"] or "") if (a := group.answered(t, self.brief.count, self.facts.price))), None)
             if whose == "all":                  # said in a newer language: only the translation told us
                 words = group.for_one(words, self.brief.count, group.each(self.facts.price, self.brief.count))[0]
                 heard |= {k: None for k in ("price", "total") if heard[k] == self.facts.price}
+        elif self.brief.count and self.brief.ask_price and not for_all and is_english(heard["english"]) and self.place.lang != "en-IN":       # what our lists of words missed may be plain in the translation
+            theirs = None if self.whose else self.facts.price and self.amount
+            _, unsure, divided = group.for_one(heard["english"], self.brief.count, theirs, before["move"] == "price" and self.place.lang in group.EACH)
+            either = either | unsure | set(divided.values())
         said_before, asked_for = changed.told(self.facts, self.brief), self.so_far
-        price_changed = self._note(heard, words, whose, either)
+        price_changed = self._note(heard, words, whose, either, wholes)
         self._which_is_right(before["move"], said_before, words)
         self._notice_a_raise(before["moves"], known)
         self._notice_a_change(before["move"], said_before, asked_for)
@@ -808,7 +830,7 @@ class Call:
 
     def _form(self, words: str, history: list[dict]) -> dict:
         """What the model is asked about their words. `history` ends with them."""
-        known = {k: v for k, v in asdict(self.facts).items() if v not in (None, {}) and k not in ("moments", "changed")}
+        known = {k: v for k, v in asdict(self.facts).items() if v not in (None, {}) and k not in ("moments", "changed", "whole", "whose", "muddled")}
         known["covers"] = {i.label: self.facts.covers[i.id].state for i in self.brief.must_include if self.facts.covers[i.id].state}
         state = {
             "the user": self.brief.told,
@@ -999,10 +1021,11 @@ class Call:
         """The charges we know of, with what each adds to the total."""
         return {_key(c.name): added([c], self.brief.per, self.amount) if c.clear else 0 for c in self.facts.charges or ()}
 
-    def _note(self, heard: dict, words: str, whose: str | None = None, either: bool = False) -> bool:
+    def _note(self, heard: dict, words: str, whose: str | None = None, either: set[int] = frozenset(), wholes: dict[int, int] = {}) -> bool:
         f, old, move = self.facts, self._deal(), self._open_line()["move"]
         if whose:
-            self.whose, f.price = False, group.each(f.price, self.brief.count) if whose == "all" else f.price
+            self.whose, f.whole = False, f.price if whose == "all" else None
+            f.price = group.each(f.price, self.brief.count) if whose == "all" else f.price
         before = f.price
         moves = self._open_line()["moves"]
         self._note_available(heard, words)
@@ -1070,14 +1093,16 @@ class Call:
         insists = any(n >= (self.last_amount or 0) / 2 for n in numbers(words)) and self.last_amount not in numbers(words)      # "yes, 1000 is final", after we said 950
         if heard["agreed_to_our_amount"] and self.last_amount and not insists and not named_price and not self.price_after_looking:
             offered = [x.id for x in self.brief.must_include] if move == "budget" else self.covers or [x.id for x in self.brief.must_include]
-            f.price = self.last_amount
+            f.price, self.whose = self.last_amount, False           # ours is always for one
             for k in offered:
                 f.covers[k] = Cover("included")
         if f.price is not None and f.available is None and not self.said_other_day:
             f.available = True
         self._note_charges(heard, words)
-        if either and f.price != before:
-            self.whose = True                   # nothing is made of it until they say
+        if f.price != before or f.price in wholes:
+            f.whole = wholes.get(f.price)
+        if f.price and {f.price, self.amount, self.amount + self.extra} & either and not (heard["agreed_to_our_amount"] and f.price == self.last_amount):
+            self.whose = True                   # nothing is made of it until they say, also when it is the number we had
         self.muddled = f.price is not None and (self.muddled or self._unexplained(heard, words, old))
         return self._deal() != old
 
@@ -1606,7 +1631,7 @@ class Call:
 
     def _must_read_back(self) -> bool:
         """Always read the price back, even if it sounded firm. Once more if they corrected it, or said something else instead of answering."""
-        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.terms != self.confirmed or self.read_back_unanswered or self._open_line()["move"] == "went_up" or self._open_line()["move"].startswith("changed:") and not self._firm_now()))
+        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.terms != self.confirmed or self.read_back_unanswered or self._open_line()["move"] in ("went_up", "for_one") or self._open_line()["move"].startswith("changed:") and not self._firm_now()))
 
     def _firm_now(self) -> bool:
         latest = self.board.latest(self.place.id)
