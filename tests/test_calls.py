@@ -108,7 +108,7 @@ def test_the_ways_people_say_amounts():
 
 
 def test_every_language_has_every_line():
-    assert all(lines.keys() == LINES["en-IN"].keys() for lines in LINES.values())
+    assert all(lines.keys() | {"why_not", "own_quote", "own_why_not", "own_price", "own_old", "group", "for_one", "changed"} == LINES["en-IN"].keys() for lines in LINES.values())       # the caller goes without those where they are missing
 
 
 def test_says_it_is_an_ai_and_recorded_first():
@@ -301,7 +301,8 @@ def test_a_room_that_is_now_full_is_not_quoted():
 
 def test_a_price_that_no_longer_covers_food_is_not_quoted():
     c = priced(dict(price=8000, item_1="extra"))
-    assert hear(c, "8000 without food, food is extra").move == "cost:food"
+    assert hear(c, "8000 without food, food is extra").move == "changed:item:food"
+    assert hear(c, "It is extra").move == "cost:food"
     assert c.board.rival_below("b", 9000, ("food",)) is None
 
 

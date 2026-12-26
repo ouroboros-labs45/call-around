@@ -253,7 +253,7 @@ def test_it_leaves_once_and_only_for_a_true_reason(board, too_much, move):
 
 
 def test_a_lower_price_while_leaving_keeps_us():
-    c = pg(BASE, {}, {}, {}, dict(price=7500), dict(agreed_to_our_amount=True), too_much=lambda n: n > 8000, questions=[])
+    c = pg(BASE, {}, {}, {}, {}, dict(price=7500), dict(agreed_to_our_amount=True), too_much=lambda n: n > 8000, questions=[])
     say = hear(c, FIRST)
     while not say.move.startswith("walk"):
         say = hear(c, "No")
@@ -375,7 +375,7 @@ def test_a_question_that_repeats_a_must_have_is_left_out():
         async def chat(self, *_, **__):
             return json.dumps(DRAFT | dict(want="a PG room", kind="thing", place_type="PG", area="Ameerpet", must=["food"], questions=["Do you provide meals?", "What time does the gate close?"], basics=[], per="month", budget=None))
     got = asyncio.run(draft(Model(), "PG room in Ameerpet with food"))
-    assert got["must"] == ["food"] and got["questions"] == ["What time does the gate close?"]
+    assert got["must"] == ["food"] and got["questions"] == ["What time does the gate close?", "When can someone come and see it?"]
 
 
 # ---- one current total, for the board, the read-back, the check for a rise and the result ----
@@ -689,3 +689,112 @@ def test_a_rise_shows_even_if_another_charge_is_unclear():
     c = pg(BASE | dict(price=7100), dict(price=8600, other_charges="maintenance"), questions=[], bargain=False)
     hear(c, "7100 with food"), hear(c, "8600, and maintenance by the meter")
     assert c.total is None and row(c)["went_up_from"] == "₹7,100 a month"
+
+
+# ---- the first offer as a setting, and a place that does not move ----
+
+@pytest.mark.parametrize("given, rent, repair", [("25", 2500, 500), ("35", 3500, 700), ("45", 4500, 900), ("month=45,service=35", 4500, 700), ("month=35, service=45, other=60", 3500, 900)])
+def test_the_first_offer_can_be_set_as_a_percent(monkeypatch, given, rent, repair):
+    monkeypatch.setenv("FIRST_OFFER", given)
+    assert first_offer(PG.brief, 10000) == rent and first_offer(replace(AC.brief, budget=None), 2000) == repair
+
+
+def test_a_set_first_offer_is_really_said_and_still_keeps_the_target_and_the_limit(monkeypatch):
+    monkeypatch.setenv("FIRST_OFFER", "25")
+    c = pg(BASE)
+    say = hear(c, FIRST)
+    assert say.move == "counter" and c.offer == 2200 and "2,200" in say.text
+    monkeypatch.setenv("FIRST_OFFER", "90")
+    assert first_offer(PG.brief, 11000) <= PG.brief.budget and first_offer(PG.brief, 11000, lambda n: n > 5000) <= 5000
+
+
+def test_what_is_not_set_stays_as_it_was_and_nonsense_is_refused(monkeypatch):
+    usual = first_offer(AC.brief, 2000)
+    monkeypatch.setenv("FIRST_OFFER", "month=45")
+    assert first_offer(AC.brief, 2000) == usual
+    for bad in ("0.45", "5", "95", "pg=45", "month=", "abc"):
+        monkeypatch.setenv("FIRST_OFFER", bad)
+        with pytest.raises(ValueError):
+            first_offer(PG.brief, 10000)
+
+
+@pytest.mark.parametrize("lang", ["hi-IN", "te-IN", "en-IN"])
+def test_why_not_you_only_with_a_price_that_still_stands(lang):
+    def refuse(board, after=lambda b: None):
+        c = pg(BASE, *[{}] * 9, lang=lang, board=board, questions=[])
+        hear(c, FIRST)
+        said = []
+        for _ in range(8):
+            say = hear(c, "No.")
+            said.append(say)
+            if say.move == "rival":
+                after(board)
+            if say.done:
+                break
+        return said
+    said = refuse(Board([quote(7000)]))
+    moves = [s.move for s in said]
+    assert moves.count("why_not") == 1 and moves.index("why_not") == moves.index("rival") + 1
+    again = next(s for s in said if s.move == "why_not")
+    assert again.rival.amount == 7000 and "7,000" in again.text
+    assert "why_not" not in [s.move for s in refuse(Board())]
+    taken_back = [s.move for s in refuse(Board([quote(7000)]), lambda b: b.withdraw("z"))]
+    assert "rival" in taken_back and "why_not" not in taken_back
+
+
+@pytest.mark.parametrize("final", ["9500, that is final", "9500, last price"])
+@pytest.mark.parametrize("board, move", [(None, "push"), (8000, "rival")])
+def test_above_the_target_one_final_gets_one_more_push_and_never_a_higher_offer(final, board, move):
+    c = pg(dict(BASE, price=11000), dict(price=9500), {}, {}, {}, questions=[], reason={}, board=Board([quote(board)] if board else []))
+    assert hear(c, "Yes, 11000 with food").move == "counter"
+    ours = c.offer
+    assert hear(c, final).move == move and c.offer == ours
+    assert hear(c, "I said final, 9500").move == "confirm" and c.offer == ours
+
+
+def test_above_the_target_one_not_more_is_no_end_either():
+    c = pg(dict(BASE, price=11000), dict(price=9500), *[{}] * 9, questions=[], reason={})
+    hear(c, "Yes, 11000 with food"), hear(c, "Okay, 9500")
+    ours, said = c.offer, hear(c, "Not more than that")
+    assert said.move == "push" and c.offer == ours
+    assert hear(c, "No, 9500").move != "confirm" and hear(c, "No, 9500, that is final").move in ("confirm", "include")
+
+
+def test_a_total_just_over_the_target_is_not_taken_at_once():
+    c = ac(dict(available="yes", price=3000, item_1="included", item_2="included", other_charges="none"), dict(price=2600), {}, questions=[])
+    settled(c)
+    hear(c, "Yes, 3000 with everything")
+    ours = c.offer
+    assert hear(c, "2600 final, everything included").move == "push" and c.offer == ours
+    assert hear(c, "No, 2600 final").move == "confirm"
+
+
+def test_within_the_target_one_final_is_enough():
+    c = pg(dict(BASE, price=11000), dict(price=7400), questions=[])
+    hear(c, "Yes, 11000 with food")
+    assert hear(c, "7400, final").move == "confirm"
+
+
+# ---- the read-back names what is extra ----
+
+@pytest.mark.parametrize("lang, name", [("te-IN", "కరెంట్"), ("hi-IN", "बिजली"), ("en-IN", "electricity")])
+@pytest.mark.parametrize("first", ["current bill", "extra charge"])
+def test_yes_nothing_except_the_current_bill_is_a_yes(lang, name, first):
+    unclear = lambda name: dict(other_charges=[dict(name=name, amount=None, per="unclear")])
+    asked = dict(answer_1="5000", answer_3="10 pm")
+    c = pg(BASE | asked | dict(price=7400), unclear(first), *[{}] * 6, lang=lang, bargain=False)
+    say = hear(c, "Yes, 7400 with food, deposit 5000, back by 10 pm")
+    while say.move != "confirm":
+        say = hear(c, "It is separate")
+        assert not say.done
+    assert "₹7,400" in say.text and (first == "extra charge" or name in say.text)
+    c.client.notes = [unclear("current bill")]
+    hear(c, "Yes, nothing except the current bill")
+    assert c.outcome == "price agreed" and c.amount == 7400 and "electricity: separate" in c.facts.other_charges
+
+
+def test_a_charge_is_read_back_with_its_name():
+    from caller.charges import Charge, spoken
+    assert spoken([Charge("maintenance charge", 300, "month")], "en-IN", "month", 7000) == "maintenance charge ₹300 a month"
+    assert spoken([Charge("copper pipe")], "hi-IN", "job", 2000) == "copper pipe" and spoken([Charge("water charges")], "te-IN", "month", 7000) == "నీళ్ళు"
+    assert "500" not in spoken([Charge("pipe 500 rupees")], "en-IN", "job", 2000)

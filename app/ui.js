@@ -28,36 +28,26 @@ export function icon(name) {
 
 export class Trouble extends Error {}
 
-async function checkHuman() {
-  const { challenge, bits } = await fetch("api/human").then(r => r.json());
-  if (!challenge || !bits) return;
-  const enc = new TextEncoder(), full = bits >> 3, rem = bits & 7, mask = rem ? (0xff << (8 - rem)) & 0xff : 0;
-  for (let n = 0; ; n++) {
-    const buf = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`${challenge}:${n}`)));
-    let ok = true;
-    for (let i = 0; i < full; i++) if (buf[i]) { ok = false; break; }
-    if (ok && (!rem || (buf[full] & mask) === 0)) {
-      const r = await fetch("api/human", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge, answer: String(n) }) });
-      if (!r.ok) throw new Trouble(message("went_wrong"));
-      return;
-    }
-    if ((n & 4095) === 4095) await new Promise(r => setTimeout(r, 0));
-  }
-}
+let guard = null;                        // public.js: loaded only where the app is open to everyone
 
 export async function api(path, method = "GET", body, retried = false) {
+  if (guard && method !== "GET" && path !== "human") await guard.ready();
   let response;
   try {
-    response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+    const file = body instanceof Blob;              // a photo or PDF goes as it is
+    response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": file ? body.type || "application/octet-stream" : "application/json" } : {}, body: file ? body : body && JSON.stringify(body) });
   } catch {
     throw new Trouble(message("no_answer"));
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok && response.status === 429 && data.code === "human" && !retried) {
-    await checkHuman();
-    return api(path, method, body, true);
+  if (response.status === 429 && data.code) {              // only a server open to everyone sends a code
+    guard ||= await import("./public.js");
+    if (data.code !== "human") guard.closed(data, path);
+    else if (retried) throw new Trouble(message("not_checked"));
+    else { await guard.check(true); return api(path, method, body, true); }
   }
   if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : message("form_wrong"));
+  if (path === "status" && data.public) (guard ||= await import("./public.js")).update(data.public);
   return data;
 }
 

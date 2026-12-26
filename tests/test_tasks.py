@@ -13,7 +13,8 @@ from caller.answer import answer, best_moment, not_mentioned, rank, row, shown_a
 from caller.charges import Charge
 from caller.board import Board, Quote
 from caller.brief import NeedMore, from_model, make_brief, plan
-from caller.examples import AC, EXAMPLES, PG
+from caller.haggle import sweetener
+from caller.examples import AC, APPLIANCE, EXAMPLES, MACHINES, PG, repair
 from caller.practice import STAGE
 from eval.save_replay import in_order
 from caller.lines import LINES, line, unsafe
@@ -181,7 +182,7 @@ def test_the_final_check_can_undo_a_yes_but_not_make_one():
 
 # ---- lines ----
 
-@pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
+@pytest.mark.parametrize("example", [*EXAMPLES, AC], ids=lambda e: e.id)
 @pytest.mark.parametrize("lang", BASE)
 def test_every_line_is_filled_and_tidy(example, lang):
     c = Call(Fake(), example.brief, Place("a", "A", lang), Board())
@@ -190,7 +191,7 @@ def test_every_line_is_filled_and_tidy(example, lang):
     for move in moves:
         c.facts.note_charges([Charge("delivery", 300, "once"), Charge("parts")] if move == "confirm_extra" else None, c.brief.per)
         move = "confirm" if move == "confirm_extra" else move
-        if move in ("item", "cost", "ease"):
+        if move in ("item", "cost", "ease", "group", "for_one", "changed") or move == "include" and not sweetener(example.brief):
             continue
         for covers in ((), tuple(ids)):
             for pick in range(3):
@@ -200,9 +201,23 @@ def test_every_line_is_filled_and_tidy(example, lang):
     assert "AI" in first and any(w in first for w in ("recorded", "record हो रही", "record అవుతోంది"))
 
 
+@pytest.mark.parametrize("name", [*MACHINES, "ac"])
+def test_any_appliance_can_be_the_second_example(name):
+    e = repair(name)
+    assert name == "ac" or name in e.text and name in e.brief.want and f"{e.brief.budget:,}" in e.text
+    assert e.brief.per == "job" and e.brief.kind == "service" and "visit" in {i.id for i in e.brief.must_include} and len(e.places) == 4
+    for p in e.places:
+        assert p.covers.keys() == {i.id for i in e.brief.must_include} and p.lowest < p.asks and "AC" not in p.prompt().replace("ACs", "") or name == "ac"
+    assert min(p.lowest for p in e.places if p.available) <= e.brief.budget
+
+
+def test_the_page_order_is_a_room_then_a_repair():
+    assert [e.id for e in EXAMPLES] == ["pg", APPLIANCE.replace(" ", "-").lower()]
+
+
 def test_a_line_without_items_reads_well():
     assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Fixed?"
-    assert line("hi-IN", "rival", amount="₹500", covers="").startswith("दूसरी जगह ₹500 बोल रहे हैं। ")
+    assert "दूसरी जगह यही बोला है।" in line("hi-IN", "rival", amount="₹500", covers="")
 
 
 # ---- what the model may write for a new task ----
@@ -342,7 +357,7 @@ def published():
 
 def test_the_published_page_is_not_live_and_its_files_exist():
     shown = published()
-    assert not shown["live"] and [e["id"] for e in shown["examples"]] == [e.id for e in EXAMPLES]
+    assert not shown["live"] and [e["id"] for e in shown["examples"]] == ["pg", "ac"]
     web = Path(__file__).parent.parent / "web"
     for e in shown["examples"]:
         if e["replay"]:
@@ -561,9 +576,9 @@ def test_the_upper_limit_is_never_said_or_shown_to_the_model():
 
 
 def test_it_stops_after_two_refusals():
-    c = pg(ALL_PG, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
-    moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(3)]
-    assert moves == ["counter", "rival", "ease:Deposit", "walk_less"], "the other place is under the price here, so leaving is honest"
+    c = pg(ALL_PG, {}, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
+    moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(4)]
+    assert moves == ["counter", "rival", "why_not", "ease:Deposit", "walk_less"], "the other place is under the price here, so leaving is honest"
     say = hear(c, "Okay, then leave it")
     assert say.done and say.move == "left" and c.outcome == "too high, so we left it"
 

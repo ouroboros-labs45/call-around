@@ -11,8 +11,9 @@ from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
 from .brief import in_language
-from .haggle import OFFERS
+from .haggle import OFFERS, STYLES
 from .lines import VOICES
+from .own import as_quote
 from .person import PersonLine, save_wav
 from .practice import PracticePlace, PretendPlace
 from .sarvam import RATE, STATE, LostLine, OverBudget, Sarvam
@@ -33,6 +34,8 @@ class PracticeLine:
         self.mind = PretendPlace(hunt.client, who)
         self.turn = 0
         self.timing: list[dict] = []         # [{text, start, end}] in seconds, for the latest clip
+        self.guess = None                    # told what we heard so far when they have finished speaking
+        self.wait_for_end = self.first_sound = None
 
     async def connect(self) -> None:
         await asyncio.sleep(0.4)
@@ -51,6 +54,7 @@ class PracticeLine:
     async def say(self, text: str) -> str:
         lang = self.who.place.lang
         pcm = await self.hunt.client.speak_all(aloud(text, lang, self.hunt.brief.per), lang, VOICES[lang])
+        self.first_sound = time.monotonic()
         clip = await self._play("us", text, pcm)
         self._last = text
         if self.hunt.real_time:
@@ -82,6 +86,8 @@ class PracticeLine:
         last_sound = loud[-1] / RATE if loud else 0
         began = clock()
 
+        latest, ended = [""], [None]
+
         async def feed():
             """At the speed they speak, going by the clock so that small delays do not add up."""
             sound = [pcm[i:i + step] for i in range(0, len(pcm), step)]
@@ -90,11 +96,17 @@ class PracticeLine:
                 await asyncio.sleep(max(0, began + n / 10 - clock()))
                 if n == len(sound):
                     all_said.set()
+                    ended[0] = clock()
+                    if self.guess and latest[0]:
+                        self.guess(latest[0])
 
         async def read():
             async for event in ear.events():
                 if event["event"] == "transcript.partial":
-                    self.hunt.tell("partial", place.id, text=" ".join([*finals, event.get("text", "")]))
+                    latest[0] = " ".join([*finals, event.get("text", "")])
+                    self.hunt.tell("partial", place.id, text=latest[0])
+                    if self.guess and all_said.is_set():
+                        self.guess(latest[0])
                 elif event["event"] == "transcript.final":
                     finals.append(event.get("text", ""))
                     self.timing += (words := event.get("words") or [])
@@ -110,6 +122,7 @@ class PracticeLine:
                 raise result            # never treat half a sentence as the whole answer
         if not all_said.is_set():
             raise LostLine("Sarvam transcription stopped early")
+        self.wait_for_end = round(clock() - ended[0], 2)
         return " ".join(t for t in finals if t).strip()
 
 
@@ -148,6 +161,9 @@ class Hunt:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.board = Board()                 # what practice places said
         self.people = Board()                # what real people said. Kept apart: a person is never told a practice price
+        if own := as_quote(brief):           # the user's own quote is a real one: both may hear of it
+            self.board.add(own)
+            self.people.add(own)
         self.lines: dict[str, tuple[Place, PracticeLine | PersonLine]] = {}
         self.calls: dict[str, Call] = {}
         self.log: list[dict] = []            # everything so far, so a late page can catch up
@@ -293,19 +309,25 @@ class Hunt:
                     call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
             call.practice = line.knows_ai            # a person's page says whether they had read it
-            self.tell("state", place.id, state="live")
+            self.tell("state", place.id, state="live", style=STYLES[call.style].name)
             say = call.start_again(self.known[place.id], self.brief.budget) if place.id in self.known else call.start()
-            n = 0
+            n, heard_at = 0, None
             while True:
                 if isinstance(line, TextLine):
                     await self._keep_pace(place.id, n - 1)
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
                 self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
+                ready, ours = time.monotonic(), call.history[-1]
                 if clip := await line.say(say.text):
-                    call.history[-1]["clip"] = clip
+                    ours["clip"] = clip
+                if heard_at and getattr(line, "first_sound", None):          # where the silence before our line went, in seconds
+                    ours["took"] = dict(end=line.wait_for_end, think=round(ready - heard_at, 2), voice=round(line.first_sound - ready, 2))
                 if say.done or call.place_turns >= MAX_TURNS:
                     break
+                if hasattr(line, "guess"):
+                    line.guess = call.guess
                 words, clip = await line.hear()
+                heard_at = time.monotonic()
                 n += 2
                 if isinstance(line, TextLine):
                     await self._keep_pace(place.id, n - 2)
@@ -341,6 +363,7 @@ class Hunt:
             if call.outcome != "price agreed":
                 board.withdraw(place.id)       # a call that broke or never settled backs no quote
             await line.close()
+            await call.settle()
             self.tell("state", place.id, state="ended", outcome=call.outcome)
 
     def results(self) -> list[dict]:
