@@ -212,3 +212,13 @@ def test_the_check_asks_whether_it_finds_out_the_same_thing():
             return {"risk": {"probabilities": {"fine": 1.0}}, "same": {"probabilities": {"same": 1.0}}, "asks": {"probabilities": {"same": 0.1, "other": 0.9}}}
     why = asyncio.run(write.judge(C(), "x", "Is there parking?", time.monotonic() + 1, "How much is the deposit?"))
     assert "asks" in seen and why.startswith("It does not ask what it should")
+
+
+def test_she_leaves_calmly_without_apologising():
+    sorry = [("ठीक है जी, धन्यवाद, मैं आपको और परेशान नहीं करूँगी।", "Okay, thank you, I won't bother you any more."),
+             ("Sorry for the trouble, thank you.", "Sorry for the trouble, thank you."),
+             ("సారీ అండి, థాంక్యూ.", "Sorry, thank you.")]
+    for line, en in sorry:
+        assert check(turn(goal="leave"), line, en), line
+    assert check(turn(goal="leave"), "ठीक है जी, बहुत धन्यवाद। नमस्ते।", "Okay, thank you very much. Goodbye.") is None
+    assert "never apologises" in turn().character

@@ -28,7 +28,7 @@ GOALS = {
     "dig": "Their answer was vague: {ask}. Ask one short follow-up question that pins it down. Nothing else.",
     "notice": "They said two different things: {ask}. Point it out politely, saying both, and ask which one is right.",
     "react": "React briefly and naturally to what they just said, then move on: {ask}.",
-    "leave": "End the call politely and thank them. {ask}",
+    "leave": "End the call calmly: a short thank you and goodbye, as someone who got what she needed and is in no hurry. No sorry, no 'I won't bother you'. {ask}",
 }
 SCRIPT = {"hi-IN": re.compile(r"[\u0900-\u097F]"), "te-IN": re.compile(r"[\u0C00-\u0C7F]")}
 LANG_NAME = {"hi-IN": "Hindi in Devanagari script (everyday spoken Hindi; write any English word like PG or deposit in Devanagari letters, never Latin letters)",
@@ -48,6 +48,8 @@ COMMIT = re.compile(r"\b(?:I(?:'ll| will)? take it|that works|works for me|(?:th
                     r"ले लूँगी|ले लेंगे|पक्का|फ़ाइनल|फाइनल|डन|आ रही हूँ|आऊँगी|आ जाऊँगी|आती हूँ|बुक|ठीक है, (?:ले|कर)|"
                     r"తీసుకుంటా|ఫిక్స్ చే|ఫైనల్|వస్తాను|వస్తా(?![\u0C00-\u0C7F])|బుక్", re.I)
 # Talk about other places, even without a number.
+SORRY = re.compile(r"\b(?:sorry|apologi[sz]e|(?:won'?t|will not|didn'?t mean to) (?:bother|disturb|trouble)|(?:bother|disturb|trouble)(?:d|ing)? you)\b|"
+                   r"परेशान|तकलीफ़?|माफ़?\s*(?:कीजिए|करना|करें)|डिस्टर्ब|సారీ|క్షమించ|ఇబ్బంది|డిస్టర్బ్", re.I)
 ELSEWHERE = re.compile(r"\b(?:every ?where|elsewhere|other (?:places?|pgs?|hostels?)|another (?:place|pg|hostel)|they all|less (?:everywhere|outside))\b|"
                        r"कहीं और|दूसरी जगह|और जगह|बाकी जगह|सब जगह|हर जगह|बाहर कम|వేరే చోట|ఇంకో చోట|అన్ని చోట్ల|బయట", re.I)
 NOT_BEFORE = re.compile(r"\b(?:no|not|without|never|isn'?t|aren'?t|don'?t)\s+(?:\w+\s+)?$", re.I)
@@ -66,7 +68,8 @@ class Turn:
     heard: str = ""
     recent: list[tuple[str, str]] = field(default_factory=list)
     said_before: list[str] = field(default_factory=list)
-    character: str = "A polite, curious woman in her thirties phoning on behalf of someone. Warm, a little dry, never pushy."
+    character: str = ("A polite, curious woman in her thirties phoning on behalf of someone. Warm, a little dry, never pushy. "
+                      "Calm and unbothered: she never apologises for calling or for asking, and leaves with a plain thank you, not a sorry.")
 
 
 @dataclass
@@ -114,6 +117,8 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return "Only the fixed line may say what she is."
     if PROMISES.search(both) or COMMIT.search(both):
         return "Never agree, accept, book, pay, confirm or say she will come."
+    if turn.goal == "leave" and SORRY.search(both):
+        return "Leave calmly with a thank you. No sorry, no 'I won't bother you'."
     if PRETEND.search(both):
         return "Nothing about herself, relatives or friends, and no budget or limit."
     for en_words, native in turn.must_say:
