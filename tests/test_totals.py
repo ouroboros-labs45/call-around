@@ -100,13 +100,16 @@ def test_a_charge_goes_when_it_is_plainly_included():
 @pytest.mark.parametrize("brief, note", [(ROOM, dict(other_charges="electricity")), (ROOM, dict(other_charges="electricity", usual_1="extra")), (ASKS, dict(answer_1="Separate, as per the meter")), (ASKS, dict(answer_1="As per meter", other_charges="electricity"))])
 def test_electricity_by_the_meter_stands_wherever_it_is_noted(brief, note):
     c = call(brief, 7500, FOOD | note | dict(price=9000), *[{}] * 9)
-    hear(c, "9000 with food, current bill is separate, as per the meter")
-    assert not offers(c) and [x.by_use for x in c.standing] == [True] and c.total is None
-    assert not offers(call(brief, 7500, facts=c.facts))
+    say = hear(c, "9000 with food, current bill is separate, as per the meter")
+    while not offers(c) and not say.done:
+        say = hear(c, "No")
+    assert [x.by_use for x in c.standing] == [True] and c.total == 9000 and offers(c) and all("electricity separate" in x for x in offers(c))
+    assert all("electricity separate" in x for x in offers(call(brief, 7500, facts=c.facts)))
     c = call(brief, 7500, FOOD | dict(price=9000), dict(agreed_to_our_amount=True), note, *[{}] * 9)
     hear(c, "9000 with food"), hear(c, "Okay done"), hear(c, "Electricity is separate, as per meter")
     r = end(c)
-    assert c.outcome == "Full total not known" and not r["firm"] and "electricity" in " ".join(r["not_counted"]).lower() and "Not in that amount: electricity" in answer(brief, [r])["detail"]
+    said = answer(brief, [r])
+    assert c.outcome == "price agreed" and r["firm"] and r["not_counted"] == ["electricity, by use"] and "Not in that amount: electricity, by use." in said["detail"] and "electricity separate" in said["title"]
 
 
 @pytest.mark.parametrize("words, answer", [("8000 with food, electricity 1500 a month fixed", "1500 a month fixed"), ("8000 with food, electricity ₹1500 monthly", "₹1500 monthly")])
@@ -178,12 +181,13 @@ class Owner:
         return name
 
     def beside(self):
-        found = [None if unit in ("meter", "once") else amount * (30 if unit == "day" else 1) for amount, unit in self.fees.values()]
+        found = [None if unit == "once" else 0 if unit == "meter" else amount * (30 if unit == "day" else 1) for amount, unit in self.fees.values()]
         return None if None in found else sum(found)
 
     def fee(self, name, bare=False):
         amount, unit = self.fees[name]
-        if unit == "meter":
+        if unit == "meter" and not bare:
+            self.untold.discard(name)
             return "electricity is separate, as per the meter", dict(name=name, amount=None, per="unclear")
         if bare:
             self.untold.add(name)
@@ -207,7 +211,7 @@ def play(seed):
                 bare, kind = rnd.random() < 0.3, rnd.choice(["no", "budget", "price", "price", "rent", "said", "fee", "all", "yes", "drop"])
                 if say.move in ("all_in",) and rnd.random() < 0.8:
                     kind = "sum"
-                elif say.move == "charge_amount" and owner.untold:
+                elif say.move in ("charge_amount", "meter") and owner.untold:
                     kind = "tell"
                 elif say.move in OFFERS and rnd.random() < 0.4:
                     kind = "yes"
@@ -227,7 +231,7 @@ def play(seed):
                 said, x = owner.fee(name, bare)
                 words, fees = f"And {said}", [x]
             elif kind == "tell":
-                name = rnd.choice(sorted(owner.untold))
+                name = "electricity" if say.move == "meter" and "electricity" in owner.untold else rnd.choice(sorted(owner.untold))
                 words, x = owner.fee(name)
                 fees = [x]
             elif kind == "drop" and owner.fees:
@@ -255,7 +259,7 @@ def play(seed):
                 words = rnd.choice(["No, not possible", "What is your budget?"])
             first = False
             if (x := next((x for x in fees if x["name"] == "electricity" and x["amount"] != 0), None)) and "as I said" not in words and rnd.random() < 0.5:       # noted as the answer to the user's question
-                fees, note["answer_1"] = [y for y in fees if y is not x], "1500 a month fixed" if x["amount"] else "Separate, as per the meter"
+                fees, note["answer_1"] = [y for y in fees if y is not x], "1500 a month fixed" if x["amount"] else "Separate, as per the meter" if "meter" in words else "Extra"
             if fees:
                 note["other_charges"] = fees
             c.client.notes = [dict(english="x") | note]
@@ -272,9 +276,11 @@ def check(c, say, owner, limit, target, where):
     if say.move in OFFERS:
         amount = c.last_amount
         assert beside is not None, "OFFER " + what
+        assert ("electricity separate" in say.text) == ((None, "meter") in owner.fees.values()), "METER " + what
         assert amount + ("with everything" not in say.text) * beside <= min(limit, target), "OFFER " + what
     if c.outcome == "price agreed" or r["firm"]:
         assert beside is not None and owner.price + beside <= r["to_compare"] <= limit, "AGREED " + what
+        assert (r["not_counted"] == ["electricity, by use"]) == ((None, "meter") in owner.fees.values()), "NOT COUNTED " + what
     if r["to_compare"] and r["charges_clear"] and not owner.untold:
         assert r["to_compare"] >= owner.price + sum(a * (30 if u == "day" else 1) for a, u in owner.fees.values() if u in ("month", "day")), "SHOWN " + what
 

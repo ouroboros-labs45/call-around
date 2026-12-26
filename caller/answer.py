@@ -65,7 +65,7 @@ def row(call: Call) -> dict:
                 amount_text=money(b, amount) + " (rounded)" * call.uneven if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, call.for_all(amount + s["extra"])) if clear and b.count else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
-                extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"],
+                extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], metered=bool(clear and s["metered"]),
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
                 usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
 
@@ -130,14 +130,14 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}{f', plus {more}' if more else ''}"
     named = best["amount_text"] + (f" plus {more}" if more else "")
     if best["firm"]:
-        title = f"{name}: {named}"
-        detail.append(f"They said yes to {price}, when it was read back.")
+        title = f"{name}: {named}" + ", electricity separate" * bool(best.get("metered"))
+        detail.append(f"They said yes to {price}, when it was read back." + (f" Not in that amount: {'; '.join(best['not_counted'])}." if best.get("not_counted") else ""))
     elif best.get("outcome") == NOT_ALL_KNOWN:
         title = f"{name}: {named}, but not everything is counted"
         detail.append(f"They said yes to {price}, when it was read back. Not in that amount: {'; '.join(best['not_counted'])}. So the full total is not known.")
     else:
         title = f"No one promised a price. The lowest named was {named}, at {name}"
-        detail.append(f"That is {price}.")
+        detail.append(f"That is {price}." + (f" Not in that amount: {'; '.join(best['not_counted'])}." if best.get("not_counted") else ""))
     if best.get("for_all_text"):
         detail.append(f"That is {best['for_all_text']}{', with the extra' if best.get('extra_text') else ''}.")
     if best["came_down"]:
@@ -153,10 +153,12 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         detail.append(f"{NOT_MENTIONED}: {', '.join(missing)}.")
     if (own := as_quote(brief)) and set(own.covers) == set(best["covers"]) and best.get("charges_clear", True):
         less = own.amount - best["to_compare"]
-        detail.append("That is the same as the quote you already have." if not less else f"That is ₹{rupees(less)} less than the quote you already have." if less > 0 else f"The quote you already have, {money(brief, own.amount)}, is lower.")
+        detail.append(f"The quote you already have is {money(brief, own.amount)}. Check if electricity is in it." if best.get("metered") else "That is the same as the quote you already have." if not less else f"That is ₹{rupees(less)} less than the quote you already have." if less > 0 else f"The quote you already have, {money(brief, own.amount)}, is lower.")
     for r in clear[1:]:
         if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
+    if best.get("metered") and (whole := next((r for r in clear[1:] if r["firm"] and r["covers_all"] and any(u["state"] == "included" and u["label"] == "Electricity" for u in r["usual"])), None)):
+        detail.append(f"{whole['place']['name']} agreed to {whole['total_text']} with electricity in it.")
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
     if brief.budget and best["to_compare"] > (brief.limit or brief.budget):

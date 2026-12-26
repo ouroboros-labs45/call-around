@@ -792,7 +792,7 @@ def test_yes_nothing_except_the_current_bill_is_a_yes(lang, name, first):
     assert "₹7,400" in say.text and (first == "extra charge" or name in say.text)
     c.client.notes = [unclear("current bill")]
     hear(c, "Yes, nothing except the current bill")
-    assert c.outcome == "Full total not known" and c.amount == 7400 and "electricity: separate" in c.facts.other_charges
+    assert c.outcome == "price agreed" and c.amount == 7400 and "electricity: separate" in c.facts.other_charges
 
 
 def test_a_charge_is_read_back_with_its_name():

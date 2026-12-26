@@ -18,6 +18,13 @@ MORE = {"hi-IN": "एक और charge", "te-IN": "ఇంకో charge", "en-IN"
 ONCE |= {g: t["once"] for g, t in TONGUES.items()}
 MORE |= {g: t["more"] for g, t in TONGUES.items()}
 BY_USE = re.compile(r"electric|\bcurrent\b|\bbijli\b|light bill|power bill|बिजली|करंट|లైట్ బిల్|కరెంట్|కరెంటు|విద్యుత్", re.I)
+# "As per the meter", "8 rupees a unit", "you pay the current bill"
+METER = re.compile(r"\bmeter|\bunits?\b|\busage\b|\b(?:by|per|on|your) use\b|\bwhat(?:ever)? you use\b|\b(?:electricity|electric|current|bijli|light|power) bill\b|मीटर|यूनिट|(?:बिजली|लाइट|करंट)(?: का)? बिल|మీటర్|యూనిట్|(?:కరెంట్|కరెంటు|లైట్|విద్యుత్) బిల్", re.I)
+OTHER_METER = re.compile(r"\bwater|\bgas\b|पानी|गैस|నీళ్|నీటి|గ్యాస్", re.I)
+NOT_SO = re.compile(r"\b(?:no|not|without)\b|n't\b|नहीं|బిల్లు లేదు|లేదు|కాదు", re.I)
+FLAT = re.compile(r"\bfixed\b|\bflat\b|फिक्स|फ़िक्स|ఫిక్స్", re.I)
+# What may stand in the name of plain electricity: "electrician" and "electric geyser" are charges like any other
+ITS_NAME = re.compile(r"\b(?:electric(?:ity)?|current|bijli|light|power|room|ac|bills?|charges?|costs?|amount|meter(?:ed)?|units?|usage|use|as|per|by|the|of|for|extra|separate(?:ly)?|included?|other|additional)\b|बिजली|बिल|मीटर|लाइट|का|करंट|లైట్|బిల్లు|బిల్|కరెంటు|కరెంట్|విద్యుత్|మీటర్|\W", re.I)
 EMPTY = {"charge", "charges", "fee", "fees", "extra", "cost", "costs", "other", "additional", "separate", "the", "a", "an", "of", "for", "and"}
 
 
@@ -33,8 +40,13 @@ class Charge:
 
     @property
     def by_use(self) -> bool:
-        """Electricity on its own meter. Nobody can name that amount beforehand, so it leaves nothing open."""
-        return self.amount is None and BY_USE.search(self.name) is not None
+        """Electricity, when they said it goes by the meter. Nobody can name that amount beforehand, so it leaves nothing open."""
+        return self.per == "meter"
+
+    @property
+    def power(self) -> bool:
+        """Electricity without an amount, by the meter or not said how. No price "for everything" takes it in, unless they say so."""
+        return self.amount is None and is_electricity(self.name)
 
     def rupees(self, price: int | None) -> int:
         return round((price or 0) * self.amount / 100) if self.per == "percent" else self.amount
@@ -59,9 +71,25 @@ class Charge:
 
 def _key(name: str) -> tuple:
     """The whole name, without words like "charge": "delivery charge" is "delivery", but "delivery insurance" is something else."""
-    if BY_USE.search(name):
+    if is_electricity(name):
         return ("electricity",)
     return tuple(w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in EMPTY)
+
+
+def is_electricity(name: str) -> bool:
+    return BY_USE.search(name) is not None and not ITS_NAME.sub("", name)
+
+
+def by_the_meter(words: str, asked: bool = False) -> bool | None:
+    """Do they say that electricity goes by the meter? False: it is a fixed amount. `asked`: we had asked just that."""
+    parts = [p for p in re.split(r"[;!?।]+|[.,](?!\d)|\b(?:and|but|plus)\b|और|लेकिन|మరియు|కానీ", words) if p.strip()]
+    about = [p for i, p in enumerate(parts) if BY_USE.search(p) or (asked or i and BY_USE.search(parts[i - 1])) and not OTHER_METER.search(p)]      # "electricity separate, as per the meter"
+    said = [None if NOT_SO.search(p) else True for p in about if METER.search(p) and not FLAT.search(p)]
+    return True if True in said else False if any(FLAT.search(p) for p in about) else None
+
+
+def metered(charge: Charge) -> Charge:
+    return Charge(charge.name, None, "meter") if charge.amount is None and is_electricity(charge.name) else charge
 
 
 def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> tuple[list[Charge], list[str]]:
@@ -72,6 +100,8 @@ def heard_charges(form: list, words: str, known: list[Charge] | None = None) -> 
     for x in form:
         name = " ".join(str(x.get("name") or "").split())[:40] or "extra charge"
         amount, per = x.get("amount"), x.get("per") if x.get("per") in PER else "unclear"
+        if amount and amount <= 30 and is_electricity(name) and by_the_meter(words):       # "8 rupees a unit"
+            amount, per = None, "unclear"
         if amount is not None and amount != 0 and not any(_key(k.name) == _key(name) and k.amount == amount for k in known or ()) and (amount < 0 or amount not in (rates if per == "percent" else sums)):
             dropped.append(f"{name}={amount}")
             amount = None
@@ -107,7 +137,8 @@ class Total:
     """What a price comes to with every charge they named. This is the only place where that is worked out."""
     price: int
     beside: int = 0                 # rupees on top, for the same thing as the price
-    left_out: tuple = ()            # charges that have no amount for that: by meter, one payment beside a rent, or not said
+    left_out: tuple = ()            # charges that have no amount for that: one payment beside a rent, or not said
+    metered: tuple = ()             # electricity by the meter: never in an amount, and said so wherever one is named or shown
 
     @property
     def so_far(self) -> int:
@@ -115,13 +146,13 @@ class Total:
 
     @property
     def whole(self) -> int | None:
-        """None while anything is left out: then nobody knows the total."""
+        """None while anything is left out: then nobody knows the total. Electricity by the meter is paid beside it."""
         return None if self.left_out else self.so_far
 
 
 def total(price: int, charges: list[Charge] | None, per: str) -> Total:
     counted = [(c, in_unit(c, per, price)) for c in charges or () if not THE_DEPOSIT.fullmatch(c.name)]
-    return Total(price, sum(n for _, n in counted if n), tuple(c for c, n in counted if n is None))
+    return Total(price, sum(n for _, n in counted if n), tuple(c for c, n in counted if n is None and not c.by_use), tuple(c for c, _ in counted if c.by_use))
 
 
 def in_unit(charge: Charge, per: str, price: int | None) -> int | None:
@@ -144,7 +175,7 @@ def as_text(charges: list[Charge] | None, per: str) -> str | None:
 def spoken(charges: list[Charge], lang: str, per: str, price: int | None) -> str:
     """Every charge we know of, for the read-back."""
     def named(c: Charge) -> str:
-        name = "electricity" if c.by_use else " ".join(w for w in c.name.split() if w.lower() not in ("extra", "separate", "additional", "other"))
+        name = "electricity" if is_electricity(c.name) else " ".join(w for w in c.name.split() if w.lower() not in ("extra", "separate", "additional", "other"))
         name = known_words(name).get(lang) or name
         if not _key(name) or len(name) > 30 or re.search(r"\d", name) or c.per == "percent" or lang == "en-IN" and not name.isascii():
             return c.spoken(lang, per, price)

@@ -327,6 +327,7 @@ class Search:
             for r in mine:
                 said = r["amount_text"] or status(r)
                 extra = f", extra: {r['other_charges']}" if r["amount_text"] and (r["other_charges"] or "none").lower() != "none" else ""
+                extra += ", electricity separate" * (r.get("metered", False) and "electricity" not in extra)
                 out.append(f"- {r['place']['name']}: {said}{extra}{'' if r['firm'] or not r['amount_text'] else ' (not promised)'}")
         return "\n".join(out).strip()
 
