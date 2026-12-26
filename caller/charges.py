@@ -49,6 +49,10 @@ class Charge:
         return self.per == "meter"
 
     @property
+    def _used(self) -> str:
+        return "electricity" if is_electricity(self.name) else self.name.lower()
+
+    @property
     def power(self) -> bool:
         """Electricity without an amount, by the meter or not said how. No price "for everything" takes it in, unless they say so."""
         return self.amount is None and is_electricity(self.name)
@@ -59,7 +63,7 @@ class Charge:
     def text(self, per: str) -> str:
         """In English, for the page."""
         if self.by_use:
-            return "electricity: separate, by use"
+            return f"{self._used}: separate, by use"
         if self.per == "if":
             return f"{self.name}{f' ₹{rupees(self.amount)}' if self.amount else ''}: extra, only if needed"
         if not self.clear:
@@ -71,7 +75,7 @@ class Charge:
     def beside(self, per: str) -> str:
         """The same after "not in this price:"."""
         amount = f" ₹{rupees(self.amount)}" if self.amount else ""
-        return "electricity, by use" if self.by_use else f"{self.name}{amount}, only if needed" if self.per == "if" else self.text(per)
+        return f"{self._used}, by use" if self.by_use else f"{self.name}{amount}, only if needed" if self.per == "if" else self.text(per)
 
     def spoken(self, lang: str, per: str, price: int | None = None) -> str:
         if not self.clear:
@@ -83,7 +87,7 @@ class Charge:
 
 JOINING = re.compile(r"\bjoining\b|\bregistration\b|\badmission\b|\bbrokerage\b|\bnon-?refundable\b", re.I)       # nobody pays these twice
 # The same charge in another script, and the words that do not make it another charge
-SPELLED = {"maintenance": "मेंटेनेंस मेंटेनेन्स मेन्टेनेंस मेंटनेंस మెయింటెనెన్స్ మెయింటనెన్స్ మేంటెనెన్స్", "lift": "लिफ्ट लिफ़्ट లిఫ్ట్", "parking": "पार्किंग పార్కింగ్", "laundry": "लॉन्ड्री लांड्री लॉन्ड्रि లాండ్రీ", "parts": "part पार्ट पार्ट्स పార్ట్ పార్ట్స్", "visit": "visiting विज़िट विजिट విజిట్", "gst": "जीएसटी జీఎస్టీ"}
+SPELLED = {"maintenance": "maintainance maintanance maintenence maintainence maintainance maintenace maintance mentenance maintnance मेंटेनेंस मेंटेनेन्स मेन्टेनेंस मेंटनेंस మెయింటెనెన్స్ మెయింటనెన్స్ మేంటెనెన్స్", "lift": "लिफ्ट लिफ़्ट లిఫ్ట్", "parking": "पार्किंग పార్కింగ్", "laundry": "लॉन्ड्री लांड्री लॉन्ड्रि లాండ్రీ", "parts": "part पार्ट पार्ट्स పార్ట్ పార్ట్స్", "visit": "visiting विज़िट विजिट విజిట్", "gst": "जीएसटी జీఎస్టీ"}
 SPELLED = {w: name for name, ws in SPELLED.items() for w in ws.split()}
 SAME_ONE = {"monthly", "daily", "yearly", "annual", "room", "building", "common", "fixed", "charge", "चार्ज", "ఛార్జ్", "ఛార్జీ", "చార్జీ"}
 
@@ -114,8 +118,33 @@ def by_the_meter(words: str, asked: bool = False) -> bool | None:
     return True if True in said else False if any(FLAT.search(p) for p in about) else None
 
 
-def metered(charge: Charge) -> Charge:
-    return Charge(charge.name, None, "meter") if charge.amount is None and is_electricity(charge.name) else charge
+# What else can have a meter of its own. These come from what they say about it by name
+OWN_METER = {"water": re.compile(r"\bwater|\bpaani\b|पानी|वॉटर|वाटर|నీళ్|నీటి|నీరు|వాటర్", re.I), "gas": re.compile(r"\bgas\b|गैस|గ్యాస్", re.I)}
+
+
+def own_meters(words: str, asked: str | None = None) -> dict[str, bool]:
+    """"Water by the meter", "water is 5 rupees a unit": True. "Water is fixed, 200": False. `asked`: we had just asked about that one."""
+    out, last = {}, asked
+    for p in re.split(r"[;!?।]+|[.,](?!\d)|\b(?:and|but|plus)\b|और|लेकिन|మరియు|కానీ", words):
+        named = [k for k, x in OWN_METER.items() if x.search(p)]
+        last = None if BY_USE.search(p) or len(named) > 1 else named[0] if named else last
+        about = named or [last] * bool(last)
+        if FLAT.search(p):
+            out |= dict.fromkeys(about, False)
+        elif METER.search(p) and not NOT_SO.search(p) and not re.search(r"\bincluded\b|शामिल|కలిపే", p, re.I):
+            out |= dict.fromkeys(about, True)
+    return out
+
+
+def meter_of(name: str) -> str | None:
+    """"water" for "Water charges". "Gas refill" and "hot water geyser" are something else."""
+    return next((k for k, x in OWN_METER.items() if x.search(name) and all(x.search(w) or w in ("bill", "bills", "meter", "usage", "बिल", "బిల్లు") for w in _key(name))), None)
+
+
+def metered(charge: Charge, power: bool = True, others: list[str] = ()) -> Charge:
+    """`power`: electricity goes by the meter. `others`: so do these."""
+    by_use = power and is_electricity(charge.name) or meter_of(charge.name) in others
+    return Charge(charge.name, None, "meter") if charge.amount is None and by_use else charge
 
 
 # "1500 one time", "when joining". A monthly charge can be noted as a single payment, and then it would be in no total
@@ -136,7 +165,7 @@ def heard_charges(form: list, words: str, known: list[Charge] | None = None, eng
         had = any(_key(k.name) == _key(name) and k.amount == amount and k.per == per for k in known or ())
         if rent and amount and per == "once" and not had and not any(ONE_TIME.search(t) for t in (name, words, english or "")) and not JOINING.search(name):
             per = "unclear"                     # beside a rent it may well be for every month: we ask
-        if amount and amount <= 30 and is_electricity(name) and by_the_meter(words):       # "8 rupees a unit"
+        if amount and amount <= 30 and (is_electricity(name) and by_the_meter(words) or own_meters(words).get(meter_of(name))):       # "8 rupees a unit"
             amount, per = None, "unclear"
         if amount is not None and amount != 0 and not any(_key(k.name) == _key(name) and k.amount == amount for k in known or ()) and (amount < 0 or amount not in (rates if per == "percent" else sums)):
             dropped.append(f"{name}={amount}")
@@ -178,7 +207,7 @@ class Total:
     price: int
     beside: int = 0                 # rupees on top, for the same thing as the price
     left_out: tuple = ()            # charges that should be in it and have no amount for that
-    separate: tuple = ()            # not a part of it: electricity by the meter, one payment beside a rent, parts if they are needed. Said wherever the amount is named or shown
+    separate: tuple = ()            # not a part of it: electricity or water by the meter, one payment beside a rent, parts if they are needed. Said wherever the amount is named or shown
 
     @property
     def so_far(self) -> int:
