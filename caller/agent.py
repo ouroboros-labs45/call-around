@@ -271,9 +271,11 @@ WILL_NOT_TAKE = re.compile(r"\b(?:won't|will not|not going to|no need to) (?:cha
 KEEPS = re.compile(r"\bmandatory\b|\bcompulsory\b|\bmust\b|\b(?:can't|cannot|can not|won't|will not|not|nobody|never|no \w+) (?:be |get |gets |is |are )?(?:waive|waived|remove|removed|drop|dropped|free|leave|left)\b|"
                    r"फ्री (?:में )?नहीं|माफ (?:नहीं)|(?:देना|लगता|लगेगा) (?:ही|तो)|ज़रूरी|जरूरी|पड़ेगा|తప్పనిసరి|తప్పదు|కట్టాలి|ఇవ్వాలి|ఉచితం కాదు", re.I)
 # Numbers that are not money: a time, a size, a count
-NOT_MONEY = re.compile(r"\d[\d,.]*\s*(?:%|percent|(?:st|nd|rd|th)\b|:\d|am\b|pm\b|o'clock|बजे|గంట|days?\b|दिन|రోజు|months?\b|महीने|నెలలు|years?\b|साल|సంవత్స|hours?\b|घंट|minutes?\b|मिनट|నిమిష|km\b|sq|feet\b|ft\b|watts?\b|tons?\b|टन|litres?\b|people\b|लोग|floors?\b|मंज़िल|units?\b|यूनिट)", re.I)
+NOT_MONEY = re.compile(r"(?!\d[\d,]{2,}\s*(?:month|महीन|నెల|day\b|दिन|రోజు))\d[\d,.]*\s*(?:%|percent|(?:st|nd|rd|th)\b|:\d|am\b|pm\b|o'clock|बजे|గంట|days?\b|दिन|రోజు|months?\b|महीने|నెలలు|years?\b|साल|సంవత్స|hours?\b|घंट|minutes?\b|मिनट|నిమిష|km\b|sq|feet\b|ft\b|watts?\b|tons?\b|टन|litres?\b|people\b|लोग|floors?\b|मंज़िल|units?\b|यूनिट)", re.I)
 # "2200 plus 200 visit": the 2200 is without it
 ON_TOP = re.compile(r"\bplus\b|\+|\bextra\b|\bseparate(?:ly)?\b|\bon top\b|प्लस|ऊपर से|अलग|एक्स्ट्रा|ప్లస్|అదనం|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా", re.I)
+# "All meals", "both times": all of one thing, not all there is to pay
+ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
 
@@ -516,7 +518,7 @@ class Call:
                     blanks["price"] += f", {whole}"
         if covers is not None and move != "for_one" and not (move in OFFERS[:2] and self.covers_all and not self.has_extras):       # an offer names what is in it only if some places leave it out
             blanks["covers"] = covers_text(lang, [i.say[lang] for i in b.must_include if i.id in covers], [i.say[lang] for i in b.must_include if i.id not in covers])
-        if amount is not None and move in OFFERS and self.facts.folded and lang in WITH_ALL:
+        if amount is not None and (move in OFFERS or move == "confirm" and not plain) and self.facts.folded and lang in WITH_ALL:
             blanks |= {k: WITH_ALL[lang].format(blanks[k]) for k in ("price", "amount")}
         if amount is not None and apart and lang in METERED:
             blanks |= {k: METERED[lang].format(blanks[k]) for k in ("price", "amount")}
@@ -1084,7 +1086,20 @@ class Call:
 
     def _everything(self, words: str) -> re.Match | None:
         """"All included". The "all" of "for all three" is the people."""
-        return EVERYTHING.search(group.without_marks(words, self.brief.count) if self.brief.count else words)
+        return EVERYTHING.search(ALL_OF_ONE.sub(" ", group.without_marks(words, self.brief.count) if self.brief.count else words))
+
+    def _parts(self, words: str) -> list[str]:
+        return [p for clause in CLAUSES.split(words) if clause for p in group.JOINS.split(clause) if p.strip()]
+
+    def _all_in_it(self, words: str) -> bool:
+        """Do they plainly say that nothing comes on top of this amount? "Food included" is about the food, and "lift extra" says that something does."""
+        named = lambda p: any(talks_of(x, p) for x in (*self.brief.must_include, *self.usual)) or any(set(_key(c.name)) & set(re.findall(r"[^\W\d_]+", p.lower())) for c in self.standing)
+        parts = self._parts(NO_EXTRA.sub(" ", words))
+        return not any(ON_TOP.search(p) and (self._amounts(p) or not BY_USE.search(p)) for p in parts) and INCLUDED.search(words) is not None and (self._everything(words) is not None or any(INCLUDED.search(p) and not named(p) and not DENIES.search(p) and not _content(INCLUDED.sub(" ", re.sub(r"\d[\d,.]*", " ", p))) for p in parts))
+
+    def _said_apart(self, words: str) -> set[int]:
+        """Amounts they plainly put beside the price: "lift 2900 extra"."""
+        return {n for p in self._parts(words) if ON_TOP.search(p) for n in self._amounts(p)}
 
     def _one_too_many(self, heard: dict, words: str, was: int | None) -> bool:
         """"6900, and 6900 pipe": the same number said again for something beside the price, and not noted."""
@@ -1140,7 +1155,10 @@ class Call:
         if not beside or price not in amounts or price in beside and not any(x.get("amount") == price and self._by_name(Charge(str(x.get("name") or ""), price), words) for x in heard["other_charges"]) or price + sum(beside) in amounts or price - sum(beside) in amounts - {*beside}:
             return False
         plain = group.without_marks(words, self.brief.count) if self.brief.count else words
-        return amounts == {price, *beside} and not (self._everything(words) or ALL_TOLD.search(plain) or re.search(r"\binclud", plain, re.I))
+        if {*beside} <= self._said_apart(words):
+            return amounts == {price, *beside}
+        inside = [p for p in self._parts(words) if WITH_IT.search(p) and self._amounts(p) & {*beside}]
+        return amounts == {price, *beside} and not (self._everything(words) or ALL_TOLD.search(plain) or inside)
 
     def _note_all_in(self, heard: dict, words: str) -> None:
         """Their answer to "how much is it all together?" is the total, with everything in it."""
@@ -1150,8 +1168,12 @@ class Call:
             return
         noted = [x["amount"] for x in form if x.get("amount") in amounts] + [heard[f"item_{i}_cost"] for i, _ in enumerate(self.brief.must_include, 1) if heard[f"item_{i}_cost"] in amounts]
         whole = next((n for n in (heard["total"], heard["price"]) if n in amounts), None)
-        everything = self._everything(words) or ALL_TOLD.search(words) or WITH_IT.search(words)
-        apart = amounts - {whole} if whole and not everything and sum(amounts) != 2 * whole else set()        # named beside the price: it is not in it
+        everything, on_top = self._everything(words) or ALL_TOLD.search(words), self._said_apart(words)
+        food = lambda p: any(talks_of(x, p) for x in self.brief.must_include)
+        inside = {n for p in self._parts(words) if WITH_IT.search(p) and not ON_TOP.search(p) and not food(p) for n in self._amounts(p)}       # "9500 with 500 maintenance"
+        apart = (on_top if everything else amounts - inside) - {whole} if whole and sum(amounts) != 2 * whole else set()        # named beside the price: it is not in it
+        if amounts == {f.price} and not everything and any(WITH_IT.search(p) and food(p) for p in self._parts(words)):
+            return                              # "9000 with food" once more: and the rest?
         stands = merged([c for c in f.charges or () if c.amount in apart], heard_charges([x for x in form if x.get("amount") in apart], words)[0])
         if len(amounts) == 1:
             whole = min(amounts)
@@ -1159,8 +1181,9 @@ class Call:
             whole = whole + sum(noted) if amounts <= {whole, *noted} and all(x.get("per") in SAME[self.brief.per] for x in form if x.get("amount") in noted) else None
             stands = []
         left = amounts - {whole, *noted} - self._placed()
-        if left and sum(amounts - {whole}) != whole and not everything:
+        if left and sum(amounts - {whole}) != whole and (not everything or left & on_top):
             return                              # there is an amount in it that we do not know the meaning of
+        everything = everything or any(WITH_IT.search(p) and not food(p) and not ON_TOP.search(p) for p in self._parts(words))        # "2450 with that"
         if not everything and len(amounts) == 1 and whole != heard["price"] and whole != heard["total"] or len(amounts) == 1 and not everything and (whole in noted or ON_TOP.search(words) or ALSO.search(words)):
             return                              # "there is also 2000 maintenance" is no total
         if not whole or whole < (f.price or 0) / 2:
@@ -1173,7 +1196,7 @@ class Call:
         """One number for everything. The charges we know of stay, if it is their sum with the price, or if it tells how much the open one is.
         Else it is their price from now on, and what they had named is somewhere in it. `apart`: named again beside this number."""
         f, b = self.facts, self.brief
-        included = INCLUDED.search(words) is not None
+        included = self._all_in_it(words)
         open_items = [c for c in f.covers.values() if c.state == "extra" and c.cost is None and c.percent is None]
         if f.price and not apart and not self.whose:
             t = self.reckon()
@@ -1360,7 +1383,7 @@ class Call:
             price = None                        # "AC is 1000 extra"
         if price and f.price and price != f.price and not again and any(price == x.get("amount") for x in heard["other_charges"] or ()):
             price = None
-        if f.price and any(not c.power for c in f.charges or ()) and not ON_TOP.search(words) and (self._everything(words) or ALL_TOLD.search(words)) and (whole := next((n for n in (total, price, *(spoken if len(spoken) == 1 else ())) if n and n in spoken and n >= (f.price or 0) / 2), None)) and len({n for n in spoken if n >= whole / 2}) == 1:
+        if f.price and any(not c.power for c in f.charges or ()) and not ON_TOP.search(words) and not {x.get("amount") for x in heard["other_charges"] or () if x.get("amount")} & spoken - {price, total} and (self._everything(words) or ALL_TOLD.search(words)) and (whole := next((n for n in (total, price, *(spoken if len(spoken) == 1 else ())) if n and n in spoken and n >= (f.price or 0) / 2), None)) and len({n for n in spoken if n >= whole / 2}) == 1:
             # one number for everything: the charges we know of are inside it
             self._take_whole(whole, words)
             heard["other_charges"] = [x for x in heard["other_charges"] or () if x.get("amount") and _key(str(x.get("name") or "")) not in charges and _key(str(x.get("name") or "")) not in [_key(c.name) for c in f.charges or ()]] or None
