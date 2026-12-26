@@ -13,7 +13,7 @@ from .board import Board, Quote
 from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, estimates, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import asked_back, changed, group
 from .haggle import MOVES, OFFERS, PAID_APART, STYLES, first_offer, first_share, is_everyday, next_offer, part_of, rounded, sweetener, usual_for
-from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
+from .lines import IS_IT_ALL, WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
@@ -295,8 +295,11 @@ CAP = re.compile(r"\bup ?to\b|\bmax(?:imum)?\b|\bat most\b|\bwithin\b|\blimit\b"
 IS_EXTRA = re.compile(r"(?:^|[.,;!]\s*|\b(?:and|also|plus|but|only)\s+)(?:the |a |an )?([a-z]+(?: [a-z]+)?) (?:is|are|will be|comes|costs?|charges?(?: (?:is|are))?) (?:charged |paid |billed )?(?:extra|separate(?:ly)?)\b(?=\s*(?:$|[.,;!]|and\b|plus\b))", re.I)
 POINTS = {"it", "that", "this", "they", "which", "what", "everything", "nothing", "all", "anything", "something", "one", "price", "rate", "rent", "quality", "matter", "thing", "else", "not", "no"}
 DEPENDS = re.compile(r"\bdepend|\bafter (?:check|see|look|open)|\bif needed\b|\bwhat(?:ever)? (?:it needs|is needed)|देखने के बाद|देख ?कर|खोलने के बाद|चेक करने|చూశాక|చూసిన తర్వాత|చూస్తే", re.I)
-# "All meals", "both times": all of one thing, not all there is to pay
-ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
+# "All meals", "both times", "सबसे कम": all of one thing, not all there is to pay
+# "That's all", "the lowest of all", "for all my tenants", "not with everything": an "all" that says nothing about the charges
+OTHER_ALL = re.compile(r"\b(?:that(?:'s| is| will be)|at|after|above|of|for|to|from) (?:all|everyone|everybody|both)\b(?: (?:my|our|the))?|\ball (?:my|our|the) (?:other )?(?:tenants|guests|customers|people|boys|girls|students)\b|\bnot (?:with |for )?(?:everything|all)\b|"
+                       r"सब ?(?:से|को|के लिए)(?!\w)|सब (?:कुछ )?(?:मिला ?(?:के|कर) )?(?:नहीं|नही)|पूर[ाे] (?:महीन|साल|दिन)|(?:అందరి|అన్నిటి|అన్నింటి)\S*|అన్నీ (?:కలిపి )?(?:కాదు|లేదు)|మొత్తం (?:నెల|మీద తక్కువ)", re.I)
+ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|सब ?से(?= )|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
 
@@ -402,6 +405,7 @@ class Call:
         self.paired: set[str] = set()     # questions asked two at a time: worth asking again if only one was answered
         self.asked_back: set[str] = set()       # they answered these with a question of their own: worth asking again too
         self.last_amount: int | None = None
+        self.bare: int | None = None            # their new price after a total for everything, without a word about the rest
         self.offered_at: int | None = None      # what they asked when we last bargained
         self.heard_numbers: set[int] = set()
         self.earlier: set[int] = set()          # the same, before their last words
@@ -559,6 +563,8 @@ class Call:
                     blanks["price"] += f", {whole}"
         if covers is not None and move != "for_one" and not (move in OFFERS[:2] and self.covers_all and not self.has_extras):       # an offer names what is in it only if some places leave it out
             blanks["covers"] = covers_text(lang, [i.say[lang] for i in b.must_include if i.id in covers], [i.say[lang] for i in b.must_include if i.id not in covers])
+        if move == "all_in" and amount is not None and lang in IS_IT_ALL:
+            return IS_IT_ALL[lang].format(blanks["price"])
         if amount is not None and (move in OFFERS or move == "confirm" and not plain) and self.facts.folded and lang in WITH_ALL:
             blanks |= {k: WITH_ALL[lang].format(blanks[k]) for k in ("price", "amount")}
         if amount is not None and separate:
@@ -1220,9 +1226,32 @@ class Call:
         inside = [p for p in self._parts(words) if WITH_IT.search(p) and self._amounts(p) & {*beside}]
         return amounts == {price, *beside} and not (self._everything(words) or ALL_TOLD.search(plain) or inside)
 
+    def _with_the_rest(self, words: str, heard: dict) -> bool:
+        """Do they say themselves that this amount is with everything: "all together", "no extra charges", or each thing by its name?"""
+        texts = [ALL_OF_ONE.sub(" ", OTHER_ALL.sub(" ", t)) for t in (words, heard["english"] or "")]
+        bare = " . ".join(NO_EXTRA.sub(" ", t) for t in texts)
+        if ON_TOP.search(bare) or EXCEPT.search(bare):
+            return False
+        inside = lambda name: any(set(_key(name)) & set(re.findall(r"[^\W\d_]+", p.lower())) and (IS_IN_IT.search(p) or WITH_IT.search(p)) and not DENIES.search(p) for p in CLAUSES.split(bare))
+        return any(self._everything(t) or ALL_TOLD.search(t) or self._all_in_it(t) or NO_OTHER.search(t) for t in texts) or all(map(inside, self.facts.folded))
+
+    def _yes_with_all(self, heard: dict, words: str, asked: int) -> bool | None:
+        """Their answer to "is that 5500 with everything?". None: another amount, which is a total like any other."""
+        if self._amounts(words) - {asked}:
+            return None
+        texts = [LAST_WORD.sub(" ", NO_PROBLEM.sub(" ", NO_EXTRA.sub(" ", t))) for t in (words, heard["english"] or "")]
+        if any(x.search(t) for t in texts for x in (DENIES, ON_TOP, NOT_IN_IT, EXCEPT, APART, BASE_ONLY, HEDGES, NOT_SURE_YET, MAYBE, OTHER_ALL)) or _is_question(words) or any(x.get("amount") != 0 for x in heard["other_charges"] or ()):
+            return False
+        return asked in self._amounts(words) or self._with_the_rest(words, heard) or any(SAYS_YES.search(t) or OKAY_THEN.match(t) for t in texts)
+
     def _note_all_in(self, heard: dict, words: str) -> None:
         """Their answer to "how much is it all together?" is the total, with everything in it."""
         f, amounts, form = self.facts, self._amounts(words), heard["other_charges"] or []
+        if (asked := self._open_line().get("is_it_all")) and (yes := self._yes_with_all(heard, words, asked)) is not None:
+            self.muddled = not yes              # else we ask how much it is with the rest
+            if yes:
+                self.asked["all_in"] = 0        # answered: the next price without a word about the rest is a question of its own
+            return
         if (BASE_ONLY.search(words) or AS_SAID.search(words)) and not (self._everything(words) or ALL_TOLD.search(words)):       # "rent 7200" is no total: we ask again
             f.price = next((n for n in (heard["price"], heard["total"]) if n in amounts), f.price)
             return
@@ -1419,8 +1448,10 @@ class Call:
         apart = {_key(c.name) for c in self.standing if c.amount} | {_key(x.label) for x in self.brief.must_include if f.covers[x.id].state == "extra"}
         if f.folded and named_price and {_key(name) for name in f.folded} <= apart:
             f.folded = []                       # "7600 plus 300 maintenance": the parts again
-        if f.folded and before and self._amounts(words) and (BASE_ONLY.search(words) or ON_TOP.search(words) or AS_SAID.search(words)) and not (self._everything(words) or ALL_TOLD.search(words)):
+        if f.folded and before and self._amounts(words) and (BASE_ONLY.search(words) or ON_TOP.search(words) or AS_SAID.search(words)) and not (self._everything(words) or ALL_TOLD.search(words) or self._with_the_rest(words, heard)):
             self.muddled = True                 # "9500 everything", then "9000 rent": and with the rest?
+        if f.folded and before and f.price not in (None, before) and self._amounts(words) and not (move in OFFERS and f.price == self.last_amount) and not self._with_the_rest(words, heard):
+            self.muddled, self.bare = True, f.price           # "10700 in all", then "last 5500": is that with everything? Nothing is agreed before they say
         if f.price and {f.price, self.amount, self.amount + self.extra} & either and not (heard["agreed_to_our_amount"] and f.price == self.last_amount):
             self.whose = True                   # nothing is made of it until they say, also when it is the number we had
         self._drop_elsewhere(heard, words)
@@ -2098,7 +2129,13 @@ class Call:
         if b.ask_price and not self.muddled and (first := self._price_question()):
             return self._say(first, prefix=prefix)
         if b.ask_price and self.muddled and self.asked.get("all_in", 0) < 2 * MAX_ASKS and [h["move"] for h in self.history if h["who"] == "us"][-MAX_ASKS:] != ["all_in"] * MAX_ASKS:
-            return self._say("all_in", prefix=prefix)
+            bare, self.bare = self.bare, None
+            if not bare or bare != f.price or self.place.lang not in IS_IT_ALL:
+                return self._say("all_in", prefix=prefix)
+            say = self._say("all_in", amount=bare, prefix=prefix)
+            self.last_amount = None              # it is their amount, and no offer of ours
+            self.history[-1]["is_it_all"] = bare
+            return say
         haggle = b.ask_price and b.bargain and self.price_is_clear
         if self.raise_to:
             say = self._say("went_up", amount=self.raise_to, prefix=("", "") if self.reaction else prefix)
