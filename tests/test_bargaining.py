@@ -50,7 +50,7 @@ def test_offers_go_up_step_by_step_and_stop_at_the_target():
     while offer and len(seen) < 20:
         seen.append(offer)
         offer = next_offer(PG.brief, offer, 10000, 11000)
-    assert seen == sorted(set(seen)) and seen[0] == 6400 and seen[-1] <= 7500 and len(seen) > 2
+    assert seen == sorted(set(seen)) and seen[0] == 6300 and seen[-1] <= 7500 and len(seen) > 2
 
 
 @pytest.mark.parametrize("limit", [3000, 5000, 5500, 6000])
@@ -344,3 +344,177 @@ def test_a_question_that_repeats_a_must_have_is_left_out():
             return json.dumps(DRAFT | dict(want="a PG room", kind="thing", place_type="PG", area="Ameerpet", must=["food"], questions=["Do you provide meals?", "What time does the gate close?"], basics=[], per="month", budget=None))
     got = asyncio.run(draft(Model(), "PG room in Ameerpet with food"))
     assert got["must"] == ["food"] and got["questions"] == ["What time does the gate close?"]
+
+
+# ---- one current total, for the board, the read-back, the check for a rise and the result ----
+
+def to_the_end(c, words="No", most=14):
+    say = None
+    for _ in range(most):
+        say = hear(c, words)
+        if say.move == "confirm" or say.done:
+            return say
+    return say
+
+
+@pytest.mark.parametrize("target, limit", [(7550, 8000), (7550, 7560), (7990, None), (6001, 7000)])
+def test_an_offer_never_passes_the_target_or_the_limit_by_rounding(target, limit):
+    for ask in range(6100, 20000, 370):
+        for offer in (first_offer(replace(PG.brief, budget=target), ask, lambda n: bool(limit) and n > limit), next_offer(replace(PG.brief, budget=target), 5000, ask, ask, lambda n: bool(limit) and n > limit)):
+            assert offer is None or offer <= min(target, limit or target)
+    c = pg(dict(available="yes", price=15000, item_1="included"), budget=target, too_much=lambda n: bool(limit) and n > limit)
+    hear(c, "15000 with food")
+    assert c.offer <= target
+
+
+def test_a_higher_price_said_while_answering_what_it_covers_replaces_the_old_one():
+    board = Board()
+    c = pg(BASE, dict(price=9400, item_1="included"), board=board, ready=False)
+    assert hear(c, "Yes, 9000 with food").move == "covers"
+    say = hear(c, "Yes, all included, 9400 with food")
+    assert say.move == "went_up" and "9,000" in say.text and "9,400" in say.text and c.total == 9400
+    assert row(c)["went_up_from"] == "₹9,000 a month"
+    assert board.latest("a").amount == 9400 and board.rival_below("z", 11500, ("food",)).amount == 9400
+
+
+def test_the_price_leaves_the_board_even_if_the_new_one_could_not_be_noted():
+    c = pg(BASE, dict(price=9400, answer_1="12000"), ready=False)
+    hear(c, "Yes, 9000 with food")
+    hear(c, "Yes all included, 9400, deposit 12000")
+    assert c.board.rival_below("z", 11500, ("food",)) is None or c.total == 9400
+
+
+@pytest.mark.parametrize("words, note, total", [
+    ("2200 plus 200 visit", dict(price=2200, item_1="extra", item_1_cost=200), 2400), ("2200 plus 200 visit", dict(price=2200), 2400), ("2200 plus 200 visit", dict(total=2200), 2400),
+    ("2200 plus 200 visit", dict(price=2200, total=2400, item_1="extra", item_1_cost=200), 2400), ("2200", dict(price=2200), 2200), ("2200", dict(total=2200), 2200),
+    ("2200 in all, 2000 plus 200 visit", dict(price=2000, total=2200, item_1="extra", item_1_cost=200), 2200), ("2200 में सब कर देंगे", dict(total=2200), 2200)])
+def test_plus_a_visit_charge_is_not_the_same_as_the_whole(words, note, total):
+    c = ac(dict(available="yes", price=2000, item_1="extra", item_1_cost=200, item_2="included"), note, questions=[])
+    assert hear(c, "2000 plus 200 visit, gas included").move == "counter"
+    say = hear(c, words)
+    assert c.total == total and (say.move == "went_up") == (total > 2200)
+    if total > 2200:
+        assert "2,200" in say.text and "2,400" in say.text
+
+
+@pytest.mark.parametrize("words, note, kept", [
+    ("No, maintenance is mandatory", dict(other_charges=[]), True), ("No", dict(other_charges=[]), True), ("मेंटेनेंस तो देना ही पड़ेगा", {}, True), ("Yes, it is mandatory", dict(other_charges="maintenance 0"), True),
+    ("We can't leave it out", dict(other_charges="maintenance 0"), True), ("Hmm", dict(other_charges=[]), True), ("Okay, fine", {}, False), ("We won't charge maintenance", dict(other_charges="maintenance 0"), False), ("ठीक है, maintenance माफ", dict(other_charges=[]), False)])
+def test_a_charge_stands_until_they_clearly_drop_it(words, note, kept):
+    c = pg(BASE | dict(other_charges="maintenance 500"), {}, {}, note, {}, questions=[])
+    say = hear(c, "9000 with food, maintenance 500")
+    while say.move != "waive":
+        say = hear(c, "No")
+    c.client.notes = [note]
+    say = hear(c, words)
+    assert c.total == (9500 if kept else 9000)
+    say = say if say.move == "confirm" else to_the_end(c)
+    assert ("500" in say.text) == kept and row(c)["other_charges"] == ("maintenance ₹500 a month" if kept else "none")
+
+
+@pytest.mark.parametrize("words, flags", [("Are you recording? 9500", dict(asks_about_recording=True)), ("Who is calling? 9500", dict(asks_who_is_calling=True)), ("Is this recorded? And who is it for? 9500", dict(asks_about_recording=True))])
+@pytest.mark.parametrize("lang", ["en-IN", "hi-IN", "te-IN"])
+def test_the_truth_about_us_comes_first_whatever_else_is_said(words, flags, lang):
+    c = pg(BASE, dict(price=9500) | flags, lang=lang)
+    hear(c, FIRST)
+    say = hear(c, words)
+    assert say.move == "went_up" and say.text.startswith(c._fixed("am_ai")[0])
+
+
+def test_every_new_rise_is_asked_about_once():
+    c = pg(BASE, dict(price=9500), dict(price=9000), dict(price=9600), {}, dict(price=9600), questions=[])
+    moves = [hear(c, w).move for w in (FIRST, "9500", "9000", "9600", "No", "9600 is what it is")]
+    assert [m == "went_up" for m in moves] == [False, True, False, True, False, False]
+    assert row(c)["went_up_from"] == "₹9,000 a month"
+    c.client.notes = [dict(price=9000)]
+    hear(c, "Okay, 9000")
+    assert row(c)["went_up_from"] is None
+
+
+def test_a_charge_added_while_bargaining_is_a_rise_but_one_we_asked_about_is_not():
+    c = pg(BASE, dict(other_charges="maintenance 500"), questions=[])
+    hear(c, FIRST)
+    assert hear(c, "Plus maintenance 500").move == "went_up" and c.total == 9500
+    c = pg(BASE, dict(other_charges="maintenance 500"), questions=[], ready=False)
+    assert hear(c, FIRST).move == "covers"
+    assert hear(c, "All included, maintenance is 500").move != "went_up" and c.total == 9500 and row(c)["went_up_from"] is None
+    assert c.board.latest("a").amount == 9500, "another place hears the full price"
+
+
+def test_offers_leave_room_for_the_charges_that_stay():
+    c = pg(BASE | dict(other_charges="maintenance 500"), dict(price=8000), questions=[], too_much=lambda n: n > 7000)
+    hear(c, "9000 with food, maintenance 500")
+    assert c.offer + 500 <= 7000
+    hear(c, "8000")
+    assert c.offer + 500 <= 7000
+
+
+def owner_turn(rnd, price, charge):
+    """What an owner says next, the notes for it, and what the user would then have to pay."""
+    new = rnd.choice([n for n in (7600, 8000, 8400, 8800, 9200, 9700, 10400) if n != price + charge])       # that number again says nothing new
+    kind = rnd.choice(["no", "price", "price", "with", "all_in", "plus", "charge", "mandatory", "silent", "waive", "repeat", "who"])
+    if kind == "price":
+        return f"{new}", dict(price=new), new, charge
+    if kind == "with":
+        return f"{new} with food", dict(price=new, item_1="included"), new, charge
+    if kind == "all_in":
+        return f"{new} for everything together", dict(total=new), new, 0
+    if kind == "plus":
+        extra = rnd.choice([300, 700])
+        note = dict(other_charges=f"maintenance {extra}") | rnd.choice([dict(price=new), dict(price=new, total=new + extra), dict(total=new)])
+        return f"{new} plus {extra} maintenance", note, new, extra
+    if kind == "charge":
+        extra = rnd.choice([300, 700])
+        return f"maintenance is {extra}", dict(other_charges=f"maintenance {extra}"), price, extra
+    if kind == "mandatory":
+        return "No, maintenance is mandatory", rnd.choice([{}, dict(other_charges="none")]), price, charge
+    if kind == "silent":
+        return "Hmm, let me think", dict(other_charges="none"), price, charge
+    if kind == "waive" and charge:
+        return "Okay, we won't charge maintenance", dict(other_charges="maintenance 0"), price, 0
+    if kind == "repeat":
+        return f"I told you, {price + charge} it is", rnd.choice([dict(price=price + charge), dict(total=price + charge)]), price, charge
+    if kind == "who":
+        return f"Who is this? {new}", dict(price=new, asks_who_is_calling=True), new, charge
+    return "No", {}, price, charge
+
+
+@pytest.mark.parametrize("seed", range(400))
+def test_whatever_owners_say_every_part_goes_by_the_current_total(seed):
+    import random
+    rnd, board = random.Random(seed), Board()
+    calls = {k: pg(BASE, place=k, board=board, questions=[], reason={}) for k in "abc"}
+    truth, lowest, before = {k: (9000, 0) for k in calls}, dict.fromkeys(calls, 9000), {}
+    for k, c in calls.items():
+        before[k] = hear(c, FIRST)
+    for _ in range(24):
+        k = rnd.choice("abc")
+        c = calls[k]
+        if before[k].done:
+            continue
+        words, note, price, charge = owner_turn(rnd, *truth[k])
+        old, truth[k] = sum(truth[k]), (price, charge)
+        now = sum(truth[k])
+        c.client.notes = [note]
+        say = before[k] = hear(c, words)
+        what = f"{words!r} after {old} -> {say.text!r}"
+        assert c.total == now, what
+        latest = board.latest(k)
+        assert not latest.firm or latest.amount == now, what
+        if note.get("asks_who_is_calling"):
+            assert say.text.startswith("I'm an AI assistant"), what
+        assert (say.move == "went_up") == (now > lowest[k] and now > old), what
+        lowest[k] = min(lowest[k], now)
+        assert row(c)["to_compare"] == now and (row(c)["went_up_from"] is not None) == (now > lowest[k]), what
+        if say.move == "confirm":
+            assert f"{price:,}" in say.text and (not charge or f"₹{charge}" in say.text), what
+        if say.rival:
+            assert say.rival.amount == sum(truth[say.rival.place_id]) and f"{say.rival.amount:,}" in say.text, what
+        if c.offer and say.move in ("counter", "climb"):
+            assert c.offer + charge <= max(c.brief.budget, 1) and c.offer < now, what
+
+
+def test_it_keeps_asking_when_they_come_down_but_we_have_no_room_to_offer_more():
+    c = pg(dict(available="yes", price=15000, item_1="included"), dict(price=12000), dict(price=10000), place="d", budget=7550, questions=[])
+    moves = [hear(c, w).move for w in ("15000 with food", "12000", "10000")]
+    assert moves[0] == "counter" and set(moves[1:]) <= {"push", "reason"} and len(set(moves)) == 3

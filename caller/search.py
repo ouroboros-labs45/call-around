@@ -226,7 +226,7 @@ class Search:
                         continue             # a second call that led nowhere does not wipe the first
                     first = old or row
                     latest[row["place"]["id"]] = row | dict(round=n, first_amount=first["first_amount"], first_text=first["first_text"],
-                                                            came_down=bool(row["amount"] and first["first_amount"] and row["amount"] < first["first_amount"]))
+                                                            came_down=bool(row["to_compare"] and first["first_amount"] and row["to_compare"] < first["first_amount"]))
         return sorted(latest.values(), key=rank)
 
     def best(self) -> dict | None:

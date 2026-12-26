@@ -535,7 +535,7 @@ def test_the_first_turn_names_the_customer_then_says_it_is_an_ai():
 def test_someone_who_will_not_talk_to_an_ai_is_asked_once_then_left_alone():
     c = pg(dict(refuses_ai=True), dict(refuses_ai=True))
     say = hear(c, "AI? Put a person on")
-    assert say.move == "ai_reason" and "I'm an AI" in say.text and "Rahul" in say.text and not say.done
+    assert say.move == "ai_reason" and "I'm an AI" in say.text and "Rahul" not in say.text and not say.done
     say = hear(c, "No, I only talk to people")
     assert say.done and say.move == "bye_ai" and c.outcome == "did not want to talk to an AI"
 
@@ -669,7 +669,7 @@ def test_a_new_detail_is_answered_even_next_to_a_known_one():
     c = pg(answer("Rahul is a student."), answer("Rahul is a student at IIT."), answer("Rahul is a student and moves in on 5 January."), answer("Rahul is a student."), dict(available="yes", asked_us_something=True), about="Rahul is a student at IIT moving in on 5 January.")
     assert "student" in hear(c, "What does he do?").text and "IIT" in hear(c, "Which college?").text and "5 January" in hear(c, "When does he move in?").text
     assert "student" in hear(c, "Sorry, what does he do?").text, "asked again, it is answered again"
-    assert "I'll ask them" in hear(c, "Does he smoke?").text and "smoke" in c.unanswered[0]
+    assert "I'll have to ask" in hear(c, "Does he smoke?").text and "smoke" in c.unanswered[0]
 
 
 LACKS = ["We can come today but we don't do gas refills", "We can come today but gas refill is not available", "Yes, but gas refill we don't do", "हाँ आज आ जाएँगे, लेकिन गैस नहीं भरते", "ఈరోజు వస్తాం కానీ గ్యాస్ రీఫిల్ చేయము"]
