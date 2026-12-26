@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -241,6 +242,7 @@ def test_a_line_carries_the_language_it_was_said_in():
     from caller.search import Search
     s = Search("x", {})
     s.rounds.append(dict(id="r", calls={"a": dict(lang="hi-IN", state="live", lines=[], partial="")}, done=False, results=[], quotes={}, facts={}))
+    s.hunt = SimpleNamespace(calls={})
     s._event(dict(type="line", place="a", n=0, who="us", text="हैलो", lang="hi-IN"))
     s._event(dict(type="line", place="a", n=1, who="them", text="ஆமா", lang="hi-IN"))
     s._event(dict(type="language", place="a", n=1, lang="ta-IN"))
