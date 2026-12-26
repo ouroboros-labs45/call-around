@@ -3,6 +3,7 @@ so the model never picks an amount."""
 import re
 from dataclasses import dataclass
 
+from .lines import COME_AND_SEE
 from .sarvam import setting
 from .tongues import TONGUES
 
@@ -74,6 +75,12 @@ def _asked_already(brief, thing: Thing) -> bool:
 def usual_for(brief) -> list[Thing]:
     """What we speak of as settled, besides what the user asked for. Nothing the user asks about anyway."""
     return [t for t in _trade(brief)[0] if not _asked_already(brief, t)] if brief.ask_price else []
+
+
+def is_everyday(brief, question) -> bool:
+    """What living there costs besides the rent, and when to come and see it."""
+    text = f"{question.label} {question.ask['en-IN']}".lower()
+    return question.ask["en-IN"] == COME_AND_SEE["en-IN"] or any(w in text for t in _trade(brief)[0] for w in (t.label.lower(), *t.words))
 
 
 def sweetener(brief) -> Thing | None:

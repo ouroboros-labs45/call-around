@@ -50,7 +50,7 @@ def test_the_notes_took_the_question_for_the_answer(answer, words, english, thei
 ])
 def test_it_is_not_stored_and_we_ask_once_more(lang, words, english, answer):
     c = pg(dict(available="yes", price=7400, item_1="included", english="Yes, 7400 with food"), dict(answer_1=answer, english=english), dict(answer_1="after 5 pm", answer_2="5000", english="After 5 pm. Deposit 5000"), lang=lang, **QUESTIONS)
-    c.stopped_haggling = True
+    del c.asked["everyday"]                 # not over yet
     say = hear(c, {"en-IN": "Yes, 7400 with food", "hi-IN": "हाँ, 7400 खाने के साथ", "te-IN": "అవును, భోజనంతో 7400"}[lang])
     assert "ask:Visit time" in c._open_line()["moves"], say.move
     hear(c, words)
@@ -65,3 +65,33 @@ def test_a_question_about_water_does_not_settle_the_water():
     hear(c, "7400 with food")
     hear(c, "Do you need hot water?")
     assert set(c.facts.usual.values()) == {None}
+
+
+EVERYDAY = dict(questions=[*PG.brief.questions, VISIT])          # deposit, electricity, night timing, visit
+
+
+def test_electricity_and_the_visit_come_before_the_bargaining():
+    c = pg(dict(available="yes", price=9000), dict(item_1="included"), dict(answer_2="included", answer_4="after 5 pm"), ready=False, **EVERYDAY)
+    assert hear(c, "9000").move == "covers"
+    hear(c, "Yes, all included")
+    assert c._open_line()["moves"] == ["ask:Electricity", "ask:Visit time"]
+    assert hear(c, "Electricity is included. Come after 5 pm").move == "counter"
+
+
+def test_what_they_told_us_already_is_not_asked():
+    c = pg(dict(available="yes", price=9000, item_1="included", answer_2="included", answer_4="after 5 pm"), {}, ready=False, **EVERYDAY)
+    hear(c, "9000 with food and electricity, come after 5 pm")
+    assert hear(c, "Yes, all included").move == "counter"
+
+
+def test_two_turns_at_most_before_the_bargaining():
+    c = pg(dict(available="yes", price=9000, item_1="included"), *[{}] * 6, ready=False, **EVERYDAY)
+    hear(c, "9000 with food"), hear(c, "Yes, all included")
+    moves = [hear(c, "I will tell you").move for _ in range(2)]
+    assert moves[0].startswith("ask:") and moves[1] == "counter"
+
+
+def test_their_wish_for_an_offer_comes_first():
+    c = pg(dict(available="yes", price=9000, item_1="included"), {}, ready=False, **EVERYDAY)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    assert hear(c, "9000 with food. How much will you give?").move in ("counter", "climb")

@@ -12,7 +12,7 @@ from . import trust
 from .board import Board, Quote
 from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import asked_back, changed, group
-from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
+from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, is_everyday, next_offer, rounded, sweetener, usual_for
 from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
@@ -1948,6 +1948,12 @@ class Call:
     def _worth_asking(self) -> list[str]:
         return [m for m in self._unanswered() if not self.asked.get(m) or m in self.paired | self.asked_back and self.asked[m] < MAX_ASKS]
 
+    def _everyday(self) -> list[str]:
+        """The questions about what living there costs and when to see it come before the bargaining: after five rounds of it many hang up."""
+        everyday = {f"ask:{q.label}" for q in self.brief.questions if is_everyday(self.brief, q)}
+        moves = sorted(self._worth_asking(), key=lambda m: m not in everyday)[:2]
+        return moves if everyday & {*moves} else []
+
     def _react(self, move: str, was: int | None) -> tuple[str, str]:
         """The small word a person says before going on. It only comments on what they just told us."""
         now, b, words = self.so_far or self.facts.price, self.brief, self._their_words()
@@ -2027,6 +2033,9 @@ class Call:
             self.raise_to = None
             self.last_amount = None              # a yes here is not a yes to an offer of ours
             return say
+        if haggle and not self.asked_our_offer and not self.bargained and self.asked.get("everyday", 0) < MAX_ASKS and (moves := self._everyday()):
+            self.asked["everyday"] = self.asked.get("everyday", 0) + 1
+            return self._say(*moves, prefix=prefix)
         if haggle and (not STYLES[self.style].asks_first or self.asked_our_offer) and (say := self._bargain(prefix)):
             return say
         if self.left:
