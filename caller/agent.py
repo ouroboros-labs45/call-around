@@ -204,7 +204,7 @@ SAYS_YES = re.compile(r"(?<!\w)(?:yes|yeah|yep|correct|right|of course|included|
 NO_PROBLEM = re.compile(r"\bno problem\b|कोई बात नहीं|कोई दिक्कत नहीं|పర్వాలేదు", re.I)
 BUSY = re.compile(r"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|త్వరగా|(?:टाइम|time|समय) नहीं|जल्दी (?:बोल|बता|कर)|बिज़ी|बिजी|బిజీ", re.I)
 NO_ANSWER = ("none", "null", "n/a", "na", "unknown", "not mentioned", "not said", "not specified")
-STOP = re.compile(r"(?:don't|do not|stop|never) call|hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
+STOP = re.compile(r"(?:don't|do not|stop|never) call|(?<!will )(?<!'ll )hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
 CLEAR_NO = re.compile(r"(?<!\w)(?:no|nope|stop|nahi+n?|नहीं|नही|मत|बस|బస్|లేదు|వద్దు|చాలు|ఆపండి)(?!\w)", re.I)
 NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|more|additional) (?:charge|cost|fee)|that's all)|और कुछ नहीं|कुछ और नहीं|(?:कोई|कुछ) (?:(?:और|एक्स्ट्रा|extra|अलग) )?(?:(?:चार्ज|charge) )?नहीं|बस इतना|सब (?:कुछ )?(?:इसी में|included|मिला)|ఇంకేమీ (?:ఛార్జీ\S* |చార్జీ\S* |charges? )?లే|(?:వేరే|ఇంకా|ఇంక) (?:ఎటువంటి |ఏ )?(?:ఛార్జీ|చార్జీ|charge)\S* (?:ఏమీ |ఏవీ )?(?:లే|ఉండవ)|ఇంకేం లే|(?:charges?|ఛార్జీ\S*|చార్జీ\S*) (?:ఏమీ |ఏవీ |అస్సలు )?(?:లేవు|ఉండవు)|(?:ఏమీ|అస్సలు) (?:లేవు|ఉండవు|ఉండదు)|వేరే ఛార్జీ\w* (?:ఏమీ )?లే", re.I)
 # The same after a question about something else: "nothing" alone may be the answer to that
@@ -408,7 +408,7 @@ class Call:
             blanks["less"] = next(q.less[lang] for q in b.questions if q.label == item)
         elif item:
             blanks["item"] = next(i.say[lang] for i in b.must_include if i.id == item)
-        return line(lang, name, pick, **blanks)
+        return line(lang, name, pick, self.place.lang if lang == "en-IN" else None, **blanks)
 
     def _say(self, *moves: str, amount=None, covers=None, prefix=("", ""), done=False, rival=None) -> Say:
         lang = self.place.lang
@@ -434,7 +434,7 @@ class Call:
         return Say(full, move, done, rival, english if lang != "en-IN" else None, aloud(full, lang, self.brief.per))
 
     def _fixed(self, name: str, **blanks) -> tuple[str, str]:
-        return tuple(line(g, name, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
+        return tuple(line(g, name, 0, self.place.lang if g == "en-IN" else None, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
 
     def start(self) -> Say:
         return self._say("open_practice" if self.practice else "open")
@@ -1200,7 +1200,7 @@ class Call:
             return "", ""
         self.reacted_at = self.place_turns
         pick = self.style + self.place_turns
-        self.reacted = name, tuple(line(g, name, pick, theirs=f"₹{rupees(now)}" if now else "") for g in (self.place.lang, "en-IN"))
+        self.reacted = name, tuple(line(g, name, pick, self.place.lang if g == "en-IN" else None, theirs=f"₹{rupees(now)}" if now else "") for g in (self.place.lang, "en-IN"))
         return self.reacted[1]
 
     def _next(self, prefix: tuple[str, str]) -> Say:

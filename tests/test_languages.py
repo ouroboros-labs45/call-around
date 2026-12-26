@@ -223,3 +223,31 @@ def test_a_last_price_with_a_threat_to_hang_up_is_no_request_never_to_call():
     hear(c, "Yes, 9000 with food")
     asyncio.run(c.hear("Oh you will finish me", mixed=True))
     assert hear(c, "Listen, 7700 is my last. Ask for less and I will hang up the phone.").move != "bye_stop"
+
+
+def test_every_caption_has_what_the_line_has():
+    from caller.agent import line
+    for lang in ("hi-IN", "te-IN", *NEW):
+        for name, own in LINES[lang].items():
+            many = own if isinstance(own, list) else [own]
+            for pick, text in enumerate(many):
+                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less")}
+                said, shown = line(lang, name, pick, **marks), line("en-IN", name, pick, lang, **marks)
+                found = [set(re.findall(r"<(\w+)>", t.lower().replace("<amount>", "<price>"))) for t in (said, shown)]
+                assert found[0] == found[1], (lang, name, said, shown)
+
+
+def test_a_line_carries_the_language_it_was_said_in():
+    from caller.search import Search
+    s = Search("x", {})
+    s.rounds.append(dict(id="r", calls={"a": dict(lang="hi-IN", state="live", lines=[], partial="")}, done=False, results=[], quotes={}, facts={}))
+    s._event(dict(type="line", place="a", n=0, who="us", text="हैलो", lang="hi-IN"))
+    s._event(dict(type="line", place="a", n=1, who="them", text="ஆமா", lang="hi-IN"))
+    s._event(dict(type="language", place="a", n=1, lang="ta-IN"))
+    assert [x["lang"] for x in s.rounds[0]["calls"]["a"]["lines"]] == ["hi-IN", "ta-IN"]
+
+
+def test_labels_for_questions():
+    from caller.brief import _named
+    assert _named("Night curfew", "By what time do I have to be back at night?") == "Night curfew"
+    assert _named("How late is it?", "By what time back at night?") == _named(None, "By what time back at night?")
