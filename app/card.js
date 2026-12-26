@@ -24,7 +24,7 @@ export async function draw({ title, rows, per, off, first, practice }) {
     else g.drawImage(await picture(face(r.id, r.kind).innerHTML, win ? "happy" : "calm"), x - size * .56, y - size * .1, size * 1.12, size * 1.12 * 112 / 108);
     g.textAlign = "center"; const t = rupees(r.price); g.fontStretch = "condensed"; g.font = `700 44px Anek`;
     if (win) { const w = g.measureText(t).width + 32; g.beginPath(); g.roundRect(x - w / 2, y + size + 18, w, 58, 14); g.fill(); g.fillStyle = "#a80049"; }
-    text(t, x, y + size + 62, 44, 700, "condensed", col); g.fillStyle = "#fff"; g.textAlign = "left";
+    text(t, x, y + size + 62, 44, 700, "condensed", col); if (r.why) text(r.why, x, y + size + 100, 28, 500, "condensed", col); g.fillStyle = "#fff"; g.textAlign = "left";
   }
   const best = rows[0], bottom = 1010;
   text(best.name, 72, bottom - 18, 70); const w = text(rupees(best.price), 64, bottom + 180, 250, 700, "condensed", W - 340); text(per, 64 + w + 24, bottom + 180, 48, 500, "normal", 260);
