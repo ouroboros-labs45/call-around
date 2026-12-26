@@ -487,6 +487,7 @@ async def main() -> None:
     host = os.environ.get("HOST", "127.0.0.1")
     port, call_port = int(setting("PORT", "8000")), int(setting("CALL_PORT", "8001"))
     if PUBLIC:
+        raise SystemExit("PUBLIC_HOST needs the visitor limits, which are not in this version yet.")
         print(f"Call Around is running for https://{PUBLIC}", flush=True)
         return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=100_000)).serve()
     servers = [uvicorn.Server(uvicorn.Config(a, host=host, port=p, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10)) for a, p in ((app, port), (door, call_port))]

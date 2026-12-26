@@ -184,6 +184,10 @@ class Hunt:
                 if key in self.begun:        # one that has not begun sees it when it does
                     task.cancel()
 
+    def going(self, place_id: str | None = None) -> list[str]:
+        """The calls that have not ended."""
+        return [k for k in self.lines if place_id in (None, k) and k not in self.stopped and not (self.running.get(k) and self.running[k].done())]
+
     def tell(self, kind: str, place: str | None = None, **more) -> None:
         event = dict(type=kind, place=place, **more)
         self.began = self.began or time.monotonic()
