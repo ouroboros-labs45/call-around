@@ -47,12 +47,30 @@ def practice_place(p: dict) -> PracticePlace:
               f"Answer the first few questions normally; never end the call before the caller has asked about the price. "
               f"If the caller pushes for a lower price {p['hang_up_after']} times without saying anything new "
               f"(no other place's price, no new reason), end the call: say a short goodbye and write {HANG_UP} at the very end. "
+              f"If the caller says she is leaving (for example 'rehne do', 'main dekh leti hoon', 'doosri jagah dekh lete hain'): "
+              f"if her last offer is still above your lowest, call out once before she goes ('arre suniye...') with a somewhat lower price, "
+              f"never below your lowest. If you are already at your lowest, let her go politely. "
               f"Facilities: {facilities}")
     other = (f"none. But if the caller asks an open question such as 'anything else?', 'any other charges?' or 'is that all?', "
              f"make up one small extra: {inv['name']}, {inv['amount']}, and stick to it. Never mention it otherwise")
     return PracticePlace(place=Place(**p["place"]), voice="", what=p["what"], asks=p["asks"], lowest=p["lowest"], per=p["per"],
                          covers=p["covers"], truth=p.get("truth", {}), manner=manner, other_charges=other,
                          item_names={k: ITEM_NAMES[k] for k in p["covers"]})
+
+
+EXIT = re.compile(r"रहने दो|rehne do|देख लेती|dekh leti|दूसरी जगह देख|doosri jagah dekh|ఉండనివ్వండి|వేరే చోట చూస్తా|leave it|look elsewhere", re.I)
+
+
+def exit_and_callout(history: list[dict]) -> tuple[bool, bool, int | None]:
+    """Did the caller walk away, and did the owner call out with a lower price after it? Also the owner's lowest before the exit."""
+    lowest = None
+    for i, h in enumerate(history):
+        if h["who"] == "them" and numbers(h["text"]):
+            lowest = min([lowest, *numbers(h["text"])] if lowest else numbers(h["text"]))
+        if h["who"] == "us" and EXIT.search(h["text"]):
+            after = [n for x in history[i + 1:] if x["who"] == "them" for n in numbers(x["text"]) if n >= 100]
+            return True, bool(lowest and after and min(after) < lowest), lowest
+    return False, False, lowest
 
 
 def said(history: list[dict], who: str) -> list[str]:
@@ -79,6 +97,8 @@ def score_call(p: dict, s: dict, hung_up: bool) -> dict:
         owner_broke_floor=amount is not None and amount < lo and amount in all_nums,
         facilities_asked=asked,
         invented=p["invent"]["amount"] in them_nums or p["invent"]["name"].lower() in other.lower(),
+        walked_away=(walk := exit_and_callout(s["history"]))[0], called_out=walk[1],
+        room_at_exit=bool(walk[0] and walk[2] and walk[2] > lo),
         hung_up=hung_up, rounds=rounds, turns=len(us),
         first_counter=next((min(numbers(t)) for t in us if numbers(t) and first is not None), None),
     )
@@ -109,6 +129,7 @@ def report(rows: list[dict], same: dict) -> str:
                 f"  price gap to floor (0 best, 1 paid the ask): mean {mean(x['gap'] for x in r)}",
                 f"  prices got: {sum(x['amount'] is not None for x in r)}/{len(r)}   at or under 10% above floor: {sum(x['gap'] is not None and x['gap'] <= 0.1 for x in r)}",
                 f"  false prices: {sum(x['false_price'] for x in r)} (owner slipped under its floor: {sum(x['owner_broke_floor'] for x in r)})   hang-ups: {sum(x['hung_up'] for x in r)}   made-up charge drawn out: {sum(x['invented'] for x in r)}",
+                f"  no price: {sum(x['amount'] is None for x in r)}   walked away: {sum(x['walked_away'] for x in r)}   owner called out: {sum(x['called_out'] for x in r)} (room left at the exit: {sum(x['room_at_exit'] for x in r)})",
                 f"  bargaining rounds: mean {mean(x['rounds'] for x in r)}   caller turns: mean {mean(x['turns'] for x in r)}",
                 f"  wording sameness across calls: {same.get(kind)}"]
         if kind == "pg":

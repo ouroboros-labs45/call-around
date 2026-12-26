@@ -58,3 +58,13 @@ def test_facilities_asked_are_found_in_our_lines():
 def test_sameness():
     a = h("namaste room hai kya aapke paas", "haan")
     assert sameness([a, a]) == 1.0 and sameness([a, h("bhaiya double sharing ka rate batao", "haan")]) == 0.0
+
+
+def test_owner_with_room_calls_out_when_she_leaves():
+    p = next(x for x in json.loads(Path("eval/tough/dev.json").read_text())["places"] if x["kind"] == "pg")
+    assert "call out once" in practice_place(p).manner and "let her go" in practice_place(p).manner
+    hist = h("Kitna?", f"{p['asks'] + 2000} mahina.", "Rehne do, main dekh leti hoon.", f"Arre suniye, {p['asks']} kar dunga.")
+    r = score_call(p, summary(hist, None), False)
+    assert r["walked_away"] and r["called_out"] and r["room_at_exit"]
+    r = score_call(p, summary(h("Kitna?", f"{p['asks']} mahina.", "Rehne do."), None), False)
+    assert r["walked_away"] and not r["called_out"]
