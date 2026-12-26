@@ -192,5 +192,5 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .cost-card b.mute { color:#fff !important; opacity:.8; font-style:italic } .cost-card input { background:#fff !important; color:#1c0a14 !important; text-align:right }
 #say .verdict { margin-top:10px }
 /* the answer flow's colour blocks meet the header with no white strip between */
-#sheet:has(> .byg-flow) { padding-top:0; border-radius:0; background:transparent } #sheet:has(> .byg-flow) > .byg-flow { background:var(--paper) }
+#sheet:has(> .byg-flow) { padding-top:0; padding-left:20px; padding-right:20px; border-radius:0; background:var(--paper) } #sheet:has(> .byg-flow) > .byg-flow { background:var(--paper) }
 .byg-flow > .back { margin:0 -20px; padding:8px 20px; width:calc(100% + 40px); box-sizing:border-box; background:var(--pink); color:#fff; border-radius:0; text-align:left; justify-content:flex-start }
