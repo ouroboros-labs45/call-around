@@ -162,9 +162,9 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .game-end { display:grid; gap:6px } .game-end s { opacity:.6 }
 /* game: no price tags over the headline, a clock, a result big enough to share */
 [data-phase=game] #stage .spots, [data-phase=game] #stage .wire, [data-phase=game] #stage .aim, [data-phase=game] #stage .carry { display:none }
-.game-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; position:sticky; top:0; background:inherit; z-index:1 }
+.game-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; position:sticky; top:0; background:var(--paper); z-index:2; padding:6px 0 }
 .game-clock { font:800 28px/1 var(--display, inherit); font-variant-numeric:tabular-nums; margin:0 } .game-clock.late { color:var(--pink) }
 .game-end { text-align:left } .game-off { font-weight:800; font-size:clamp(64px,19vw,120px); line-height:.95; margin:4px 0 8px; letter-spacing:-.02em } .game-off span { font-size:.45em }
 .game-from { font-size:clamp(28px,8vw,44px); font-weight:700; display:flex; flex-wrap:wrap; gap:.4em; align-items:baseline; margin:0 0 10px } .game-from s { opacity:.55; font-weight:600 } .game-from span { font-size:.55em; font-weight:500 }
 .game-not { font-weight:700; background:var(--sun, #ffd23f); color:var(--ink, #1c0a14); display:inline-block; padding:4px 10px; border-radius:6px }
-.game-say { position:sticky; bottom:0; background:inherit; padding-bottom:max(8px,env(safe-area-inset-bottom)) }
+.game-say { position:sticky; bottom:0; background:var(--paper); padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper); z-index:2 } .game-lines { padding-bottom:8px; scroll-margin-bottom:96px } .game-lines li { scroll-margin-bottom:96px }
