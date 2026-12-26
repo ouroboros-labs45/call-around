@@ -15,11 +15,13 @@ from .board import Quote
 from .charges import Charge
 from .brief import NeedMore, plan
 from .lines import LANGUAGES
+from .nudge import MOST, understood
 from .money import reveals
 from .person import LONGEST, PICK_UP, PersonLine
 from .practice import OWNERS, PracticePlace
+from .sarvam import STATE
 
-FOLDER = Path(__file__).parent.parent / "data" / "searches"
+FOLDER = (STATE or Path(__file__).parent.parent / "data") / "searches"
 ID = re.compile(r"[\w-]{6,24}")
 NOTES = {o[0]: o[5] for o in OWNERS}
 links: dict[str, PersonLine] = {}        # the secret part of a call link: the call it opens
@@ -76,6 +78,8 @@ class Search:
                 for call in r["calls"].values():
                     if call["state"] != "ended":
                         call |= dict(state="ended", outcome="the app was closed during this call", partial="")
+                    for n in call.get("nudges", ()):
+                        n |= dict(state="left_out", why="The call ended first.") if n["state"] == "waiting" else {}
         return self
 
     async def delete(self) -> None:
@@ -170,6 +174,32 @@ class Search:
         if self.busy:
             self.hunt.stop(place_id)
 
+    async def nudge(self, place_id: str | None, text: str) -> None:
+        """The user adds something while calls are going on, for one place or for all of them. Each caller says it at its next turn."""
+        hunt, cards = self.hunt, self.rounds[-1]["calls"] if self.rounds else {}
+        if not self.busy or not (going := hunt.going(place_id)):
+            raise NeedMore("That call is over.")
+        if all(len(cards[k].get("nudges", ())) >= MOST for k in going):
+            raise NeedMore(f"{MOST} messages is enough for one call.")
+        note = await understood(hunt.client, self.brief, text, [cards[k]["lang"] for k in going], self.brief.limit)
+        going = [k for k in hunt.going(place_id) if k in hunt.calls and cards[k]["state"] != "ended" and len(cards[k].get("nudges", ())) < MOST]          # some may have ended meanwhile
+        if hunt is not self.hunt or not going:
+            raise NeedMore("That call ended before it could be said.")
+        for k in going:
+            nudge = dict(id=secrets.token_urlsafe(4), text=text, label=note["label"], kind=note["kind"], state="waiting", why=None)
+            cards[k].setdefault("nudges", []).append(nudge)
+            hunt.calls[k].nudges.append((note, nudge))
+            self.tell(type="call", call=cards[k])
+
+    def _nudged(self, key: str, card: dict, over: bool = False) -> None:
+        """How each thing the user added stands: the caller marks it when it is said, the answer or the end of the call does the rest."""
+        answers = self.hunt.calls[key].facts.answers if key in self.hunt.calls else {}
+        for n in card.get("nudges", ()):
+            if n["state"] == "asked" and n["label"] in answers:
+                n |= dict(state="answered", answer=answers[n["label"]])
+            elif over and n["state"] == "waiting":
+                n |= dict(state="left_out", why="The call ended first.")
+
     def _event(self, e: dict) -> None:
         now, key = self.rounds[-1], e["place"]
         if not key:
@@ -195,6 +225,7 @@ class Search:
                 card["since"] = time.time()
             if e["state"] == "ended":
                 self._note(key)
+        self._nudged(key, card, over=card["state"] == "ended")
         self.tell(type="call", call=card)
 
     def _note(self, key: str) -> None:

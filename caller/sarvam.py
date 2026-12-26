@@ -37,6 +37,9 @@ def setting(name: str, default: str = "") -> str:
     return default
 
 
+STATE = Path(setting("STATE_DIR")) if setting("STATE_DIR") else None       # on a server: the one folder where everything is kept
+
+
 def load_key() -> str:
     if key := setting("SARVAM_API_KEY"):
         return key
