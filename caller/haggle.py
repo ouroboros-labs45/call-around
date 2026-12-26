@@ -1,0 +1,91 @@
+"""How the bargaining goes: what we offer first, how fast we go up, and what a price usually covers. All of it is worked out here,
+so the model never picks an amount."""
+import re
+from dataclasses import dataclass
+
+MOVES = ("counter", "climb", "push", "reason", "rival", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
+OFFERS = ("counter", "climb", "budget")          # we name an amount of our own
+
+
+@dataclass(frozen=True)
+class Style:
+    """Order only. The wordings are in lines.py, in the same order."""
+    name: str
+    rounds: int             # how often we ask for less
+    asks_first: bool        # the user's questions come before the bargaining
+    reason_first: bool      # the first offer already says why
+
+
+STYLES = (Style("blunt", 5, False, False), Style("warm", 5, False, True), Style("careful", 5, True, True), Style("in a hurry", 4, False, False))
+
+
+@dataclass(frozen=True)
+class Thing:
+    label: str
+    say: dict
+    words: tuple[str, ...]
+
+
+ELECTRICITY = Thing("Electricity", {"hi-IN": "बिजली", "te-IN": "కరెంట్", "en-IN": "electricity"}, ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
+WATER = Thing("Water", {"hi-IN": "पानी", "te-IN": "నీళ్ళు", "en-IN": "water"}, ("water", "paani", "पानी", "నీళ్", "నీరు", "వాటర్", "वॉटर"))
+CLEANING = Thing("Cleaning", {"hi-IN": "सफ़ाई", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"}, ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
+VISIT = Thing("Visit charge", {"hi-IN": "विज़िट चार्ज", "te-IN": "విజిట్ ఛార్జ్", "en-IN": "the visit charge"}, ("visit", "विज़िट", "विजिट", "आने का", "విజిట్"))
+WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"}, ("wifi", "wi-fi", "internet", "वाईफाई", "वाई-फाई", "వైఫై"))
+FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"}, ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
+DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"}, ("deliver", "डिलीवरी", "డెలివరీ"))
+
+# what it is about, what the price usually covers, what to ask for when the price will not move
+TRADES = [
+    (re.compile(r"\bpg\b|paying guest|hostel|\bco-?living\b", re.I), (ELECTRICITY, WATER, CLEANING), WIFI),
+    (re.compile(r"\bac\b|air ?condition", re.I), (VISIT,), FILTER),
+    (re.compile(r"repair|plumb|electrician|\bfix(?:ing)?\b", re.I), (VISIT,), None),
+    (re.compile(r"\bcakes?\b|flower|furniture|mattress|\bcylinder\b", re.I), (), DELIVERY),
+]
+
+
+def _trade(brief):
+    return next(((usual, extra) for what, usual, extra in TRADES if what.search(f"{brief.place_type} {brief.want}")), ((), None))
+
+
+def _asked_already(brief, thing: Thing) -> bool:
+    asked = " ".join([brief.want, *(f"{i.label} {i.say.get('en-IN', '')}" for i in brief.must_include), *(f"{q.label} {q.ask['en-IN']}" for q in brief.questions)]).lower()
+    return any(w in asked for w in (thing.label.lower(), *thing.words))
+
+
+def usual_for(brief) -> list[Thing]:
+    """What we speak of as settled, besides what the user asked for. Nothing the user asks about anyway."""
+    return [t for t in _trade(brief)[0] if not _asked_already(brief, t)] if brief.ask_price else []
+
+
+def sweetener(brief) -> Thing | None:
+    thing = _trade(brief)[1]
+    return thing if thing and not _asked_already(brief, thing) else None
+
+
+def rounded(amount: float) -> int:
+    step = 100 if amount >= 2000 else 50 if amount >= 500 else 10 if amount >= 100 else 1
+    return max(1, round(amount / step) * step)
+
+
+def _allowed(amount: int, too_much) -> int:
+    """Never over the private limit. It steps far away from it, so that the amount says nothing about where the limit is."""
+    while too_much(amount) and amount > 1:
+        amount = rounded(amount * 0.8)
+    return amount
+
+
+def first_offer(brief, ask: int, too_much=lambda n: False) -> int | None:
+    """Well below what they ask, but not so low that it ends the call, and never over the user's target."""
+    share = 0.58 if brief.per == "month" else 0.5 if brief.kind == "service" else 0.6
+    offer = ask * share
+    if brief.budget:
+        offer = min(max(offer, brief.budget * 0.75), brief.budget)
+    offer = _allowed(rounded(offer), too_much)
+    return offer if offer < ask else None
+
+
+def next_offer(brief, last: int, now: int, first_ask: int | None, too_much=lambda n: False, step: float = 0.4) -> int | None:
+    """Part of the way to the target, after they came down. None when there is no room left to go up."""
+    top = min(brief.budget or rounded((first_ask or now) * 0.85), now)
+    offer = _allowed(min(rounded(last + step * (top - last)), top), too_much)
+    return offer if last < offer < now else None

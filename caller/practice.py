@@ -50,6 +50,14 @@ Reply with only the words you say."""
 STAGE = re.compile(r"[(*\[]\s*(?:(?:laughs?|laughing|smiles?|smiling|sighs?|pauses?|thinking|thinks|nods|coughs|silence)(?:\s+(?:softly|briefly|politely|warmly))?)\s*[)*\]]", re.I)
 
 
+HANG_UP = "##BYE"          # a practice owner writes this to end the call
+
+
+class Reply(str):
+    """What they said, and whether they put the phone down after it."""
+    hung_up = False
+
+
 class PretendPlace:
     """Answers like a person at that place would, in text."""
 
@@ -57,11 +65,13 @@ class PretendPlace:
         self.client, self.who = client, who
         self.messages = [dict(role="system", content=who.prompt())]
 
-    async def reply(self, caller_line: str) -> str:
+    async def reply(self, caller_line: str) -> Reply:
         self.messages.append(dict(role="user", content=caller_line))
         text = (await self.client.chat(self.messages, temperature=0.4, max_tokens=150, model=PRETEND_MODEL))
-        text = STAGE.sub("", text).strip().strip('"')
-        self.messages.append(dict(role="assistant", content=text))
+        hung_up, text = text.rstrip(' ."').endswith(HANG_UP), text.partition(HANG_UP)[0]
+        text = Reply(STAGE.sub("", text).strip().strip('"').strip())
+        text.hung_up = hung_up
+        self.messages.append(dict(role="assistant", content=str(text)))
         return text
 
 
@@ -73,7 +83,7 @@ MANNERS = ["You are friendly and quick.", "You are polite and a little curious: 
 
 # The practice owners in the app: name, language, voice, how they behave, and the same in a few words for the user
 OWNERS = [
-    ("p1", "Blue Door", "hi-IN", "ratan_hi_customer_expressive", "You are the owner: sixty, stubborn, funny, and you enjoy an argument. When they ask for less, first grumble or joke, then come down by a small step at a time.", "Bargains hard"),
+    ("p1", "Blue Door", "hi-IN", "ratan_hi_customer_expressive", "You are the owner: sixty, stubborn, funny, and you enjoy an argument. When they ask for less, first grumble or joke, then come down by a small step at a time. If they push for less three times with nothing new to say, end the call: say a short goodbye and write ##BYE at the end.", "Bargains hard"),
     ("p2", "Neem Tree", "te-IN", "kavitha_te_conversation", "You are warm and chatty. Once, before you give your final price, ask something about the customer that matters for this job.", "Asks about you"),
     ("p3", "Station Road", "hi-IN", "aparna_hi_customer", "You are busy, brief and suspicious. In your first reply, ask who is calling and whether it is a robot. Once you get a straight answer, carry on.", "Suspicious, in a hurry"),
     ("p4", "Corner House", "en-IN", "simran_en_sales", "When asked to confirm a price, avoid committing: say come and talk first, then we will see.", "Avoids promising a price"),

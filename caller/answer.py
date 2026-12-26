@@ -44,6 +44,10 @@ def last_reply(history: list[dict], terms: list | None = None) -> dict | None:
     return None
 
 
+NOT_MENTIONED = "Not mentioned, confirm before paying"
+USUAL = {"included": "Included", "extra": "Extra", "none": "Not offered", None: NOT_MENTIONED}
+
+
 def row(call: Call) -> dict:
     s, b = call.summary(), call.brief
     asked = [q for q in s["unanswered"] if q]
@@ -55,7 +59,14 @@ def row(call: Call) -> dict:
                 came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", charges_clear=s["charges_clear"],
-                to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], asked_you=asked)
+                to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], asked_you=asked,
+                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
+
+
+def not_mentioned(brief: Brief, r: dict) -> list[str]:
+    """Everything the user may still have to pay for that the place said nothing about."""
+    out = [u["label"].lower() for u in r.get("usual", []) if not u["state"]] + [q.label.lower() for q in brief.questions if q.kind == "amount" and q.label not in r["answers"]]
+    return out + ["other charges"] * (r["other_charges"] is None)
 
 
 def rank(r: dict) -> tuple:
@@ -108,10 +119,12 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         detail.append(f"That is {price}.")
     if best["came_down"]:
         detail.append(f"They first asked {best['first_text']}.")
+    if best.get("went_up_from"):
+        detail.append(f"It went up during the call: they had said {best['went_up_from']} in all.")
     if best["other_charges"] and best["other_charges"].lower() != "none":
         detail.append(f"Extra: {best['other_charges']}.")
-    elif best["other_charges"] is None:
-        detail.append("They did not say whether there are other charges.")
+    if missing := not_mentioned(brief, best):
+        detail.append(f"{NOT_MENTIONED}: {', '.join(missing)}.")
     for r in clear[1:]:
         if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")

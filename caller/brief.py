@@ -5,6 +5,7 @@ import unicodedata
 from dataclasses import replace
 
 from .agent import Brief, Item, Question
+from .haggle import usual_for
 from .lines import CAN_YOU, HOW_MUCH, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
@@ -201,11 +202,10 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
     asks = []
     if brief.ask_price:
         asks.append(dict(label="Price", text=fixed("price", how_much={g: HOW_MUCH[g][brief.per] for g in langs}), optional=False))
-        if brief.must_include:
-            names = [i.label for i in brief.must_include]
-            asks.append(dict(label=_heading(" and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)),
-                             text=fixed("covers" if names[1:] else "item", item={g: together(g, [i.say[g] for i in brief.must_include]) for g in langs}), optional=False))
-        asks.append(dict(label="Other charges", text=fixed("charges"), optional=False))
+        inside = [*brief.must_include, *usual_for(brief)]
+        if inside:
+            names = [i.label for i in inside]
+            asks.append(dict(label=_heading(together("en-IN", names)), text=fixed("covers", item={g: together(g, [i.say[g] for i in inside]) for g in langs}), optional=False))
     asks += [dict(label=q.label, text=q.ask, optional=True) for q in brief.questions]
     budget = price_text("en-IN", brief.budget, brief.per) if brief.budget else ""
     return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open_practice", want=want, in_area={g: in_area(g, area[g], brief.area.lower() not in brief.want.lower()) for g in langs}, can_you=can_you, who={g: brief.who or SOMEONE[g] for g in langs}),
