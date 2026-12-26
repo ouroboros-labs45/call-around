@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import replace
 
 from .agent import Brief, Item, Question
-from .haggle import known_words, usual_for
+from .haggle import heard_as, known_words, usual_for
 from . import group
 from .lines import CAN_YOU, COME_AND_SEE, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .lines import A_MONTH_AT_MOST
@@ -513,6 +513,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         new["must"] = [dict(words=[], hi=label, te=label) for label in d["must"]]
     for x, label in zip(new["must"], d["must"]):
         x["en"] = known_words(label).get("en-IN", label)
+        x["words"] = [*(x.get("words") or []), *heard_as(label)]
         for k, g in (("hi", "hi-IN"), ("te", "te-IN")):
             x[k] = known_words(label).get(g, x[k])
             if not spoken_mix({g: x[k], "en-IN": label}):    # in the wrong script: people know the English word too

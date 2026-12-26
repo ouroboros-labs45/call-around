@@ -34,12 +34,12 @@ def _more(name: str) -> dict:
     return {g: t["things"][name] for g, t in TONGUES.items()}
 
 
-ELECTRICITY = Thing("Electricity", {"hi-IN": "बिजली", "te-IN": "కరెంట్", "en-IN": "electricity"} | _more("electricity"), ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
+ELECTRICITY = Thing("Electricity", {"hi-IN": "current bill", "te-IN": "కరెంట్", "en-IN": "electricity"} | _more("electricity"), ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
 WATER = Thing("Water", {"hi-IN": "पानी", "te-IN": "నీళ్ళు", "en-IN": "water"} | _more("water"), ("water", "paani", "पानी", "నీళ్", "నీరు", "వాటర్", "वॉटर"))
-CLEANING = Thing("Cleaning", {"hi-IN": "सफ़ाई", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"} | _more("cleaning"), ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
+CLEANING = Thing("Cleaning", {"hi-IN": "cleaning", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"} | _more("cleaning"), ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
 VISIT = Thing("Visit charge", {"hi-IN": "विज़िट चार्ज", "te-IN": "విజిట్ ఛార్జ్", "en-IN": "the visit charge"} | _more("visit"), ("visit", "विज़िट", "विजिट", "आने का", "విజిట్"))
 WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"} | _more("wifi"), ("wifi", "wi-fi", "internet", "वाईफाई", "वाई-फाई", "వైఫై"))
-FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
+FILTER = Thing("Filter cleaning", {"hi-IN": "filter cleaning", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
 DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"} | _more("delivery"), ("deliver", "डिलीवरी", "డెలివరీ"))
 
 # What belongs to one of these: "lunch we don't give" is about the food, and "AC is separate" about the electricity
@@ -66,7 +66,7 @@ PAID_APART = {
 PAID_APART = {k: re.compile(v, re.I) for k, v in PAID_APART.items()}
 
 
-FOOD = Thing("Food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"}, ())
+FOOD = Thing("Food", {"hi-IN": "food", "te-IN": "భోజనం", "en-IN": "food"}, ("खान", "भोजन", "फूड", "फ़ूड", "భోజన", "ఫుడ్", "తిండి"))
 GAS = Thing("Gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ())
 KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI, DELIVERY, FOOD, GAS)}
 
@@ -76,6 +76,12 @@ def known_words(label: str) -> dict:
     name = re.sub(r"^(?:the|a|an) ", "", label.strip().lower())
     thing = KNOWN.get({"visiting charge": "visit charge", "visit charges": "visit charge", "visit fee": "visit charge", "wifi": "wi-fi", "home delivery": "delivery", "current bill": "electricity", "electricity bill": "electricity", "electricity charge": "electricity", "water charges": "water", "water charge": "water", "cleaning charges": "cleaning", "delivery charge": "delivery", "meals": "food"}.get(name, name))
     return thing.say if thing else {}
+
+
+def heard_as(label: str) -> tuple[str, ...]:
+    """What they may call it. We say "food", and they may say "खाना"."""
+    said = known_words(label)
+    return next((t.words for t in KNOWN.values() if t.say is said), ())
 
 
 # what it is about, what the price usually covers, what to ask for when the price will not move
