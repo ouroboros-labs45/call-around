@@ -258,7 +258,7 @@ def play(seed):
                     fees = [dict(name=n, amount=None, per="unclear") for n in owner.fees]
             if kind == "all":
                 said = [owner.fee(n, bare and first) for n in owner.fees]
-                words, fees = ", plus ".join([f"{owner.price} with food"] + [s for s, _ in said]), [x for _, x in said]
+                words, fees = ", plus ".join([rnd.choice([f"{owner.price} with food", f"{owner.price} with food included", f"Food is included in {owner.price}", f"{owner.price}, all meals included"])] + [s for s, _ in said]), [x for _, x in said]
                 note = dict(FOOD, price=owner.price)
             if words is None:
                 words = rnd.choice(["No, not possible", "What is your budget?"])
