@@ -14,7 +14,8 @@ from .haggle import MOVES, OFFERS, STYLES, first_offer, next_offer, rounded, swe
 from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .private import sentences
 from .sounds import not_ours
-from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, said, tells_money
+from .spoken import aloud, in_full
+from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
@@ -125,6 +126,7 @@ class Say:
     done: bool = False
     rival: Quote | None = None
     english: str | None = None      # the same line in English, for the page
+    aloud: str = ""                 # the line as it is spoken and shown, with the amounts in words
 
 
 def _null(kind, **more):
@@ -273,6 +275,7 @@ class Call:
         self.first_ask: int | None = None
         self.asked_our_offer = False
         self.reacted_at = 0
+        self.reacted = None, ("", "")
         self.annoyed = False                    # our first offer did not go down well: the next one goes up more
         self.reaction = False                   # does the line being made begin with "okay" and the like?
         self.last_words = 0                     # times they said this is as low as they go, or that they have no time: after the second we stop
@@ -377,8 +380,8 @@ class Call:
         blanks = dict(want=b.want_in.get(lang) or b.want, in_area=in_area(lang, b.area_in.get(lang) or b.area, b.area.lower() not in b.want.lower()), how_much=HOW_MUCH[lang][b.per], charge_per=CHARGE_PER[lang][b.per])
         blanks |= dict(can_you=b.first_ask.get(lang) or CAN_YOU[lang][b.kind], who=b.who or SOMEONE[lang], reason=b.reason.get(lang, ""))
         if amount is not None:
-            blanks["price"] = price_text(lang, amount, b.per)
-        if covers is not None:
+            blanks["price"], blanks["amount"] = price_text(lang, amount, b.per), price_text(lang, amount, b.per) if lang == "en-IN" else f"₹{rupees(amount)}"
+        if covers is not None and not (move in OFFERS[:2] and self.covers_all and not self.has_extras):       # an offer names what is in it only if some places leave it out
             blanks["covers"] = covers_text(lang, [i.say[lang] for i in b.must_include if i.id in covers], [i.say[lang] for i in b.must_include if i.id not in covers])
         if move == "confirm" and self.facts.charges and not plain:
             move = "confirm_extra"
@@ -391,7 +394,7 @@ class Call:
         elif name == "climb" and self.has_extras and covers:        # "7,000" alone could be the room or the room with food
             blanks["price"] = f"{blanks['price']}, {blanks['covers']}" if lang == "en-IN" else f"{blanks['covers']} {blanks['price']}"
         elif name == "went_up":
-            blanks["before"] = price_text(lang, self.facts.raised_from, b.per)
+            blanks["before"] = f"₹{rupees(self.facts.raised_from)}"
         elif name == "available" and self.heard_us:
             name = "available_short"
         elif name == "ease":
@@ -405,6 +408,8 @@ class Call:
         if amount is not None and covers is None:
             covers = self.covers
         move, texts = moves[0], ([], [])
+        if prefix == self.reacted[1] and (self.reacted[0] == "down" and move not in MOVES or self.reacted[0] == "good" and move in MOVES):
+            prefix = "", ""                     # "a bit more" before we settle, or "that's fine" before we ask for less
         for m in moves:
             pick = self.style + self.asked.get(m, 0)       # places hear different wordings, and so does a second try
             for part, g in zip(texts, (lang, "en-IN")):
@@ -419,7 +424,7 @@ class Call:
         self.truth = "", ""
         full, english = f"{prefix[0]} {text}".strip(), f"{prefix[1]} {english}".strip()
         self.history.append(dict(who="us", text=full, move=move, moves=list(moves), line=text, **({"en": english} if lang != "en-IN" else {})))
-        return Say(full, move, done, rival, english if lang != "en-IN" else None)
+        return Say(full, move, done, rival, english if lang != "en-IN" else None, aloud(full, lang, self.brief.per))
 
     def _fixed(self, name: str, **blanks) -> tuple[str, str]:
         return tuple(line(g, name, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
@@ -465,10 +470,13 @@ class Call:
         before, was, known = self._open_line(), self.so_far, dict.fromkeys(self._charge_keys(), 0) | self._charge_keys()
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
+        words = in_full(words, self.so_far or self.amount or self.offer or self.brief.budget) if self.brief.ask_price and self.brief.per == "month" else words       # "8 कर दो" is 8000
         new_numbers = numbers(words) - self.heard_numbers - numbers(before["text"])
         self.earlier = set(self.heard_numbers)
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
+        if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := in_full(words, heard["price"])):
+            words = short                       # their first price: "आठ" was noted as 8000
         if heard["asked_us_something"] and (ASKS_OFFER.search(words) or MORE.search(words)):
             heard |= dict(asked_us_something=False, our_answer=None, our_answer_in_english=None)
         if heard["asked_us_something"] and not (heard["our_answer"] or "").strip() and not CONTACT.search(words):
@@ -1098,7 +1106,8 @@ class Call:
 
     def _react(self, move: str, was: int | None) -> tuple[str, str]:
         """The small word a person says before going on. It only comments on what they just told us."""
-        now, b, words = self.so_far, self.brief, self.history[-1]["text"]
+        now, b, words = self.so_far or self.facts.price, self.brief, self.history[-1]["text"]
+        self.reacted = None, ("", "")
         if self.facts.available is not True:
             return "", ""
         came_down = was and now and now < was
@@ -1117,7 +1126,8 @@ class Call:
             return "", ""
         self.reacted_at = self.place_turns
         pick = self.style + self.place_turns
-        return line(self.place.lang, name, pick), line("en-IN", name, pick)
+        self.reacted = name, tuple(line(g, name, pick, theirs=f"₹{rupees(now)}" if now else "") for g in (self.place.lang, "en-IN"))
+        return self.reacted[1]
 
     def _next(self, prefix: tuple[str, str]) -> Say:
         f, b = self.facts, self.brief
