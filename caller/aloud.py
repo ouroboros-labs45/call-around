@@ -3,7 +3,7 @@ from .group import price_for_one
 from .answer import shown_charges
 from .charges import Charge, spoken
 from .haggle import usual_for
-from .lines import price_text, together
+from .lines import not_total, price_text, together
 
 SAY = {
     "en-IN": dict(best="The best is {name}. They agreed to {price}.", loose="No one promised a price. The best one named was {price}, at {name}.", inside="Included: {items}.", outside="Not in this price: {items}.", added="Extra charges are counted in it: {items}.",
@@ -58,7 +58,7 @@ def aloud(brief, best: dict | None, row: dict | None, facts: dict | None, lang: 
 
     if row and row["amount"]:
         counted = row["to_compare"] > row["amount"]
-        add("best" if row["firm"] else "loose", name=row["place"]["name"], price=price_for_one(lang, brief, price_text(lang, row["to_compare"], brief.per)))
+        add("best" if row["firm"] else "loose", name=row["place"]["name"], price=price_for_one(lang, brief, (lambda text: not_total(lang, text) if row.get("separate") else text)(price_text(lang, row["to_compare"], brief.per))))
     elif row:
         add("said_yes", name=row["place"]["name"])
     else:
