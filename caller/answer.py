@@ -1,9 +1,10 @@
 """The one honest answer: which place came out best, in sentences made only from what was heard."""
 import re
 
-from .agent import Brief, Call
+from .agent import RIVALS, Brief, Call
 from .lines import covers_text, price_text
 from .money import rupees
+from .own import as_quote
 
 
 def money(brief: Brief, amount: int | None) -> str | None:
@@ -125,6 +126,9 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         detail.append(f"Extra: {best['other_charges']}.")
     if missing := not_mentioned(brief, best):
         detail.append(f"{NOT_MENTIONED}: {', '.join(missing)}.")
+    if (own := as_quote(brief)) and set(own.covers) == set(best["covers"]) and best.get("charges_clear", True):
+        less = own.amount - best["to_compare"]
+        detail.append("That is the same as the quote you already have." if not less else f"That is ₹{rupees(less)} less than the quote you already have." if less > 0 else f"The quote you already have, {money(brief, own.amount)}, is lower.")
     for r in clear[1:]:
         if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
@@ -143,7 +147,7 @@ def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
     found = []
     for call in calls:
         for i, h in enumerate(call.history):
-            if h.get("move") not in ("rival", "why_not") or i + 1 >= len(call.history):
+            if h.get("move") not in RIVALS or i + 1 >= len(call.history):
                 continue
             rival, reply, quotes = h["rival"], call.history[i + 1], [q for q in call.board.quotes if q.place_id == call.place.id]
             before = h["ours"]
