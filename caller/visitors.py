@@ -157,10 +157,10 @@ class Visitors:
                 return "busy"
         if used["rupees"] + rupees > self.visitor_rupees:
             return "share"
-        if (self._one("select sum(coalesce(spent, held)) from runs where day=? and network=?", self.day, network) or 0) + rupees > self.network_rupees:
-            return "network"
         if self.spent_today() + rupees > self.daily_rupees:
             return "budget"
+        if (self._one("select sum(coalesce(spent, held)) from runs where day=? and network=?", self.day, network) or 0) + rupees > self.network_rupees:
+            return "network"
         return None
 
     def _used(self, visitor: str) -> dict:

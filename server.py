@@ -29,15 +29,18 @@ from caller import search as searches
 from caller import visitors as crowd
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
+from caller.lines import LANGUAGES, NEW, VOICES
+from caller.person import save_wav
 from caller.practice import OWNERS, invent_places
-from caller.sarvam import OverBudget, Part, Sarvam, setting
+from caller.sarvam import RATE, OverBudget, Part, Sarvam, setting
 from caller.search import Search, links
 
 HERE = Path(__file__).parent
 APP, WEB = HERE / "app", HERE / "web"
-LANGS = ("hi-IN", "te-IN", "en-IN")
+LANGS = tuple(LANGUAGES)
 MAX_AT_ONCE = 2                         # searches calling at the same time, on top of the spending limit
 PUBLIC = setting("PUBLIC_HOST")          # set only on a server that is open to everyone
+WORDS = {k: w if isinstance(w, str) else w[bool(PUBLIC)] for k, w in json.loads((Path(__file__).parent / "app" / "words.json").read_text()).items()}      # what is said when something is wrong: [on your own computer, open to everyone]
 OURS = {PUBLIC} if PUBLIC else {"localhost", "127.0.0.1", "[::1]"}
 open_searches: dict[str, Search] = {}
 visitors = crowd.opened() if PUBLIC else None
@@ -93,7 +96,7 @@ class OnlyHere:
                 return await JSONResponse(dict(ok=True))(scope, receive, send)
             if host_of(head.get("host", "")) not in OURS or origin and origin.split("//")[-1] != head.get("host") or site not in ("none", "same-origin") and not opened:
                 if scope["type"] == "http":
-                    return await JSONResponse(dict(detail="This app only answers its own page." if PUBLIC else "This app only answers on the computer it runs on."), 403)(scope, receive, send)
+                    return await JSONResponse(dict(detail=WORDS["own_page_only"]), 403)(scope, receive, send)
                 await receive()
                 return await send(dict(type="websocket.close", code=4403))
 
@@ -228,7 +231,7 @@ app.add_middleware(OnlyHere)
 
 def sarvam() -> Sarvam:
     if not live():
-        raise HTTPException(403, "Calls are switched off." if PUBLIC else "Calls are switched off. Add your Sarvam key and start the app with LIVE=1.")
+        raise HTTPException(403, WORDS["calls_off"])
     if not visitors:
         return app.state.sarvam
     now = visit.get()
@@ -245,7 +248,7 @@ def mine(search_id: str) -> bool:
 
 def find(search_id: str) -> Search:
     if not mine(search_id):
-        raise HTTPException(404, "That search is gone. Searches are deleted after 24 hours." if PUBLIC else "That search is not on this computer any more.")
+        raise HTTPException(404, WORDS["search_gone"])
     return open_searches[search_id]
 
 
@@ -283,13 +286,13 @@ async def asking(work):
     except NeedMore as error:
         raise HTTPException(422, str(error))
     except OverBudget:
-        raise HTTPException(402, "That took more than one step may cost. Try a shorter request." if PUBLIC else "The spending limit is used up. Restart the app with a higher MAX_RUPEES to go on.")
+        raise HTTPException(402, WORDS["limit"])
     except (RuntimeError, ValueError, KeyError, OSError) as error:
         print("model trouble", repr(error)[:300], flush=True)
-        raise HTTPException(502, "Sarvam did not answer properly. Please try again.")
+        raise HTTPException(502, WORDS["sarvam_wrong"])
     except Exception as error:
         if type(error).__module__.startswith("httpx"):
-            raise HTTPException(502, "Could not reach Sarvam. Check your internet connection and try again.")
+            raise HTTPException(502, WORDS["sarvam_unreachable"])
         raise
 
 
@@ -325,7 +328,7 @@ class Details(BaseModel):
 
 class Person(BaseModel):
     name: str = Field(min_length=1, max_length=40)
-    lang: Literal["hi-IN", "te-IN", "en-IN"]
+    lang: Literal[LANGS]
 
 
 class Start(BaseModel):
@@ -364,7 +367,8 @@ async def status():
     client = None if PUBLIC else app.state.sarvam            # what is spent on the server is nobody else's business
     return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
                 public=visitors.usage(visit.get().visitor) if visitors else None,
-                share=bool(PUBLIC or setting("SHARE_URL")))
+                share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW,
+                owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
 
 
 @app.get("/api/searches")
@@ -405,7 +409,7 @@ async def details(search_id: str, body: Details):
     """What the user agreed to. Practice owners are made up to match."""
     s = find(search_id)
     if s.rounds:
-        raise HTTPException(409, "The calls have started, so the details can't change. Start a new search instead.")
+        raise HTTPException(409, WORDS["calls_started"])
     new = body.model_dump() | dict(kind=s.details["kind"])
     new["must"], new["questions"] = ([t.strip() for t in new[k] if t.strip()] for k in ("must", "questions"))
     if s.brief and new == s.details:
@@ -416,7 +420,7 @@ async def details(search_id: str, body: Details):
         return brief, left_out, await invent_places(sarvam(), brief, owners=OWNERS)
     brief, left_out, practice = await asking(work())
     if find(search_id).rounds:                   # deleted, or started from another tab, while the model was working
-        raise HTTPException(409, "The calls have started, so the details can't change. Start a new search instead.")
+        raise HTTPException(409, WORDS["calls_started"])
     s.brief, s.left_out, s.practice = brief, left_out, practice
     s.details = new
     s.save()
@@ -426,6 +430,8 @@ async def details(search_id: str, body: Details):
 @app.get("/api/places")
 async def look_up(want: str, area: str = ""):
     """Real places. They are shown on their own, to ring yourself."""
+    if not places.DATA.exists():
+        raise HTTPException(422, WORDS["no_places"])
     try:
         got = await asyncio.to_thread(places.search, want[:200], area[:80])
     except NeedMore as error:
@@ -457,12 +463,12 @@ def calling(search_id: str) -> Search:
 def begin(s: Search, set_up, links: int = 0) -> dict:
     """`set_up` gets the client the calls spend from."""
     if s.busy:
-        raise HTTPException(409, "These calls are already running.")
+        raise HTTPException(409, WORDS["already_running"])
     run, client = None, app.state.sarvam
     if visitors:                    # ringing back counts as the same search, and as the same link
         run, client = hold(CALLS_HOLD + LINK_HOLD * bool(links), searches=int(not s.rounds), links=0 if s.rounds else links)
     elif sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
-        raise HTTPException(429, "Two searches are already calling. Wait for one to finish, or stop it.")
+        raise HTTPException(429, WORDS["too_many"])
     try:
         set_up(client)
     except BaseException as error:
@@ -482,11 +488,11 @@ def begin(s: Search, set_up, links: int = 0) -> dict:
 async def start(search_id: str, body: Start):
     s = calling(search_id)
     if not s.brief or s.rounds:
-        raise HTTPException(409, "Finish the details first." if not s.brief else "These calls were already made.")
+        raise HTTPException(409, WORDS["details_first"] if not s.brief else WORDS["already_made"])
     if not body.practice and not body.people:
-        raise HTTPException(422, "Choose at least one call.")
+        raise HTTPException(422, WORDS["choose_one"])
     if any(about_medicine(p.name) for p in body.people):
-        raise HTTPException(422, "It doesn't phone about medicines.")
+        raise HTTPException(422, WORDS["no_medicines"])
     if PUBLIC and body.spoken:
         raise HTTPException(422, "Spoken practice owners are only in the version you run yourself.")
     return begin(s, lambda client: s.start(client, body.practice, [p.model_dump() for p in body.people], body.spoken), len(body.people))
@@ -496,9 +502,9 @@ async def start(search_id: str, body: Start):
 async def again(search_id: str, body: Again):
     s = calling(search_id)
     if not s.rounds:
-        raise HTTPException(409, "Make the first calls first.")
+        raise HTTPException(409, WORDS["first_calls_first"])
     if len(s.rounds) >= 5:
-        raise HTTPException(409, "Five rounds is enough. Start a new search instead.")
+        raise HTTPException(409, WORDS["enough_rounds"])
     people = [k for k in body.places if any(r["calls"].get(k, {}).get("kind") == "person" for r in s.rounds)]
     return begin(s, lambda client: s.again(client, body.target, body.places), len(people))
 
@@ -507,6 +513,57 @@ async def again(search_id: str, body: Again):
 async def stop(search_id: str, body: Which):
     find(search_id).stop(body.place)
     return dict(ok=True)
+
+
+class Nudge(BaseModel):
+    text: str = Field(min_length=2, max_length=160)
+    place: str | None = None                # None: every call that is still going
+
+
+@app.post("/api/searches/{search_id}/nudge")
+async def nudge(search_id: str, body: Nudge):
+    """Tell the caller something during a call. It is checked first, and refused with a reason when it can't be said."""
+    s = find(search_id)
+    if not s.busy:
+        raise HTTPException(409, WORDS["call_over"])
+    try:
+        await asking(s.nudge(body.place, body.text.strip()))
+    except NeedMore as error:
+        raise HTTPException(422, str(error))
+    return dict(ok=True)
+
+
+speaking: dict[str, asyncio.Lock] = {}
+
+
+@app.post("/api/searches/{search_id}/speech/{number}/{place}/{n}")
+async def speech(search_id: str, number: int, place: str, n: int):
+    """One line of a written practice call, spoken. Made only when someone listens, and kept, so it is paid for once."""
+    s, client = find(search_id), sarvam()
+    if not 0 <= number < len(s.rounds) or not (call := s.rounds[number]["calls"].get(place)) or not (line := next((x for x in call["lines"] if x["n"] == n), None)):
+        raise HTTPException(404, WORDS["no_line"])
+    def heard(clip: str) -> dict:
+        """The call waits until it has been played."""
+        path = RUNS / clip.removeprefix("/clips/")
+        s.listened(number, place, n, max(0, path.stat().st_size - 44) / 2 / RATE if path.exists() else 0)
+        return dict(clip=clip)
+    if line.get("clip"):
+        return heard(line["clip"])
+    owner = next((p for p in s.practice if p.place.id == place), None)
+    if not owner:                                # a real person's words are only ever played from the recording
+        raise HTTPException(404, WORDS["no_recording"])
+    folder = RUNS / s.rounds[number]["id"]
+    name = f"{place}-{n:03d}-said.wav"
+    async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
+        if not (folder / name).exists():
+            lang = line.get("lang", call["lang"])         # the call may have changed language since
+            pcm = await asking(client.speak_all(line["text"], lang, VOICES[lang] if line["who"] == "us" else owner.voice))
+            if s.deleted:
+                raise HTTPException(404, WORDS["search_gone"])
+            folder.mkdir(parents=True, exist_ok=True)
+            save_wav(folder / name, pcm)
+    speaking.pop(f"{folder}/{name}", None)
+    return heard(f"/clips/{folder.name}/{name}")
 
 
 def shown(s: Search) -> dict:
@@ -592,6 +649,8 @@ PARTS = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", "
 
 
 async def part(name: str):
+    if name == "words.json":
+        return JSONResponse(WORDS, headers={"Cache-Control": "no-cache"})
     path = APP / name
     if not re.fullmatch(r"(?:fonts/)?[\w-]+\.(?:js|css|woff2|svg)", name) or not path.exists():
         raise HTTPException(404)
@@ -632,9 +691,9 @@ async def call_info(token: str):
     """What the person sees before they decide."""
     line = links.get(token)
     if not line or line.over or line.gone.is_set():
-        raise HTTPException(404, "This call is over, or the link has expired.")
+        raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
-    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
 
 @door.post("/c/{token}/decline")
@@ -670,7 +729,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
 @door.get("/app/{name:path}")
 async def call_part(name: str):
     """Only what the call page itself loads."""
-    if name not in ("call.js", "ui.js", "mic.js", "style.css", "icon.svg") and not name.startswith("fonts/"):
+    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "words.js", "words.json", "style.css", "icon.svg") and not name.startswith("fonts/"):
         raise HTTPException(404)
     return await part(name)
 
