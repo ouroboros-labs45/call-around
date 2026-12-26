@@ -631,6 +631,8 @@ def test_a_reaction_fits_what_they_just_said(words, reaction):
     hear(c, "8500 with food, nothing else")
     c.reacted_at = 0
     c.stopped_haggling = reaction != "down"
+    c.bargained = ["counter", "climb", "climb", "rival"] if reaction == "down" else []
+    c.offer = 7500
     said_ = hear(c, words).text
     assert any(said_.startswith(x.format(theirs=f"₹{now:,}")) for x in LINES["en-IN"][reaction])
 
