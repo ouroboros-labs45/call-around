@@ -50,6 +50,14 @@ Reply with only the words you say."""
 STAGE = re.compile(r"[(*\[]\s*(?:(?:laughs?|laughing|smiles?|smiling|sighs?|pauses?|thinking|thinks|nods|coughs|silence)(?:\s+(?:softly|briefly|politely|warmly))?)\s*[)*\]]", re.I)
 
 
+HANG_UP = "##BYE"          # a practice owner writes this to end the call
+
+
+class Reply(str):
+    """What they said, and whether they put the phone down after it."""
+    hung_up = False
+
+
 class PretendPlace:
     """Answers like a person at that place would, in text."""
 
@@ -57,11 +65,13 @@ class PretendPlace:
         self.client, self.who = client, who
         self.messages = [dict(role="system", content=who.prompt())]
 
-    async def reply(self, caller_line: str) -> str:
+    async def reply(self, caller_line: str) -> Reply:
         self.messages.append(dict(role="user", content=caller_line))
         text = (await self.client.chat(self.messages, temperature=0.4, max_tokens=150, model=PRETEND_MODEL))
-        text = STAGE.sub("", text).strip().strip('"')
-        self.messages.append(dict(role="assistant", content=text))
+        hung_up, text = text.rstrip(' ."').endswith(HANG_UP), text.partition(HANG_UP)[0]
+        text = Reply(STAGE.sub("", text).strip().strip('"').strip())
+        text.hung_up = hung_up
+        self.messages.append(dict(role="assistant", content=str(text)))
         return text
 
 
@@ -73,12 +83,30 @@ MANNERS = ["You are friendly and quick.", "You are polite and a little curious: 
 
 # The practice owners in the app: name, language, voice, how they behave, and the same in a few words for the user
 OWNERS = [
-    ("p1", "Blue Door", "hi-IN", "ratan_hi_customer_expressive", "You are the owner: sixty, stubborn, funny, and you enjoy an argument. When they ask for less, first grumble or joke, then come down by a small step at a time.", "Bargains hard"),
+    ("p1", "Blue Door", "hi-IN", "ratan_hi_customer_expressive", "You are the owner: sixty, stubborn, funny, and you enjoy an argument. When they ask for less, first grumble or joke, then come down by a small step at a time. If they push for less three times with nothing new to say, end the call: say a short goodbye and write ##BYE at the end.", "Bargains hard"),
     ("p2", "Neem Tree", "te-IN", "kavitha_te_conversation", "You are warm and chatty. Once, before you give your final price, ask something about the customer that matters for this job.", "Asks about you"),
     ("p3", "Station Road", "hi-IN", "aparna_hi_customer", "You are busy, brief and suspicious. In your first reply, ask who is calling and whether it is a robot. Once you get a straight answer, carry on.", "Suspicious, in a hurry"),
     ("p4", "Corner House", "en-IN", "simran_en_sales", "When asked to confirm a price, avoid committing: say come and talk first, then we will see.", "Avoids promising a price"),
     ("p5", "Temple Street", "en-IN", "simran_en_sales", "You do not talk to machines. In your first reply, ask only whether this is a real person. When you hear it is an AI, say: AI? Put a person on the line. If it gives you a reason to go on, still refuse, politely: the customer can call you directly. Never give a price or any other detail.", "Refuses to talk to an AI"),
 ]
+
+
+# What a practice owner's place is called, so that it fits the trade. Made up, like everything else about them
+TRADE_NAMES = [
+    (re.compile(r"\bpg\b|paying guest|hostel", re.I), ("Residency", "PG", "Hostel", "Rooms", "Guest House")),
+    (re.compile(r"\bac\b|air ?condition|fridge|cooling", re.I), ("Cooling", "Cool Care", "Electricals", "Appliances", "Refrigeration")),
+    (re.compile(r"tailor|stitch|blouse", re.I), ("Tailors", "Stitching", "Tailoring", "Fashions", "Boutique")),
+    (re.compile(r"baker|cake", re.I), ("Bakery", "Cakes", "Bakers", "Bake House", "Cake Shop")),
+    (re.compile(r"mover|packer|shifting", re.I), ("Movers", "Shifting", "Transport", "Packers", "Carriers")),
+    (re.compile(r"plumb", re.I), ("Plumbing", "Plumbers", "Pipe Works", "Sanitary", "Plumbing Care")),
+    (re.compile(r"clean", re.I), ("Cleaners", "Cleaning", "Home Care", "Shine", "House Care")),
+    (re.compile(r"tuition|tutor|coaching", re.I), ("Tuitions", "Classes", "Coaching", "Study Point", "Tutorials")),
+]
+
+
+def trade_name(name: str, n: int, brief: Brief) -> str:
+    words = next((w for trade, w in TRADE_NAMES if trade.search(f"{brief.place_type} {brief.want}")), None)
+    return f"{name} {words[n % len(words)] if words else brief.place_type}"
 
 
 async def invent_places(client, brief: Brief, seed: int | None = None, owners: list[tuple] | None = None) -> list[PracticePlace]:
@@ -107,6 +135,6 @@ async def invent_places(client, brief: Brief, seed: int | None = None, owners: l
         if n == 2 and covers:
             covers[next(iter(covers))] = near(0.1, 0.15)
         truth = {q.label: got[f"q{i}"][n] for i, q in enumerate(brief.questions, 1)}
-        places.append(PracticePlace(Place(pid, f"{name} {brief.place_type}", lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
+        places.append(PracticePlace(Place(pid, trade_name(name, n, brief), lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
                                     min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, manner, item_names=item_names))
     return places
