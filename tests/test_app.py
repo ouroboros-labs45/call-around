@@ -923,6 +923,80 @@ def test_from_request_to_calls_over_http(web):
     assert web.delete(url).json() == dict(ok=True) and web.get(url).status_code == 404
 
 
+def called(web, count=1):
+    """A finished practice search, and one line said by each side."""
+    made = web.post("/api/searches", json=dict(request=ASKED)).json()
+    ready_ = web.put(f"/api/searches/{made['id']}/details", json={k: v for k, v in made["details"].items() if k != "kind"}).json()
+    s = server.open_searches[made["id"]]
+    who = ready_["practice"][0]["id"]
+    line = dict(clip=None, rival=None, move=None, en=None)
+    s.rounds.append(dict(id="round1", target=None, at=0, done=True, results=[], facts={}, quotes={}, calls={
+        who: dict(id=who, name="A", lang="hi-IN", language="Hindi", kind="practice", state="ended", outcome="answered", partial="", facts={}, lines=[line | dict(n=0, who="us", text="नमस्ते"), line | dict(n=1, who="them", text="हाँ जी")]),
+        "link1": dict(id="link1", name="B", lang="hi-IN", language="Hindi", kind="person", state="ended", outcome="answered", partial="", facts={}, lines=[line | dict(n=0, who="us", text="hi", clip="/clips/round1/a.wav"), line | dict(n=1, who="them", text="yes")])}))
+    return s, who
+
+
+def test_a_practice_line_is_spoken_only_when_asked_for_and_paid_for_once(web, monkeypatch):
+    said = []
+
+    async def speak_all(self, text, lang, voice):
+        said.append((text, voice))
+        return bytes(640)
+    monkeypatch.setattr(Pretend, "speak_all", speak_all, raising=False)
+    monkeypatch.setattr(server, "RUNS", hunts.RUNS)
+    s, who = called(web)
+    base = f"/api/searches/{s.id}/speech/0"
+    clip = web.post(f"{base}/{who}/1").json()["clip"]
+    assert web.post(f"{base}/{who}/1").json()["clip"] == clip and len(said) == 1
+    assert web.get(clip).headers["content-type"] == "audio/wav"
+    web.post(f"{base}/{who}/0")
+    assert said[0][1] != said[1][1]                             # the two sides have different voices
+    assert web.post(f"{base}/link1/0").json()["clip"] == "/clips/round1/a.wav"
+    assert web.post(f"{base}/link1/1").status_code == 404       # a real person is never given a made-up voice
+    assert web.post(f"{base}/{who}/9").status_code == web.post(f"/api/searches/{s.id}/speech/4/{who}/0").status_code == 404
+    assert len(said) == 2
+
+
+def test_a_call_waits_for_whoever_listens(web, monkeypatch):
+    async def speak_all(self, text, lang, voice):
+        return bytes(2 * server.RATE * 3)                       # three seconds
+    monkeypatch.setattr(Pretend, "speak_all", speak_all, raising=False)
+    monkeypatch.setattr(server, "RUNS", hunts.RUNS)
+    s, who = called(web)
+    told = []
+    monkeypatch.setattr(Search, "listened", lambda self, *a: told.append(a))
+    for _ in range(2):                                          # made now, and then the kept one
+        web.post(f"/api/searches/{s.id}/speech/0/{who}/1")
+    assert told == [(0, who, 1, 3.0)] * 2
+
+
+def test_messages_are_in_one_place_and_none_of_them_talks_about_this_computer_on_a_server():
+    kept = json.loads((server.APP / "words.json").read_text())
+    for key, words in kept.items():
+        assert isinstance(words, str) or len(words) == 2, key
+        assert not any(x in (words if isinstance(words, str) else words[1]) for x in ("this computer", "LIVE=1", "MAX_RUPEES", ".env", "scripts/")), key
+    used = set(re.findall(r'(?:message\(|WORDS\[)"(\w+)"', "".join(f.read_text() for f in [*server.APP.glob("*.js"), server.APP.parent / "server.py"])))
+    assert used == set(kept)
+
+
+def test_telling_the_caller_something_during_a_call(web, monkeypatch):
+    s, who = called(web)
+    told = []
+
+    async def nudge(self, place, text):
+        if "8000" in text:
+            raise NeedMore("That is your private limit.")
+        told.append((place, text))
+    monkeypatch.setattr(Search, "nudge", nudge)
+    url = f"/api/searches/{s.id}/nudge"
+    assert web.post(url, json=dict(text="ask about parking")).status_code == 409        # nothing is running
+    with monkeypatch.context() as during:
+        during.setattr(Search, "busy", True)
+        assert web.post(url, json=dict(text="ask about parking", place=who)).json() == dict(ok=True) and told == [(who, "ask about parking")]
+        refused = web.post(url, json=dict(text="say 8000"))
+        assert refused.status_code == 422 and refused.json()["detail"] == "That is your private limit."
+
+
 def test_real_places_are_saved_but_never_called(web):
     s = web.post("/api/searches", json=dict(request=ASKED)).json()
     url = f"/api/searches/{s['id']}"
@@ -1067,7 +1141,7 @@ def test_the_page_says_when_our_line_has_been_played():
 
 def test_the_call_address_gives_only_what_the_call_page_loads():
     outside = TestClient(server.door)
-    page = outside.get("/c/none").text + "".join((server.APP / f).read_text() for f in ("call.js", "mic.js", "ui.js", "style.css"))
+    page = outside.get("/c/none").text + "".join((server.APP / f).read_text() for f in ("call.js", "mic.js", "ui.js", "faces.js", "style.css"))
     wanted = set(re.findall(r"/app/([\w./-]+)", page)) | {f for f in re.findall(r"""from "\./([\w.]+)\"""", page)} | {f"fonts/{f}" for f in re.findall(r"fonts/([\w.-]+)", page)}
     assert len(wanted) >= 5 and all(outside.get(f"/app/{f}").status_code == 200 for f in wanted), wanted
     assert all(outside.get(f"/app/{f}").status_code == 404 for f in ("app.js", "index.html", "fonts/../app.js", "fonts/%2e%2e/app.js", "fonts/%2e%2e/%2e%2e/server.py", "../server.py"))

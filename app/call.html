@@ -3,18 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#d3005e">
 <meta name="robots" content="noindex">
 <title>A call for you · Call Around</title>
 <link rel="icon" href="/app/icon.svg">
 <link rel="stylesheet" href="/app/style.css">
 <style>
-main { max-width:560px; min-height:100dvh; display:grid; align-content:center; gap:20px; padding-bottom:40px !important }
-#words { min-height:7.5em; align-content:end } #time { font-variant-numeric:tabular-nums } .two button { width:100%; min-height:54px }
+body { background:var(--pink) } #stage { background:none; padding-bottom:28px; flex:1 0 auto; justify-content:flex-end } #app { max-width:560px; margin:auto } #sheet { flex:none } #stage:has(+ [hidden]) { justify-content:flex-start } #say { padding-top:32px } .asker { width:104px; height:104px; display:block; margin-bottom:20px } .asker.talking .open { animation:chat .3s ease-in-out infinite alternate; transform-origin:50px 69px }
+#words p { font-size:clamp(28px,8vw,40px); font-weight:600; line-height:1.25; min-height:5em } #time { font-variant-numeric:tabular-nums; font-weight:600 } .notice { background:var(--ink); color:#fff; border-radius:20px; padding:16px 18px } .notice b { font-size:20px; display:block; margin-bottom:4px } .notice p { font-size:16px; opacity:.9 }
+@media (max-width:899px) { .asker { width:76px; height:76px } #say { padding-top:12px !important } .pair { position:sticky; bottom:0; background:var(--paper); padding:8px 0 } }
+.pair { display:grid; grid-template-columns:auto 1fr; gap:8px } .pair button { min-height:60px; white-space:nowrap } .meter { height:8px; border-radius:9px; background:var(--tint); overflow:hidden } .meter i { display:block; height:100%; width:0; background:var(--pink); border-radius:9px }
+@media (min-width:900px) { #app { flex-direction:column; height:auto; min-height:100dvh; overflow:visible } #app { justify-content:center } #stage { height:auto; flex:none } #say h1:not(.sentence) { font-size:60px } #sheet { flex:none; height:auto; border-radius:26px; margin-bottom:40px; padding:28px } }
 </style>
 </head>
 <body>
-<main class="wrap" id="main"><p class="mute">Opening the call…</p></main>
+<div id="app">
+  <div id="stage"><header class="bar"><span class="brand">call ar<span class="o"></span>und</span><span id="time"></span></header><section id="say"><p class="lead">Opening the call</p></section></div>
+  <main id="sheet"></main>
+</div>
 <script type="module" src="/app/call.js"></script>
 </body>
 </html>
