@@ -35,7 +35,7 @@ def test_a_deposit_with_an_amount_is_read_back_as_a_deposit():
     assert "deposit ₹5,000" in next(h["text"] for h in ours(c) if h["move"] == "details") and c.outcome == "price agreed"
 
 
-@pytest.mark.parametrize("lang, said", [("en-IN", "₹8,800 plus ₹1,500 for food, ₹10,300 a month"), ("hi-IN", "₹8,800 और खाना ₹1,500, मिलाके ₹10,300 महीना"), ("te-IN", "₹8,800, భోజనం ₹1,500, కలిపి నెలకు ₹10,300")])
+@pytest.mark.parametrize("lang, said", [("en-IN", "₹8,800 plus ₹1,500 for food, ₹10,300 a month"), ("hi-IN", "₹8,800 और food ₹1,500, मिलाके ₹10,300 महीना"), ("te-IN", "₹8,800, భోజనం ₹1,500, కలిపి నెలకు ₹10,300")])
 def test_the_read_back_has_their_own_price_in_it(lang, said):
     c = call(ROOM, 20000, dict(available="yes", price=8800, item_1="extra", item_1_cost=1500, english="8800, food 1500 extra, deposit one month") | DEPOSIT, *[{}] * 12, lang=lang)
     c.stopped_haggling = True
@@ -76,7 +76,7 @@ def test_no_total_is_named_while_parts_are_separate(lang, words, more):
     c = call(JOB, 1500, dict(available="yes", price=900, other_charges=[dict(name="parts", amount=None, per="unclear")]), dict(price=1100), lang=lang)
     hear(c, words)
     say = hear(c, more)
-    assert say.move == "went_up" and "₹1,100" in say.text and not re.search("in total|మొత్తం|कुल", say.text)
+    assert say.move == "went_up" and "₹1,100" in say.text and not re.search("in total|మొత్తం|कुल|total ₹", say.text)
 
 
 @pytest.mark.parametrize("words, note, outcome, total", [

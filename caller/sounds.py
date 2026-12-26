@@ -57,7 +57,7 @@ def alike(a: str, b: str) -> bool:
         return False
     if NO.fullmatch(a) or NO.fullmatch(b):
         return False                         # "नहीं" is not "महीना"
-    x, y = sounds(a, False), sounds(b, False)
+    x, y = (sounds(re.sub(r"(?<=r)ge$", "j", re.sub(r"^c(?=[aoulr])", "k", w)), False) for w in (a, b))        # "current" is "करंट", "charge" is "चार्ज"
     return len(x) > 1 and x == y
 
 

@@ -785,7 +785,7 @@ def test_within_the_target_one_final_is_enough():
 
 # ---- the read-back names what is extra ----
 
-@pytest.mark.parametrize("lang, name", [("te-IN", "కరెంట్"), ("hi-IN", "बिजली"), ("en-IN", "electricity")])
+@pytest.mark.parametrize("lang, name", [("te-IN", "కరెంట్"), ("hi-IN", "current bill"), ("en-IN", "electricity")])
 @pytest.mark.parametrize("first", ["current bill", "extra charge"])
 def test_yes_nothing_except_the_current_bill_is_a_yes(lang, name, first):
     unclear = lambda name: dict(other_charges=[dict(name=name, amount=None, per="unclear")])
