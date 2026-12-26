@@ -36,14 +36,15 @@ def test_only_a_number_the_user_gave(request_, n):
 
 
 @pytest.mark.parametrize("words, known, asked, out, unclear", [
-    ("तीनों का 24000 लगेगा", None, True, {8000}, False), ("8000", None, True, {8000}, False), ("8000", None, False, {8000}, True), ("total 24000", None, True, {24000}, True), ("24 हज़ार लगेगा, 3 का", None, True, {24000}, False),
+    ("तीनों का 24000 लगेगा", None, True, {8000}, False), ("8000", None, True, {8000}, False), ("8000", None, False, {8000}, True), ("total 24000", None, True, {24000}, True), ("24 हज़ार लगेगा, 3 का", None, True, {24000}, True),
     ("ek ka 8000, teeno ka 24000", None, True, {8000}, False), ("All three for 21000", 8000, False, {7000}, False), ("All three for 7500", 8000, False, {7500}, True), ("Okay, 21000", 8000, False, {21000}, True),
     ("Yes, 24000", 8000, False, {8000}, False), ("7500 each, for all three", 8000, False, {7500}, False), ("7500", 8000, False, {7500}, False), ("8500 total with food", 8000, False, {8500}, False),
-    ("ముగ్గురికి 21000", 8000, False, {7000}, False), ("తలకి 7500", None, False, {7500}, False), ("सबका 21000", 8000, False, {7000}, False), ("सबका 7500", 8000, False, {7500}, False), ("for 3 months 8000", None, True, {8000}, False)])
+    ("ముగ్గురికి 21000", 8000, False, {7000}, False), ("తలకి 7500", None, False, {7500}, False), ("सबका 21000", 8000, False, {7000}, False), ("सबका 7500", 8000, False, {7500}, True), ("8000 total for all three", 8000, False, {8000}, True), ("8000 for all three", 8000, False, {8000}, True), ("24000 for all three plus a 5000 deposit each, food included", None, True, {8000, 5000}, False), ("24000 for all three with food for each", None, True, {24000}, True),
+    ("24000, for all three", None, True, {8000}, False), ("For three people? 8000", None, True, {8000}, True), ("8000 for three", None, True, {8000}, True), ("24000 for all three, not for one", None, True, {8000}, False), ("8000 for one, not for all three", None, True, {8000}, False), ("maintenance 1500 for all three", 8000, False, {500}, False), ("7500 each for all three", 8000, False, {7500}, False), ("8000 for one and 24000 for all three", None, True, {8000}, False), ("for all three 24000 rent 5000 deposit each", None, True, {24000, 5000}, True), ("12000", 8000, False, {12000}, True), ("24000 plus 1500 maintenance for all three", None, True, {24000, 500}, True), ("24000 in total for 3 people", None, True, {8000}, False), ("9000", 8000, False, {9000}, False), ("for 3 months 8000", None, True, {8000}, False)])
 def test_what_they_say_for_all_becomes_the_price_for_one(words, known, asked, out, unclear):
     from caller.money import numbers
-    said, either = group.for_one(group.mark(words, 3), 3, known, asked)
-    assert {n for n in numbers(said) if n > 50} == out and either == unclear
+    said, either, _ = group.for_one(group.mark(words, 3), 3, known, asked)
+    assert {n for n in numbers(said) if n > 50} == out and bool(either) == unclear
 
 
 @pytest.mark.parametrize("lang, opening, price", [("hi-IN", "3 लोगों के लिए", "एक जन का महीने का"), ("te-IN", "3 మందికి", "ఒక్కరికి నెలకి"), ("en-IN", "for 3 people", "a month for one person?")])
@@ -110,10 +111,69 @@ def test_jobs():
     assert row(c)["for_all_text"] == "₹3,600 for all 2" and row(c)["amount_text"] == "₹1,800 each"
 
 
-@pytest.mark.parametrize("request_, per, for_all", [("2 ACs repair under 3000", "job", True), ("2 ACs repair, 1500 each", "job", False), ("PG for 3 of us, 8000 a month", "month", False), ("PG for 3 of us, 8000 per month", "month", False),
-    ("PG for 3 of us, 24000 total", "month", True)])
-def test_whose_price_the_users_own_is(request_, per, for_all):
-    assert group.means_all(request_, per, group.counted(request_)) == for_all
+@pytest.mark.parametrize("request_, per, budget, limit, out", [
+    ("2 ACs repair under 3000", "job", 3000, None, (True, 3000, None)), ("2 ACs repair, 1500 each", "job", 1500, None, (False, 1500, None)), ("PG for 3 of us, 8000 a month", "month", 8000, None, (None, 8000, None)),
+    ("PG for 3 of us, 8000 per month", "month", 8000, 9000, (None, 8000, 9000)), ("PG for 3 of us, 24000 total", "month", 24000, None, (True, 24000, None)), ("PG for 3 people, 24000 for all three, max 27000 for all three", "month", 24000, 27000, (True, 24000, 27000)),
+    ("PG for 3 people, 24000 for all three max 27000", "month", 24000, 27000, (True, 24000, 27000)), ("PG for 3 people, 8000 each, max 27000 for all three", "month", 8000, 27000, (False, 8000, 9000)), ("PG for 3 people, 8000 each, max 27000", "month", 8000, 27000, (False, 8000, 9000)),
+    ("PG for 3 people, 8000 each, max 9000", "month", 8000, 9000, (False, 8000, 9000)), ("PG for 3 people, 24000 for all three, max 9000 each", "month", 24000, 9000, (False, 8000, 9000)), ("PG for 3 people, one room each, 24000", "month", 24000, None, (None, 24000, None)),
+    ("PG for 3 people, 24000", "month", 24000, None, (None, 24000, None)), ("PG for 3 people, 24000 not for each", "month", 24000, None, (True, 24000, None)), ("PG for 3 people", "month", None, None, (None, None, None))])
+def test_whose_price_the_users_own_is(request_, per, budget, limit, out):
+    assert group.own_prices(request_, per, group.counted(request_), budget, limit) == out
+
+
+def test_the_calls_wait_until_the_user_has_said_whose_price_it_is():
+    got = asyncio.run(draft(Pretend(), ASKED)) | dict(per="month", budget_for_all=None)
+    with pytest.raises(NeedMore, match="for each or for all 2"):
+        asyncio.run(finish(Pretend(), got))
+    assert asyncio.run(finish(Pretend(), got | dict(budget=None)))[0].count == 2
+
+
+@pytest.mark.parametrize("words, price, out", [("For all three, not for one", 24000, "all"), ("Not for one", 24000, "all"), ("Not for all, for one", 24000, "one"), ("एक का नहीं, तीनों का", 24000, "all"), ("For one? No, for all three", 24000, "all"), ("ఒక్కరికి కాదు, ముగ్గురికి", 24000, "all"),
+    ("8000 for one, 24000 for all three", 24000, "all"), ("8000 for one, 24000 for all three", 8000, "one"), ("For one and for all", 24000, None), ("No", 24000, None), ("Yes", 24000, None), ("One", 24000, "one"), ("All", 24000, "all"), ("Not all", 24000, None)])
+def test_only_a_plain_answer_says_whose_price_it_is(words, price, out):
+    assert group.answered(words, 3, price) == out
+
+
+@pytest.mark.parametrize("request_, n", [("PG near my 2 friends in Kondapur for me", None), ("PG near my 2 friends in Kondapur", None), ("PG in Kondapur, my 2 friends stay there, for me", None), ("PG room with 2 beds", None), ("PG for my 3 friends", 3), ("मेरे 2 दोस्तों के पास PG चाहिए", None), ("PG for 2 girls near Ameerpet", 2)])
+def test_people_who_only_say_where_are_not_counted(request_, n):
+    assert group.counted(request_) == n
+
+
+def test_the_same_number_for_all_at_the_read_back_is_asked_about():
+    c = call(replace(THREE, bargain=False), FIRST, dict(price=8000, english="x"), *[dict(english="yes")] * 9)
+    assert hear(c, "8000 each, all included").move == "confirm"
+    say = hear(c, "Yes, 8000 total for all three")
+    assert say.move == "for_one" and not c.board.latest("d").firm and row(c)["amount"] is None
+    say = hear(c, "For all three")
+    assert c.facts.price == 2667 and say.move == "confirm" and "₹8,000 for all 3" in say.text
+    c = call(replace(THREE, bargain=False), FIRST, dict(price=8000, english="x"), *[dict(english="yes")] * 9)
+    hear(c, "8000 each, all included"), hear(c, "Yes, 8000 total for all three")
+    say = hear(c, "Each")
+    assert say.move == "confirm" and "₹24,000 for all 3" in say.text and c.facts.price == 8000
+    hear(c, "Yes, fixed")
+    assert row(c)["firm"]
+
+
+def test_a_deposit_each_beside_a_rent_for_all():
+    c = call(replace(THREE, questions=[PG.brief.questions[0]]), dict(available="yes", price=8000, item_1="included", answer_1="5000", english="x"))
+    hear(c, "24000 for all three plus a 5000 deposit each, food included")
+    assert c.facts.price == 8000 and c.facts.answers == {PG.brief.questions[0].label: "5000"} and c.for_all(c.amount) == 24000
+
+
+def test_what_they_said_for_all_stays_what_they_said():
+    c = call(replace(THREE, bargain=False), FIRST | dict(price=8001), *[dict(english="yes")] * 9)
+    say = hear(c, "24001 for all three, all included")
+    assert say.move == "confirm" and "about ₹8,001 a month each, ₹24,001 for all 3" in say.text
+    hear(c, "Yes, fixed")
+    r = row(c)
+    assert r["firm"] and r["for_all_text"] == "₹24,001 a month for all 3" and r["amount_text"] == "₹8,001 a month each (rounded)"
+
+
+def test_the_translation_can_show_that_it_is_for_all():
+    c = call(THREE, FIRST | dict(price=24000, english="24000 for everyone"), dict(english="For all three"), lang="hi-IN")
+    assert hear(c, "24000, पूरे ग्रुप का").move == "for_one"
+    hear(c, "पूरे ग्रुप का")
+    assert c.facts.price == 8000 and c.for_all(c.amount) == 24000
 
 
 def test_the_users_own_price_is_turned_into_one_for_each():

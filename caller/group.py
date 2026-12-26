@@ -21,6 +21,11 @@ _COUNTS = [re.compile(p, re.I) for p in (
 _JOBS = re.compile(rf"({_N})\s+(?:(?:split|window|old|double|single)\s+)?{THINGS}(?!\w)", re.I)
 
 
+# "Near my 2 friends", "a room with 2 beds": where or what it is, not how many are asked for
+ONLY_DESCRIBES = re.compile(rf"\b(?:near|close to|next to|beside|around|behind|opposite|with|having|has|where|like|by|from|below|above)\s+(?:(?:my|our|the|his|her|their|some|other|of|to)\s+)*(?:{_N})\s+(?:\w+\s+)?(?:{PEOPLE}|{THINGS})(?!\w)|"
+                            rf"(?:मेरे|mere)\s+(?:{_N})\s+(?:दोस्त\S*|dost\S*|{PEOPLE})\s+(?:के|ke)\s+(?:पास|paas|pas|साथ|saath)", re.I)
+
+
 def _value(word: str) -> int:
     word = word.lower()
     return int(word) if word.isdigit() else next(words.index(word) for words in (_EN, _ROMAN, _HI, _TE) if word in words)
@@ -30,7 +35,10 @@ def counted(request: str) -> int | None:
     """How many people or jobs a request is for, only if it says so with a number. None if it names two different ones."""
     if re.search(r"\b(?:and|with|plus|aur|\+)\s+(?:my |mere )?(?:\d+|" + "|".join(_EN[1:]) + r") (?:friends?|others?|more)\b", request, re.I):
         return None                             # "me and 2 friends"
+    request = ONLY_DESCRIBES.sub(" ", request)
     found = {_value(m[1]) for m in _JOBS.finditer(request)}
+    if re.search(r"\bfor me\b(?! and)|\bjust me\b|\bmere liye\b|मेरे लिए|నా కోసం|నాకు", request, re.I) and not re.search(r"\bus\b|\bwe\b|\bhum\b|हम", request, re.I) and not found:
+        return None
     if not ONE_FOR_ALL.search(request):
         found |= {_value(m[1]) for p in _COUNTS for m in p.finditer(request)}
     return found.pop() if len(found) == 1 and 2 <= min(found) <= MOST else None
@@ -96,43 +104,92 @@ def mark(words: str, n: int) -> str:
     return re.sub(rf"(?<![\d.,])\b{n}\b(?=\s+(?:का|के|को|लोग|जन|ka|ke|ko|मंदि))", lambda m: _HI[n] if n < len(_HI) else m[0], words) if not re.search(rf"(?<!\w){n}\s+(?:का|के) (?:हिसाब|रेट)", words) else words
 
 
-def for_one(words: str, n: int, known: int | None = None, asked_for_one: bool = False) -> tuple[str, bool]:
-    """Their words with every amount for all `n` turned into the one for each, and whether an amount is left that could be either.
+def _strongly(n: int) -> re.Pattern:
+    """Nobody says these about a price for one. "Total" may be the room and the food, and "for 3" only repeats the number."""
+    word = _EN[n] if n < len(_EN) else str(n)
+    both = (r"\b(?:for|of) both\b|\bboth (?:of (?:them|us|you)|acs?|people|persons?|units?|machines?)\b|(?<!\w)(?:दोनों|dono)\s*(?:का|के|को|लोग|जन|ac|एसी|ka|ke|ko)(?!\w)|ఇద్దరిక[ిీ]|రెండిటిక[ిీ]|రెండింటిక[ిీ]" if n == 2 else _BOTH.get(n))
+    return re.compile(rf"\ball\s+(?:the\s+|of\s+)?(?:{n}|{word})\b|\bfor all\b(?! (?:months?|days?|meals?))|\ball of (?:them|you)\b" + (f"|{both}" if both else ""), re.I)
+
+
+EACH_AFTER = re.compile(r"^\s*(?:/-|rupees|rs\.?|₹|रुपये|रुपए|రూపాయలు|only|a month|per month|monthly|महीना|నెలకి|\s)*\s*(?:" + ONE.pattern + ")", re.I)
+JOINS = re.compile(r"\s(?=(?:plus|and|और|aur|with|\+|प्लस|ప్లస్|మరియు)\s)", re.I)
+WITH_WHAT = re.compile(r"\b(?:with|includ\w*|food|charges?|extra|everything|plus)\b|के साथ|समेत|शामिल|खान|सब कुछ|ఇందులో|భోజన|సహా|అన్నీ", re.I)
+FILLER = re.compile(r"\b(?:yes|no|that's|that is|it's|it is|is|the|price|rate|rent|rupees|only|just|for|of|a|month|per|okay|ok)\b|हाँ|हां|जी|है|हैं|होगा|लगेगा|किराया|महीने|అవును|అండి|అవుతుంది|నెలకి|[\W_]+", re.I)
+
+
+def _bare(text: str, n: int) -> bool:
+    """Nothing but "for all three" or "each"."""
+    for p in (_for_all(n), _strongly(n), TOGETHER, ONE):
+        text = p.sub(" ", text)
+    return not FILLER.sub("", NOT_AFTER.sub("", text)).strip()
+
+
+def for_one(words: str, n: int, known: int | None = None, asked_for_one: bool = False) -> tuple[str, set[int], dict[int, int]]:
+    """Their words with every amount that is plainly for all `n` turned into the one for each, the amounts that could be either, and what each divided one was.
     `known`: their last price for one. `asked_for_one`: our question was about the price for one, so a plain amount answers that."""
-    out, unclear, changed = [], False, False
-    parts = re.split(f"({CUT.pattern})", words, flags=re.I)
-    all_of_them = _for_all(n)
-    for part in parts:
-        amounts = _amounts(part or "")
-        if not amounts or ONE.search(part):
-            out.append(part or "")
+    split = [(i, x) for i, part in enumerate(re.split(f"({CUT.pattern})", words, flags=re.I)) if part for x in (re.split(f"({JOINS.pattern})", part) if len(_amounts(part)) > 1 else [part]) if x]
+    parts = [x for _, x in split]
+    amounts, said = [_amounts(p) for p in parts], [marks(p, n) for p in parts]
+    for_n = re.compile(rf"\b(?:for|of)\s+(?:{n}|{_EN[n] if n < len(_EN) else n})\b", re.I)
+    strong = [bool(whole and (_strongly(n).search(p) or for_n.search(p) and TOGETHER.search(p))) for p, (_, whole) in zip(parts, said)]
+    vague = {i for i, (clause, _) in enumerate(split) if not any(said[i]) and any(said[j][1] for j, (c, _) in enumerate(split) if c == clause)}         # "24000 plus 1500 maintenance for all three"
+    for i, p in enumerate(parts):               # "24000, for all three"
+        if amounts[i] or not any(said[i]):
             continue
-        marked, together, top = all_of_them.search(part), TOGETHER.search(part), max(amounts)
-        if known and any(abs(a - known * n) < n for a in amounts):
-            sums = {a for a in amounts if abs(a - known * n) < n}           # they only multiplied it
-        elif marked or together:
-            both_things = marked and n == 2 and together                    # "both together" may be the room and the food
-            if known:
-                fits = [a for a in amounts if each(a, n) >= 0.6 * known]
-                sums = amounts if marked and fits or together and top > 1.3 * known and fits else set()
-                unclear |= bool(marked and not sums)                        # "all three for 7500": each, or together?
+        beside = [j for j in (i - 1, i - 2, i + 1, i + 2) if 0 <= j < len(parts) and all(not parts[k].strip(" ,.") for k in range(min(i, j) + 1, max(i, j)))]
+        at = next((j for j in beside if amounts[j] and not any(said[j])), None)
+        if at is not None and _bare(p, n) and "?" not in p:
+            said[at], strong[at] = said[i], strong[i]
+        elif said[i][1]:
+            vague |= {j for j in range(len(parts)) if amounts[j] and not any(said[j])}
+    out, unclear, wholes = [], set(), {}
+    for i, part in enumerate(parts):
+        found, (one, whole) = amounts[i], said[i]
+        if not found or one and not whole:
+            out.append(part)
+            continue
+        top, sums = max(found), set()
+        fits = known and top > 1.15 * known and each(top, n) >= 0.5 * known
+        if len(found) == 2 and one and abs(top - min(found) * n) < n:
+            sums = {top}                        # "8000 for one, 24000 for all"
+        elif one and whole:
+            if not all(EACH_AFTER.search(_plain(part)[m.end():]) for m in re.finditer(r"\d+", _plain(part)) if int(m[0]) in found):
+                unclear |= found                # "24000 for all three with food for each"
+        elif known and any(abs(a - known * n) < n for a in found):
+            sums = {a for a in found if abs(a - known * n) < n}           # they only multiplied it
+        elif whole and len(found) > 1:
+            unclear |= found
+        elif strong[i]:
+            if not known or fits or top < 0.5 * known:          # so small that it is a charge, not their price
+                sums = found
             else:
-                sums = amounts if marked and not both_things else set()
-                unclear |= not sums
-        else:
-            sums = set()
-            unclear |= bool(known and 1.5 * known < top <= known * n) or not known and not asked_for_one and top >= 100
+                unclear |= found                # "all three for 7500": each, or together?
+        elif whole:
+            if fits:
+                sums = found
+            elif not (known and TOGETHER.search(part) and WITH_WHAT.search(part)):         # "8500 in total, with food"
+                unclear |= found
+        elif i in vague or fits or not known and not asked_for_one and top >= 100:
+            unclear |= found
         if sums:
-            changed, part = True, "each " + _divided(all_of_them.sub(" ", part), n, sums)
+            wholes |= {each(a, n): a for a in sums}
+            part = "each " + _divided(_for_all(n).sub(" ", part), n, sums)
         out.append(part)
-    return "".join(out) if changed else words, unclear
+    return "".join(out) if wholes else words, unclear, wholes
 
 
-def answered(words: str, n: int) -> str | None:
-    """After "is that for one, or for all?": "one", "all", or None."""
-    if ONE.search(words):
-        return "one"
-    return "all" if _for_all(n).search(words) or TOGETHER.search(words) or re.search(r"\ball\b|(?<!\w)सब(?!\w)", words, re.I) else "one" if re.search(r"(?<!\w)(?:one|single|एक|ek|ఒక్కటి|ఒకటి)(?!\w)", words, re.I) else None
+def answered(words: str, n: int, price: int | None = None) -> str | None:
+    """After "is that for one, or for all?": "one", "all", or None if it is not plain."""
+    words = " ".join(p for p in re.split(r"(?<=[.?!।])\s+", words) if not p.endswith("?"))
+    one, whole = marks(words, n)
+    if one and whole and price:                 # "8000 for one, 24000 for all"
+        return "all" if each(price, n) in numbers(words) else "one" if price * n in numbers(words) else None
+    if one or whole:
+        return None if one and whole else "one" if one else "all"
+    if re.search(r"\bnot\b|n't\b|नहीं|नही|కాదు", words, re.I):
+        return None
+    one, whole = (re.search(p, words, re.I) for p in (r"(?<!\w)(?:one|single|एक|ek|ఒక్కటి|ఒకటి)(?!\w)", r"\ball\b|(?<!\w)सब(?!\w)"))
+    return None if bool(one) == bool(whole) else "one" if one else "all"
 
 
 # ---- what we say ----
@@ -186,8 +243,16 @@ def without_count(want: str, n: int) -> str:
     return re.sub(rf"(?<![\d.,-])\b(?:{n}{word})\s+(?=[^\W\d_])(?!(?:kg|g|bhk|litres?|ltr|tons?|seater|days?|hours?|months?|years?)\b)", "", without_people(want, n), count=1, flags=re.I)
 
 
-def text_for_all(lang: str, brief, amount: int) -> str:
-    return ALL[lang][not people(brief)].format(n=brief.count, price=f"₹{rupees(amount * brief.count)}") if brief.count and lang in ALL else ""
+ABOUT = {"hi-IN": "क़रीब {}", "te-IN": "సుమారు {}"}
+
+
+def text_for_all(lang: str, brief, whole: int) -> str:
+    return ALL[lang][not people(brief)].format(n=brief.count, price=f"₹{rupees(whole)}") if brief.count and lang in ALL else ""
+
+
+def about(lang: str, text: str) -> str:
+    """The price for one, when what they said for all does not divide evenly."""
+    return ABOUT.get(lang, "about {}").format(text)
 
 
 FOR_ONE_BUDGET = re.compile(ONE.pattern + r"|\bper (?!month|week|day|visit|job)", re.I)
