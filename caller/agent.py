@@ -173,7 +173,7 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 - refuses_ai: true if they will not talk to an AI or a machine: they ask for a human instead, or say the customer should call them directly.
 - wants_booking_or_advance: true if they ask for an advance, a payment or a booking now.
 - asked_us_something: true if they ask the assistant any other question, for example who it is for, or for an address. False if they only invite more questions, such as "what else?", "tell me", "anything else?" or "do you want to ask anything more?", or make a joke.
-- our_answer: if asked_us_something, the answer in {language} in one polite sentence of at most 8 words, using ONLY the facts in "the user". Give only the one fact they asked for, such as the day when they ask when, or what the user does when they ask that. Add nothing else about the job. Leave the person out, the way people do on the phone: "from 5 January", "only one person", "a student". No name, no "they", and never "I" or "we". Do not read out field names. Write numbers and dates in digits. null if that does not contain the answer. Never mention prices, other places, booking or promises.
+- our_answer: if asked_us_something, the answer in {language} in one polite sentence of at most 8 words, using ONLY the facts in "the user". Give only the one fact they asked for, such as the day when they ask when, only what is wrong with the thing when they ask what the problem is ("it runs but does not cool"), or what the user does when they ask that. Add nothing else about the job. Leave the person out, the way people do on the phone: "from 5 January", "only one person", "a student". No name, no "they", and never "I" or "we". Do not read out field names. Write numbers and dates in digits. null if that does not contain the answer. Never mention prices, other places, booking or promises.
 - our_answer_in_english: exactly what our_answer says, in English.
 - english: a full, exact English translation of their latest words, with amounts in digits. Always fill this in, unless they spoke only English."""
 
@@ -214,7 +214,7 @@ NO_OTHER = re.compile(r"\bnothing (?:else|extra|more)|\bno (?:other|extra|more|a
 NOT_IN_IT = re.compile(r"\b(?:without|extra|separate|separately|not includ\w*|no longer|excluding|only)\b|\bno (?:food|meals?)\b|बिना|(?:शामिल|included) नहीं|छोड़|अलग|सिर्फ़|सिर्फ|ऊपर से|లేకుండా|కాకుండా|విడి|మాత్రమే", re.I)
 SELF = re.compile(r"\b(?:we|us|our|I|I'm|me|my)\b|(?<!\w)(?:हम|हमें|हमारे?|मैं|मुझे|मेर[ाेी])(?!\w)|(?<!\w)(?:మేము|మేం|మనం|నేను|నాకు|మాకు|నా)(?!\w)", re.I)
 # They have said this is as far as they go: cheering or thanking them for "a start" would sound deaf.
-LAST_WORD = re.compile(r"\b(?:last|lowest|final|impossible|not (?:one|a|even)\b.{0,20}\b(?:less|lower|rupee|word)|can't go|no less|rob(?:bing)?|loot)\b|आख़िरी|आखिरी|नामुमकिन|फ़ाइनल|फाइनल|लास्ट|(?:कम|नीचे) (?:नहीं|में नहीं|ना)|और (?:मत|कम मत)|लूट|"
+LAST_WORD = re.compile(r"\b(?:last|lowest|final|fixed|impossible|(?:can't|cannot|can not|won't|will not|not possible to|unable to|never)\b.{0,30}\b(?:less|lower|below|reduce|further|down)|not (?:one|a|even)\b.{0,20}\b(?:less|lower|rupee|word)|can't go|no less|rob(?:bing)?|loot)\b|आख़िरी|आखिरी|नामुमकिन|फ़ाइनल|फाइनल|लास्ट|(?:कम|नीचे) (?:नहीं|में नहीं|ना)|और (?:मत|कम मत)|लूट|"
                        r"చివరి|ఫైనల్|లాస్ట్|తగ్గ(?:దు|ించలే|ించను|లే)|ఇంక అడగ|దోచ", re.I)
 # They want an address or a number, which we never have.
 CONTACT = re.compile(r"\b(?:send|give|share|tell|what(?:'s| is)|need|whatsapp)\b.{0,25}\b(?:address|location|(?:phone|mobile|contact) number|number)\b|(?:address|location|number|पता|एड्रेस|लोकेशन|नंबर)\S* .{0,15}(?:भेज|दे दो|दीजिए|दे दीजिए|बता|क्या है|चाहिए)|"
@@ -226,6 +226,7 @@ CAN_DO = re.compile(r"\b(?:we|i) (?:can|will) (?:do|come|send|manage)\b|\b(?:is|
 NO_EXTRA = re.compile(r"\b(?:there(?:'s| is| are) )?(?:no|nothing|without any)\s+(?:(?:(?:other|more|hidden|separate|additional|extra|else)\b\s*)+(?:charges?|costs?|fees?|money|payments?)?|(?:charges?|costs?|fees?))(?!\w)|"
                       r"(?:(?:अलग से|ऊपर से|और|कोई|एक्स्ट्रा|extra|अलग) )+(?:(?:चार्ज|charges?|पैसा|पैसे|कुछ|भी) )*नहीं(?: (?:है|लगेगा|लगता|देना))?|"
                       r"(?:వేరే|విడిగా|అదనంగా|extra|ఎక్స్‌ట్రా|ఇంకేమీ) ?(?:(?:ఛార్జీ\S*|చార్జీ\S*|charges?|ఏమీ|ఏం|ఏవీ) )*(?:లేదు|లేవు|ఉండదు|ఉండవు|అక్కర్లేదు)", re.I)
+WITH_IT = re.compile(r"\b(?:with|includ\w*|along with|in it|in this|in that)\b|के साथ|इसी में|मिला ?(?:के|कर)|समेत|शामिल|కలిపి|తో (?:సహా|కలిపి|పాటు)|ఇందులో", re.I)
 CLAUSES = re.compile(r"[.,;!?।\n]+|\s(?=(?:but|only|except|just)\b)|\s(?=(?:लेकिन|मगर|पर|सिर्फ़|सिर्फ|बस|కానీ|కాని)(?:\s|$))", re.I)
 EXCEPT = re.compile(r"\b(?:except|excluding|apart from|other than|besides)\b|के अलावा|के सिवा|తప్ప", re.I)
 HEDGES = re.compile(r"\b(?:maybe|perhaps|depends|probably|mostly|almost|let me check|will see)\b|शायद|देखना पड़ेगा|బహుశా", re.I)
@@ -287,6 +288,7 @@ class Call:
         self.style = sum(map(ord, place.id)) % 4
         self.usual = usual_for(brief)
         self.offer: int | None = None           # the last amount we named ourselves
+        self.offer_total: int | None = None     # what they asked when we named it. Only a lower price than that lets us go up
         self.stopped_haggling = False
         self.left = False                       # we said no and they did not come down
         self.first_ask: int | None = None
@@ -457,6 +459,7 @@ class Call:
         """Ring back a place we have already spoken to, to ask for a better price. What they told us still stands."""
         self.facts, self.offered_at, self.news = facts, None, False
         self.offer = target = self._allowed_offer(target) or target
+        self.offer_total = facts.price and self.so_far
         self.facts.usual = {u.label: facts.usual.get(u.label) for u in self.usual}
         self.facts.raised_from = None
         if self.total:
@@ -600,8 +603,12 @@ class Call:
             self.stopped_haggling = True         # they gave us something: that is the end of it
             if before["move"] == "include":
                 self.facts.usual[sweetener(self.brief).label] = "included"
-        if before["move"] in HAGGLE and (LAST_WORD.search(words) or BUSY.search(words)):
-            self.last_words += 1
+        if before["move"] in HAGGLE and before["move"] != "confirm":
+            again = was and self.so_far == was and bool({self.amount, self.so_far, self.facts.price} & (numbers(words) - {self.last_amount}))      # the same price once more
+            if again or any(LAST_WORD.search(t) or BUSY.search(t) for t in (words, heard["english"] or "")):
+                self.last_words += 1
+            if self.last_amount and self.price_is_clear and (self.last_amount in (self.amount, self.so_far) and price_changed or heard["agreed_to_our_amount"] and self.last_amount in (self.facts.price, self.amount, self.so_far)):
+                self.stopped_haggling = True     # they said yes to the amount we named
         self.annoyed = before["move"] == "counter" and (ANNOYED.search(words) is not None or TOO_LOW.search(words) is not None and self.so_far == was)
         self.asked_our_offer = wants_offer
         prefix = self._reply(heard)
@@ -697,6 +704,8 @@ class Call:
         suspected = heard["asks_who_is_calling"] or heard["asks_about_recording"] or heard["asked_us_something"] and IDENTITY.search(heard["our_answer"] or "")
         if not suspected or self._asked_what_we_are(flags, words):
             return {}
+        if self._just_told() and (heard["price"] or heard["total"]) and numbers(words):
+            return flags                        # "AI? Strange. Look, 9900": they heard it, and went on
         try:
             got = await self.client.decide({"the caller said": self._open_line()["text"], "they said": words}, {
                 "who": {"type": "choice", "instructions": "In what they said, do they ask who or what is calling them, or whether the call is recorded?",
@@ -872,7 +881,7 @@ class Call:
         self._note_usual(heard, words)
         if ("charges" in moves or move == "covers") and self.price_is_clear:
             # smaller amounts here are extras, not a new price. "All included, 9400" after 9000 is one
-            whole = EVERYTHING.search(words) is not None and not ON_TOP.search(words)
+            whole = EVERYTHING.search(words) is not None and not ON_TOP.search(NO_EXTRA.sub(" ", words))
             price, total = (n if n and n in numbers(words) and not DEPOSIT.search(words) and (n > self.amount or whole and n >= self.amount * 0.6) else None for n in (price, total))
             items = {x.id: items[x.id] if talks_of(x, words) else (None, None) for x in self.brief.must_include}
         if self.brief.kind == "service" and AFTER_LOOKING.search(words):
@@ -1066,6 +1075,8 @@ class Call:
         about_it = bool({"covers", f"item:{item.id}", f"cost:{item.id}"} & set(self._open_line()["moves"])) or talks_of(item, words) or (state == "included" and EVERYTHING.search(words))
         if state in ("extra", "none") and c.state == "included" and cost is None and not NOT_IN_IT.search(words) and not self._denied(item, words):
             state = None
+        if state == "extra" and cost is None and talks_of(item, words) and WITH_IT.search(words) and not NOT_IN_IT.search(NO_EXTRA.sub(" ", words)) and not ON_TOP.search(NO_EXTRA.sub(" ", words)) and not percents(words):
+            state = "included"                  # "2100 in all, with the visit charge"
         if state and about_it and state != c.state:
             c = self.facts.covers[item.id] = Cover(state)
         rates = percents(words)
@@ -1155,12 +1166,12 @@ class Call:
         for_whom = FOR_WHOM.search(words)
         if self._asked_what_we_are(heard, words):
             return "", ""                       # already in self.truth
-        if heard["wants_booking_or_advance"] and not self.asked_for_booking:
-            self.asked_for_booking = True
-            return self._fixed("no_booking")
         if CONTACT.search(words):
             self.asked["no_address"] = self.asked.get("no_address", 0) + 1
             return self._fixed("no_address") if self.asked["no_address"] == 1 else ("", "")
+        if heard["wants_booking_or_advance"] and not self.asked_for_booking:
+            self.asked_for_booking = True
+            return self._fixed("no_booking")
         if for_whom and not (heard["asked_us_something"] and self.may_say(heard["our_answer"] or "I")):
             return self._fixed("for_who")
         if not heard["asked_us_something"]:
@@ -1172,7 +1183,9 @@ class Call:
             if not new and not _is_question(words):
                 return "", ""                   # they have heard this, and did not ask for it
             self.told_about |= new
-            return answer, english
+            stop = "।" if self.place.lang in ("hi-IN", "bn-IN", "pa-IN", "od-IN") else "."
+            answer = answer[:1].upper() + answer[1:]
+            return tuple(t if t[-1:] in ".?!।" else t + s for t, s in ((answer, stop), (english[:1].upper() + english[1:], ".")))
         self.dropped.append(f"our_answer={answer}")
         self.unanswered.append(next((h.get("en") or h["text"] for h in reversed(self.history) if h["who"] == "them"), ""))
         return self._fixed("dont_know")
@@ -1372,6 +1385,8 @@ class Call:
             return None
         self.bargained.append(move)
         if move in OFFERS:
+            if amount != self.offer:
+                self.offer_total = self.so_far
             self.offer = amount
         if self.reaction and move.partition(":")[0] in ("climb", "include", "ease", "waive", "went_up"):
             prefix = "", ""                     # these begin with an "alright" of their own
@@ -1412,24 +1427,28 @@ class Call:
         done, style, all_in, beside = self.bargained, STYLES[self.style], self.so_far, self.extra
         b = replace(self.brief, budget=max(1, self.brief.budget - beside)) if self.brief.budget else self.brief
         too_much = lambda amount: self.too_much(amount + beside)
+        dropped = self.offer_total is not None and all_in < self.offer_total
+        self.offer_total = self.offer_total or all_in       # we named ours before they named a price
         if "walk" in (m.partition("_")[0] for m in done):       # we were leaving. A lower price keeps us, and we say what would do if they ask
             if self.asked_our_offer and self.offer and b.budget and self.offer < b.budget < self.amount:
-                return "climb", b.budget, None
+                return ("climb", b.budget, None) if dropped else ("counter", self.offer, None)
             self.left = self.refused > 0
             return None, None, None
         if self.offer and self.amount <= self.offer:
             return None, None, None
+        if self.last_words > 1:                 # said twice that this is final: nobody asks a third time
+            return ("walk_over" if self.too_much(all_in) else None), None, None
         rounds = sum(m in ("counter", "climb", "push", "reason", "rival", "budget") for m in done)
         if not done:
             offer = first_offer(b, self.amount, too_much)
             return ("counter", offer, None) if offer else ("push", None, None)
         if self.asked_our_offer and self.offer and done.count("counter") < 3:
             return "counter", self.offer, None
-        if rounds < style.rounds and self.refused < 2 and self.last_words < 2:
+        if rounds < style.rounds and self.refused < 2:
             rival = self.board.rival_below(self.place.id, all_in, self.covers)
             if rival and rival.amount not in self.told and all_in - rival.amount >= 0.03 * all_in and done.count("rival") < 2:
                 return "rival", rival.amount, rival
-            if (not self.refused or self.annoyed) and self.offer and (offer := next_offer(b, self.offer, self.amount, self.first_ask, too_much, 0.65 if self.annoyed else 0.4)):
+            if dropped and not self.refused and self.offer and (offer := next_offer(b, self.offer, self.amount, self.first_ask, too_much, 0.65 if self.annoyed else 0.4)):
                 if offer < min([self.facts.price, *(n - beside for n in self.told)]):      # nobody offers more than what they, or another place, just asked
                     return "climb", offer, None
                 if self.told and "push" not in done:
@@ -1439,7 +1458,7 @@ class Call:
                     return "reason", None, None
                 if "push" not in done:
                     return "push", None, None
-        if (self.refused or self.last_words > 1) and not {"include", "waive", "ease"} & {m.partition(":")[0] for m in done}:
+        if self.refused and not {"include", "waive", "ease"} & {m.partition(":")[0] for m in done}:
             eased = next((q for q in b.questions if self.place.lang in q.less and numbers(self.facts.answers.get(q.label, ""))), None)
             if any(c.clear and not THE_DEPOSIT.fullmatch(c.name) for c in self.facts.charges or ()):       # a deposit comes back, nobody drops it
                 return "waive", None, None

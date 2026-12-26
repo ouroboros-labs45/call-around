@@ -256,7 +256,7 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
         return f"{label} {m[1]} {m[2].lower() if lang == 'en-IN' and m[1] == '1' else UNITS[lang][unit]}"
     if m := re.search(r"\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", answer, re.I):
         return f"{label} {m[1]}{':' + m[2] if m[2] and m[2] != '00' else ''} {m[3].lower()}m"
-    if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})$", answer.strip(" ."), re.I):
+    if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})(?:,? [^\d]*)?$", answer.strip(" ."), re.I):
         return f"{label} ₹{rupees(int((m[1] or m[2] or m[3]).replace(',', '')))}"
     return None
 
