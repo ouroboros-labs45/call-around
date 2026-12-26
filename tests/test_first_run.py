@@ -260,3 +260,14 @@ def test_our_own_amount_or_another_quality_beside_a_new_price():
     assert c.amount == 9000 and say.move != "all_in"
     say = hear(c, "मेरी quality अलग है। चलो, 8800 दे देना।")
     assert c.amount == 8800 and say.move != "all_in"
+
+
+@pytest.mark.parametrize("words, lang, yes", [("సరే అండి, కానీ మీ AC ఏ కంపెనీది?", "te-IN", True), ("ठीक है, कब आओगे?", "hi-IN", True), ("Okay, when will they come?", "en-IN", True), ("Okay, come and talk first, then we will see", "en-IN", False),
+                                              ("ठीक है, देखते हैं", "hi-IN", False), ("Okay, but that is too low", "en-IN", False), ("ठीक है, रहने दो", "hi-IN", False)])
+def test_okay_with_a_question_is_a_yes_to_our_offer(words, lang, yes):
+    c = pg(dict(available="yes", price=9000, item_1="included", english="x"), dict(english="x"), lang=lang)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    c.brief = replace(c.brief, budget=7500)
+    assert hear(c, "9000, food included").move == "counter"
+    say = hear(c, words)
+    assert (say.move == "confirm" and c.amount == 5500) if yes else (c.amount == 9000 and say.move != "confirm")

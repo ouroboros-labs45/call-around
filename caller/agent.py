@@ -230,6 +230,8 @@ WITH_IT = re.compile(r"\b(?:with|includ\w*|along with|in it|in this|in that)\b|�
 ALL_TOLD = re.compile(r"\b(?:in )?total\b|कुल|टोटल|పూర్తిగా|టోటల్", re.I)
 PENALTY = re.compile(r"\blate (?:fees?|fines?|entry|coming|charges?|night)\b|penalt|\bfines?\b|damage|cancel", re.I)
 OTHERWISE = re.compile(r"(?:quality|क्वालिटी|बात|मामला|चीज़|విషయం|క్వాలిటీ) ?(?:तो |ही |एकदम )?(?:अलग|వేరే)|\bis (?:something )?(?:different|separate) (?:thing|quality|matter)", re.I)      # "my quality is another thing" is no charge
+OKAY_THEN = re.compile(r"\W*(?:(?:okay|ok|alright|fine|done|yes,? (?:okay|ok|done|fine))(?!\w)|(?:ठीक है|चलो ठीक|चलिए ठीक|हाँ ठीक|हो जाएगा|డన్|సరే|ఓకే|అలాగే)(?!\w))", re.I)
+NOT_YET = re.compile(r"\b(?:talk|see|check|think|look|leave|if|less|lower|more|reduce|final|last|rate|price)\b|देख|सोच|बात|कम|रहने|फिर|మాట్లాడ|చూ|ఆలోచ|తగ్గ|వద్దు|వదిలే|అయితే", re.I)
 CLAUSES = re.compile(r"[.,;!?।\n]+|\s(?=(?:but|only|except|just)\b)|\s(?=(?:लेकिन|मगर|पर|सिर्फ़|सिर्फ|बस|కానీ|కాని)(?:\s|$))", re.I)
 EXCEPT = re.compile(r"\b(?:except|excluding|apart from|other than|besides)\b|के अलावा|के सिवा|తప్ప", re.I)
 HEDGES = re.compile(r"\b(?:maybe|perhaps|depends|probably|mostly|almost|let me check|will see)\b|शायद|देखना पड़ेगा|బహుశా", re.I)
@@ -556,6 +558,9 @@ class Call:
             words = self.history[-1]["check"] = f"{words} . {gloss}"
             new_numbers |= numbers(words) - self.heard_numbers - numbers(before["text"])
             self.heard_numbers |= numbers(words)
+        if before["move"] in OFFERS and self.last_amount and not heard["price"] and not heard["total"] and OKAY_THEN.match(words) and not numbers(words) \
+                and not (DENIES.search(NO_PROBLEM.sub("", words)) or TOO_LOW.search(words) or NOT_YET.search(words) or NOT_YET.search(heard["english"] or "") or CONTACT.search(words) and heard["wants_no_calls"]):
+            heard["agreed_to_our_amount"] = True         # "okay, but which company is it?" is a yes. It is read back before it counts
         wants_offer = self._asks_budget(words, heard)
         if heard["asked_us_something"] and (wants_offer or MORE.search(words)):
             heard |= dict(asked_us_something=False, our_answer=None, our_answer_in_english=None)
