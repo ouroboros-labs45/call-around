@@ -20,13 +20,33 @@ One small Ubuntu 24.04 server is enough: 1 processor, 1 GB of memory. Everything
 |---|---|
 | update to the latest version | `sudo bash /opt/call-around/deploy/setup.sh` |
 | switch calls off, or on again | `cd /opt/call-around && sudo -u callaround STATE_DIR=/var/lib/call-around .venv/bin/python -m caller.visitors off` |
+| see whether calls are on, and what today cost | the same with `status` |
 | see what it is doing | `journalctl -u call-around -f` |
 | change the daily limit | edit `DAILY_RUPEES` in `/etc/call-around/env`, then `sudo systemctl restart call-around` |
 | remove all stored searches | `sudo systemctl stop call-around; sudo rm -rf /var/lib/call-around/*; sudo systemctl start call-around` |
 
 ## Limits
 
-Each visitor has a private session, 3 searches and 1 voice link a day. Everything is deleted after 24 hours, or at once when they ask. All visitors together can spend `DAILY_RUPEES` a day (30 unless you change it); after that the app shows the recorded example until midnight, Indian time.
+Each visitor has a private session, 3 searches and 1 voice link a day. Everything is deleted after 24 hours, or at once when they ask. All visitors together can spend `DAILY_RUPEES` a day (30 unless you change it); after that the app shows the recorded example until midnight, Indian time. One network can use at most half of it.
+
+## Settings
+
+| Name | What it does |
+|---|---|
+| `PUBLIC_HOST` | the host name visitors use. Turns on everything above, and closes the separate port for call links: everything is on `PORT` |
+| `SARVAM_API_KEY`, `LIVE=1` | both are needed, or no call starts |
+| `STATE_DIR` | the only folder the app writes to. The switch needs the same value |
+| `HOST`, `PORT` | where it listens: 127.0.0.1 and 8000 |
+| `DAILY_RUPEES` | what all visitors together can spend a day: 30 |
+| `IP_HEADER` | the header in which your proxy puts the visitor's address. Set it only if nothing reaches the app except through that proxy, and the proxy writes the header itself: `x-forwarded-for` for the Caddyfile here, `cf-connecting-ip` for a Cloudflare tunnel. Without it all visitors count as one network, and share its half of the day |
+
+`/healthz` answers `{"ok":true}` while the app is running, whatever the host name. It does not show whether calls are on.
+
+Switching calls off ends the ones that are going on within about two seconds.
+
+## Behind a tunnel
+
+Point the tunnel at `http://127.0.0.1:8000`, and nothing else. It must pass on the public host name as `Host`, and WebSockets. The human check is work for the browser and is checked by the app itself, without another service or key.
 
 ## In a container
 
