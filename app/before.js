@@ -75,11 +75,11 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
   // one detail across every place that gave a price: fits a phone, no wide table
   const compare = (label = "Price") => { const kind = b.practice ? "practice" : "person", places = b.places.filter(p => rows[p.id].amount && rows[p.id].kind === kind);
     const labels = ["Price", ...new Set(places.flatMap(p => p.tea.map(t => cap(t.label))).values())].filter(l => l !== "Visit time");
-    const value = (p, l) => { if (l === "Price") { const r = rows[p.id]; return rupees(price(r)) + (r.count > 1 ? " each" : "") + (r.firm ? "" : ", not promised") + (beside(r) ? `. Not in it: ${beside(r)}` : ""); }
+    const value = (p, l) => { if (l === "Price") { const r = rows[p.id]; return rupees(price(r)) + (r.count > 1 ? " each" : "") + (r.firm ? "" : ", not promised"); }
       const t = p.tea.find(x => cap(x.label) === l); return t ? cap(t.text) : p.leaves.some(x => cap(x.label) === l) ? "Said two things" : "Didn’t say"; };
     return [back(), h("section", { class: "byg" }, h("h2", { class: "big2" }, "Side by side"),
       h("div", { class: "chips", role: "group", "aria-label": "Detail" }, labels.map(l => h("button", { type: "button", "aria-pressed": String(l === label), onclick: () => open(compare, l) }, l))),
-      h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v)); })))]; };
+      h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v), label === "Price" && beside(rows[p.id]) && h("small", {}, `Not in it: ${beside(rows[p.id])}`)); })))]; };
 
   // a month really costs: what they said it covers, what is on top, and your own travel if you type it. Nothing guessed, empty is not counted
   const costs = () => { const travel = store(s.id + ":travel"), picks = b.see.map(id => rows[id]), sum = picks.map(() => h("b", { class: "num huge2" })), notes = picks.map(() => h("p", { class: "small" }));
