@@ -63,8 +63,9 @@ def sweetener(brief) -> Thing | None:
 
 
 def rounded(amount: float) -> int:
+    """Always down: an offer never passes the target or the limit by rounding."""
     step = 100 if amount >= 2000 else 50 if amount >= 500 else 10 if amount >= 100 else 1
-    return max(1, round(amount / step) * step)
+    return max(1, int(amount // step) * step)
 
 
 def _allowed(amount: int, too_much) -> int:

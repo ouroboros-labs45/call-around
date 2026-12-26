@@ -56,7 +56,7 @@ def row(call: Call) -> dict:
     suits = b.ask_price or not (main := _main_question(b)) or f["answers"].get(main.label, "").lower().startswith("yes")
     return dict(suits=suits, place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
                 amount_text=money(b, amount) if clear else None, first_amount=s["first_amount"], first_text=money(b, s["first_amount"]),
-                came_down=bool(clear and s["first_amount"] and amount < s["first_amount"]), covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
+                came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=money(b, amount + s["extra"]) if clear else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", charges_clear=s["charges_clear"],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], asked_you=asked,
@@ -118,7 +118,7 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         title = f"No one promised a price. The lowest named was {named}, at {name}"
         detail.append(f"That is {price}.")
     if best["came_down"]:
-        detail.append(f"They first asked {best['first_text']}.")
+        detail.append(f"They first asked {best['first_text']}{', with the extra' if best.get('extra_text') else ''}.")
     if best.get("went_up_from"):
         detail.append(f"It went up during the call: they had said {best['went_up_from']} in all.")
     if best["other_charges"] and best["other_charges"].lower() != "none":
