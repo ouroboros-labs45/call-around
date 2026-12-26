@@ -1,0 +1,68 @@
+{
+ "summary": {
+  "hinglish": {
+   "english_word_share_mean": null,
+   "lines_with_no_english": 0,
+   "hindi_lines": 0,
+   "banned_in_model_lines": 0,
+   "banned_in_fallbacks": 0,
+   "thanks_in_leave": 0,
+   "fallbacks": 0,
+   "lines": 5,
+   "starters": {},
+   "top_words": []
+  },
+  "spent": 0.12,
+  "runs": 5,
+  "took_median": 0.25,
+  "took_worst": 0.33,
+  "cases": {
+   "te_dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   }
+  }
+ },
+ "rows": {
+  "te_dig": [
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో కరెక్ట్ గా చెప్తారా.",
+    "en": "Can you tell me exactly when the water comes.",
+    "broke": [],
+    "took": 0.33,
+    "roman": "Neelu eppudu vastayo correct-ga chepthaara."
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో ఆ timing ఏంటో కొంచెం చెప్తారా?",
+    "en": "What is the timing when the water comes?",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయి? కచ్చితంగా ఏ timing కి వస్తుందో చెప్పండి.",
+    "en": "When do the water supplies come? Just tell me the exact timing.",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "నీళ్లు ఎప్పుడు వస్తాయో కొంచెం clear గా చెప్తారా?",
+    "en": "Can you tell me exactly when the water comes?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో ఒకసారి చెప్తారా?",
+    "en": "Tell me, when exactly does the water come?",
+    "broke": [],
+    "took": 0.27
+   }
+  ]
+ }
+}

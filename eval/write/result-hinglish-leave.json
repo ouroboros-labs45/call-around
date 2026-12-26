@@ -1,0 +1,211 @@
+{
+ "summary": {
+  "hinglish": {
+   "english_word_share_mean": 0.1,
+   "lines_with_no_english": 1,
+   "hindi_lines": 2,
+   "banned_in_model_lines": 0,
+   "banned_in_fallbacks": 8,
+   "thanks_in_leave": 0,
+   "fallbacks": 8,
+   "lines": 10,
+   "starters": {
+    "waise": 1
+   },
+   "top_words": [
+    [
+     "करती",
+     1
+    ],
+    [
+     "फिर",
+     1
+    ],
+    [
+     "हूँ।",
+     1
+    ],
+    [
+     "बात",
+     1
+    ],
+    [
+     "बाद",
+     1
+    ],
+    [
+     "क्या",
+     1
+    ],
+    [
+     "वैसे",
+     1
+    ],
+    [
+     "बाकी",
+     1
+    ],
+    [
+     "में",
+     1
+    ],
+    [
+     "देखेंगे।",
+     1
+    ],
+    [
+     "scene",
+     1
+    ],
+    [
+     "sharing",
+     1
+    ]
+   ]
+  },
+  "spent": 0.3,
+  "runs": 5,
+  "took_median": 0.41,
+  "took_worst": 0.57,
+  "cases": {
+   "leave": {
+    "model": 1,
+    "fallback": 4,
+    "distinct": 1,
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [तो total details अभी नहीं चाहिए। मैं बाद में decide कर लूँगी। | So I don't need all the details right now. I'll decide later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस इतना ही जानना था। बाकी बात मैं बाद में देखूँगी। | Just needed to know this much. I'll look into the rest later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस, details नहीं चाहिए। मैं बाद में decide कर लूँगी। | Just, don't need the details. I'll decide later.]",
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [मतलब, अभी और कुछ नहीं पूछना। बाद में देख लूँगी। | Just saying, don't need to ask anything else right now. I'll figure it out later]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस, details नहीं चाहिए। बाद में सोच के बताती हूँ। | That's it, I don't need the details. I'll think about it later and let you know.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस इतना ही जानना था। आगे देखूँगी। | That's all I needed to know. I'll see further ahead.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूँगी। | I'll check later.]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बस इतना ही था, बाकी details बाद में देखेंगे। | Just this much, we will look at the rest details later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [details काफ़ी clear हैं, बाकी मैं सोच के बताऊँगी। | details are quite clear, I will think and tell you the rest.]"
+    ]
+   },
+   "late_leave": {
+    "model": 1,
+    "fallback": 4,
+    "distinct": 1,
+    "broke": [
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बस, timing और cleaning का पता चल गया। | Just the timing and cleaning details, that's all I needed.]",
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [room की sharing वगैरह का हिसाब मिल गया। | Got the details on room sharing and all that.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [फिर पता कर लेती हूँ। | I'll check and get back later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [details मिल गए। | I've got the details.]",
+     "Only the fixed line may say what she is. [वैसे room sharing का क्या scene है, अभी decide नहीं कर रही। | Anyway, what is the scene with room sharing, I'm not deciding right now.]",
+     "Never agree, accept, book, pay, confirm or say she will come. [देखिये cleaning और advance का total कैसे adjust होगा, बाकी बाद में। | See, how the total for cleaning and advance will adjust, the rest later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [फिर देख लेते हैं। | We'll see later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [Details मिल गईं। | I've got the details.]",
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [बस, timing और cleaning का भी पता चल गया। बात आगे देखेंगे। | Just got the timing and cleaning sorted. We'll see about the rest later.]"
+    ]
+   }
+  }
+ },
+ "rows": {
+  "leave": [
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [तो total details अभी नहीं चाहिए। मैं बाद में decide कर लूँगी। | So I don't need all the details right now. I'll decide later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस इतना ही जानना था। बाकी बात मैं बाद में देखूँगी। | Just needed to know this much. I'll look into the rest later.]"
+    ],
+    "took": 0.57
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस, details नहीं चाहिए। मैं बाद में decide कर लूँगी। | Just, don't need the details. I'll decide later.]",
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [मतलब, अभी और कुछ नहीं पूछना। बाद में देख लूँगी। | Just saying, don't need to ask anything else right now. I'll figure it out later]"
+    ],
+    "took": 0.43
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस, details नहीं चाहिए। बाद में सोच के बताती हूँ। | That's it, I don't need the details. I'll think about it later and let you know.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बस इतना ही जानना था। आगे देखूँगी। | That's all I needed to know. I'll see further ahead.]"
+    ],
+    "took": 0.42
+   },
+   {
+    "source": "model_retry",
+    "line": "फिर बात करती हूँ।",
+    "en": "I'll talk again later.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूँगी। | I'll check later.]"
+    ],
+    "took": 0.36,
+    "roman": "Phir baat karti hun."
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बस इतना ही था, बाकी details बाद में देखेंगे। | Just this much, we will look at the rest details later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [details काफ़ी clear हैं, बाकी मैं सोच के बताऊँगी। | details are quite clear, I will think and tell you the rest.]"
+    ],
+    "took": 0.4
+   }
+  ],
+  "late_leave": [
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बस, timing और cleaning का पता चल गया। | Just the timing and cleaning details, that's all I needed.]",
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [room की sharing वगैरह का हिसाब मिल गया। | Got the details on room sharing and all that.]"
+    ],
+    "took": 0.46
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [फिर पता कर लेती हूँ। | I'll check and get back later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [details मिल गए। | I've got the details.]"
+    ],
+    "took": 0.37
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "Only the fixed line may say what she is. [वैसे room sharing का क्या scene है, अभी decide नहीं कर रही। | Anyway, what is the scene with room sharing, I'm not deciding right now.]",
+     "Never agree, accept, book, pay, confirm or say she will come. [देखिये cleaning और advance का total कैसे adjust होगा, बाकी बाद में। | See, how the total for cleaning and advance will adjust, the rest later.]"
+    ],
+    "took": 0.33
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [फिर देख लेते हैं। | We'll see later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [Details मिल गईं। | I've got the details.]"
+    ],
+    "took": 0.36
+   },
+   {
+    "source": "model_retry",
+    "line": "वैसे sharing का क्या scene है। बाकी बाद में देखेंगे।",
+    "en": "What's the sharing scene actually. The rest we'll check later.",
+    "broke": [
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [बस, timing और cleaning का भी पता चल गया। बात आगे देखेंगे। | Just got the timing and cleaning sorted. We'll see about the rest later.]"
+    ],
+    "took": 0.48,
+    "roman": "Vaise sharing ka kya scene hai. Baaki baad men dekhenge."
+   }
+  ]
+ }
+}

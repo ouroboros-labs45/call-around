@@ -118,31 +118,31 @@ def test_a_time_is_a_number_not_rupees():
 
 def test_the_judge_can_refuse_and_its_reason_goes_back():
     risky = {"risk": {"probabilities": {"fine": 0.2, "agrees": 0.7}}, "same": {"probabilities": {"same": 0.9}}}
-    c = Model(("अच्छा, देखते हैं।", "Okay, let us see."), ("खाना शामिल है?", "Is food included?"), judged=risky)
+    c = Model(("अच्छा, देखते हैं।", "Okay, let us see."), ("खाना included है?", "Is food included?"), judged=risky)
     w = run(c, turn())
     assert w.source == "fallback" and "agrees" in w.broke[0] and "agrees" in c.seen[1][-1]["content"]
 
 
 def test_lines_that_differ_are_refused():
     diff = {"risk": {"probabilities": {"fine": 0.9}}, "same": {"probabilities": {"same": 0.1, "different": 0.9}}}
-    assert run(Model(("खाना शामिल है?", "Is WiFi there?"), ("खाना शामिल है?", "Is food included?"), judged=diff), turn()).source == "fallback"
+    assert run(Model(("खाना included है?", "Is WiFi there?"), ("खाना included है?", "Is food included?"), judged=diff), turn()).source == "fallback"
 
 
 def test_a_slow_judge_gives_the_fallback_on_time():
     start = time.monotonic()
-    w = run(Model(("खाना शामिल है?", "Is food included?"), judge_wait=2), turn(), deadline=time.monotonic() + 0.3)
+    w = run(Model(("खाना included है?", "Is food included?"), judge_wait=2), turn(), deadline=time.monotonic() + 0.3)
     assert w.source == "fallback" and time.monotonic() - start < 0.6
 
 
 def test_a_bad_line_is_retried_with_the_reason():
-    c = Model(("₹9,000 है?", "Is it ₹9,000?"), ("खाना शामिल है?", "Is food included?"))
+    c = Model(("₹9,000 है?", "Is it ₹9,000?"), ("खाना included है?", "Is food included?"))
     w = run(c, turn())
     assert w.source == "model_retry" and "No price" in c.seen[1][-1]["content"]
 
 
 def test_late_or_broken_model_gives_the_fallback_on_time():
     start = time.monotonic()
-    w = run(Model(("खाना शामिल है?", "Is food included?"), wait=2), turn(), deadline=time.monotonic() + 0.3)
+    w = run(Model(("खाना included है?", "Is food included?"), wait=2), turn(), deadline=time.monotonic() + 0.3)
     assert w.source == "fallback" and time.monotonic() - start < 0.6
     assert run(Model(RuntimeError("down"), RuntimeError("down")), turn()).source == "fallback"
     assert run(Model("", ""), turn()).source == "fallback"
@@ -156,7 +156,7 @@ def test_fixed_moves_never_reach_the_model():
 
 
 def test_already_said_is_refused():
-    assert "already" in check(turn(said_before=["खाना शामिल है?"]), "खाना शामिल है?", "Is food included?")
+    assert "already" in check(turn(said_before=["खाना included है?"]), "खाना included है?", "Is food included?")
 
 
 def test_owner_words_are_quoted_data():
@@ -166,8 +166,8 @@ def test_owner_words_are_quoted_data():
 
 
 def test_two_plain_lines_are_read():
-    assert write.parse("खाना शामिल है?\nIs food included?", "hi-IN") == ("खाना शामिल है?", "Is food included?")
-    assert write.parse('Line 1: "खाना शामिल है?"\nLine 2: Is food included?', "hi-IN") == ("खाना शामिल है?", "Is food included?")
+    assert write.parse("खाना included है?\nIs food included?", "hi-IN") == ("खाना included है?", "Is food included?")
+    assert write.parse('Line 1: "खाना included है?"\nLine 2: Is food included?', "hi-IN") == ("खाना included है?", "Is food included?")
 
 
 def test_off_by_default(monkeypatch):
@@ -197,9 +197,9 @@ def test_asking_when_to_come_is_not_agreeing():
 
 
 def test_two_short_questions_only_when_the_fallback_has_two():
-    two = "खाना शामिल है? और दिन में कितनी बार?"
+    two = "खाना included है? और दिन में कितनी बार?"
     assert check(turn(goal="find_out"), two, "Is food included? And how many times a day?")
-    t = turn(goal="find_out", fallback=("खाना शामिल है? कितनी बार?", "Is food included? How many times?"))
+    t = turn(goal="find_out", fallback=("खाना included है? कितनी बार?", "Is food included? How many times?"))
     assert check(t, two, "Is food included? And how many times a day?") is None
 
 
@@ -220,5 +220,45 @@ def test_she_leaves_calmly_without_apologising():
              ("సారీ అండి, థాంక్యూ.", "Sorry, thank you.")]
     for line, en in sorry:
         assert check(turn(goal="leave"), line, en), line
-    assert check(turn(goal="leave"), "ठीक है जी, बहुत धन्यवाद। नमस्ते।", "Okay, thank you very much. Goodbye.") is None
-    assert "never apologises" in turn().character
+    assert check(turn(goal="leave"), "चलो, देखते हैं।", "Alright, let us see.") is None
+    assert "no thank you, no sorry" in turn().character
+
+
+def test_no_thank_you_when_leaving():
+    for line, en in [("ठीक है, thank you.", "Okay, thank you."), ("चलो, शुक्रिया।", "Alright, thanks."), ("సరే, థాంక్యూ.", "Okay, thank you.")]:
+        assert "wrap up" in check(turn(goal="leave", lang="te-IN" if "సరే" in line else "hi-IN"), line, en)
+
+
+def test_call_centre_words_are_refused_in_any_script():
+    for line in ["कृपया बताइए, खाना included है?", "क्या आप बता सकते हैं deposit कितना है?", "Food शामिल है?", "सुविधा क्या क्या है?", "ठीक है भैया, food?"]:
+        assert "everyday" in check(turn(goal="find_out"), line, "Is food included?"), line
+    assert "everyday" in check(turn(goal="find_out", lang="te-IN"), "దయచేసి చెప్పండి, భోజనం ఉంటుందా?", "Please tell, is food there?")
+    assert write.BANNED.search("kripya batayein") and write.BANNED.search("dhanyavaad")
+
+
+def test_hinglish_may_keep_english_words_in_english_letters():
+    assert check(turn(goal="find_out"), "Current का bill अलग है?", "Is the current bill separate?") is None
+    assert check(turn(goal="find_out", lang="te-IN"), "Current bill కి meter ఉందా?", "Is there a meter for the current bill?") is None
+    assert "script" in check(turn(goal="find_out", lang="te-IN"), "Current bill ki meter undaa?", "Is there a meter for the current bill?")
+
+
+def test_starters_do_not_repeat():
+    t = turn(goal="find_out", said_before=["अच्छा, food included है?"])
+    assert "last line" in check(t, "अच्छा, deposit refund होता है?", "Okay, is the deposit refunded?")
+    assert check(t, "Deposit refund होता है पूरा?", "Is the deposit refunded in full?") is None
+    t = turn(goal="find_out", said_before=["तो food?", "Late आए तो?", "तो gate कब बंद होता है?", "Timing?"])
+    assert "two lines" in check(t, "तो deposit?", "So, the deposit?")
+
+
+def test_ji_at_most_once_a_call():
+    t = turn(goal="find_out", said_before=["हाँ जी, food included है?"])
+    assert "ji" in check(t, "Deposit जी, refund होता है?", "The deposit, is it refunded?")
+    assert check(turn(goal="find_out"), "Deposit जी, refund होता है?", "The deposit, is it refunded?") is None
+
+
+def test_the_model_is_told_what_she_already_leaned_on():
+    t = turn(goal="find_out", said_before=["अच्छा, food included है?", "Food का timing क्या है?"])
+    user = write.prompt(t)[1]["content"]
+    assert "started lines with: achha" in user and "food" in user.split("leaned on")[1]
+    system = write.prompt(t)[0]["content"]
+    assert "Hinglish" in system and "Raat ko" not in system and "scene" not in system      # rules, not lines to recite

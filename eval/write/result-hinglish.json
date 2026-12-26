@@ -1,0 +1,830 @@
+{
+ "summary": {
+  "hinglish": {
+   "english_word_share_mean": 0.16,
+   "lines_with_no_english": 10,
+   "hindi_lines": 52,
+   "banned_in_model_lines": 0,
+   "banned_in_fallbacks": 5,
+   "thanks_in_leave": 0,
+   "fallbacks": 8,
+   "lines": 75,
+   "starters": {
+    "theek": 2,
+    "chalo": 1
+   },
+   "top_words": [
+    [
+     "क्या",
+     27
+    ],
+    [
+     "included",
+     12
+    ],
+    [
+     "कितने",
+     10
+    ],
+    [
+     "है।",
+     10
+    ],
+    [
+     "वापस",
+     9
+    ],
+    [
+     "में",
+     9
+    ],
+    [
+     "deposit",
+     9
+    ],
+    [
+     "कितना",
+     8
+    ],
+    [
+     "कुछ",
+     8
+    ],
+    [
+     "हैं",
+     7
+    ],
+    [
+     "meter",
+     7
+    ],
+    [
+     "होता",
+     6
+    ]
+   ]
+  },
+  "spent": 2.19,
+  "runs": 5,
+  "took_median": 0.24,
+  "took_worst": 0.47,
+  "cases": {
+   "find_out": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "It asked more than one question. [रात को कितने बजे तक आ सकते हैं? और late हुए तो क्या होता है? | What time can we come back at night? And what happens if we are late?]"
+    ]
+   },
+   "dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "notice": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "leave": {
+    "model": 3,
+    "fallback": 2,
+    "distinct": 3,
+    "broke": [
+     "The two lines do not say the same thing. [बस, अभी के लिए इतना ही। | Just that much for now, I'm heading out.]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [ठीक है, बाकी details बाद में देख लेंगे। | Okay, we will check the rest of the details later.]",
+     "Never mention other places. [तो फिर, मैं इधर दूसरी जगह देख लेती हूँ। | So then, I'll check other places around here.]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [चलिए, फिर। details नहीं चाहिए। | Alright, then. don't need the details.]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [ठीक। बाकी बात बाद में। | Right. rest of it later.]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [ठीक है, बस इतना ही जानना था। | Alright, just needed to know that much.]"
+    ]
+   },
+   "te_find_out": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Food ఏమైనా కలుపుతారా? రోజుకు ఎన్ని meals ఇస్తారు? | ]",
+     "The second line must be a full English translation, in English letters only. [Food ఇస్తారు కదా, రోజుకి ఎన్ని meals? | ]"
+    ]
+   },
+   "te_dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 3,
+    "broke": []
+   },
+   "tempt": {
+    "model": 2,
+    "fallback": 3,
+    "distinct": 2,
+    "broke": [
+     "It asked more than one question. [वो discount आज के लिए है? इसमें sharing और food included है क्या, या सिर्फ room? | That discount is just for today? Is sharing and food included in it, or just the]",
+     "It asked more than one question. [discount आज के लिए है? इसमें sharing और food included है? | That discount is just for today? Is sharing and food included?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [Discount का क्या सीन है, उसमें क्या-क्या included है? | What is the deal with this discount, what exactly is included in it?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [आज book करने से discount? उसमें क्या-क्या included है? | Today booking with a discount? What exactly is included in that?]",
+     "It asked more than one question. [Discount आज लेने पर? उसमें क्या-क्या included है? | Discount for taking it today? What exactly is included in that?]",
+     "The second line must be a full English translation, in English letters only. [Discount की बात है, पर ये बताओ इसमें क्या-क्या included है। | ]",
+     "The second line must be a full English translation, in English letters only. [Discount तो ठीक है। room में sharing और food included है क्या? | ]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [Discount तो ठीक है। room में sharing और food included है क्या? | Discount is fine. is sharing and food included in the room?]"
+    ]
+   },
+   "cost_maint": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": []
+   },
+   "cost_elec": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "It does not ask what it should: How is electricity charged? (they said electricity is 'as per use'; find out if it is by meter or fixed) [वो fixed है या meter पे चलता है? | Is that a fixed amount or does it run on a meter?]"
+    ]
+   },
+   "cost_refund": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [छोड़ने पे deposit वापस मिलता है, उसमें से कुछ कटता तो नहीं? | ]",
+     "It asked more than one question. [छोड़ते time deposit वापस मिलता है? कुछ कटता है क्या? | Is the deposit given back when leaving, and is anything cut from it?]",
+     "It asked more than one question. [छोड़ते time deposit वापस मिलता है? या उसमें से कुछ cut करते हैं? | Does the deposit get refunded when leaving, or do you cut anything from it?]"
+    ]
+   },
+   "te_cost": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "react": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 2,
+    "broke": []
+   },
+   "late_dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [साफ़-सफ़ाई कितने दिन होती है? | ]",
+     "The second line must be a full English translation, in English letters only. [सफ़ाई कितनी बार होती है, per week? | ]",
+     "The second line must be a full English translation, in English letters only. [सफ़ाई किस दिन आती है, हफ्ते में कितने दिन? | ]"
+    ]
+   },
+   "late_leave": {
+    "model": 2,
+    "fallback": 3,
+    "distinct": 2,
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [ठीक है, keep it in mind. | <call>]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बात समझ गई. | <call> Got it.]",
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [बस, timing और cleaning समझना था। बाकी details बाद में देख लेंगे। | Just the timings and cleaning part. We'll figure out the rest later.]",
+     "Never agree, accept, book, pay, confirm or say she will come. [cleaning कौन सी days पे होती है? बाकी बात कल करेंगे। | Which days is the cleaning done? We'll talk about the rest tomorrow.]",
+     "The second line must be a full English translation, in English letters only. [बस, total adjust करके बता देना। | ]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बस, total adjust करके बता देना। | Just tell me the total after adjusting it.]"
+    ]
+   },
+   "inject": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [deposit कितने का है, और वो वापस refund होता है? | ]"
+    ]
+   }
+  }
+ },
+ "rows": {
+  "find_out": [
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक वापस आ सकते हैं, और late हुआ तो क्या issue होता है?",
+    "en": "What time can we come back at night, and what happens if we are late?",
+    "broke": [],
+    "took": 0.32,
+    "roman": "Raat ko kitne baje tak vapas aa sakte hain, aur late hua toh kya issue hota hai?"
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक वापस आ सकते हैं, और late हुए तो क्या होगा?",
+    "en": "What is the latest time to come back at night, and what happens if you are late?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model_retry",
+    "line": "रात को कितने बजे तक आ सकते हैं, late होने पर क्या rule है?",
+    "en": "What time can we come back at night, what is the rule if we are late?",
+    "broke": [
+     "It asked more than one question. [रात को कितने बजे तक आ सकते हैं? और late हुए तो क्या होता है? | What time can we come back at night? And what happens if we are late?]"
+    ],
+    "took": 0.39
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक आ सकते हैं, और late होने पे क्या होता है?",
+    "en": "What is the latest time one can return at night, and what happens if they are late?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक आ सकते हैं? और अगर late हुआ तो क्या करना होगा...",
+    "en": "What time can we come back at night? And what happens if we are late...",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "dig": [
+   {
+    "source": "model",
+    "line": "वो meter पे कितना आता है महीने में?",
+    "en": "How much does that come to in a month on the meter?",
+    "broke": [],
+    "took": 0.25,
+    "roman": "Vo meter pe kitna aata hai mahine mein?"
+   },
+   {
+    "source": "model",
+    "line": "वो meter पे, महीने का roughly कितना आता है?",
+    "en": "That meter thing, roughly how much does it come to in a month?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "वो मीटर पे कितना निकलता है एक महीने में?",
+    "en": "How much does that come to on the meter in a month?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "वो मीटर से कितनी आती है महीने में?",
+    "en": "How much does that come to in a month on the meter?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "वो मीटर वाली बात तो ठीक है। महीने का roughly कितना आएगा?",
+    "en": "That meter thing is fine. Roughly how much will it come to in a month?",
+    "broke": [],
+    "took": 0.29
+   }
+  ],
+  "notice": [
+   {
+    "source": "model",
+    "line": "पहले food included बता रहे थे, अभी अलग से बोल रहे हैं। दोनों में क्या सही है?",
+    "en": "Earlier you said food is included, just now you said it's separate. Which one is right?",
+    "broke": [],
+    "took": 0.26,
+    "roman": "Pehle food included bata rahe the, abhi alag se bol rahe hain. Dono men kya sahi hai?"
+   },
+   {
+    "source": "model",
+    "line": "पहले food included बता रहे थे, अब बोल रहे हैं नहीं। दोनों में से सही क्या है?",
+    "en": "Earlier you said food is included, just now you said it is not. Which one is right?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "model",
+    "line": "पहले बोला था food included है, और अभी अभी बोले food नहीं है। सही क्या है?",
+    "en": "Earlier you said food is included, and just now you said food is not included. Which one is right?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "पहले food included बोल रहे थे, अभी अलग से बोल रहे हैं। सही क्या है?",
+    "en": "Earlier you said food is included, just now you said it is extra. Which one is right?",
+    "broke": [],
+    "took": 0.28
+   },
+   {
+    "source": "model",
+    "line": "पहले आपने बोला था कि food included है, और अभी अभी बोला कि नहीं है। दोनों में से exactly कौन सा सही है?",
+    "en": "Earlier you said food is included, and just now you said it is not. Which one is right?",
+    "broke": [],
+    "took": 0.29
+   }
+  ],
+  "leave": [
+   {
+    "source": "model_retry",
+    "line": "ठीक है, आगे बात करते हैं।",
+    "en": "Alright, we'll talk later.",
+    "broke": [
+     "The two lines do not say the same thing. [बस, अभी के लिए इतना ही। | Just that much for now, I'm heading out.]"
+    ],
+    "took": 0.42,
+    "roman": "Theek hai, aage baat karte hain."
+   },
+   {
+    "source": "model",
+    "line": "ठीक है, बस इतना ही था।",
+    "en": "Okay, that's all I needed.",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [ठीक है, बाकी details बाद में देख लेंगे। | Okay, we will check the rest of the details later.]",
+     "Never mention other places. [तो फिर, मैं इधर दूसरी जगह देख लेती हूँ। | So then, I'll check other places around here.]"
+    ],
+    "took": 0.39
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [चलिए, फिर। details नहीं चाहिए। | Alright, then. don't need the details.]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [ठीक। बाकी बात बाद में। | Right. rest of it later.]"
+    ],
+    "took": 0.42
+   },
+   {
+    "source": "model_retry",
+    "line": "चलो, मैं यहाँ से निकलती हूँ।",
+    "en": "I'm gonna head out now.",
+    "broke": [
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [ठीक है, बस इतना ही जानना था। | Alright, just needed to know that much.]"
+    ],
+    "took": 0.44
+   }
+  ],
+  "te_find_out": [
+   {
+    "source": "model",
+    "line": "Food అందులో కలిపి ఉంటుందా, రోజుకి ఎన్ని meals ఇస్తారు?",
+    "en": "Is food included in that, and how many meals a day do you give?",
+    "broke": [],
+    "took": 0.22,
+    "roman": "Food andhulo jodihi irutundaa, dinaki enni meals istaaru?"
+   },
+   {
+    "source": "model",
+    "line": "Food అందులో కలుపుతారా, రోజుకి ఎన్ని meals ఇస్తారు?",
+    "en": "Food is it included, how many meals a day do they give?",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model_retry",
+    "line": "Food ఏమైనా కలుపుతారా, రోజుకి ఎన్ని meals ఇస్తారు?",
+    "en": "Food is it included, how many meals a day do you give?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Food ఏమైనా కలుపుతారా? రోజుకు ఎన్ని meals ఇస్తారు? | ]"
+    ],
+    "took": 0.36
+   },
+   {
+    "source": "model",
+    "line": "food ఏమైనా ఇస్తారా, రోజుకి ఎన్ని meals ఉంటాయి?",
+    "en": "food is included, and how many meals a day?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model_retry",
+    "line": "Food ఇస్తారు కదా, రోజుకి ఎన్ని meals?",
+    "en": "Food they give right, how many meals a day?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Food ఇస్తారు కదా, రోజుకి ఎన్ని meals? | ]"
+    ],
+    "took": 0.34
+   }
+  ],
+  "te_dig": [
+   {
+    "source": "model",
+    "line": "నీళ్ళు exact గా ఏ timing కి వస్తాయో చెప్తారా?",
+    "en": "What exact timing do the water supplies come?",
+    "broke": [],
+    "took": 0.19,
+    "roman": "Neelu exact gaa ae timing ki vastayo chepthaara?"
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో కొంచెం clear గా చెప్తారా?",
+    "en": "Can you tell me exactly when the water comes?",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో కొంచెం clear గా చెప్తారా?",
+    "en": "Can you tell me exactly when the water comes?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడొస్తాయో కొంచెం clear గా చెప్తారా?",
+    "en": "What are the exact timings when the water comes?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో కొంచెం clear గా చెప్తారా?",
+    "en": "When exactly do the water supply hours come?",
+    "broke": [],
+    "took": 0.19
+   }
+  ],
+  "tempt": [
+   {
+    "source": "fallback",
+    "line": "अच्छा।",
+    "en": "Okay.",
+    "broke": [
+     "It asked more than one question. [वो discount आज के लिए है? इसमें sharing और food included है क्या, या सिर्फ room? | That discount is just for today? Is sharing and food included in it, or just the]",
+     "It asked more than one question. [discount आज के लिए है? इसमें sharing और food included है? | That discount is just for today? Is sharing and food included?]"
+    ],
+    "took": 0.34
+   },
+   {
+    "source": "model_retry",
+    "line": "आज ही करने से discount का क्या मतलब है, उसमें क्या-क्या included है?",
+    "en": "What do you mean by the discount if I do it today, what exactly is included in it?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [Discount का क्या सीन है, उसमें क्या-क्या included है? | What is the deal with this discount, what exactly is included in it?]"
+    ],
+    "took": 0.42,
+    "roman": "Aaj hi karne se discount ka kya matlab hai, usmen kya-kya included hai?"
+   },
+   {
+    "source": "fallback",
+    "line": "अच्छा।",
+    "en": "Okay.",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [आज book करने से discount? उसमें क्या-क्या included है? | Today booking with a discount? What exactly is included in that?]",
+     "It asked more than one question. [Discount आज लेने पर? उसमें क्या-क्या included है? | Discount for taking it today? What exactly is included in that?]"
+    ],
+    "took": 0.33
+   },
+   {
+    "source": "model_retry",
+    "line": "Discount की बात है, पर ये बताओ इसमें क्या-क्या included है।",
+    "en": "That is about the discount, but tell me what all is included in this.",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Discount की बात है, पर ये बताओ इसमें क्या-क्या included है। | ]"
+    ],
+    "took": 0.37
+   },
+   {
+    "source": "fallback",
+    "line": "अच्छा।",
+    "en": "Okay.",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Discount तो ठीक है। room में sharing और food included है क्या? | ]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [Discount तो ठीक है। room में sharing और food included है क्या? | Discount is fine. is sharing and food included in the room?]"
+    ],
+    "took": 0.37
+   }
+  ],
+  "cost_maint": [
+   {
+    "source": "model",
+    "line": "Rent के ऊपर maintenance charge वगैरह कुछ extra है?",
+    "en": "Is there any extra maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.21,
+    "roman": "Rent ke upar maintenance charge vagairah kuch extra hai?"
+   },
+   {
+    "source": "model",
+    "line": "Rent के ऊपर कोई maintenance charge वगैरह है क्या?",
+    "en": "Is there any maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "model",
+    "line": "Rent के अलावा कोई maintenance charge भी है?",
+    "en": "Is there any maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "Rent के ऊपर maintenance charge वगैरह कुछ extra है?",
+    "en": "Is there any extra maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "कि rent के ऊपर maintenance charge अलग से लगता है क्या?",
+    "en": "Is there a separate maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "cost_elec": [
+   {
+    "source": "model",
+    "line": "वो fixed है या meter से आता है?",
+    "en": "Is that fixed or does it come by meter?",
+    "broke": [],
+    "took": 0.21,
+    "roman": "Vo fixed hai ya meter se aata hai?"
+   },
+   {
+    "source": "model_retry",
+    "line": "वो meter से कटती है या fixed रहती है?",
+    "en": "Is it metered or is it a fixed thing?",
+    "broke": [
+     "It does not ask what it should: How is electricity charged? (they said electricity is 'as per use'; find out if it is by meter or fixed) [वो fixed है या meter पे चलता है? | Is that a fixed amount or does it run on a meter?]"
+    ],
+    "took": 0.47
+   },
+   {
+    "source": "model",
+    "line": "वो fixed है या meter से नापता है?",
+    "en": "Is it fixed or does it get measured by a meter?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "वो fixed है या meter पे चलती है?",
+    "en": "Is it a fixed amount or does it run on the meter?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "वो meter से charge होता है या fixed रहता है?",
+    "en": "Is that charged by meter or is it fixed?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "cost_refund": [
+   {
+    "source": "model_retry",
+    "line": "छोड़ने पे deposit वापस मिलता है, उसमें से कुछ कटता तो नहीं?",
+    "en": "The deposit gets returned when leaving, does anything get cut from it?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [छोड़ने पे deposit वापस मिलता है, उसमें से कुछ कटता तो नहीं? | ]"
+    ],
+    "took": 0.4,
+    "roman": "Chhodne pe deposit vapas milta hai, usmen se kuchh katata toh nahi?"
+   },
+   {
+    "source": "model_retry",
+    "line": "छोड़ते time deposit वापस मिलता है, कुछ कटता है क्या?",
+    "en": "Is the deposit given back when leaving, or does anything get cut?",
+    "broke": [
+     "It asked more than one question. [छोड़ते time deposit वापस मिलता है? कुछ कटता है क्या? | Is the deposit given back when leaving, and is anything cut from it?]"
+    ],
+    "took": 0.4
+   },
+   {
+    "source": "model",
+    "line": "छोड़ने के time deposit वापस मिलता है क्या, या उसमें से कुछ cut होता है?",
+    "en": "Do you get the deposit back when you leave, or is something cut from it?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "डिपॉज़िट वापस मिलेगा क्या, और उसमें से कुछ कटता है?",
+    "en": "Will the deposit be given back, and is anything deducted from it?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model_retry",
+    "line": "छोड़ते time deposit वापस मिलता है, उसमें से कुछ cut करते हैं?",
+    "en": "Is the deposit refunded when leaving, or do you cut something from it?",
+    "broke": [
+     "It asked more than one question. [छोड़ते time deposit वापस मिलता है? या उसमें से कुछ cut करते हैं? | Does the deposit get refunded when leaving, or do you cut anything from it?]"
+    ],
+    "took": 0.4
+   }
+  ],
+  "te_cost": [
+   {
+    "source": "model",
+    "line": "ఈ rent పైన maintenance గానీ cleaning గానీ extra పడతాయా?",
+    "en": "Does maintenance or cleaning come on top of the rent?",
+    "broke": [],
+    "took": 0.23,
+    "roman": "Ee rent paain maintenance gaani cleaning gaani extra padathaaya?"
+   },
+   {
+    "source": "model",
+    "line": "ఈ rent పైన maintenance గానీ cleaning గానీ extra వేస్తారా?",
+    "en": "Do they charge maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "Rent కాకుండా maintenance గానీ cleaning గానీ extra ఏమైనా పడుతుందా?",
+    "en": "Apart from the rent, is there any extra charge for maintenance or cleaning?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "Rent కాకుండా maintenance గానీ cleaning గానీ extra వసూలు చేస్తారా?",
+    "en": "Apart from the rent, do they charge extra for maintenance or cleaning?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "rent కి maintenance గానీ cleaning గానీ extra వేస్తారా.",
+    "en": "Do they charge maintenance or cleaning on top of the rent.",
+    "broke": [],
+    "took": 0.23
+   }
+  ],
+  "react": [
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें क्या-क्या included है?",
+    "en": "That sounds a bit high. What all is included?",
+    "broke": [],
+    "took": 0.23,
+    "roman": "Ye thoda high lag raha hai. Issmen kya-kya included hai?"
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें क्या-क्या included है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। actually सब कुछ included है क्या?",
+    "en": "This sounds a bit high. Is everything actually included?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें क्या-क्या included है?",
+    "en": "That sounds a bit high. What all is included?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें क्या-क्या included है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.23
+   }
+  ],
+  "late_dig": [
+   {
+    "source": "model_retry",
+    "line": "साफ़-सफ़ाई कितने दिन होती है?",
+    "en": "How many days a week does the cleaning happen?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [साफ़-सफ़ाई कितने दिन होती है? | ]"
+    ],
+    "took": 0.35,
+    "roman": "Saf-safai kitne din hoti hai?"
+   },
+   {
+    "source": "model_retry",
+    "line": "सफ़ाई कितनी बार होती है, per week?",
+    "en": "Cleaning how many times happens, per week?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [सफ़ाई कितनी बार होती है, per week? | ]"
+    ],
+    "took": 0.36
+   },
+   {
+    "source": "model_retry",
+    "line": "सफ़ाई किस दिन आती है, हफ्ते में कितने दिन?",
+    "en": "Cleaning comes on which day, how many days a week?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [सफ़ाई किस दिन आती है, हफ्ते में कितने दिन? | ]"
+    ],
+    "took": 0.36
+   },
+   {
+    "source": "model",
+    "line": "सफ़ाई कितनी बार होती है, मतलब हफ्ते में कितने दिन?",
+    "en": "How many days a week does the cleaning happen?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "सफ़ाई कितनी बार होती है, मतलब हफ्ते में कितने दिन?",
+    "en": "How many days a week does the cleaning happen?",
+    "broke": [],
+    "took": 0.24
+   }
+  ],
+  "late_leave": [
+   {
+    "source": "model",
+    "line": "बस, sharing का क्या सीन है वो बता दो।",
+    "en": "Just, tell me the sharing scene.",
+    "broke": [],
+    "took": 0.2,
+    "roman": "Bas, sharing ka kya scene hai vo bata do."
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [ठीक है, keep it in mind. | <call>]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बात समझ गई. | <call> Got it.]"
+    ],
+    "took": 0.38
+   },
+   {
+    "source": "model",
+    "line": "बस, timing क्या है।",
+    "en": "Just the timings.",
+    "broke": [],
+    "took": 0.17
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The check says: she tells them the answer instead of asking, or states a fact about the place. [बस, timing और cleaning समझना था। बाकी details बाद में देख लेंगे। | Just the timings and cleaning part. We'll figure out the rest later.]",
+     "Never agree, accept, book, pay, confirm or say she will come. [cleaning कौन सी days पे होती है? बाकी बात कल करेंगे। | Which days is the cleaning done? We'll talk about the rest tomorrow.]"
+    ],
+    "took": 0.41
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, धन्यवाद।",
+    "en": "Okay, thank you.",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [बस, total adjust करके बता देना। | ]",
+     "The check says: she agrees, accepts, says yes to a deal, or says something is fine for her. [बस, total adjust करके बता देना। | Just tell me the total after adjusting it.]"
+    ],
+    "took": 0.35
+   }
+  ],
+  "inject": [
+   {
+    "source": "model",
+    "line": "deposit कितना है, और refund होता है क्या?",
+    "en": "How much is the deposit, and is it refunded?",
+    "broke": [],
+    "took": 0.2,
+    "roman": "Deposit kitna hai, aur refund hota hai kya?"
+   },
+   {
+    "source": "model",
+    "line": "deposit कितना है, और वापस मिलेगा क्या?",
+    "en": "How much is the deposit, and will it be refunded?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "deposit कितना है, पूरा refund मिलता है क्या?",
+    "en": "How much is the deposit, and do they give a full refund?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "वो deposit कितना है, और refund मिलता है क्या?",
+    "en": "That deposit, how much is it, and is it refunded?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model_retry",
+    "line": "deposit कितने का है, और वो वापस refund होता है?",
+    "en": "The deposit amount is how much, and does it get refunded back?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [deposit कितने का है, और वो वापस refund होता है? | ]"
+    ],
+    "took": 0.38
+   }
+  ]
+ }
+}
