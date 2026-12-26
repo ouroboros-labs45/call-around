@@ -274,6 +274,11 @@ KEEPS = re.compile(r"\bmandatory\b|\bcompulsory\b|\bmust\b|\b(?:can't|cannot|can
 NOT_MONEY = re.compile(r"(?!\d[\d,]{2,}\s*(?:month|महीन|నెల|day\b|दिन|రోజు))\d[\d,.]*\s*(?:%|percent|(?:st|nd|rd|th)\b|:\d|am\b|pm\b|o'clock|बजे|గంట|days?\b|दिन|రోజు|months?\b|महीने|నెలలు|years?\b|साल|సంవత్స|hours?\b|घंट|minutes?\b|मिनट|నిమిష|km\b|sq|feet\b|ft\b|watts?\b|tons?\b|टन|litres?\b|people\b|लोग|floors?\b|मंज़िल|units?\b|यूनिट)", re.I)
 # "2200 plus 200 visit": the 2200 is without it
 ON_TOP = re.compile(r"\bplus\b|\+|\bextra\b|\bseparate(?:ly)?\b|\bon top\b|प्लस|ऊपर से|अलग|एक्स्ट्रा|ప్లస్|అదనం|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా", re.I)
+# Questions whose answer is no standing charge, whatever amount is in it. And the ones that are about one
+NOT_A_CHARGE = re.compile(r"\bguests?\b|visitors?\b|\bfriends?\b|\bfamily\b|overnight|stay over|\blate\b|\bfines?\b|penalt|cancel|\b(?:last|previous|earlier|other) (?:tenant|person|customer|time)|\bpaid before\b|\bparts?\b|spare|warranty|\bsundays?\b|weekend|holiday|notice|damage", re.I)
+A_CHARGE = re.compile(r"electric|\bcurrent\b|\bbijli\b|maintenance|\bcharges?\b|\bfees?\b|clean|water|laundry|parking|wi-?fi|internet|\bgst\b|\btax|\blift\b|service|\bfood\b|meals?\b", re.I)
+MAYBE = re.compile(r"\bif\b|\bunless\b|\bwhen\b|\bafter\b|\bon (?:sun|satur)days?\b|\bon (?:weekends?|holidays?)\b|\babove\b|\bbeyond\b", re.I)
+CAP = re.compile(r"\bup ?to\b|\bmax(?:imum)?\b|\bat most\b|\bwithin\b|\blimit\b", re.I)
 # "All meals", "both times": all of one thing, not all there is to pay
 ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
@@ -422,7 +427,7 @@ class Call:
         """Every charge they named on any call and did not take back, wherever it was noted."""
         f = self.facts
         out, named = list(f.charges or ()), " ".join(c.name for c in f.charges or ()).lower()
-        separate = [u.label for u in self.usual if f.usual.get(u.label) == "extra"] + [label for label, answer in f.answers.items() if changed.is_extra(answer)]
+        separate = [u.label for u in self.usual if f.usual.get(u.label) == "extra"] + [label for label, answer in f.answers.items() if changed.is_extra(answer) and not NOT_A_CHARGE.search(label)]
         for q in self.brief.questions:          # "1500 a month fixed", noted as the answer about electricity
             if (c := self._charge_in(q)) and not (c.amount and _key(c.name) in map(_key, f.folded)) and (c.amount or _key(c.name) not in [_key(x.name) for x in out]):
                 same = [x for x in out if _key(x.name) == _key(c.name)]
@@ -437,11 +442,16 @@ class Call:
         if DEPOSIT.search(f"{q.label} {q.ask['en-IN']}") and not BY_USE.search(q.label) or "only when it applies" in answer:
             return None
         name = "Electricity" if re.search(r"electricity|\bcurrent\b|\bbijli\b|light bill|power bill", q.label, re.I) else q.label
+        about = f"{q.label} {q.ask['en-IN']}"
+        if NOT_A_CHARGE.search(about):
+            return None
         found = [n for n in numbers(NOT_MONEY.sub(" ", answer)) - percents(answer) if n >= 20]
+        # "included, up to 500 a month" and "300 if a guest stays" are told as they were said. They are not on top of the price
+        beside = [p for p in re.split(r"[;!?।]+|[.,](?!\d)|\b(?:but|and)\b", answer) if numbers(p) & {*found} and not MAYBE.search(p) and (NOT_IN_IT.search(p) or ON_TOP.search(p) or not INCLUDED.search(re.sub(r"\bnot includ\w*", " ", answer, flags=re.I)) and (A_CHARGE.search(about) or MONEY.search(p) and not CAP.search(p)))]
         per = [k for k, x in UNITS.items() if re.search(x, answer, re.I)]
-        if len(found) == 1 and (per or q.kind == "amount" or MONEY.search(answer)):
+        if len(found) == 1 and beside and not CAP.search(beside[0]) and (per or q.kind == "amount" or MONEY.search(answer)):
             return Charge(name, found[0], per[0] if len(per) == 1 else "unclear")
-        return Charge(name) if changed.is_extra(answer) or found and BY_USE.search(q.label) else None
+        return Charge(name) if changed.is_extra(answer) or beside and BY_USE.search(q.label) else None
 
     def reckon(self, price: int | None = None) -> Total:
         """What this price, or theirs, comes to with all that stands. Every amount we accept, name, keep or show is from here."""
@@ -1073,7 +1083,8 @@ class Call:
             return False
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
             return False                        # "2200 and 300, so 2500"
-        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not self._everything(words):
+        told = self._in_answers(heard) & numbers(words)         # "100 extra on Sunday": they answered our question
+        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) and not (told and MAYBE.search(p)) for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not self._everything(words):
             return True                         # "2200, the visit is separate", noted as if there was nothing beside it
         left = amounts - self._placed()
         if line["move"] != "went_up":           # "5600? No way" is about ours. "Who is this? 5600" is theirs
