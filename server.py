@@ -8,6 +8,7 @@ Calls need a Sarvam key and LIVE=1. The two are separate so that a call link nev
 whoever has a link can take that one call and see nothing else.
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,7 @@ from websockets.exceptions import WebSocketException
 from caller import bill, dictate, places
 from caller import search as searches
 from caller import visitors as crowd
+from caller.aloud import aloud, must_haves
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
 from caller.lines import LANGUAGES, NEW, VOICES
@@ -113,7 +115,7 @@ class OnlyHere:
 COOKIE = "__Host-visit"
 CALLS_HOLD, LINK_HOLD = 4.0, 5.0         # rupees held for one search's written calls, and for a voice link on top
 PHOTO = "/api/quote/photo"              # the one address that takes a file
-HOLDS = [(re.compile(f"^{PHOTO}$"), 1, 1.0), (re.compile(r"/speech/"), 0, 0.5), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
+HOLDS = [(re.compile(f"^{PHOTO}$"), 1, 1.0), (re.compile(r"/speech/"), 0, 0.5), (re.compile(r"/aloud$"), 0, 0.9), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
 SORRY = {
     "off": "Calls are switched off for now. You can still watch the recorded example.",
     "human": "One moment, checking your browser.",
@@ -377,8 +379,12 @@ class Text(BaseModel):
 @app.get("/api/status")
 async def status():
     client = None if PUBLIC else app.state.sarvam            # what is spent on the server is nobody else's business
-    return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
-                public=visitors.usage(visit.get().visitor) if visitors else None,
+    now = visitors.usage(visit.get().visitor) if visitors else None
+    if now:                             # what the page says before anyone tries
+        why = "off" if not (live() and now["enabled"]) else "budget" if not now["budget_left"] else "daily_searches" if not now["searches_left"] else None
+        now["closed"] = dict(code=why, detail=SORRY[why], example="/example/") if why else None
+    return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
+                public=now,
                 share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW,
                 owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
 
@@ -605,9 +611,36 @@ async def speech(search_id: str, number: int, place: str, n: int):
     return heard(f"/clips/{folder.name}/{name}")
 
 
+class Aloud(BaseModel):
+    lang: Literal[LANGS]
+
+
+@app.post("/api/searches/{search_id}/aloud")
+async def answer_aloud(search_id: str, body: Aloud):
+    """The answer, spoken. Made only when someone asks for it, and kept with the recordings of the last calls, so it goes when the search goes."""
+    s = find(search_id)
+    if s.busy or not (best := s.best()):
+        raise HTTPException(409, WORDS["no_answer_yet"])
+    row = next((r for r in s.results() if r["place"]["id"] == best["place"]), None)
+    text = aloud(s.brief, best, row, row and s.rounds[row["round"]]["facts"].get(best["place"]), body.lang)
+    folder = RUNS / s.rounds[-1]["id"]
+    name = f"answer-{hashlib.sha256(f'{body.lang} {text}'.encode()).hexdigest()[:16]}.wav"
+    async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
+        if not (folder / name).exists():
+            pcm = await asking(sarvam().speak_all(text, body.lang, VOICES[body.lang]))
+            if s.deleted:
+                raise HTTPException(404, WORDS["search_gone"])
+            folder.mkdir(parents=True, exist_ok=True)
+            save_wav(folder / name, pcm)
+    speaking.pop(f"{folder}/{name}", None)
+    return dict(clip=f"/clips/{folder.name}/{name}", text=text)
+
+
 def shown(s: Search) -> dict:
-    """With full addresses for the call links."""
+    """With full addresses for the call links, and what each place said about every must-have."""
     view = s.view()
+    for r in view["results"]:
+        r["must"] = must_haves(s.brief, s.rounds[r["round"]]["facts"].get(r["place"]["id"]))
     base = setting("SHARE_URL") or (f"https://{PUBLIC}" if PUBLIC else "") or f"http://localhost:{setting('CALL_PORT', '8001')}"
     for r in view["rounds"]:
         r["calls"] = [c | dict(link=f"{base.rstrip('/')}/c/{c['link']}" if c.get("link") else None) for c in r["calls"]]
