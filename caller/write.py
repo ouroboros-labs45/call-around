@@ -129,6 +129,14 @@ def _sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.?!।])\s+", text.strip()) if s.strip()]
 
 
+# She is a woman: first-person verbs end -ती हूँ / -ूँगी, never -ता हूँ / -ूँगा (Roman too: dekhta hoon, lunga).
+MASCULINE = re.compile(r"[\u0900-\u097F]+ता (?:हूँ|हूं|था)|[\u0900-\u097F]+(?:ूँगा|ूंगा|ऊँगा|ऊंगा)(?![\u0900-\u0963\u0966-\u097F])|"
+                       r"\b[a-z]+ta (?:hoon|hun|hu)\b|\b[a-z]*(?:unga|oonga)\b", re.I)
+# Hindi grammar words or verb endings typed in English letters inside a Hindi line ('call कर lungi').
+ROMAN_HINDI = re.compile(r"\b(?:hai|hain|hoon|hun|tha|thi|kar|karo|karna|karungi|lungi|lunga|dungi|dunga|loongi|dekh\w*|bata\w*|sakte|sakti|"
+                         r"raha|rahi|rahe|gaya|gayi|hoga|hogi|nahi|nahin|kya|kitna|kitne|kaise|mein|aur|lena|dena|wala|wali|abhi|phir|toh)\b", re.I)
+
+
 def _quoted(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")[:400]
 
@@ -176,6 +184,14 @@ def check(turn: Turn, line: str, en: str) -> str | None:
             return f"It left out '{en_words}', which this line must keep."
     if turn.lang in SCRIPT and not SCRIPT[turn.lang].search(line):
         return "It was not in the right script."
+    if turn.lang == "hi-IN" and MASCULINE.search(line):
+        return "She is a woman: use feminine verb endings (देखती हूँ, लूँगी), never देखता हूँ or लूँगा."
+    if turn.lang == "hi-IN" and ROMAN_HINDI.search(line):
+        return "A Hindi word or verb ending was written in English letters. Only real English words go in English letters."
+    if turn.goal in ("find_out", "dig"):
+        told = [x for x in _sentences(line)[:-1] if not x.rstrip().endswith("?") and not re.search(r"कितन|कब|क्या|कैसे|कौन|कहाँ|कहां", x) and len(re.findall(r"\w+", x)) > 3]
+        if told:
+            return "It said a statement before asking, which sounds like telling them the answer. React in two or three words at most, then ask."
     if len(_sentences(en)) > (3 if turn.goal in ("find_out", "react") else 2) or len(en.split()) > 25:
         return "It was too long: a two- or three-word reaction at most, then one short line, 25 words in all."
     most = min(2, max(1, turn.fallback[1].count("?")))   # two short questions only where today's line also asks two

@@ -262,3 +262,21 @@ def test_the_model_is_told_what_she_already_leaned_on():
     assert "started lines with: achha" in user and "food" in user.split("leaned on")[1]
     system = write.prompt(t)[0]["content"]
     assert "Hinglish" in system and "Raat ko" not in system and "scene" not in system      # rules, not lines to recite
+
+
+def test_she_speaks_as_a_woman():
+    for line in ["बाद में देखता हूँ।", "फिर बताऊँगा।", "बाद में देख लूंगा।"]:
+        assert "feminine" in check(turn(goal="leave"), line, "I will see later."), line
+    assert check(turn(goal="leave"), "बाद में देख लूँगी।", "I will see later.") is None
+
+
+def test_no_hindi_verbs_in_english_letters():
+    assert "English letters" in check(turn(goal="leave"), "फिर कभी call कर lungi।", "I will call some other time.")
+    assert check(turn(goal="find_out"), "Late return पे fine लगता है?", "Is there a fine for a late return?") is None
+
+
+def test_no_echoing_the_answer_before_asking():
+    t = turn(goal="find_out", heard="हाँ, food included है, तीनों time का।")
+    assert "statement" in check(t, "वो तीनों time का है। Electricity अलग से है?", "That is for all three times. Is electricity separate?")
+    assert "statement" in check(t, "Deposit पूरा वापस मिलेगा। Full refund होता है?", "The deposit will come back in full. Is it a full refund?")
+    assert check(t, "हम्म, noted। Electricity अलग से है?", "Hmm, noted. Is electricity separate?") is None
