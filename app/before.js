@@ -126,7 +126,7 @@ export function findOut(s, { short, acts, extra = [] }) {
   const b = s.before, names = Object.fromEntries(s.results.map(r => [r.place.id, short(r.place.name)])), box = h("div", { class: "byg-flow" });
   const open = (screen, ...a) => { box.replaceChildren(...screen(...a).filter(Boolean)); box.scrollIntoView({ block: "start" }); };
   const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
-  const said = i => i.state === "changed" ? `First ${i.before}, later ${i.after}` : i.state === "answered" ? (i.amount != null ? rupees(i.amount) + OFTEN[i.per] : cap(i.text)) : cap(i.text) || "—";
+  const said = i => i.state === "changed" ? `First ${i.before}, later ${i.after}` : i.state === "answered" ? (i.amount === 0 ? "None" : i.amount != null ? rupees(i.amount) + OFTEN[i.per] : cap(i.text)) : cap(i.text) || "—";
   const item = i => h("li", {}, h("span", {}, i.label), STATE[i.state] && h("span", { class: "lv" + (i.state === "not said" ? " none" : "") }, STATE[i.state]), h("b", {}, said(i)));
   const home = () => [
     b.totals.length > 0 && h("section", { class: "byg ink" }, h("p", { class: "kick" }, "First year, every fee said"),
