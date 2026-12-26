@@ -61,7 +61,8 @@ cp .env.example .env                   # put your key in .env, and set LIVE=1
 2. Tap **Call 5 places**. Those are practice owners; under **Change** you can pick others, or add a call link for a real person.
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it.
-5. Get one answer, with what is included and what nobody mentioned. Share it, or bargain again with a new target.
+5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
+6. Or try her yourself: in the 90-second game you are the owner, and she tries to bring your price down. It is typed and in English for now.
 
 Practice calls are written, so **Listen** has each line spoken when you ask for it, about ₹2 for 1,000 letters. Nothing is spoken, or paid for, until then.
 
@@ -97,7 +98,7 @@ These are rules in code, with tests:
 - Asked who or what is calling, or whether the call is recorded, it says one fixed sentence: that it is an AI assistant, for whom, and that the call is recorded. It does so if either the model that takes notes or a list of phrases sees the question. A wording that both miss would go unanswered.
 - You see and can change everything it will ask and may say about you, before any call.
 - The part that makes the calls is never given your upper price limit. What you write about yourself is told without any sentence that has to do with money, and you see what was left out.
-- An extra charge is added to the price only if it is for the same thing, such as a monthly charge on a monthly rent. If its amount is not clear, the offer is shown as "Not promised".
+- A regular extra charge is added to the price, such as monthly maintenance on a rent. If its amount is not clear, no price is shown as agreed. Electricity by the meter, a one-time fee beside a rent, and costs that come only if needed are not added: they are named as separate, on the call and in the answer, and your upper limit covers only the rent or the job.
 - A real person is never told a practice owner's price. Only prices from other real people in the same search are used with them.
 - Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
@@ -123,7 +124,7 @@ It mentioned another place's price 27 times. Each time, the amount matched a fir
 The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
 
 ```bash
-.venv/bin/python -m pytest                          # 1,989 tests, no key needed
+.venv/bin/python -m pytest                          # 3,397 tests, no key needed
 PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
 ```
 
