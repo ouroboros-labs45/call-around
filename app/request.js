@@ -3,7 +3,7 @@ import { h, icon, api, busy, panel, rupees } from "./ui.js";
 import { state } from "./app.js";
 
 /** With a number of people or jobs, a price is for each of them or for all together, and always says which. */
-const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/.test(per) ? PER[per] + " " : ""}${unsure(d) ? `for each or all ${d.count}?` : d.budget_for_all ? `for all ${d.count}` : "each"}`;
+const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/.test(per) ? PER[per] + " " : ""}${unsure(d) ? "" : d.budget_for_all ? `for all ${d.count}` : "each"}`;
 /** The price is for each or for all of them, and nobody has said which. No call begins before that. */
 export const unsure = d => !!(d.ask_price && d.count && d.budget && d.budget_for_all == null);
 export const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
@@ -21,7 +21,7 @@ export function sentence(d, edit) {
   return [
     h("h1", { class: "sentence" }, part("want", d.want, "What"), !inWant && [" in ", d.area ? part("area", d.area, "Area") : tap("which area?", "Set the area", () => document.getElementById("where")?.focus())],
       d.when && !has(d.when) && [", ", part("when", d.when, "When")], d.ask_price && must.length > 0 && [", including ", part("must", listed(must), "Must be in the price")],
-      d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${whose(d)}`, "Price")], "."),
+      d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${whose(d)}`.trim(), "Price")], "."),
     h("p", { class: "also" }, [
       d.ask_price && d.count && h("span", {}, icon("tick"), part("count", `For ${d.count}`, "How many"), d.bargain ? ", so it asks for a lower price each" : ", and it asks the price for each"),
       d.ask_price && d.limit && h("span", {}, icon("lock"), part("price", `Up to ${rupees(d.limit)}${d.count ? " " + whose(d) : ""}`, "Top price"), ", kept private"),
