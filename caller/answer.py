@@ -143,7 +143,7 @@ def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
     found = []
     for call in calls:
         for i, h in enumerate(call.history):
-            if h.get("move") != "rival" or i + 1 >= len(call.history):
+            if h.get("move") not in ("rival", "why_not") or i + 1 >= len(call.history):
                 continue
             rival, reply, quotes = h["rival"], call.history[i + 1], [q for q in call.board.quotes if q.place_id == call.place.id]
             before = h["ours"]

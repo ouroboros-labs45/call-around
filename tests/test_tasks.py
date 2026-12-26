@@ -561,9 +561,9 @@ def test_the_upper_limit_is_never_said_or_shown_to_the_model():
 
 
 def test_it_stops_after_two_refusals():
-    c = pg(ALL_PG, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
-    moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(3)]
-    assert moves == ["counter", "rival", "ease:Deposit", "walk_less"], "the other place is under the price here, so leaving is honest"
+    c = pg(ALL_PG, {}, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
+    moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(4)]
+    assert moves == ["counter", "rival", "why_not", "ease:Deposit", "walk_less"], "the other place is under the price here, so leaving is honest"
     say = hear(c, "Okay, then leave it")
     assert say.done and say.move == "left" and c.outcome == "too high, so we left it"
 

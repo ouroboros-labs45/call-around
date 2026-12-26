@@ -10,9 +10,9 @@ from dataclasses import asdict, dataclass, field, replace
 
 from . import trust
 from .board import Board, Quote
-from .charges import PER, SAME, Charge, _key, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
-from .haggle import MOVES, OFFERS, STYLES, first_offer, next_offer, rounded, sweetener, usual_for
-from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
+from .charges import BY_USE, PER, SAME, Charge, _key, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
+from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
+from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
@@ -307,6 +307,7 @@ class Call:
         self.reacted = None, ("", "")
         self.annoyed = False                    # our first offer did not go down well: the next one goes up more
         self.reaction = False                   # does the line being made begin with "okay" and the like?
+        self.insisted = False                   # we asked once more after a "final" that was over the target
         self.last_words = 0                     # times they said this is as low as they go, or that they have no time: after the second we stop
         self.heard_us = False                   # they did not ask what we want: no need to say it all again
         self.raise_to: int | None = None        # they put the total up and we have not asked about it yet
@@ -633,6 +634,9 @@ class Call:
         self.reaction = not any(prefix)
         if self.reaction:
             prefix = self._react(before["move"], was)
+        if before["move"] == "confirm" and self.confirmed and self.terms != self.confirmed and self.terms[:2] == self.confirmed[:2] and not numbers(words) \
+                and [c for c in self.terms[2] if not c.by_use] == [c for c in self.confirmed[2] if _key(c.name) and not c.by_use]:
+            self.confirmed = self.terms          # "yes, nothing except the current bill": now that charge has a name, and nothing else moved
         if self._would_agree():
             await self._check_price()
         else:       # "before that, where are you calling from?": or "the deposit is 8500": the price still needs its yes
@@ -830,11 +834,12 @@ class Call:
             return False
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
             return False                        # "2200 and 300, so 2500"
-        if self.facts.price != old[1] and self.so_far == self.facts.price and ON_TOP.search(words) and not DENIES.search(words) and not EVERYTHING.search(words):
+        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not EVERYTHING.search(words):
             return True                         # "2200, the visit is separate", noted as if there was nothing beside it
         left = amounts - self._placed()
-        if line["move"] != "went_up" and ("?" in words or DENIES.search(words) or TOO_LOW.search(words)):
-            left -= numbers(line["text"])       # "5600? No way"
+        if line["move"] != "went_up":           # "5600? No way" is about ours. "Who is this? 5600" is theirs
+            no, asked = DENIES.search(words) or TOO_LOW.search(words), set().union(*map(numbers, re.findall(r"[^.?!।]*\?", words)))
+            left -= numbers(line["text"]) & (left if no else asked)
         if {self.facts.price, self.amount, self.so_far} & amounts and not ON_TOP.search(words):
             left -= {n for n in self.earlier if n >= (self.amount or 0) / 2}        # "I said 9000, now 8500"
         added_up = self.so_far if self.so_far != self.facts.price else None          # "9700 plus 700", when 9000 and 700 also make 9700
@@ -1024,7 +1029,7 @@ class Call:
         prices = {n for n in (f.price, self.amount) if n}      # the price again is not a charge on top of it
         found = [replace(c, amount=None, per="unclear") if c.amount in prices and c.per != "percent" else c for c in found if not any(talks_of(x, c.name) for x in self.brief.must_include)]
         if found:
-            f.note_charges(merged(f.charges, found), self.brief.per)
+            f.note_charges(merged(f.charges, found, naming=self._open_line()["move"] in ("charge_amount", "confirm")), self.brief.per)
 
     def _note_usual(self, heard: dict, words: str) -> None:
         """Only what they named, or a yes to all of it, counts. The rest stays "not mentioned"."""
@@ -1142,7 +1147,7 @@ class Call:
         if BASE_ONLY.search(words):
             return False
         # we said "2100 with everything in it" and they said "2200": theirs is with everything too. The read-back says so again
-        return price > f.price or self._open_line()["move"] in (*OFFERS, "rival") and self.last_amount is not None
+        return price > f.price or self._open_line()["move"] in (*OFFERS, "rival", "why_not") and self.last_amount is not None
 
     async def _price_mood(self, our_line: str, words: str) -> str:
         answers = await self.client.decide(
@@ -1463,7 +1468,7 @@ class Call:
         while amount > 1 and self.too_much(amount + beside):
             amount = rounded(amount * 0.8)
         ok = not self.too_much(amount + beside) and amount + beside <= (target or self.so_far or amount)
-        return amount if ok and amount >= (self.amount or 0) / 3 else None
+        return amount if ok and amount >= (self.amount or 0) * min(1 / 3, 0.9 * (first_share(self.brief) or 1)) else None
 
     def _pick_push(self) -> tuple[str | None, int | None, Quote | None]:
         """Prices are compared in full, with every charge that still stands. An amount we offer is for the price beside those charges."""
@@ -1483,12 +1488,26 @@ class Call:
             return None, None, None             # low enough for the user, and they say it is final: nothing to risk the call for
         if self.last_words > 1:                 # said twice that this is final: nobody asks a third time
             return ("walk_over" if self.too_much(all_in) else None), None, None
-        rounds = sum(m in ("counter", "climb", "push", "reason", "rival", "budget") for m in done)
+        too_dear = bool(b.budget and self.amount > b.budget)
+        if self.last_words and too_dear and done and not self.insisted:        # "final", but more than the user wants to pay: once more, and not a rupee higher
+            self.insisted = True
+            rival = self.board.rival_below(self.place.id, all_in, self.covers)
+            if rival and rival.amount not in self.told and all_in - rival.amount >= 0.03 * all_in:
+                return "rival", rival.amount, rival
+            if rival and rival.amount in self.told and "why_not" not in done and "why_not" in LINES[self.place.lang]:
+                return "why_not", rival.amount, rival
+            if b.reason and "reason" not in done and not style.reason_first:
+                return "reason", None, None
+            return ("counter", self.offer, None) if self.offer and "push" in done else ("push", None, None)
+        rounds = sum(m in ("counter", "climb", "push", "reason", "rival", "why_not", "budget") for m in done)
         if not done:
             offer = first_offer(b, self.amount, too_much)
             return ("counter", offer, None) if offer else ("push", None, None)
         if self.asked_our_offer and self.offer and done.count("counter") < 3:
             return "counter", self.offer, None
+        same = self.refused and "why_not" not in done and "why_not" in LINES[self.place.lang] and self.board.rival_below(self.place.id, all_in, self.covers)
+        if same and same.amount in self.told:   # they heard another place's price and did not move. It still stands, so once more
+            return "why_not", same.amount, same
         if rounds < style.rounds and self.refused < 2:
             rival = self.board.rival_below(self.place.id, all_in, self.covers)
             if rival and rival.amount not in self.told and all_in - rival.amount >= 0.03 * all_in and done.count("rival") < 2:
@@ -1511,6 +1530,9 @@ class Call:
                 return f"ease:{eased.label}", None, None
             if sweetener(b) and not self._has_sweetener():
                 return "include", None, None
+        if self.refused and too_dear and self.offer and not self.insisted and "why_not" not in done:
+            self.insisted = True
+            return "counter", self.offer, None
         if self.refused and (why := self._why_leave()):
             return why, None, None
         return None, None, None
