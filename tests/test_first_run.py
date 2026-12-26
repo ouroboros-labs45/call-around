@@ -31,7 +31,7 @@ def asked_covers(words, lang="en-IN", **note):
 
 @pytest.mark.parametrize("words, lang", [
     ("Yes, all included.", "en-IN"), ("Yes, everything is included, no extra charges.", "en-IN"), ("Yes, yes, all included. Nothing extra.", "en-IN"), ("Yes.", "en-IN"),
-    ("Yes, all in that, there's no separate charge.", "en-IN"), ("Yes, food, electricity, water, cleaning, all included", "en-IN"),
+    ("Yes, food is included. No other charges.", "en-IN"), ("Yes, all in that, there's no separate charge.", "en-IN"), ("Yes, food, electricity, water, cleaning, all included", "en-IN"),
     ("हाँ जी, सब इसी में है, अलग से कुछ नहीं।", "hi-IN"), ("हाँ, सब included है, और कोई charge नहीं", "hi-IN"), ("అవునండి, అన్నీ ఇందులోనే, వేరే ఛార్జీలు ఏమీ లేవు.", "te-IN")])
 def test_a_clear_yes_covers_every_thing_we_named(words, lang):
     assert asked_covers(words, lang) == {"Electricity": "included", "Water": "included", "Cleaning": "included"}
@@ -172,3 +172,75 @@ def test_a_lower_price_beside_a_yes_and_no_other_charges():
     assert hear(c, "నెలకి 8500, food included").move == "covers"
     hear(c, "అవునండి, అన్నీ కలిపే! సరే, మీ కోసం 8000 కి చేస్తాను. ఇక వేరే charges ఏమీ ఉండవు.")
     assert c.amount == 8000 and not c.muddled
+
+
+def repairs(*notes, lang="hi-IN"):
+    from caller.examples import AC
+    c = Call(Fake(dict(available="yes", price=2100, item_1="extra", item_1_cost=300, english="x"), *notes), replace(AC.brief, questions=[], must_include=AC.brief.must_include[:1]), Place("b", "AC", lang), Board(), practice=True)
+    c.start()
+    hear(c, "Repair का 2100 लगेगा, और 300 visit charge अलग से।")
+    assert c.amount == 2400
+    return c
+
+
+@pytest.mark.parametrize("note", [dict(price=2200, item_1="extra"), dict(price=2200, item_1="extra", item_1_cost=300), dict(price=2200), dict(total=2200)])
+def test_one_price_for_everything_is_the_whole_price(note):
+    c = repairs(dict(note, english="No, very little. Give 2200 for everything together."))
+    hear(c, "नहीं, बहुत कम है। 2200 दे दो सब मिलाकर, हो जाएगा।")
+    assert c.amount == 2200 and c.facts.covers["visit"].state == "included"
+
+
+def test_a_number_against_our_sum_is_the_whole_price():
+    c = repairs(dict(price=2200, english="Give 2200"), dict(price=2200, english="No, I am saying 2200"))
+    c._say("went_up", amount=2500)
+    c.facts.price = 2200
+    hear(c, "अरे नहीं, 2200 बोल रहा हूँ")
+    assert c.amount == 2200
+
+
+def test_no_visit_charge_means_it_is_in_the_price():
+    c = repairs(dict(item_1="none", english="There is no visit charge"))
+    c.facts.covers["visit"].state = None
+    c.facts.covers["visit"].cost = None
+    hear(c, "visit charge कुछ नहीं है")
+    assert c.facts.covers["visit"].state == "included"
+
+
+def test_a_deposit_with_a_remark_is_read_back():
+    from caller.lines import detail_text
+    assert [detail_text("en-IN", "Deposit", x) for x in ("16000, 2 months", "10000, refundable", "₹8,000", "7000 to 10000", "depends")] == ["deposit ₹16,000", "deposit ₹10,000", "deposit ₹8,000", None, None]
+
+
+def test_an_answer_never_gives_their_own_words_back():
+    c = pg(dict(available="yes", asked_us_something=True, our_answer="Single or sharing room", our_answer_in_english="Single or sharing room", english="Single or sharing?"), when="from 5 January")
+    assert LINES["en-IN"]["dont_know"] in hear(c, "Yes. Single room or sharing?").text
+
+
+def test_nothing_asked_nothing_unknown():
+    c = pg(dict(available="yes", price=9000, asked_us_something=True, english="x"))
+    assert LINES["en-IN"]["dont_know"] not in hear(c, "9000. You come and talk first, then we will see.").text
+
+
+def test_a_budget_the_model_left_out_is_read_from_the_request():
+    class Model(Pretend):
+        async def chat(self, messages, schema=None, **_):
+            return json.dumps(DRAFT | dict(budget=None, must=["visit charge"], questions=["Do you include the visit charge in the price?"]))
+    of = lambda request: asyncio.run(draft(Model(), request))
+    got = of("AC repair in Kukatpally today. Around ₹2,500, visit charge included.")
+    assert got["budget"] == 2500 and got["questions"] == []
+    assert of("AC repair in Kukatpally, about 5 km away")["budget"] is None and of("AC repair, ₹2,500 or ₹3,000")["budget"] is None
+
+
+def test_a_late_fee_is_told_but_is_no_part_of_the_price():
+    c = pg(dict(available="yes", price=7000, item_1="included", other_charges=[], english="x"), dict(other_charges=[dict(name="late fee", amount=None, per="unclear")], english="Come by 11:30, or there is a late fee"))
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    hear(c, "7000 with food, nothing else")
+    hear(c, "Come by 11:30, or there is a late fee")
+    assert not c.facts.charges and c.facts.answers["Late fee"] == "only when it applies"
+
+
+def test_low_enough_and_final_is_taken():
+    c = pg(dict(available="yes", price=9000, item_1="included", english="x"), dict(price=7200, english="7200 for the last time"))
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    assert hear(c, "9000 with food").move == "counter"
+    assert hear(c, "Okay, 7200, for the last time").move == "confirm"

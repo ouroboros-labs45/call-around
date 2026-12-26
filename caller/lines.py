@@ -246,17 +246,22 @@ def together(lang: str, names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + AND[lang] + names[-1] if names else ""
 
 
+ALONE = re.compile(r"₹?(\d[\d,]*\d{3})(?:, (?!.*\d{3})[^₹]*)?$")            # "16000, 2 months", but not "7000 to 10000"
+
+
 def detail_text(lang: str, label: str, answer: str) -> str | None:
     """"warranty 60 दिन": the one number in an answer, to read back. Numbers are misheard most easily. None if there is no single one."""
-    if len(label.split()) > 3 or len(re.findall(r"\d[\d,]*", answer.replace(":", ""))) != 1:
+    if len(label.split()) > 3 or not ALONE.match(answer.strip(" .")) and len(re.findall(r"\d[\d,]*", answer.replace(":", ""))) != 1:
         return None
     label = label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:]
+    if m := ALONE.match(answer.strip(" .")):
+        return f"{label} ₹{rupees(int(m[1].replace(',', '')))}"
     if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):
         unit = ("day", "week", "month", "year", "hour").index(m[2].lower())
         return f"{label} {m[1]} {m[2].lower() if lang == 'en-IN' and m[1] == '1' else UNITS[lang][unit]}"
     if m := re.search(r"\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", answer, re.I):
         return f"{label} {m[1]}{':' + m[2] if m[2] and m[2] != '00' else ''} {m[3].lower()}m"
-    if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})(?:,? [^\d]*)?$", answer.strip(" ."), re.I):
+    if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})$", answer.strip(" ."), re.I):
         return f"{label} ₹{rupees(int((m[1] or m[2] or m[3]).replace(',', '')))}"
     return None
 
