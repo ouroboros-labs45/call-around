@@ -13,6 +13,9 @@
   "no_answer": ["The app is not answering. Is it still running on this computer?", "Can’t reach Call Around. Check your internet and try again."],
   "where_voice_goes": ["Your voice goes to Sarvam, a speech service, to be turned into text. The recording and the text stay with the person who sent you this link, on their computer, until they delete them.", "Your voice goes to Sarvam, a speech service, to be turned into text. The recording and the text are kept on the Call Around server, where the person who sent you this link can open them, until they delete them."],
 
+  "delete_everything": ["Your searches and their recordings are removed.", "Your searches, what was said and any recordings are removed for good. What you used today still counts."],
+  "not_checked": "This browser could not be checked. Allow cookies for this page, then try again.",
+  "no_answer_yet": "There is no answer to read out yet.",
   "sarvam_wrong": "Sarvam did not answer properly. Please try again.",
   "sarvam_unreachable": "Could not reach Sarvam. Check your internet connection and try again.",
   "calls_started": "The calls have started, so the details can't change. Start a new search instead.",
