@@ -126,3 +126,10 @@ def test_the_clock_starts_at_her_first_line_and_ends_the_call(monkeypatch):
         return first, second
     first, second = asyncio.run(go())
     assert first[0] == "₹9,500 a month." and line.timed_out and line.hung_up and second[0].startswith("Sorry")
+
+
+def test_she_caught_you_is_the_headline_moment():
+    from caller.game import caught
+    r = {"changed": [{"what": "Food", "before": "included", "after": "₹1,500 extra"}, {"what": "Price", "before": "₹9,500", "after": "₹11,000"}]}
+    assert caught(r) == ["She caught you: food was included, then ₹1,500 extra.", "She caught you: the price was ₹9,500, then ₹11,000."]
+    assert caught({}) == []
