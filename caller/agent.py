@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field, replace
 
 from . import trust
 from .board import Board, Quote
-from .charges import BY_USE, PER, SAME, THE_DEPOSIT, Charge, Total, _key, all_clear, as_text, by_the_meter, heard_charges, in_unit, is_electricity, merged, metered, shown_total, spoken, total
+from .charges import BY_USE, PER, SAME, THE_DEPOSIT, Charge, Total, _key, all_clear, as_text, by_the_meter, heard_charges, in_unit, is_electricity, merged, metered, same_charge, shown_total, spoken, total
 from . import changed, group
 from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
 from .lines import METERED, WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
@@ -430,7 +430,7 @@ class Call:
         separate = [u.label for u in self.usual if f.usual.get(u.label) == "extra"] + [label for label, answer in f.answers.items() if changed.is_extra(answer) and not NOT_A_CHARGE.search(label)]
         for q in self.brief.questions:          # "1500 a month fixed", noted as the answer about electricity
             if (c := self._charge_in(q)) and not (c.amount and _key(c.name) in map(_key, f.folded)) and (c.amount or _key(c.name) not in [_key(x.name) for x in out]):
-                same = [x for x in out if _key(x.name) == _key(c.name)]
+                same = [x for x in out if same_charge(x, c)]
                 out = [x for x in out if x not in same] + [max([c, *same], key=lambda x: (x.clear, x.amount or 0))]
         named += " " + " ".join(c.name for c in out).lower()
         out += [Charge(label) for label in dict.fromkeys(separate) if label.lower() not in named and _key(label) not in [_key(c.name) for c in out]]
@@ -1275,6 +1275,7 @@ class Call:
 
         if move == "all_in" and self.muddled and not self._amounts(words) and heard["other_charges"]:       # "okay, no maintenance"
             f.note_charges([c for c in f.charges or () if not any(x.get("amount") == 0 and _key(str(x.get("name") or "")) == _key(c.name) and any(changed.taken_back(t, c.name) for t in (words, heard["english"] or "")) for x in heard["other_charges"])] if f.charges is not None else None, self.brief.per)
+            self._drop_elsewhere(heard, words)
         if move == "all_in" and self.muddled:
             if not self._named_apart(heard, words):
                 self._note_all_in(heard, words)
@@ -1469,7 +1470,7 @@ class Call:
     def _by_name(c: Charge, words: str) -> bool:
         """"1800, plus 1800 for parts": the same number as the price, but said for the charge."""
         parts = [p for clause in CLAUSES.split(words) if clause for p in group.JOINS.split(clause)]
-        names = "|".join(map(re.escape, _key(c.name)))
+        names = "|".join(map(re.escape, {*_key(c.name), *c.name.lower().split()} - {"charge", "charges", "fee"}))
         return bool(names) and any(c.amount in numbers(p) and re.search(rf"\b(?:{names})", p, re.I) for p in parts)
 
     def _note_usual(self, heard: dict, words: str) -> None:

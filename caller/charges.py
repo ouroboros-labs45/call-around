@@ -69,11 +69,24 @@ class Charge:
         return (ONCE if self.per == "once" else {g: PRICE[g][self.per] for g in PRICE})[lang].format(rupees(self.amount))
 
 
+# The same charge in another script, and the words that do not make it another charge
+SPELLED = {"maintenance": "मेंटेनेंस मेंटेनेन्स मेन्टेनेंस मेंटनेंस మెయింటెనెన్స్ మెయింటనెన్స్ మేంటెనెన్స్", "lift": "लिफ्ट लिफ़्ट లిఫ్ట్", "parking": "पार्किंग పార్కింగ్", "laundry": "लॉन्ड्री लांड्री लॉन्ड्रि లాండ్రీ", "parts": "part पार्ट पार्ट्स పార్ట్ పార్ట్స్", "visit": "visiting विज़िट विजिट విజిట్", "gst": "जीएसटी జీఎస్టీ"}
+SPELLED = {w: name for name, ws in SPELLED.items() for w in ws.split()}
+SAME_ONE = {"monthly", "daily", "yearly", "annual", "room", "building", "common", "fixed", "charge", "चार्ज", "ఛార్జ్", "ఛార్జీ", "చార్జీ"}
+
+
 def _key(name: str) -> tuple:
     """The whole name, without words like "charge": "delivery charge" is "delivery", but "delivery insurance" is something else."""
     if is_electricity(name):
         return ("electricity",)
-    return tuple(w for w in re.findall(r"[^\W\d_]+", name.lower()) if w not in EMPTY)
+    words = [w for w in re.split(r"[\W\d_]*\s+[\W\d_]*|[^\w\u0900-\u097f\u0c00-\u0c7f]+|\d+", name.lower()) if w and w not in EMPTY]
+    return tuple(SPELLED.get(w, w) for w in words if w not in SAME_ONE or len(words) == 1)
+
+
+def same_charge(a: Charge, b: Charge) -> bool:
+    """One charge under two names: "maintenance" and "monthly maintenance", or one name inside the other with the same amount for the same thing."""
+    x, y = set(_key(a.name)), set(_key(b.name))
+    return _key(a.name) == _key(b.name) or bool(x and y) and a.amount is not None and (a.amount, a.per) == (b.amount, b.per) and (x <= y or y <= x)
 
 
 def is_electricity(name: str) -> bool:
@@ -115,6 +128,8 @@ def merged(known: list[Charge] | None, new: list[Charge], naming: bool = False) 
     out = list(known or [])
     for c in new:
         at = next((i for i, old in enumerate(out) if _key(c.name) == _key(old.name)), None)
+        if at is None:
+            at = next((i for i, old in enumerate(out) if same_charge(c, old)), None)
         if at is None and naming:
             at = next((i for i, old in enumerate(out) if not _key(old.name) and not old.clear), None)
         if at is None:
