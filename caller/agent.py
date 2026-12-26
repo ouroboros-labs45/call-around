@@ -13,7 +13,7 @@ from .board import Board, Quote
 from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import changed, group
 from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
-from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, not_total, price_text, together, unsafe
+from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
@@ -252,6 +252,7 @@ ALSO = re.compile(r"\b(?:also|too|as well)\b|(?<!\w)भी(?!\w)|కూడా|(?
 MONEY = re.compile(r"₹|\brs\b|rupees?|\bextra\b|\bfixed\b|रुपये|रुपए|రూపాయ", re.I)
 UNITS = {"month": r"month|महीन|నెల", "day": r"\ba day\b|\bper day|\bdaily|रोज़|रोज|हर दिन|రోజు", "visit": r"\b(?:a|per|each|every) visit|हर विज़िट|ప్రతి విజిట్", "once": r"\bone[- ]time\b|\bonce\b|एक बार|ఒకసారి"}
 ALL_TOLD = re.compile(r"\b(?:in )?total\b|कुल|टोटल|పూర్తిగా|టోటల్", re.I)
+MONTHS = re.compile(r"\b(?:\d{1,2}|one|two|three|half a) months?\b(?:'s? rent)?", re.I)
 PENALTY = re.compile(r"\blate (?:fees?|fines?|entry|coming|charges?|night)\b|penalt|\bfines?\b|damage(?! (?:waiver|cover|insurance|protection))|cancel", re.I)
 OTHERWISE = re.compile(r"(?:quality|क्वालिटी|बात|मामला|चीज़|విషయం|క్వాలిటీ) ?(?:तो |ही |एकदम )?(?:अलग|వేరే)|\bis (?:something )?(?:different|separate) (?:thing|quality|matter)", re.I)      # "my quality is another thing" is no charge
 OKAY_THEN = re.compile(r"\W*(?:(?:okay|ok|alright|fine|done|yes,? (?:okay|ok|done|fine))(?!\w)|(?:ठीक है|चलो ठीक|चलिए ठीक|हाँ ठीक|हो जाएगा|డన్|సరే|ఓకే|అలాగే)(?!\w))", re.I)
@@ -436,7 +437,7 @@ class Call:
         """Every charge they named on any call and did not take back, wherever it was noted."""
         f = self.facts
         out, named = list(f.charges or ()), " ".join(c.name for c in f.charges or ()).lower()
-        separate = [u.label for u in self.usual if f.usual.get(u.label) == "extra"] + [label for label, answer in f.answers.items() if changed.is_extra(answer) and not NOT_A_CHARGE.search(label)]
+        separate = [u.label for u in self.usual if f.usual.get(u.label) == "extra"] + [label for label, answer in f.answers.items() if changed.is_extra(answer) and not NOT_A_CHARGE.search(label) and (not DEPOSIT.search(label) or BY_USE.search(label))]
         for q in self.brief.questions:          # "1500 a month fixed", noted as the answer about electricity
             if (c := self._charge_in(q)) and not (c.amount and _key(c.name) in map(_key, f.folded)) and (c.amount or _key(c.name) not in [_key(x.name) for x in out]):
                 same = [x for x in out if same_charge(x, c)]
@@ -541,11 +542,18 @@ class Call:
             blanks |= {k: WITH_ALL[lang].format(blanks[k]) for k in ("price", "amount")}
         if amount is not None and separate:
             blanks |= {k: beside_it(blanks[k], separate, lang) for k in ("price", "amount")}
-        if move == "confirm" and self.standing and not plain:
+        ours = [(i.say[lang], self.facts.covers[i.id]) for i in b.must_include if self.facts.covers[i.id].state == "extra"]
+        if move == "confirm" and not plain and ours and not b.count and self.facts.price and all(c.cost for _, c in ours) and amount == self.facts.price + sum(c.cost for _, c in ours):
+            blanks["price"] = in_parts(lang, self.facts.price, [(name, c.cost) for name, c in ours], blanks["price"])       # so that they hear their own price in it
+            if all(c.state in ("included", "extra") for c in self.facts.covers.values()):
+                inside = [i.say[lang] for i in b.must_include if self.facts.covers[i.id].state == "included"]
+                blanks["covers"] = covers_text(lang, inside, []) if inside else ""
+        extras = [c for c in self.standing if not c.deposit]
+        if move == "confirm" and extras and not plain:
             move = "confirm_extra"
             if self.separate:
                 blanks["price"] = not_total(lang, blanks["price"])
-            blanks["extra"] = spoken(self.standing, lang, b.per, self.amount)
+            blanks["extra"] = spoken(extras, lang, b.per, self.amount)
         name, _, item = move.partition(":")
         if name == "covers":
             blanks["item"] = together(lang, [i.say[lang] for i in [*self._unknown(), *self._usual_unknown()]])
@@ -555,6 +563,8 @@ class Call:
             for key in ("price", "amount"):
                 blanks[key] = f"{blanks[key]}, {blanks['covers']}" if lang == "en-IN" else f"{blanks['covers']} {blanks[key]}"
         elif name == "went_up":
+            if self.separate:
+                blanks |= {k: not_total(lang, blanks[k]) for k in ("price", "amount")}
             blanks["before"] = f"₹{rupees(self.facts.raised_from)}"
         elif name == "changed":
             c = next(c for c in self.facts.changed if c["key"] == item)
@@ -841,7 +851,8 @@ class Call:
             mood = await self._price_mood(before["line"], words)
             if price_changed or before["move"] == "confirm":
                 # an amount in words, or a range, is not a price we can rely on yet
-                unsure = self.switched or only_words or has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(words) or trust.WORD_RANGE.search(words) or not all_clear(self.standing)
+                plain = self._without_parts(words, before)
+                unsure = self.switched or only_words or has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(plain) or trust.WORD_RANGE.search(words) or not all_clear(self.standing)
                 if before["move"] == "confirm":              # "yes, and 40 for delivery": an amount the notes did not place anywhere
                     unsure = unsure or any(n >= 10 for n in new_numbers - self._placed())
                 self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
@@ -1518,6 +1529,9 @@ class Call:
                     f.note_charges([], self.brief.per)
                 return
             form = rest
+        if any(THE_DEPOSIT.fullmatch(str(x.get("name") or "")) and x.get("amount") is None for x in form or ()) and "Deposit" not in f.answers:
+            told = [m[0] for t in (words, heard["english"] or "") for p in re.split(r"[,.;!?।]", t) if DEPOSIT.search(p) and (m := MONTHS.search(p))]
+            f.answers |= dict(Deposit=told[0]) if told else {}
         for x in [x for x in form or () if PENALTY.search(str(x.get("name") or "")) and x.get("per") != "month"]:       # only if something goes wrong: told to the user, but not a part of the price
             form = [y for y in form if y is not x]
             f.answers[_heading(x["name"])] = (f"₹{rupees(x['amount'])}, " if x.get("amount") and x["amount"] in numbers(words) else "") + "only when it applies"
@@ -1728,6 +1742,8 @@ class Call:
         bare = NO_EXTRA.sub(" ", words)
         if (self._everything(words) or ALL_TOLD.search(words)) and not (ON_TOP.search(bare) or NOT_IN_IT.search(bare)):
             return True                         # "2200, all together", whatever the notes made of the visit charge
+        if price == f.price and self._open_line()["move"] == "confirm" and self._open_line().get("in_parts") and not DENIES.search(NO_PROBLEM.sub("", words)) and (ON_TOP.search(words) or not (WITH_IT.search(words) or self._everything(words))):
+            return False                        # we said "8800 plus 1500 for food", and they say "yes, 8800"
         if price == f.price and self._open_line()["move"] in ("went_up", "confirm") and not (BASE_ONLY.search(words) or ON_TOP.search(bare) or any(talks_of(x, words) for x in extras)):
             return True                         # we said 2500 and they say "no, 2200"
         if NOT_IN_IT.search(words) and not self._everything(words):
@@ -1777,21 +1793,29 @@ class Call:
         t = self.reckon()
         return tuple((c.name, c.amount, c.per) for c in t.separate), bool(t.left_out)
 
+    def _without_parts(self, words: str, line: dict) -> str:
+        """"8800 plus 1500", after we said just that: the 1500 is the food we named, and it is no "8800 plus something"."""
+        for c in self.facts.covers.values() if line.get("in_parts") else ():
+            if c.cost and c.cost in numbers(line["text"]):
+                words = re.sub(rf"(?:\bplus\b|\+|प्लस|ప్లస్)\s*(?:₹|rs\.? ?)?{c.cost // 1000 or ''},?{c.cost % 1000:03d}\b" if c.cost >= 1000 else rf"(?:\bplus\b|\+|प्लस|ప్లస్)\s*(?:₹|rs\.? ?)?{c.cost}\b", " ", words, flags=re.I)
+        return words
+
     async def _check_price(self) -> None:
         """Before we write "said yes", a second check: is the final price really in their own words?"""
         amount, n = self.amount, self.brief.count
         whole = lambda text: n and amount not in numbers(text) and next((a for a in sorted(numbers(text)) if a >= 50 and group.each(a, n) == amount), None)       # "24000 for all three"
         reply, asked = self.history[-1], self._open_line()["price_only"]       # the check is about this one amount; other charges are compared in `terms`
-        tries = [(asked, reply, [])]
+        base = self.facts.price if self._open_line().get("in_parts") and self.facts.price in numbers(reply["text"]) and amount not in numbers(reply["text"]) else None       # "yes, 8800", after "8800 plus 1500 for food"
+        tries = [(self._words(self.place.lang, "confirm", base, (), plain=True) if base else asked, reply, [])]
         quote = self.board.latest(self.place.id)
         source = next((i for i, h in enumerate(self.history) if h.get("clip") and h["clip"] == quote.clip), None)
         if source is not None and self.history[source] is not reply and (amount in numbers(quote.said) or whole(quote.said)):
             tries.append((self.history[source - 1].get("line", ""), self.history[source], [h["text"] for h in self.history[source + 1:] if h["who"] == "them"]))
         for question, h, later in tries:
             try:
-                value = whole(h["text"]) or amount
+                value = base if base and h is reply else whole(h["text"]) or amount
                 claim = f"the price is {value} rupees" + (f" for all {n}" if value != amount else " for one" if n else "")
-                self.trust = await trust.check(self.client, claim, value, question, h["text"], h["words"], h["clip"], later)
+                self.trust = await trust.check(self.client, claim, value, question, self._without_parts(h["text"], self._open_line()) if h is reply else h["text"], h["words"], h["clip"], later)
             except (KeyError, RuntimeError) as error:
                 self.trust = trust.Check(trust.NOT_SURE, None, reasons=[f"the check did not run: {type(error).__name__}"])
             if self.trust.verdict == trust.SUPPORTED:
@@ -1887,7 +1911,9 @@ class Call:
 
     def _details(self, lang: str) -> list[str]:
         """What they answered with a number, other than the price: how many days, how much deposit, by what time."""
-        found = ((q.label, self.facts.answers.get(q.label)) for q in self.brief.questions)
+        found = [(q.label, self.facts.answers.get(q.label)) for q in self.brief.questions]
+        if not any(DEPOSIT.search(label) and answer for label, answer in found):       # they named it by themselves
+            found += [("Deposit", f"₹{rupees(c.amount)}" if c.amount else self.facts.answers.get("Deposit")) for c in self.standing if c.deposit][:1]
         return [text for label, answer in found if answer and (text := detail_text(lang, label, answer))]
 
     def _check_details(self) -> bool:
@@ -1967,7 +1993,7 @@ class Call:
             if self.asked.get("for_one", 0) < MAX_ASKS:
                 return self._say("for_one", amount=f.price, prefix=prefix)
             self.outcome = "would not say if it is for one or for all"
-            return self._say("bye", prefix=("", "") if self.reaction else prefix, done=True)
+            return self._bye(prefix)
         if self.clashes and not self.raise_to and not self.muddled:
             return self._say(f"changed:{self.clashes.pop(0)}", prefix=("", "") if self.reaction else prefix)
         if b.ask_price and not self.muddled and (first := self._price_question()):
@@ -1990,10 +2016,10 @@ class Call:
             return self._say("details", prefix=prefix)
         if not b.ask_price:
             self.outcome = "answered"
-            return self._say("bye", prefix=("", "") if self.reaction else prefix, done=True)
+            return self._bye(prefix)
         if not self.price_is_clear:
             self.outcome = "would not give a price" if f.price is None else "would not say what it covers"
-            return self._say("bye", prefix=("", "") if self.reaction else prefix, done=True)
+            return self._bye(prefix)
         if haggle and (say := self._bargain(prefix)):
             return say
         if self.left:
@@ -2011,17 +2037,25 @@ class Call:
         if self._must_read_back():
             return self._read_back(prefix)
         self.outcome = "price agreed" if self.agreed else NOT_ALL_KNOWN if self._firm_now() and self.price_is_clear and not self.total else "price not fixed"
-        return self._say("bye", prefix=("", "") if self.reaction else prefix, done=True)
+        return self._bye(prefix)
+
+    def _bye(self, prefix: tuple[str, str]) -> Say:
+        return self._say(self._why_not("bye"), prefix=("", "") if self.reaction else prefix, done=True)
+
+    def _why_not(self, plain: str) -> str:
+        """A true reason when it is their price that ends it, unless we have just given one. It names no amount."""
+        high = self.facts.available and self.outcome != "price agreed" and self.amount and self.too_much(self.so_far or self.amount)
+        return plain if not high else "left" if any(m.startswith("walk") for m in self.bargained) else "too_high"
 
     def _leave(self, prefix: tuple[str, str]) -> Say:
         self.outcome = "too high, so we left it"
         self.board.withdraw(self.place.id)
-        return self._say("left", prefix=("", "") if self.reaction else prefix, done=True)
+        return self._say(self._why_not("left"), prefix=("", "") if self.reaction else prefix, done=True)
 
     def _read_back(self, prefix: tuple[str, str]) -> Say:
         self.confirmed = self.terms
         say = self._say("confirm", amount=self.amount, prefix=prefix)
-        self.history[-1] |= dict(terms=[self.amount, self.facts.other_charges],       # which price their next words are about
+        self.history[-1] |= dict(in_parts=bool(self.has_extras and numbers(say.text) >= {self.facts.price, self.amount}), terms=[self.amount, self.facts.other_charges],       # which price their next words are about
                                  price_only=self._words(self.place.lang, "confirm", self.amount, self.covers, plain=True))
         return say
 

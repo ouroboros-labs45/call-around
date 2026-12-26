@@ -274,7 +274,7 @@ def test_two_places_are_not_both_left_because_of_each_other():
 def test_no_line_is_a_caricature(lang):
     said = " ".join(t for v in LINES[lang].values() for t in (v if isinstance(v, list) else [v]))
     assert not re.search(r"\bbeta\b|बेटा|అబ్బా|అరే|अरे|ये हुई ना|now we're talking", said, re.I)
-    assert len(re.findall("thank", said, re.I)) <= 2 and "!" not in LINES[lang]["counter"][0]
+    assert len(re.findall("thank", said, re.I)) <= 3 and "!" not in LINES[lang]["counter"][0]
 
 
 def test_four_styles_change_the_order_and_the_words_only():

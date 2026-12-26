@@ -41,7 +41,12 @@ class Charge:
     @property
     def settled(self) -> bool:
         """There is nothing left to ask about it."""
-        return self.clear or self.per in ("meter", "if")
+        return self.clear or self.per in ("meter", "if") or self.deposit
+
+    @property
+    def deposit(self) -> bool:
+        """It comes back, so it is no charge on top of anything, and never one we ask "once or every month?" about."""
+        return THE_DEPOSIT.fullmatch(self.name) is not None
 
     @property
     def by_use(self) -> bool:
@@ -66,6 +71,8 @@ class Charge:
             return f"{self._used}: separate, by use"
         if self.per == "if":
             return f"{self.name}{f' ₹{rupees(self.amount)}' if self.amount else ''}: extra, only if needed"
+        if not self.clear and self.deposit:
+            return f"{self.name}{f' ₹{rupees(self.amount)}' if self.amount else ': amount not said'}"
         if not self.clear:
             return f"{self.name}: extra charge, amount unclear" if _key(self.name) else "extra charge, amount unclear"
         if self.per == "percent":
