@@ -24,9 +24,11 @@ export const short = name => { const type = state.search?.details.place_type; re
 // ---- moving between phases ----
 
 function show(phase, { words, body, bar = [] }) {
-  const moved = state.phase !== phase; state.phase = phase; app.dataset.phase = phase;
+  const moved = state.phase !== phase, opened = !state.phase; state.phase = phase; app.dataset.phase = phase;
   for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
   if (moved) { scrollTo(0, 0); sheet.scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
+  const title = say.querySelector("h1") || say.firstElementChild;                     // the button that was pressed is gone: a screen reader goes on from the title
+  if (moved && !opened && title && document.activeElement === document.body) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
 
 async function route() {
@@ -252,7 +254,7 @@ function live() {
   if (!round().calls.some(c => c.id === state.focus)) state.focus = null;
   const stop = h("button", { type: "button", class: "tool", onclick: async () => { if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all")) api(`searches/${state.search.id}/stop`, "POST", {}).catch(e => toast(e.message)); } }, "Stop all");
   show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, "Connection lost. Trying again…")], bar: [stop], body: talk.shell() });
-  talk.open({ onListen: listen, onNudge: nudge, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
+  talk.open({ onListen: listen, onNudge: nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
   cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.details.budget : null); stage.setMode("board");
   const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); } }, 300);
   leave = () => clearInterval(tick);
@@ -314,7 +316,7 @@ function rollTo(el, from, to) {
 
 function drawTalk() {
   const c = round().calls.find(c => c.id === state.focus); if (!c) return;
-  talk.draw(c, { heard: ear.id === c.id ? heard : null, listening: ear.id === c.id, behind: ear.queue.length, pinned: state.pinned, name: short(c.name), short, minutes: state.search.minutes, canNudge: state.status.nudge });
+  talk.draw(c, { heard: ear.id === c.id ? heard : null, listening: ear.id === c.id, behind: ear.queue.length, pinned: state.pinned, name: short(c.name), short, minutes: state.search.minutes });
 }
 function drawLive() {
   if (!state.focus) { const calls = round().calls, c = calls.find(open) || calls.find(c => c.state === "live") || calls[0]; state.focus = c.id; }

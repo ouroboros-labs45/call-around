@@ -199,7 +199,7 @@ def test_every_line_is_filled_and_tidy(example, lang):
 
 def test_a_line_without_items_reads_well():
     assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Fixed?"
-    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("दूसरी जगह कुल ₹500 बोला है। ")
+    assert line("hi-IN", "rival", amount="₹500", covers="").startswith("दूसरी जगह ₹500 बोल रहे हैं। ")
 
 
 # ---- what the model may write for a new task ----
@@ -529,7 +529,7 @@ SAID = "Yes. 9000 with food, deposit 8000, electricity included, back by 10 pm, 
 def test_the_first_turn_names_the_customer_then_says_it_is_an_ai():
     for lang in LINES:
         text = Call(Fake(), PG.brief, Place("a", "A", lang), Board()).start().text
-        assert text.index("Rahul") < text.index("AI") < text.index("bed")
+        assert text.index("Rahul") < text.index("AI") < text.index({"hi-IN": "खाली"}.get(lang, "bed"))
 
 
 def test_someone_who_will_not_talk_to_an_ai_is_asked_once_then_left_alone():
@@ -630,9 +630,11 @@ def test_a_reaction_fits_what_they_just_said(words, reaction):
     settled(c)
     hear(c, "8500 with food, nothing else")
     c.reacted_at = 0
-    c.stopped_haggling = True
+    c.stopped_haggling = reaction != "down"
+    c.bargained = ["counter", "climb", "climb", "rival"] if reaction == "down" else []
+    c.offer = 7500
     said_ = hear(c, words).text
-    assert any(said_.startswith(x) for x in LINES["en-IN"][reaction])
+    assert any(said_.startswith(x.format(theirs=f"₹{now:,}")) for x in LINES["en-IN"][reaction])
 
 
 def test_let_us_finish_this_is_an_offer_not_a_full_room():

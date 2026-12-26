@@ -50,7 +50,7 @@ def test_offers_go_up_step_by_step_and_stop_at_the_target():
     while offer and len(seen) < 20:
         seen.append(offer)
         offer = next_offer(PG.brief, offer, 10000, 11000)
-    assert seen == sorted(set(seen)) and seen[0] == 6300 and seen[-1] <= 7500 and len(seen) > 2
+    assert seen == sorted(set(seen)) and seen[0] == 6000 and seen[-1] <= 7500 and len(seen) > 2
 
 
 @pytest.mark.parametrize("limit", [3000, 5000, 5500, 6000])
@@ -62,10 +62,10 @@ def test_an_offer_never_passes_the_private_limit_or_lands_next_to_it(limit):
 
 def test_we_go_up_only_after_they_came_down():
     c = pg(BASE, {}, dict(price=8500))
-    assert hear(c, FIRST).move == "counter" and c.offer == 5600
-    assert hear(c, "No, 9000").move == "push" and c.offer == 5600
+    assert hear(c, FIRST).move == "counter" and c.offer == 5500
+    assert hear(c, "No, 9000").move == "push" and c.offer == 5500
     say = hear(c, "Okay, 8500")
-    assert say.move == "climb" and 5600 < c.offer < 7500
+    assert say.move == "climb" and 5500 < c.offer < 7500
 
 
 def test_after_an_annoyed_answer_we_go_up_faster():
@@ -98,7 +98,7 @@ def test_it_stops_when_they_say_twice_that_this_is_the_last_price():
 
 
 def test_our_offer_is_accepted_only_if_they_do_not_insist_on_their_own():
-    for words, amount in (("Okay, done", 5600), ("Okay, 5600 done", 5600), ("Yes, 9000 is final", 9000)):
+    for words, amount in (("Okay, done", 5500), ("Okay, 5500 done", 5500), ("Yes, 9000 is final", 9000)):
         c = pg(BASE, dict(agreed_to_our_amount=True))
         hear(c, FIRST), hear(c, words)
         assert c.amount == amount, words
@@ -108,7 +108,7 @@ def test_what_will_you_give_gets_our_offer_again_not_a_dont_know():
     c = pg(BASE, dict(asked_us_something=True))
     hear(c, FIRST)
     say = hear(c, "How much will you give?")
-    assert say.move == "counter" and "5,600" in say.text and "don't know" not in say.text
+    assert say.move == "counter" and "5,500" in say.text and "don't know" not in say.text
 
 
 # ---- the read-back is with everything our offer had, unless they say otherwise ----
@@ -251,7 +251,7 @@ def test_four_styles_change_the_order_and_the_words_only():
         c = pg(BASE, {}, dict(answer_1="5000", answer_2="included"), {}, place=place)
         assert c.style == style
         first[place] = hear(c, FIRST)
-        assert c.offer in (None, 5600)
+        assert c.offer in (None, 5500)
     assert {p: s.move for p, s in first.items()} == dict(d="counter", a="counter", b="ask:Deposit", c="counter")
     assert len({s.text for s in first.values()}) == 4 and len(STYLES) == 4
 

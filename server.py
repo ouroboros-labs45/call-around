@@ -2,6 +2,8 @@
 
     python server.py            the app at http://localhost:8000, call links at http://localhost:8001
 
+On a server, with PUBLIC_HOST set (see deploy/), both are at one address, behind https, and every visitor has a private session.
+
 Calls need a Sarvam key and LIVE=1. The two are separate so that a call link never opens the app:
 whoever has a link can take that one call and see nothing else.
 """
@@ -32,7 +34,8 @@ HERE = Path(__file__).parent
 APP, WEB = HERE / "app", HERE / "web"
 LANGS = ("hi-IN", "te-IN", "en-IN")
 MAX_AT_ONCE = 2                         # searches calling at the same time, on top of the spending limit
-OURS = {"localhost", "127.0.0.1", "[::1]"}
+PUBLIC = setting("PUBLIC_HOST")          # set only on a server that is open to everyone
+OURS = {PUBLIC} if PUBLIC else {"localhost", "127.0.0.1", "[::1]"}
 open_searches: dict[str, Search] = {}
 
 
@@ -77,9 +80,11 @@ class OnlyHere:
             head = {k.decode().lower(): v.decode("latin-1") for k, v in scope["headers"]}
             origin, site = head.get("origin"), head.get("sec-fetch-site", "none")
             opened = head.get("sec-fetch-mode") == "navigate" and head.get("sec-fetch-dest") == "document"       # a link to the app is fine, a frame is not
+            if scope["type"] == "http" and scope["path"] == "/healthz":
+                return await JSONResponse(dict(ok=True))(scope, receive, send)
             if host_of(head.get("host", "")) not in OURS or origin and origin.split("//")[-1] != head.get("host") or site not in ("none", "same-origin") and not opened:
                 if scope["type"] == "http":
-                    return await JSONResponse(dict(detail="This app only answers on the computer it runs on."), 403)(scope, receive, send)
+                    return await JSONResponse(dict(detail="This app only answers its own page." if PUBLIC else "This app only answers on the computer it runs on."), 403)(scope, receive, send)
                 await receive()
                 return await send(dict(type="websocket.close", code=4403))
 
@@ -191,7 +196,7 @@ class Text(BaseModel):
 async def status():
     client = app.state.sarvam
     return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
-                share=bool(setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, nudge=hasattr(Search, "nudge"),
+                share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS},
                 owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
 
 
@@ -317,18 +322,12 @@ class Nudge(BaseModel):
 
 @app.post("/api/searches/{search_id}/nudge")
 async def nudge(search_id: str, body: Nudge):
-    """Tell the caller something during a call. `Search.nudge(place, text)` checks the words, says when they can't be used
-    (NeedMore), and keeps each one on its call as nudges: [{id, text, state: waiting | asked | answered | left_out, why}]."""
+    """Tell the caller something during a call. It is checked first, and refused with a reason when it can't be said."""
     s = find(search_id)
-    if not hasattr(s, "nudge"):
-        raise HTTPException(501, "You can't tell the caller anything during a call yet.")
     if not s.busy:
         raise HTTPException(409, "That call is over.")
-    if about_medicine(body.text):
-        raise HTTPException(422, "It doesn't phone about medicines.")
     try:
-        got = s.nudge(body.place, body.text.strip())
-        await got if asyncio.iscoroutine(got) else got
+        await asking(s.nudge(body.place, body.text.strip()))
     except NeedMore as error:
         raise HTTPException(422, str(error))
     return dict(ok=True)
@@ -364,7 +363,7 @@ async def speech(search_id: str, number: int, place: str, n: int):
 def shown(s: Search) -> dict:
     """With full addresses for the call links."""
     view = s.view()
-    base = setting("SHARE_URL") or f"http://localhost:{setting('CALL_PORT', '8001')}"
+    base = setting("SHARE_URL") or (f"https://{PUBLIC}" if PUBLIC else "") or f"http://localhost:{setting('CALL_PORT', '8001')}"
     for r in view["rounds"]:
         r["calls"] = [c | dict(link=f"{base.rstrip('/')}/c/{c['link']}" if c.get("link") else None) for c in r["calls"]]
     return view
@@ -526,9 +525,19 @@ async def call_part(name: str):
     return await part(name)
 
 
+async def front(scope, receive, send):
+    """On a server, one address for both: a call link still reaches only that one call."""
+    inside = door if scope["type"] != "lifespan" and scope["path"].startswith("/c/") else app
+    await inside(scope, receive, send)
+
+
 async def main() -> None:
     host = os.environ.get("HOST", "127.0.0.1")
     port, call_port = int(setting("PORT", "8000")), int(setting("CALL_PORT", "8001"))
+    if PUBLIC:
+        raise SystemExit("PUBLIC_HOST needs the visitor limits, which are not in this version yet.")
+        print(f"Call Around is running for https://{PUBLIC}", flush=True)
+        return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=100_000)).serve()
     servers = [uvicorn.Server(uvicorn.Config(a, host=host, port=p, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10)) for a, p in ((app, port), (door, call_port))]
     print(f"Call Around is running at http://localhost:{port}" + ("" if live() else "  (calls are off: add SARVAM_API_KEY and set LIVE=1)"), flush=True)
     await asyncio.gather(*(s.serve() for s in servers))
