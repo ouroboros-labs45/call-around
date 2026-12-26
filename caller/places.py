@@ -29,6 +29,7 @@ MEN = re.compile(r" (?:men|man|mens|gents?|boys?|males?|brother|son|husband|fath
 CREDITS = {"meta": "Meta", "Microsoft": "Microsoft", "Foursquare": "Foursquare"}
 
 # What people ask for: words in a name, words in a category, and words that mean it is something else.
+MACHINES = r"(?:geysers?|water heaters?|washing machines?|washer|fridges?|refrigerators?|microwaves?|(?:home )?appliances?)"
 KINDS = [
     (r"\bpgs?\b|paying guest|\bhostels?\b", ("pg", "paying guest", "hostel", "co living", "coliving"), ("hostel",),
      ("college", "school", "education", "university", "place of learning", "real estate")),
@@ -36,6 +37,10 @@ KINDS = [
      ("packing supply store",)),
     (r"(?<!car )\bac (?:\w+ )?(?:repair|servic|technician|mechanic)|(?<!car )air condition", ("ac repair", "ac service", "ac services", "air condition", "air conditioner", "air conditioning"),
      ("hvac service",), ("automotive", "auto parts store")),
+    (rf"{MACHINES} (?:\w+ ){{0,3}}(?:repair|servic|technician|mechanic|fix)|(?:repair|fix|servic)\w* (?:\w+ ){{0,3}}{MACHINES}",
+     ("geyser", "geysers", "water heater", "washing machine", "fridge repair", "refrigerator", "refrigeration", "appliance repair", "appliances repair", "appliance service", "appliances service"),
+     ("appliance repair service",), ("rental", "manufacturer", "automotive", "warehouse", "wholesale", "b2b", "laundry", "senior living facility")),
+    (r"\bro (?:\w+ ){0,2}(?:repair|servic|technician|filter)|water purifiers?", ("water purifier", "water purifiers", "ro water", "ro service", "ro services"), ("water purification service",), ("automotive", "b2b", "manufacturer")),
 ]
 SMALL = set("a an the my me for in at on of to and or with near nearby around some someone who can i need want find get call please good cheap best "
             "shop shops place places room rooms service services hyderabad".split())

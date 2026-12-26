@@ -94,6 +94,7 @@ OWNERS = [
 # What a practice owner's place is called, so that it fits the trade. Made up, like everything else about them
 TRADE_NAMES = [
     (re.compile(r"\bpg\b|paying guest|hostel", re.I), ("Residency", "PG", "Hostel", "Rooms", "Guest House")),
+    (re.compile(r"geyser|water heater|washing machine|appliance|\bro\b|purifier", re.I), ("Electricals", "Appliances", "Home Service", "Repairs", "Service Centre")),
     (re.compile(r"\bac\b|air ?condition|fridge|cooling", re.I), ("Cooling", "Cool Care", "Electricals", "Appliances", "Refrigeration")),
     (re.compile(r"tailor|stitch|blouse", re.I), ("Tailors", "Stitching", "Tailoring", "Fashions", "Boutique")),
     (re.compile(r"baker|cake", re.I), ("Bakery", "Cakes", "Bakers", "Bake House", "Cake Shop")),
