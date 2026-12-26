@@ -54,18 +54,56 @@ def is_old(brief, today: date | None = None) -> bool:
         return False
 
 
+# What is done, whatever it is done to. "AC installation" is no price for an AC repair
+DONE = {"repair": r"repair\w*|fix\w*|not (?:cooling|working|heating)", "install": r"(?<!un)install\w*|fitting|mounting", "uninstall": r"uninstall\w*|removal|dismantl\w*", "clean": r"clean\w*|wash(?:ing)?(?! machine)|servic\w*",
+        "gas": r"gas(?: refill\w*| fill\w*| top\w*)?|refill\w*", "move": r"shift\w*|mov(?:e|ing)|relocat\w*|packers", "paint": r"paint\w*|polish\w*", "stitch": r"stitch\w*|tailor\w*|alter\w*", "rent": r"rent\w*|hire", "buy": r"(?:new|buy\w*|purchase|second ?hand|used)", "parts": r"(?:spare )?parts?|compressor|pcb|motor"}
+KIND = [("single", "double", "triple", "twin"), ("split", "window"), ("front", "top"), ("male", "female"), ("boys", "girls"), ("small", "medium", "large")]
+SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(bhk|kg|ton|tons|seater|sharing|litres?|ltr|sq ?ft)\b", re.I)
+OTHER_TIME = re.compile(r"\b(?:\d+|two|three|four|six|twelve) ?(?:months?|days?|weeks?|years?)\b|\b(?:per|a|each) (?:day|week|year|night|hour)\b|\b(?:daily|weekly|yearly|hourly|annual)\b", re.I)
+
+
+SEVERAL = re.compile(rf"(?<![\w.])(?:[2-9]|[1-9]\d|{'|'.join(group._EN[2:])})\s+(?!(?:bhk|kg|tons?|seater|sharing|litres?|ltr|sq|months?|days?)\b)(?:\w+\s+){{0,2}}\w+s\b", re.I)          # "two AC repairs"
+
+
+def _done(text: str) -> set[str]:
+    found = {name for name, words in DONE.items() if re.search(rf"\b(?:{words})\b", text, re.I)}
+    return found - {"clean"} if found & {"repair", "install"} and not re.search(r"clean|wash(?:ing)?(?! machine)", text, re.I) else found       # "AC repair service" is a repair
+
+
 def _other_job(brief) -> bool:
-    ours, theirs = _about(f"{brief.want} {brief.place_type}"), _about(brief.own_quote.get("what") or "")
-    return bool(ours and theirs and not ours & theirs)
+    """Another thing, another kind or size of it, or anything done to it that we do not ask for."""
+    what = brief.own_quote.get("what") or ""
+    need = f"{brief.want} {brief.place_type} {' '.join(i.label for i in brief.must_include)}"
+    acts = {w for w in _about(what) if _done(w)}
+    ours, theirs = _about(need), _about(what) - acts
+    if not what.strip():
+        return False
+    if theirs and not ours & theirs or _done(what) - _done(need) or _done(what) and _done(brief.want) - {"gas", "parts"} - _done(what):
+        return True
+    for kinds in KIND:
+        a, b = ({k for k in kinds if re.search(rf"\b{k}\b", t, re.I)} for t in (need, what))
+        if a and b and a != b:
+            return True
+    a, b = ({(n, unit.lower().rstrip("s")) for n, unit in SIZE.findall(t)} for t in (need, what))
+    things = re.compile(rf"\b{group.THINGS}\b", re.I)
+    known = lambda t: {m[0].lower().replace(".", "").rstrip("s") for m in things.finditer(t)}
+    return bool(a and b and a != b or known(what) - known(need) - {"room", "bed"} or OTHER_TIME.search(what))
 
 
 def _for_one_unsaid(brief) -> bool:
-    """For 2 ACs, a quote is only of use if it says it is for each."""
-    return bool(brief.count) and not group.ONE.search(f"{brief.own_quote.get('what') or ''} {brief.own_quote.get('covers') or ''}")
+    """Whose price is it? For 2 ACs it has to say "each" of the price itself, not of what is included. For one, it may not be a price for two."""
+    what, covers = brief.own_quote.get("what") or "", brief.own_quote.get("covers") or ""
+    several = group.counted(what) is not None or SEVERAL.search(what) or any(p.search(f"{what}. {covers}") for p in (group.TOGETHER, *(group._strongly(n) for n in {2, brief.count or 2})))
+    if not brief.count:
+        return bool(several)
+    each = group.ONE.search(what) or any(group.ONE.search(p) and group._bare(p, brief.count) for p in re.split(r"[.,;]", covers))
+    return bool(several) or not each
 
 
 def note(brief) -> str | None:
     """How the calls treat the quote when it is not a plain price for the same things, for the user."""
+    if _for_one_unsaid(brief) and not brief.count:
+        return "It can be the price for more than one, so the calls do not mention it."
     if _for_one_unsaid(brief):
         return f"It does not say if it is the price for each or for all {brief.count}, so the calls do not mention it. Write “each” with it if it is."
     if _other_job(brief):

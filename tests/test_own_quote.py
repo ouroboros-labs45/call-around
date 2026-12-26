@@ -36,7 +36,8 @@ OLD = (date.today() - timedelta(days=20)).isoformat()
     ({}, "compared"), (dict(covers="everything included"), "compared"), (dict(covers="gas refill, visit charge"), "compared"), (dict(covers="visit and gas"), "compared"), (dict(what=""), "compared"),
     (dict(date=date.today().isoformat()), "compared"), (dict(covers=""), "own_price"), (dict(covers="Visit charge included."), "own_price"), (dict(date=OLD), "own_old"), (dict(date=OLD, covers=""), "own_old"),
     (dict(covers="visit included, gas extra"), None), (dict(covers="visit included but gas refill is separate"), None), (dict(covers="visit, not including gas"), None),
-    (dict(covers="all, gas extra"), None), (dict(covers="all except parts"), None), (dict(covers="visit and gas included, parts extra"), None), (dict(covers="visit and gas included, no extra charges"), "compared"), (dict(what="fridge repair"), None), (dict(what="Washing machine service"), None)])
+    (dict(covers="all, gas extra"), None), (dict(covers="all except parts"), None), (dict(covers="visit and gas included, parts extra"), None), (dict(covers="visit and gas included, no extra charges"), "compared"), (dict(what="fridge repair"), None), (dict(what="AC installation"), None), (dict(what="AC service"), None), (dict(what="AC repair service"), "compared"), (dict(what="AC repair and installation"), None), (dict(what="AC"), "compared"), (dict(what="two AC repairs"), None),
+    (dict(what="AC and fridge repair"), None), (dict(what="AC gas refill"), None), (dict(what="AC repair with gas refill"), "compared"), (dict(what="AC repair", covers="visit and gas refill included, for both"), None), (dict(what="AC repair for 2 days"), None), (dict(what="Washing machine service"), None)])
 def test_a_quote_is_compared_only_for_the_same_things_today(quote, how):
     b = brief(**quote)
     assert (as_quote(b) is not None) == (how == "compared") == (note(b) is None)
@@ -113,3 +114,11 @@ def test_a_search_uses_what_the_details_hold(tmp_path, monkeypatch):
     assert s.hunt.board.latest(OWN).amount == 1800 and s.brief.own_quote is None
     s.details["own_quote"] = MINE | dict(covers="")
     assert "does not say whether it includes visit charge and gas refill" in s.view()["own_quote_note"]
+
+
+def test_a_quote_for_several_is_used_only_if_the_price_itself_is_for_each():
+    b = lambda **q: replace(brief(**q), count=2)
+    for q in (dict(what="two AC repairs", covers="visit and gas refill included for each"), dict(covers="visit and gas refill included for each"), dict(covers="visit and gas refill included"), dict(what="two AC repairs", covers="visit and gas refill included, each"), dict(what="AC repair, each", covers="visit and gas refill, 1800 total")):
+        assert as_quote(b(**q)) is None and to_mention(b(**q)) is None and "for all 2" in note(b(**q))
+    for q in (dict(what="AC repair, each"), dict(what="AC repair per AC"), dict(covers="visit and gas refill included, each"), dict(covers="visit and gas refill included. Price is for each.")):
+        assert as_quote(b(**q)).amount == 1800, q
