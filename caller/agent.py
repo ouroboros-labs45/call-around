@@ -1377,9 +1377,9 @@ class Call:
 
     def _names_a_charge(self, heard: dict) -> list[str]:
         """"Laundry is extra": the name, when the notes have nothing about it. Hindi and Telugu are read in the translation."""
-        told = " ".join(t for t in ([self.history[-1]["text"]] if self.place.lang == "en-IN" else []) + [heard["english"] or ""])
+        told = " . ".join(t for t in ([self.history[-1]["text"]] if self.place.lang == "en-IN" else []) + [heard["english"] or ""])
         known = {_key(c.name) for c in self.standing} | {_key(str(x.get("name") or "")) for x in heard["other_charges"] or ()} | {*map(_key, self.facts.folded)}
-        names = [m[1].strip() for m in IS_EXTRA.finditer(told) if not NOT_A_CHARGE.search(m[1]) and not is_electricity(m[1])]
+        names = [re.sub(r"^(?:(?:and|but|also|plus|only|yes|the)\s+)+", "", m[1], flags=re.I) for m in IS_EXTRA.finditer(told) if not NOT_A_CHARGE.search(m[1]) and not is_electricity(m[1])]
         return [n for n in dict.fromkeys(names) if _key(n) and not {*_key(n)} & POINTS and _key(n) not in known and not any(talks_of(x, n) for x in (*self.brief.must_include, *self.usual)) and numbers(n) == set()]
 
     def _power_missed(self, words: str) -> None:
