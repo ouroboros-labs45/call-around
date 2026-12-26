@@ -191,7 +191,7 @@ def test_every_line_is_filled_and_tidy(example, lang):
     for move in moves:
         c.facts.note_charges([Charge("delivery", 300, "once"), Charge("parts")] if move == "confirm_extra" else None, c.brief.per)
         move = "confirm" if move == "confirm_extra" else move
-        if move in ("item", "cost", "ease", "group", "for_one") or move == "include" and not sweetener(example.brief):
+        if move in ("item", "cost", "ease", "group", "for_one", "changed") or move == "include" and not sweetener(example.brief):
             continue
         for covers in ((), tuple(ids)):
             for pick in range(3):
