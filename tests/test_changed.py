@@ -136,7 +136,7 @@ def test_a_deposit_that_changes_at_the_read_back_is_settled_and_the_price_is_rea
 def test_included_and_extra_as_answers(before, after, yes):
     assert changed.clash("answer:Electricity", (before,), (after,)) == yes
     if yes:
-        assert changed._said("answer:Electricity", (after,), "hi-IN", "month") == "अलग से"
+        assert changed._said("answer:Electricity", (after,), "hi-IN", "month") == "extra"
 
 
 @pytest.mark.parametrize("words", ["The first one was wrong", "Not the first one", "The first one? No", "Maybe the first one", "The second one", "The first one, no, the second one", "5000 was wrong", "Not 5000", "Forget the first one", "Leave the first one", "That earlier one was a slip", "I changed the first one", "Ignore the first one", "The first one was before Diwali", "पहला वाला गलत था", "మొదటిది తప్పు"])

@@ -206,6 +206,8 @@ def listen_prompt(brief: Brief, lang: str) -> str:
             .replace("{charge_per}", '"once" if it is paid one time.' if brief.per != "job" else '"once" for a one-time charge, which is usual for a job like this.'))
 
 
+# The small words she begins with. The same one twice in a row sounds like a machine
+STARTS = re.compile(r"\W*(चलो|ठीक है|अच्छा|मतलब|तो|हाँ|नहीं|और|సరే|అయితే|అంటే|మరి|ఆ(?=,)|లేదండి|okay|alright|fine|so|yes|no)(?!\w)", re.I)
 # Words that make a late "no" really mean "not available", even when we did not just ask.
 NOT_ALL_KNOWN = "Full total not known"          # a firm price, with something beside it that has no amount
 AS_SAID = re.compile(r"\bas (?:i|we) (?:said|told)\b|\b(?:same|as) (?:as )?(?:before|earlier)\b|जैसा (?:बोला|बताया|कहा)|(?:बोला|बताया) था|చెప్పినట్టు|చెప్పాను కదా", re.I)
@@ -634,6 +636,8 @@ class Call:
             prefix = "", ""                     # "a bit more" before we settle, or "that's fine" before we ask for less
         for m in moves:
             pick = self.style + self.asked.get(m, 0)       # places hear different wordings, and so does a second try
+            if m == move:
+                pick = self._another_start(m, pick, self.truth[0] or prefix[0], lambda n: self._words(lang, m, amount, covers, n, separate=separate))
             for part, g in zip(texts, (lang, "en-IN")):
                 part.append(self._words(g, m, amount, covers, pick, separate=separate))
             self.asked[m] = self.asked.get(m, 0) + 1
@@ -647,6 +651,15 @@ class Call:
         full, english = f"{prefix[0]} {text}".strip(), f"{prefix[1]} {english}".strip()
         self.history.append(dict(who="us", text=full, move=move, moves=list(moves), line=text, **({"en": english} if lang != "en-IN" else {})))
         return Say(full, move, done, rival, english if lang != "en-IN" else None, aloud(full, lang, self.brief.per))
+
+    def _another_start(self, move: str, pick: int, before: str, words) -> int:
+        """The next wording of the same line, if this one begins with the small word we have just begun with."""
+        said = [h["line"] for h in self.history if h["who"] == "us"]
+        before = STARTS.match(before or (self.history and next((h["text"] for h in reversed(self.history) if h["who"] == "us"), "")) or "")
+        begins = lambda text: (m := STARTS.match(text)) and before and m[1].lower() == before[1].lower()
+        if not begins(words(pick)):
+            return pick
+        return next((n for n in range(pick + 1, pick + 5) if not begins(words(n)) and words(n) not in said), pick)
 
     def _fixed(self, name: str, **blanks) -> tuple[str, str]:
         return tuple(line(g, name, 0, self.place.lang if g == "en-IN" else None, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
