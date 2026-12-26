@@ -355,13 +355,14 @@ async def draft(client, request: str) -> dict:
         for key in ("must", "questions"):
             got[key] = [x for x in got[key] if not reveals(x, limit)]
     count = group.counted(request) if got["ask_price"] else None
+    for_all, budget, limit = group.own_prices(request, got["per"], count, budget, limit) if count else (False, budget, limit)
     questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)]
     if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(re.search(r"\b(?:visit(?!ors?|ing)|see|seen|look at|tour|show)\b", q, re.I) for q in questions):
         questions.append(COME_AND_SEE["en-IN"])
     if count:
         got["want"] = group.without_people(got["want"].strip(), count)
     return dict(
-        count=count, budget_for_all=bool(count) and group.means_all(request, got["per"], count), want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
+        count=count, budget_for_all=for_all, want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
         ask_price=got["ask_price"], bargain=got["ask_price"] and got["bargain"], about=about[:200],
         must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=questions,
@@ -386,9 +387,10 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
     if count := d.get("count") if d["ask_price"] else None:
         if not 2 <= count <= group.MOST:
             raise NeedMore(f"It can ask for 2 to {group.MOST} at a time.")
+        if d["budget"] and d.get("budget_for_all") is None:
+            raise NeedMore(f"Say if your price is for each or for all {count}.")
         if d.get("budget_for_all"):                               # on the calls every amount is for one
             d |= {k: d[k] and max(1, d[k] // count) for k in ("budget", "limit")}
-            d["limit"] = d["limit"] if d["limit"] and d["limit"] > d["budget"] else None
         d["want"] = group.without_people(d["want"], count)
         limits += [n for n in (d["limit"], (d["limit"] or 0) * count) if n and n not in limits]
     told, removed = await _sayable(client, d, basics)

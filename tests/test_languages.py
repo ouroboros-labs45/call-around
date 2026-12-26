@@ -301,3 +301,10 @@ def test_our_own_offer_is_not_what_the_food_costs():
     assert "5,500" in hear(c, "Yes, 9000 with food").text
     say = hear(c, "For my wife's cooking 5500 is too little, give 8500")
     assert say.move != "all_in" and c.facts.price == 8500 and c.facts.covers["food"].state == "included"
+
+
+def test_no_line_assumes_who_is_on_the_phone():
+    import re
+    from caller.lines import LINES
+    said = str({g: LINES[g] for g in ("hi-IN", "te-IN", "en-IN")})
+    assert not re.search(r"भैया|भाई|साहब|सर(?![\u0900-\u097f])|दोगे|करोगे|సార్|అన్నయ్య|అన్న(?![\u0c00-\u0c7f])|బాబు|\bsir\b|\bbhaiya\b|\bbrother\b", said, re.I)
