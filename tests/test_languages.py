@@ -281,3 +281,23 @@ def test_a_number_is_said_the_way_people_say_it():
     assert detail_text("en-IN", "Deposit", "₹8,500") == "deposit ₹8,500"
     for answer in ("separate", "7 to 8 days", "depends"):
         assert detail_text("en-IN", "Warranty", answer) is None
+
+
+@pytest.mark.parametrize("lang", NEW)
+def test_a_firm_owner_with_a_deposit_does_not_break_the_call(lang):
+    """Once broke a Kannada call: the line that asks for a lower deposit exists in three languages only."""
+    note = dict(available="yes", price=8000, item_1="included", answer_1="8500", answer_2="separate", answer_3="10 pm", other_charges="none")
+    c = pg(lang, *[note] * 14)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    for _ in range(14):
+        if (say := hear(c, "8000 final, food included, deposit 8500, electricity separate, 10 pm")).done:
+            break
+    assert say.done
+
+
+def test_our_own_offer_is_not_what_the_food_costs():
+    c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(price=8500, item_1="extra", item_1_cost=5500))
+    settled(c)
+    assert "5,500" in hear(c, "Yes, 9000 with food").text
+    say = hear(c, "For my wife's cooking 5500 is too little, give 8500")
+    assert say.move != "all_in" and c.facts.price == 8500 and c.facts.covers["food"].state == "included"
