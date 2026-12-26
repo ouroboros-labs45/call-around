@@ -1080,6 +1080,9 @@ class Call:
             return self._charge_keys() == {k: v for k, v in self._charge_keys().items() if v}       # "all included", with a charge still standing
         if {heard["price"], heard["total"]} & amounts - self._placed():
             return True                         # noted as the price, and yet it is not
+        small = {n for p in self._parts(NO_EXTRA.sub(" ", words)) if ON_TOP.search(p) and re.search(UNITS["day"], p, re.I) and not WAITS.search(p) and not MAYBE.search(p) for n in numbers(p) if n >= 20}
+        if small - self._placed() and not DEPOSIT.search(words):
+            return True                         # "and 50 a day for laundry, extra", and nobody noted it
         if not amounts or DEPOSIT.search(words) or line["move"].startswith(("ask:", "changed:answer:")) and not ON_TOP.search(words) or is_range(words):
             return False
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
@@ -1284,6 +1287,7 @@ class Call:
                 self.whose = self.whose or not self.muddled and f.price in either
                 if self.muddled and heard["other_charges"]:         # "and 2900 maintenance" is no total, but it is heard
                     self._note_charges(heard, words)
+                self._power_missed(words)
                 return self._deal() != old
             f.price, f.whole, self.muddled = None, None, False          # "7900 and 2000 maintenance": the charge stays a charge
         for i, _ in enumerate(self.brief.must_include, 1):
@@ -1359,10 +1363,22 @@ class Call:
         if f.price and {f.price, self.amount, self.amount + self.extra} & either and not (heard["agreed_to_our_amount"] and f.price == self.last_amount):
             self.whose = True                   # nothing is made of it until they say, also when it is the number we had
         self._drop_elsewhere(heard, words)
+        self._power_missed(words)
         if had and not power():
             f.meter = None                      # taken back. If it comes up again, we have to ask again
         self.muddled = f.price is not None and (self.muddled or self._unexplained(heard, words, old))
         return self._deal() != old
+
+    def _power_missed(self, words: str) -> None:
+        """"Electricity is separate", in plain words and in no note of ours: it stands."""
+        f = self.facts
+        plain = any(BY_USE.search(p) and (ON_TOP.search(p) or by_the_meter(p)) and not (DENIES.search(p) or WAITS.search(p) or MAYBE.search(p) or p.rstrip().endswith("?") or self._amounts(p)) for p in re.split(r"(?<=[.,;!?।])\s+", NO_EXTRA.sub(" ", words)))
+        if not plain or f.price is None or any(is_electricity(c.name) for c in self.standing) or any(is_electricity(x.label) for x in self.brief.must_include):
+            return
+        if "Electricity" in f.usual:
+            f.usual["Electricity"] = "extra"
+        else:
+            f.note_charges([*(f.charges or ()), Charge("electricity")], self.brief.per)
 
     def _drop_elsewhere(self, heard: dict, words: str) -> None:
         """"Okay, no maintenance", when it is in the price for everything or only in an answer."""
