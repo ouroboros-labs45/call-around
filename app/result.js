@@ -36,6 +36,8 @@ function facts(s, r) {
 const factList = rows => [h("dl", { class: "facts" }, rows.map(([k, v]) => h("div", { class: v === NOT_SAID ? "unsaid" : "" }, h("dt", {}, k), h("dd", {}, v === "Included" && icon("tick"), v)))),
   rows.some(([, v]) => v === NOT_SAID) && h("p", { class: "small mute" }, "Ask about what they didn’t say before you pay.")];
 
+/** What the price leaves out, in few words: electricity by the meter, a joining fee, parts if they are needed. */
+const apart = r => (r.separate || []).map(x => (x.per === "meter" ? "electricity" : x.name.toLowerCase()) + (x.amount ? ` ${rupees(x.amount)}` : "") + (x.per === "if" ? " if needed" : ""));
 const WHY = { "Full total not known": "They said yes, but not everything is counted", "they hung up": "They hung up before saying yes", "in progress": "Time ran out before they said yes", "you stopped this call": "You stopped the call before they said yes", "the call broke": "The call broke off before they said yes", "too high, so we left it": "It was too high, so your caller left it" };
 /** Why a place did not win although its price may be lower: a few words for beside the price, and a sentence. */
 function behind(s, r, won) {
@@ -44,7 +46,7 @@ function behind(s, r, won) {
   if (r.kind !== won?.kind && won) return { tag: r.kind === "practice" ? "Practice" : "Real person", why: r.kind === "practice" ? "Made-up price, not a real offer" : "" };
   if (!r.covers_all && (!won || won.covers_all)) return { tag: lacks.length ? `Without ${lacks.join(", ")}` : "Not everything", why: r.firm ? "Agreed, but you asked for " + (lacks.join(", ") || "more") : "Not promised either" };
   if (!r.firm) return { tag: "Not promised", why: WHY[r.outcome] || "No clear yes when the price was read back" };
-  if (r.charges_clear !== false && r.metered) return { tag: "Plus electricity", why: "Agreed, electricity separate" };
+  if (r.charges_clear !== false && (r.separate || []).length) return { tag: `Plus ${apart(r).join(", ")}`, why: `Separate: ${r.not_counted.join("; ")}` };
   if (r.charges_clear === false) return { tag: "Plus an extra", why: `${cap(r.other_charges || "An extra charge")}, amount not clear` };
   return null;
 }
@@ -81,16 +83,16 @@ export function result(s, { short, live, onCalls, onSaved }) {
 
   const mine = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(best?.detail || "")?.[0].trim().replace(/^That is /, "");
   const words = priced ? [
-    h("div", { class: "who" }, slot, h("h1", {}, won.firm ? name : h("span", {}, name, h("small", {}, "Lowest price named, not promised")))),
+    h("div", { class: "who" }, slot, h("h1", {}, won.firm ? name : h("span", {}, name, h("small", {}, won.outcome === "Full total not known" ? WHY[won.outcome] : "Lowest price named, not promised")))),
     h("p", { class: "total" }, rupees(total(won)), h("small", {}, per(won))),
     h("p", { class: "below" }, off > 0 ? [h("s", {}, rupees(won.first_amount)), ` ${rupees(off)} less than they first asked `] : "Their first price ", tag(won.kind)),
-    (won.not_counted || []).length > 0 && h("p", { class: "below" }, `Not counted: ${won.not_counted.join("; ")}`),
+    (won.not_counted || []).length > 0 && h("p", { class: "below" }, `Not in this price: ${won.not_counted.join("; ")}`),
     won.for_all_text && h("p", { class: "below" }, won.for_all_text),
     mine && h("p", { class: "below" }, cap(mine)),
   ] : [won && h("div", { class: "who" }, slot, h("h1", {}, name)), h("h1", { class: won ? "plain" : "" }, best ? best.title : "No call was finished."), best && h("p", { class: "below" }, tag(best.kind))];
 
   const again = rows.filter(r => r.to_compare && r.available), share = async () => {
-    if (priced) return sharing({ title: s.title, per: per(won), off, first: won.first_amount, practice: won.kind === "practice", apart: won.metered ? "Electricity is separate" : "", rows: [won, ...rows.filter(r => r !== won && r.kind === won.kind && r.available)].map(r => ({ id: r.place.id, kind: r.kind, name: short(r.place.name), price: r.amount ? total(r) : null, why: r !== won && r.amount && total(r) < total(won) ? behind(s, r, won)?.tag : "" })) }, s.summary);
+    if (priced) return sharing({ title: s.title, per: per(won), off, first: won.first_amount, practice: won.kind === "practice", apart: (won.separate || []).length ? `Separate: ${apart(won).join(", ")}` : "", rows: [won, ...rows.filter(r => r !== won && r.kind === won.kind && r.available)].map(r => ({ id: r.place.id, kind: r.kind, name: short(r.place.name), price: r.amount ? total(r) : null, why: r !== won && r.amount && total(r) < total(won) ? behind(s, r, won)?.tag : "" })) }, s.summary);
     if (navigator.share) return navigator.share({ title: s.title, text: s.summary }).catch(() => {});
     copy(s.summary, "Copied, ready to paste");
   };

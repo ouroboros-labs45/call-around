@@ -38,7 +38,7 @@ def of(c):
     (replace(JOB, budget=2000), 2100, "3000, all included, plus 700 for a new capacitor", dict(price=3000, other_charges="capacitor 700 piece")),
     (replace(JOB, count=4, budget=1250, per="piece"), 1300, "1600 per person, all included, plus copper pipe is 920 each, plus 3600 parts for all four", dict(price=1600, other_charges="copper pipe 920 once; parts 900 once")),
     (replace(ROOM, budget=7000), 7500, "9000 with food, and laundry, 100 a day", dict(price=9000, item_1="included", other_charges="laundry 100 day")),
-    (replace(ROOM, budget=7000), 7500, "9000 with food, plus 1000 joining fee one time", dict(price=9000, item_1="included", other_charges="joining fee 1000 once"))])
+    (replace(ROOM, budget=7000), 7500, "9000 with food, plus 1000 room cleaning a visit", dict(price=9000, item_1="included", other_charges="room cleaning 1000 visit"))])
 def test_a_charge_in_another_unit_leaves_no_room_for_an_amount_of_ours(brief, limit, words, note):
     one = call(brief, dict(note, available="yes"), {}, {}, limit=limit)
     hear(one, words), hear(one, "What is your budget?"), hear(one, "No, not possible")

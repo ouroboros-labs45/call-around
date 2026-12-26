@@ -11,6 +11,7 @@ from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
 from .brief import in_language
+from .charges import Charge, beside_it
 from .haggle import OFFERS, STYLES
 from .lines import VOICES
 from .own import as_quote
@@ -315,7 +316,7 @@ class Hunt:
             while True:
                 if isinstance(line, TextLine):
                     await self._keep_pace(place.id, n - 1)
-                rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
+                rival = say.rival and dict(name=say.rival.place_name, amount_text=beside_it(money(self.brief, say.rival.amount), [Charge(*x) for x in say.rival.separate], "en-IN"), clip=self.clip(say.rival.clip))
                 self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 ready, ours = time.monotonic(), call.history[-1]
                 if clip := await line.say(say.text):

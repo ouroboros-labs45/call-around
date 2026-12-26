@@ -96,7 +96,7 @@ class Owner:
 
     def beside(self):
         """What has to be paid on top, or None if that is not known in the unit of the price."""
-        rates = {" a month": 1, " a day": 30} if self.monthly else {" one time": 1}
+        rates = {" a month": 1, " a day": 30, " one time": 0} if self.monthly else {" one time": 1}         # one payment beside a rent is said to be separate
         return None if any(unit not in rates for _, unit in self.fees.values()) else sum(a * rates[unit] for a, unit in self.fees.values())
 
     def fee(self, name):
@@ -154,6 +154,7 @@ def play(seed, careless, lang="en-IN"):
                 amount = ours(say)
                 assert amount == c.offer == c.last_amount, what
                 assert beside is not None and amount + beside <= min(target, limit), "OFFER " + what
+                assert not monthly or careless or all(k in say.text for k, (_, unit) in owner.fees.items() if unit == " one time"), "SEPARATE " + what
                 assert not n or ("each" if lang == "en-IN" else group.EACH[lang][0] if monthly else PRICE[lang]["piece"][:4]) in say.text, what
             assert not {limit, limit * (n or 1)} & numbers(say.text), what
             if careless == 0 and c.price_is_clear and all(x.clear for x in c.facts.charges or ()):

@@ -732,7 +732,9 @@ def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words)
 def test_only_charges_for_the_same_thing_are_added_and_all_are_read_back(price_per, per):
     c, r = finished(*START[:2], dict(other_charges=[note("setup", 500, per), note("bag", 20, "once" if price_per == "job" else price_per)]), dict(agreed_to_our_amount=True), words=[*SAID[:2], "setup 500 and bag 20", "Yes, fixed"], per=price_per, want="a thing")
     times = 1 if per == price_per or (per, price_per) == ("once", "job") else 30 if (per, price_per) == ("day", "month") else 0
-    assert r["to_compare"] == 8820 + 500 * times and r["firm"] == bool(times) and (c.outcome == "price agreed") == bool(times), "agreed only when the total is known"
+    apart = (per, price_per) == ("once", "month")         # one payment beside a rent is named as separate
+    assert r["to_compare"] == 8820 + 500 * times and r["firm"] == (c.outcome == "price agreed") == bool(times or apart), "agreed only when the total is known"
+    assert bool(r["separate"]) == apart and ("setup separate" in answer(c.brief, [r])["title"]) == apart
     asked = c.history[-3]["text"]
     assert "₹500" in asked and "₹20" in asked and "₹500" in r["other_charges"]
 
