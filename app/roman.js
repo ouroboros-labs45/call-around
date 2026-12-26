@@ -16,7 +16,8 @@ function show(el, native) {
 
 async function fetchAll() {
   timer = 0;
-  const texts = [...waiting.keys()].filter(t => !asked.has(t)).slice(0, 20);
+  let room = 400;                                              // letters in one request: what the server sets money aside for
+  const texts = [...waiting.keys()].filter(t => !asked.has(t)).slice(0, 20).filter((t, i) => (room -= Math.min(t.length, 400)) >= 0 || !i);
   if (!texts.length) return;
   texts.forEach(t => asked.add(t));
   let roman = [];
