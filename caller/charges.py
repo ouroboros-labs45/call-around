@@ -297,6 +297,12 @@ def beside_it(amount: str, charges: list[Charge], lang: str) -> str:
     return BESIDE[lang].format(amount, ", ".join(parts)) if parts else amount
 
 
+def by_name(names: list[str], lang: str) -> str | None:
+    """"Laundry and parking", as we say it. None if we have no words for one of them."""
+    told = [_name(Charge(n), lang) for n in names]
+    return together(lang, told) if told and all(told) else None
+
+
 def spoken(charges: list[Charge], lang: str, per: str, price: int | None) -> str:
     """Every charge we know of, for the read-back."""
     def named(c: Charge) -> str:

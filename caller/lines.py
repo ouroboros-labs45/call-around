@@ -39,6 +39,8 @@ WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండ�
 WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ కలిపి {0}", "en-IN": "{0} with everything"}
 # New: they gave a total for everything, and then a lower price without a word about the rest
 IS_IT_ALL = {"hi-IN": "सब मिलाके {0}?", "te-IN": "అన్నీ కలిపి {0} అండి?", "en-IN": "Is that {0} with everything?"}
+# New: they said yes for one of the charges, and we ask about the others by name
+IS_IT_WITH = {"hi-IN": "{1} मिलाके {0}?", "te-IN": "{1} కలిపి {0} అండి?", "en-IN": "Is that {0} including {1}?"}
 # What is never in an amount is said with every amount that leaves it out: electricity by the meter, a joining fee, parts if they are needed
 PARTS_OF = {"hi-IN": ("{0} और {1}, मिलाके {2}", "{0} ₹{1}"), "te-IN": ("{0}, {1}, కలిపి {2}", "{0} ₹{1}"), "en-IN": ("{0} plus {1}, {2}", "₹{1} for {0}")}
 SEPARATE = {"hi-IN": "{0} अलग", "te-IN": "{0} విడిగా", "en-IN": "{0} separate"}
