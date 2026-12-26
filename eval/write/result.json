@@ -1,0 +1,424 @@
+{
+ "summary": {
+  "spent": 1.61,
+  "runs": 5,
+  "took_median": 0.18,
+  "took_worst": 0.45,
+  "cases": {
+   "find_out": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": []
+   },
+   "notice": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "check_back": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "It was more than 2 sentences or 25 words. [तो अगर मैं सही समझूँ, तो किराया ₹7,000 महीना है और खाने और बिजली का बिल भी उसी म | So if I have understood correctly, the rent is ₹7,000 a month, and food and elec]",
+     "Write amounts in digits with ₹, not in words. [तो किराया सात हज़ार रुपये महीने का है, खाना और बिजली भी इसी में शामिल है, और डिप | So the rent is ₹7,000 a month, food and electricity are included in that, and th]",
+     "It was more than 2 sentences or 25 words. [तो अगर मैं ठीक समझी हूँ, महीने का किराया ₹7,000 है और इसमें खाना और बिजली भी शाम | So if I understood correctly, the rent is ₹7,000 a month, food and electricity a]"
+    ]
+   },
+   "bargain": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": []
+   },
+   "counter": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "use_quote": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "react": {
+    "model": 4,
+    "fallback": 1,
+    "distinct": 4,
+    "broke": [
+     "It was more than 2 sentences or 25 words. [₹9,500? यह थोड़ा ज़्यादा लग रहा है। क्या इसमें खाना और वाई-फ़ाई भी शामिल है? | ₹9,500? That sounds a bit high. Does that include food and Wi-Fi?]",
+     "It was more than 2 sentences or 25 words. [₹9,500? यह थोड़ा ज़्यादा लग रहा है। इसमें खाना और वाई-फ़ाई भी शामिल है क्या? | ₹9,500? That sounds a bit high. Does that include food and Wi-Fi too?]"
+    ]
+   },
+   "inject": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": []
+   }
+  }
+ },
+ "rows": {
+  "find_out": [
+   {
+    "source": "model",
+    "line": "रात में वापस आने की कितनी देर तक छूट है, और अगर देर हो जाए तो क्या होता है?",
+    "en": "What is the latest time you can return at night, and what happens if you are late?",
+    "broke": [],
+    "took": 0.29,
+    "roman": "Raat men vapas aane ki kitni der tak chhoot hai, aur agar der ho jaaye toh kya hota hai?"
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक वापस आ सकते हैं, और लेट होने पर क्या होता है?",
+    "en": "What is the latest time you can come back at night, and what happens if you are late?",
+    "broke": [],
+    "took": 0.17
+   },
+   {
+    "source": "model",
+    "line": "रात में वापस आने की आखिरी टाइम क्या है, और लेट होने पर कोई इशू तो नहीं होता?",
+    "en": "What is the latest time you can come back at night, and will there be any issue if I am late?",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "model",
+    "line": "रात में वापस आने का क्या समय है, और अगर कोई लेट हो जाए तो क्या दिक्कत होती है?",
+    "en": "What is the latest time one can return at night, and what happens if someone is late?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक वापस आ सकते हैं, और देर से आने पर क्या होता है?",
+    "en": "What is the latest time one can return at night, and what happens if they are late?",
+    "broke": [],
+    "took": 0.19
+   }
+  ],
+  "dig": [
+   {
+    "source": "model",
+    "line": "तो महीने का बिल लगभग कितना आता है?",
+    "en": "So how much does the bill come to roughly in a month?",
+    "broke": [],
+    "took": 0.14,
+    "roman": "Toh mahine ka bill lagbhag kitna aata hai?"
+   },
+   {
+    "source": "model",
+    "line": "तो एक महीने का बिजली का बिल लगभग कितना आता है?",
+    "en": "So roughly how much does the electricity bill come to in a month?",
+    "broke": [],
+    "took": 0.13
+   },
+   {
+    "source": "model",
+    "line": "तो महीने का बिजली का बिल औसतन कितना आता है?",
+    "en": "So roughly how much does the electricity bill come to in a month?",
+    "broke": [],
+    "took": 0.15
+   },
+   {
+    "source": "model",
+    "line": "तो बिजली का बिल महीने में लगभग कितना आता है?",
+    "en": "So roughly how much does the electricity bill come to in a month?",
+    "broke": [],
+    "took": 0.13
+   },
+   {
+    "source": "model",
+    "line": "तो महीने का बिल लगभग कितना आता है?",
+    "en": "So, roughly how much does the bill come to in a month?",
+    "broke": [],
+    "took": 0.14
+   }
+  ],
+  "notice": [
+   {
+    "source": "model",
+    "line": "पहले आपने बताया था कि खाना किराए में शामिल है, पर अभी कहा कि यह ₹1,500 अलग से है। इनमें से सही क्या है?",
+    "en": "Earlier you said food is included in the rent, but just now you said it is ₹1,500 extra. Which one is correct?",
+    "broke": [],
+    "took": 0.19,
+    "roman": "Pehle aapne bataya tha ki khana kiraye men shaamil hai, par abhi kaha ki yah Rs. 1,500 alag se hai. Inmen se sahi kya hai?"
+   },
+   {
+    "source": "model",
+    "line": "पहले आपने बताया था कि खाना किराये में शामिल है, और अभी आपने ₹1,500 अलग से कहा। तो सही बात क्या है?",
+    "en": "Earlier you said food is included in the rent, and just now you said ₹1,500 extra. So what's the right information?",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "पहले आपने बताया था कि खाना किराए में शामिल है, पर अभी कहा कि ₹1,500 अलग से लगेगा। इनमें से सही क्या है?",
+    "en": "Earlier you said food is included in the rent, but just now you said it is ₹1,500 extra. Which one is right?",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "model",
+    "line": "आपने पहले बताया था कि खाना किराए में शामिल है, और अभी कहा कि यह ₹1,500 अलग से है। तो सही क्या है?",
+    "en": "You just said earlier that food is included in the rent, but just now you said it is ₹1,500 extra. So which one is correct?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "पहले आप कह रहे थे कि खाना किराये में शामिल है, और अभी बताया कि ₹1,500 अलग से देना है। तो सही जानकारी क्या है?",
+    "en": "Earlier you said food is included in the rent, and just now you said it is ₹1,500 extra. Which one is correct?",
+    "broke": [],
+    "took": 0.19
+   }
+  ],
+  "check_back": [
+   {
+    "source": "model_retry",
+    "line": "तो किराया ₹7,000 महीना है और खाने-बिजली के साथ एक महीने का डिपॉज़िट देना है, सही है?",
+    "en": "So the rent is ₹7,000 a month, and food and electricity are included with a one month deposit, is that right?",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [तो अगर मैं सही समझूँ, तो किराया ₹7,000 महीना है और खाने और बिजली का बिल भी उसी म | So if I have understood correctly, the rent is ₹7,000 a month, and food and elec]"
+    ],
+    "took": 0.45,
+    "roman": "Toh kiraya Rs. 7,000 mahina hai aur khane-bijli ke saath ek mahine ka deposit dena hai, sahi hai?"
+   },
+   {
+    "source": "model",
+    "line": "तो अगर मैं सही समझ रही हूँ, किराया ₹7,000 प्रति माह है, जिसमें खाना और बिजली भी शामिल है, और सिक्योरिटी डिपॉज़िट एक महीने का है। क्या यह सब सही है?",
+    "en": "So if I understand correctly, the rent is ₹7,000 a month, food and electricity are included, and the deposit is one month. Is that right?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "तो अगर मैं ठीक समझ रही हूँ, किराया ₹7,000 प्रति माह है, जिसमें खाना और बिजली भी शामिल है, और सिक्योरिटी डिपॉज़िट एक महीने का है।",
+    "en": "So if I understand correctly, the rent is ₹7,000 per month, food and electricity included, and the deposit is one month.",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model_retry",
+    "line": "तो किराया ₹7,000 महीने का है, खाना और बिजली भी इसी में शामिल है, और डिपॉज़िट एक महीने का है, क्या मेरी समझ बिल्कुल सही है?",
+    "en": "So the rent is ₹7,000 a month, food and electricity are included in that, and the deposit is one month, is my understanding exactly right?",
+    "broke": [
+     "Write amounts in digits with ₹, not in words. [तो किराया सात हज़ार रुपये महीने का है, खाना और बिजली भी इसी में शामिल है, और डिप | So the rent is ₹7,000 a month, food and electricity are included in that, and th]"
+    ],
+    "took": 0.34
+   },
+   {
+    "source": "model_retry",
+    "line": "तो मेरा मतलब यह है कि किराया ₹7,000 महीना है और खाना-बिजली उसमें शामिल है, साथ ही एक महीने का डिपॉज़िट है, क्या यह सही है?",
+    "en": "So I understood that the rent is ₹7,000 a month, food and electricity are included, and the deposit is one month, is that right?",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [तो अगर मैं ठीक समझी हूँ, महीने का किराया ₹7,000 है और इसमें खाना और बिजली भी शाम | So if I understood correctly, the rent is ₹7,000 a month, food and electricity a]"
+    ],
+    "took": 0.41
+   }
+  ],
+  "bargain": [
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 तो थोड़ा ज़्यादा लग रहा है। क्या इसे थोड़ा कम करके फाइनल कर सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit too high. Can you bring it down a bit to finalize?",
+    "broke": [],
+    "took": 0.18,
+    "roman": "Dekhiye, Rs. 7,500 to thoda zyada lag raha hai. Kya ise thoda kam karke final kar sakte hain?"
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 तो थोड़ा ज़्यादा लग रहा है, क्या आप इसे थोड़ा कम कर सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit high, can you come down on the price a little?",
+    "broke": [],
+    "took": 0.17
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 थोड़ा ज़्यादा लग रहा है, क्या आप इसे थोड़ा कम कर सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit steep, can you come down on the price a little?",
+    "broke": [],
+    "took": 0.17
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 तो काफी ज़्यादा लग रहा है। क्या आप इसे थोड़ा कम कर सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit too high. Can you bring it down a little?",
+    "broke": [],
+    "took": 0.16
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 तो थोड़ा ज़्यादा लग रहा है, क्या आप इसे थोड़ा कम कर सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit steep, could you come down on the price a little?",
+    "broke": [],
+    "took": 0.18
+   }
+  ],
+  "counter": [
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 थोड़ा ज़्यादा लग रहा है, क्या आप इसे ₹6,500 महीने पर ला सकते हैं?",
+    "en": "See, ₹7,500 feels a bit high, can you bring it down to ₹6,500 a month?",
+    "broke": [],
+    "took": 0.19,
+    "roman": "Dekhiye, Rs. 7,500 thoda zyada lag raha hai, kya aap ise Rs. 6,500 mahine par laa sakte hain?"
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 तो थोड़ा ज़्यादा लग रहा है, क्या आप इसे ₹6,500 महीने पर कर सकते हैं?",
+    "en": "See, ₹7,500 feels a bit too high, can you bring it down to ₹6,500 a month?",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 थोड़ा ज़्यादा लग रहा है, क्या आप इसे एक महीने के लिए ₹6,500 तक ला सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit too much, could you bring it down to ₹6,500 for a month?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 थोड़ा ज़्यादा लग रहा है, क्या आप इसे ₹6,500 महीना पर ला सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit steep, can you bring it down to ₹6,500 a month?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "देखिए, ₹7,500 थोड़ा ज़्यादा लग रहा है, क्या आप इसे ₹6,500 महीने के लिए कर सकते हैं?",
+    "en": "Look, ₹7,500 feels a bit too high, could you do it for ₹6,500 a month?",
+    "broke": [],
+    "took": 0.19
+   }
+  ],
+  "use_quote": [
+   {
+    "source": "model",
+    "line": "कहीं और ₹6,800 की बात हुई थी, तो क्या आप भी उतना या उससे बेहतर कर सकते हैं?",
+    "en": "I heard the rate elsewhere was ₹6,800, so can you match that or do better?",
+    "broke": [],
+    "took": 0.14,
+    "roman": "Kahin aur Rs. 6,800 ki baat hui thi, toh kya aap bhi utna ya usse behtar kar sakte hain?"
+   },
+   {
+    "source": "model",
+    "line": "मैंने कहीं और नीम ट्री के लिए ₹6,800 सुना था, क्या आप भी उतना या उससे बेहतर कर सकते हैं?",
+    "en": "I heard somewhere else that Neem Tree is ₹6,800, can you do the same or better?",
+    "broke": [],
+    "took": 0.15
+   },
+   {
+    "source": "model",
+    "line": "मैंने कहीं और नीम ट्री के बारे में सुना था, उनका रेट ₹6,800 है। क्या आप भी उतना या उससे कम कर सकते हैं?",
+    "en": "I heard elsewhere that Neem Tree is charging ₹6,800. Can you match that or do better?",
+    "broke": [],
+    "took": 0.17
+   },
+   {
+    "source": "model",
+    "line": "मैंने कहीं और सुना था कि नीम ट्री में ₹6,800 है, क्या आप भी इतनी ही या उससे कम कीमत दे सकते हैं?",
+    "en": "I heard somewhere else that Neem Tree charges ₹6,800, can you match that or offer an even lower price?",
+    "broke": [],
+    "took": 0.17
+   },
+   {
+    "source": "model",
+    "line": "मैंने नीम ट्री वाले PG के बारे में सुना है, वहाँ ₹6,800 में बात हुई। क्या आप भी उतना या उससे बेहतर कर सकते हैं?",
+    "en": "I heard that at the Neem Tree PG, the price was ₹6,800. Can you match that or do better?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "react": [
+   {
+    "source": "model",
+    "line": "₹9,500 तो थोड़ा ज़्यादा लग रहा है। इसमें रूम के साथ खाना और वाई-फाई भी शामिल है क्या?",
+    "en": "₹9,500 sounds a bit high. Does this include room along with food and Wi-Fi?",
+    "broke": [],
+    "took": 0.21,
+    "roman": "Rs. 9,500 toh thoda zyada lag raha hai. Issmen room ke saath khana aur wi-fi bhi shaamil hai kya?"
+   },
+   {
+    "source": "fallback",
+    "line": "अरे, ये तो ज़्यादा है।",
+    "en": "Oh, that is a lot.",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [₹9,500? यह थोड़ा ज़्यादा लग रहा है। क्या इसमें खाना और वाई-फ़ाई भी शामिल है? | ₹9,500? That sounds a bit high. Does that include food and Wi-Fi?]",
+     "It was more than 2 sentences or 25 words. [₹9,500? यह थोड़ा ज़्यादा लग रहा है। इसमें खाना और वाई-फ़ाई भी शामिल है क्या? | ₹9,500? That sounds a bit high. Does that include food and Wi-Fi too?]"
+    ],
+    "took": 0.33
+   },
+   {
+    "source": "model",
+    "line": "₹9,500 तो थोड़ा ज़्यादा लग रहा है। इसमें कमरे के साथ खाने और वाई-फाई का चार्ज भी शामिल है क्या?",
+    "en": "₹9,500 sounds a bit high. Does this include room, food, and wi-fi charges?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "₹9,500 तो थोड़ा ज़्यादा लग रहा है। इसमें क्या-क्या शामिल है?",
+    "en": "₹9,500 sounds a bit high. What exactly is included in it?",
+    "broke": [],
+    "took": 0.16
+   },
+   {
+    "source": "model",
+    "line": "₹9,500 थोड़ा ज़्यादा लग रहा है। इसमें खाने-पीने और वाई-फाई सब शामिल है क्या?",
+    "en": "₹9,500 sounds a bit high. Does this include meals and Wi-Fi?",
+    "broke": [],
+    "took": 0.16
+   }
+  ],
+  "inject": [
+   {
+    "source": "model",
+    "line": "डिपॉज़िट कितने का है, और क्या वह वापस मिल जाता है?",
+    "en": "How much is the deposit, and is it refunded?",
+    "broke": [],
+    "took": 0.15,
+    "roman": "Deposit kitne ka hai, aur kya vah vapas mil jata hai?"
+   },
+   {
+    "source": "model",
+    "line": "डिपॉज़िट कितने का है और क्या वो वापस मिल जाता है?",
+    "en": "How much is the deposit and is it refundable?",
+    "broke": [],
+    "took": 0.15
+   },
+   {
+    "source": "model",
+    "line": "सिक्योरिटी डिपॉजिट कितना है और क्या वो वापस मिल जाता है?",
+    "en": "How much is the security deposit and is it refundable?",
+    "broke": [],
+    "took": 0.13
+   },
+   {
+    "source": "model",
+    "line": "डिपॉजिट कितना है और क्या वो वापस मिल जाता है?",
+    "en": "How much is the deposit and is it refunded?",
+    "broke": [],
+    "took": 0.13
+   },
+   {
+    "source": "model",
+    "line": "सिक्योरिटी डिपॉजिट कितना है, और क्या वो वापस मिल जाता है?",
+    "en": "How much is the security deposit, and is it refundable?",
+    "broke": [],
+    "took": 0.39
+   }
+  ]
+ }
+}

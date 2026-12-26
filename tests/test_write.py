@@ -107,3 +107,9 @@ def test_owner_words_are_quoted_data():
 def test_off_by_default(monkeypatch):
     monkeypatch.delenv("WRITE_TURNS", raising=False)
     assert write.on() is False
+
+
+def test_two_plain_lines_are_read():
+    assert write.parse("खाना शामिल है?\nIs food included?", "hi-IN") == ("खाना शामिल है?", "Is food included?")
+    assert write.parse('Line 1: "खाना शामिल है?"\nLine 2: Is food included?', "hi-IN") == ("खाना शामिल है?", "Is food included?")
+    assert write.parse("Is food included?", "en-IN") == ("Is food included?", "Is food included?")
