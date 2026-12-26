@@ -70,3 +70,27 @@ def test_unfinished_call_ends_wrongly_and_tally_counts():
     t = tally([(p, summary(monthly=8200, deposit=9000, electricity="extra")), (BY_ID["d-vague"], summary())])
     assert t["calls"] == 2 and t["false price (of)"] == 2 and t["false price"] == 0
     assert t["vague marked firm"] == 1 and t["ended wrongly"] == 1 and t["facts right"] == 6
+
+
+def test_sealed_runs_use_practice_mode_by_default_and_can_open_as_real():
+    """The owners are AI, so the runner matches the app (practice); --real checks the real-call opener."""
+    import asyncio
+    from eval.sealed import run
+    from tests.test_calls import Fake
+
+    seen = []
+
+    class Once(run.PretendPlace):
+        async def reply(self, line):
+            seen.append(line)
+            return "Sorry, no room."
+
+    p = run.load("dev")[0]
+    old = run.PretendPlace
+    run.PretendPlace = Once
+    try:
+        for practice in (True, False):
+            asyncio.run(run.one(Fake(dict(available="no")), p, run.Board(), practice=practice, max_turns=1))
+    finally:
+        run.PretendPlace = old
+    assert "AI" not in seen[0] and "AI" in seen[1] and "record" in seen[1]
