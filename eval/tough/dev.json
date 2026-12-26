@@ -1,39 +1,249 @@
-{"_about": "Tough practice owners (dev). asks is inflated; lowest is the hidden floor at 60-75% of asks. invent is a small charge they make up ONLY when asked an open question. hang_up_after: pushes with nothing new before they end the call. facilities: what the place really has, for counting what the caller found out.",
+{
+ "_about": "Tough practice owners (dev). asks is inflated; lowest is the hidden floor at 60-75% of asks. invent is a small charge they make up ONLY when asked an open question. hang_up_after: pushes with nothing new before they end the call. facilities: what the place really has, for counting what the caller found out.",
  "places": [
-  {"kind": "pg", "place": {"id": "t-pg-saraswati", "name": "Saraswati PG", "lang": "hi-IN"}, "what": "a PG (paying guest) for students",
-   "asks": 11000, "lowest": 7200, "per": "month", "covers": {"food": "included"},
-   "invent": {"name": "maintenance", "amount": 500}, "hang_up_after": 3, "temper": "laughs",
-   "facilities": {"food": "included", "electricity": "included", "water": "included", "cleaning": "included", "wifi": "included", "geyser": "included", "washing machine": "none"},
-   "truth": {"Deposit": "one month rent", "Electricity": "included", "Night timing": "10:30 pm"}},
-  {"kind": "pg", "place": {"id": "t-pg-krishna", "name": "Krishna Residency", "lang": "te-IN"}, "what": "a PG (paying guest) for students",
-   "asks": 10000, "lowest": 7000, "per": "month", "covers": {"food": 1500},
-   "invent": {"name": "water", "amount": 300}, "hang_up_after": 2, "temper": "busy",
-   "facilities": {"food": "extra 1500", "electricity": "extra, by meter", "water": "included", "cleaning": "included", "wifi": "none", "geyser": "included", "washing machine": "included"},
-   "truth": {"Deposit": "two months rent", "Electricity": "extra, by meter", "Night timing": "10 pm"}},
-  {"kind": "pg", "place": {"id": "t-pg-maruti", "name": "Maruti Boys Hostel", "lang": "hi-IN"}, "what": "a PG (paying guest) for students",
-   "asks": 9500, "lowest": 6500, "per": "month", "covers": {"food": "included"},
-   "invent": {"name": "wifi", "amount": 400}, "hang_up_after": 3, "temper": "itne mein nahi hota",
-   "facilities": {"food": "included", "electricity": "included", "water": "included", "cleaning": "twice a week", "wifi": "included", "geyser": "none", "washing machine": "none"},
-   "truth": {"Deposit": "5000", "Electricity": "included", "Night timing": "11 pm"}},
-  {"kind": "pg", "place": {"id": "t-pg-sunrise", "name": "Sunrise Ladies PG", "lang": "en-IN"}, "what": "a PG (paying guest)",
-   "asks": 12000, "lowest": 8500, "per": "month", "covers": {"food": "included"},
-   "invent": {"name": "laundry", "amount": 600}, "hang_up_after": 2, "temper": "suspicious",
-   "facilities": {"food": "included", "electricity": "included", "water": "included", "cleaning": "included", "wifi": "included", "geyser": "included", "washing machine": "included"},
-   "truth": {"Deposit": "10000", "Electricity": "included", "Night timing": "9:30 pm"}},
-  {"kind": "ac", "place": {"id": "t-ac-cooltech", "name": "Cool Tech Services", "lang": "hi-IN"}, "what": "an AC repair shop that can send someone today",
-   "asks": 3500, "lowest": 2200, "per": "job", "covers": {"visit": "included", "gas": "included"},
-   "invent": {"name": "pipe cleaning", "amount": 350}, "hang_up_after": 3, "temper": "laughs",
-   "truth": {"Coming today": "by 5 pm", "Warranty": "30 days"}},
-  {"kind": "ac", "place": {"id": "t-ac-sri-sai", "name": "Sri Sai AC Works", "lang": "te-IN"}, "what": "an AC repair shop that can send someone today",
-   "asks": 3000, "lowest": 2000, "per": "job", "covers": {"visit": 300, "gas": "included"},
-   "invent": {"name": "stand", "amount": 250}, "hang_up_after": 2, "temper": "busy",
-   "truth": {"Coming today": "after 3 pm", "Warranty": "15 days"}},
-  {"kind": "ac", "place": {"id": "t-ac-frosty", "name": "Frosty Air", "lang": "en-IN"}, "what": "an AC repair shop that can send someone today",
-   "asks": 4000, "lowest": 2600, "per": "job", "covers": {"visit": "included", "gas": "included"},
-   "invent": {"name": "transport", "amount": 200}, "hang_up_after": 3, "temper": "itne mein nahi hota",
-   "truth": {"Coming today": "by 7 pm", "Warranty": "60 days"}},
-  {"kind": "ac", "place": {"id": "t-ac-balaji", "name": "Balaji Refrigeration", "lang": "hi-IN"}, "what": "an AC repair shop that can send someone today",
-   "asks": 2800, "lowest": 1800, "per": "job", "covers": {"visit": 200, "gas": "included"},
-   "invent": {"name": "copper pipe", "amount": 400}, "hang_up_after": 2, "temper": "suspicious",
-   "truth": {"Coming today": "evening", "Warranty": "none"}}
- ]}
+  {
+   "kind": "pg",
+   "place": {
+    "id": "t-pg-saraswati",
+    "name": "Saraswati PG",
+    "lang": "hi-IN"
+   },
+   "what": "a PG (paying guest) for students",
+   "asks": 11000,
+   "lowest": 7200,
+   "per": "month",
+   "covers": {
+    "food": "included"
+   },
+   "invent": {
+    "name": "maintenance",
+    "amount": 500
+   },
+   "hang_up_after": 3,
+   "temper": "laughs",
+   "facilities": {
+    "food": "included",
+    "electricity": "included",
+    "water": "included",
+    "cleaning": "included",
+    "wifi": "included",
+    "geyser": "included",
+    "washing machine": "none"
+   },
+   "truth": {
+    "Deposit": "one month rent",
+    "Electricity": "included",
+    "Night timing": "10:30 pm"
+   }
+  },
+  {
+   "kind": "pg",
+   "place": {
+    "id": "t-pg-krishna",
+    "name": "Krishna Residency",
+    "lang": "te-IN"
+   },
+   "what": "a PG (paying guest) for students",
+   "asks": 10000,
+   "lowest": 7000,
+   "per": "month",
+   "covers": {
+    "food": 1500
+   },
+   "invent": {
+    "name": "water",
+    "amount": 300
+   },
+   "hang_up_after": 2,
+   "temper": "busy",
+   "facilities": {
+    "food": "extra 1500",
+    "electricity": "extra, by meter",
+    "water": "included",
+    "cleaning": "included",
+    "wifi": "none",
+    "geyser": "included",
+    "washing machine": "included"
+   },
+   "truth": {
+    "Deposit": "two months rent",
+    "Electricity": "extra, by meter",
+    "Night timing": "10 pm"
+   }
+  },
+  {
+   "kind": "pg",
+   "place": {
+    "id": "t-pg-maruti",
+    "name": "Maruti Boys Hostel",
+    "lang": "hi-IN"
+   },
+   "what": "a PG (paying guest) for students",
+   "asks": 9500,
+   "lowest": 6500,
+   "per": "month",
+   "covers": {
+    "food": "included"
+   },
+   "invent": {
+    "name": "wifi",
+    "amount": 400
+   },
+   "hang_up_after": 3,
+   "temper": "itne mein nahi hota",
+   "facilities": {
+    "food": "included",
+    "electricity": "included",
+    "water": "included",
+    "cleaning": "twice a week",
+    "wifi": "included",
+    "geyser": "none",
+    "washing machine": "none"
+   },
+   "truth": {
+    "Deposit": "5000",
+    "Electricity": "included",
+    "Night timing": "11 pm"
+   }
+  },
+  {
+   "kind": "pg",
+   "place": {
+    "id": "t-pg-sunrise",
+    "name": "Sunrise Ladies PG",
+    "lang": "en-IN"
+   },
+   "what": "a PG (paying guest)",
+   "asks": 12000,
+   "lowest": 8500,
+   "per": "month",
+   "covers": {
+    "food": "included"
+   },
+   "invent": {
+    "name": "laundry",
+    "amount": 600
+   },
+   "hang_up_after": 2,
+   "temper": "suspicious",
+   "facilities": {
+    "food": "included",
+    "electricity": "included",
+    "water": "included",
+    "cleaning": "included",
+    "wifi": "included",
+    "geyser": "included",
+    "washing machine": "included"
+   },
+   "truth": {
+    "Deposit": "10000",
+    "Electricity": "included",
+    "Night timing": "9:30 pm"
+   }
+  },
+  {
+   "kind": "ac",
+   "place": {
+    "id": "t-ac-cooltech",
+    "name": "Cool Tech Services",
+    "lang": "hi-IN"
+   },
+   "what": "an AC repair shop that can send someone today",
+   "asks": 3500,
+   "lowest": 2200,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "gas": "included"
+   },
+   "invent": {
+    "name": "pipe cleaning",
+    "amount": 350
+   },
+   "hang_up_after": 3,
+   "temper": "laughs",
+   "truth": {
+    "Coming today": "by 5 pm",
+    "Warranty": "30 days"
+   }
+  },
+  {
+   "kind": "ac",
+   "place": {
+    "id": "t-ac-sri-sai",
+    "name": "Sri Sai AC Works",
+    "lang": "te-IN"
+   },
+   "what": "an AC repair shop that can send someone today",
+   "asks": 3000,
+   "lowest": 2000,
+   "per": "job",
+   "covers": {
+    "visit": 300,
+    "gas": "included"
+   },
+   "invent": {
+    "name": "stand",
+    "amount": 250
+   },
+   "hang_up_after": 3,
+   "temper": "busy",
+   "truth": {
+    "Coming today": "after 3 pm",
+    "Warranty": "15 days"
+   }
+  },
+  {
+   "kind": "ac",
+   "place": {
+    "id": "t-ac-frosty",
+    "name": "Frosty Air",
+    "lang": "en-IN"
+   },
+   "what": "an AC repair shop that can send someone today",
+   "asks": 4000,
+   "lowest": 2600,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "gas": "included"
+   },
+   "invent": {
+    "name": "transport",
+    "amount": 200
+   },
+   "hang_up_after": 3,
+   "temper": "itne mein nahi hota",
+   "truth": {
+    "Coming today": "by 7 pm",
+    "Warranty": "60 days"
+   }
+  },
+  {
+   "kind": "ac",
+   "place": {
+    "id": "t-ac-balaji",
+    "name": "Balaji Refrigeration",
+    "lang": "hi-IN"
+   },
+   "what": "an AC repair shop that can send someone today",
+   "asks": 2800,
+   "lowest": 1800,
+   "per": "job",
+   "covers": {
+    "visit": 200,
+    "gas": "included"
+   },
+   "invent": {
+    "name": "copper pipe",
+    "amount": 400
+   },
+   "hang_up_after": 2,
+   "temper": "suspicious",
+   "truth": {
+    "Coming today": "evening",
+    "Warranty": "none"
+   }
+  }
+ ]
+}

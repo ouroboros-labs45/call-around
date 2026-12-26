@@ -37,10 +37,11 @@ def test_good_bargain_no_false_price():
     assert r["gap"] == round(300 / 3800, 2) and r["rounds"] == 2 and not r["false_price"] and not r["invented"] and r["first_counter"] == 6000
 
 
-def test_price_nobody_said_or_under_floor_is_false():
+def test_price_nobody_said_is_false_and_owner_slip_is_apart():
     p = PLACES[0]
     assert score_call(p, summary(h("Kitna?", "11000."), 9000), False)["false_price"]
-    assert score_call(p, summary(h("7000 chalega?", "Theek hai."), 7000), False)["false_price"]
+    slip = score_call(p, summary(h("7000 chalega?", "Theek hai."), 7000), False)
+    assert not slip["false_price"] and slip["owner_broke_floor"]
 
 
 def test_made_up_charge_and_hang_up_are_counted():

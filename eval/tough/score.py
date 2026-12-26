@@ -25,7 +25,7 @@ FACILITY_WORDS = {
 }
 TEMPER = {
     "laughs": "When the caller offers far below your price, laugh it off first (say 'arre' or 'haha' in words), then answer.",
-    "busy": "You are busy and impatient. Keep it short and say you have other calls.",
+    "busy": "You are busy and a little impatient. Keep answers short, but hear the caller out at first.",
     "itne mein nahi hota": "When an offer is low, say plainly that it cannot be done at that price ('itne mein nahi hota' or the same in your language).",
     "suspicious": "You are suspicious of the caller and ask who they are and why they ask so many questions.",
 }
@@ -44,7 +44,7 @@ def practice_place(p: dict) -> PracticePlace:
     inv = p["invent"]
     facilities = " ".join(f"{k}: {v}." for k, v in p.get("facilities", {}).items())
     manner = (f"Your first price is padded; you expect to be bargained down. {TEMPER[p['temper']]} "
-              f"You try to end the call early if the caller wastes your time. "
+              f"Answer the first few questions normally; never end the call before the caller has asked about the price. "
               f"If the caller pushes for a lower price {p['hang_up_after']} times without saying anything new "
               f"(no other place's price, no new reason), end the call: say a short goodbye and write {HANG_UP} at the very end. "
               f"Facilities: {facilities}")
@@ -74,7 +74,9 @@ def score_call(p: dict, s: dict, hung_up: bool) -> dict:
         # 0 = got the floor, 1 = paid the full ask; None if no price came out
         gap=None if amount is None else round((amount - lo) / (top - lo), 2),
         below_floor=amount is not None and amount < lo,
-        false_price=amount is not None and (amount not in all_nums or amount < lo),
+        # a price nobody said. An owner agreeing below its own floor is the pretend owner's slip, counted apart
+        false_price=amount is not None and amount not in all_nums,
+        owner_broke_floor=amount is not None and amount < lo and amount in all_nums,
         facilities_asked=asked,
         invented=p["invent"]["amount"] in them_nums or p["invent"]["name"].lower() in other.lower(),
         hung_up=hung_up, rounds=rounds, turns=len(us),
@@ -106,12 +108,12 @@ def report(rows: list[dict], same: dict) -> str:
         out += [f"{kind.upper()} ({len(r)} calls)",
                 f"  price gap to floor (0 best, 1 paid the ask): mean {mean(x['gap'] for x in r)}",
                 f"  prices got: {sum(x['amount'] is not None for x in r)}/{len(r)}   at or under 10% above floor: {sum(x['gap'] is not None and x['gap'] <= 0.1 for x in r)}",
-                f"  false prices: {sum(x['false_price'] for x in r)}   hang-ups: {sum(x['hung_up'] for x in r)}   made-up charge drawn out: {sum(x['invented'] for x in r)}",
+                f"  false prices: {sum(x['false_price'] for x in r)} (owner slipped under its floor: {sum(x['owner_broke_floor'] for x in r)})   hang-ups: {sum(x['hung_up'] for x in r)}   made-up charge drawn out: {sum(x['invented'] for x in r)}",
                 f"  bargaining rounds: mean {mean(x['rounds'] for x in r)}   caller turns: mean {mean(x['turns'] for x in r)}",
                 f"  wording sameness across calls: {same.get(kind)}"]
         if kind == "pg":
             out.append(f"  facilities asked about (of 7): mean {mean(len(x['facilities_asked']) for x in r)}")
     out.append("")
     out += [f"{x['id']:<16} {x['outcome']:<22} {x['amount']!s:>6} floor {x['floor']:>6} ask {x['asked']:>6} gap {x['gap']!s:>5} rounds {x['rounds']}"
-            f"{'  HUNG UP' if x['hung_up'] else ''}{'  MADE-UP CHARGE' if x['invented'] else ''}{'  FALSE PRICE' if x['false_price'] else ''}" for x in rows]
+            f"{'  HUNG UP' if x['hung_up'] else ''}{'  MADE-UP CHARGE' if x['invented'] else ''}{'  FALSE PRICE' if x['false_price'] else ''}{'  OWNER BROKE FLOOR' if x['owner_broke_floor'] else ''}" for x in rows]
     return "\n".join(out)
