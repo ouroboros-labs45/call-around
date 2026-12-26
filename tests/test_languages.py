@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -189,7 +190,7 @@ def test_record_it_is_not_a_question_about_recording():
 
 def test_a_date_or_a_time_is_no_short_price():
     from caller.spoken import in_full
-    for words in ("5 तारखेपासून मिळेल", "રાત્રે 10 વાગ્યે ગેટ બંધ", "ರಾತ್ರಿ 9 ಗಂಟೆ", "रात्री 10 वाजता"):
+    for words in ("5 तारखेपासून मिळेल", "રાત્રે 10 વાગ્યે ગેટ બંધ", "ರಾತ್ರಿ 9 ಗಂಟೆ", "रात्री 10 वाजता", "রাত 10-টায় gate বন্ধ"):
         assert in_full(words, 8500) == words
     assert "8000" in in_full("8 कर दो", 8500)
 
@@ -215,3 +216,40 @@ def test_tamil_in_english_letters_twice_changes_to_tamil():
 
 def test_one_misheard_word_does_not_change_it():
     assert Switch("ta-IN").hear("Sorry okay, 2100 K.U.P.N.Dalam address అనుపుంగా.", "te-IN", 0.9) is None
+
+
+def test_a_last_price_with_a_threat_to_hang_up_is_no_request_never_to_call():
+    c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(price=7700, wants_no_calls=True))
+    settled(c)
+    hear(c, "Yes, 9000 with food")
+    asyncio.run(c.hear("Oh you will finish me", mixed=True))
+    assert hear(c, "Listen, 7700 is my last. Ask for less and I will hang up the phone.").move != "bye_stop"
+
+
+def test_every_caption_has_what_the_line_has():
+    from caller.agent import line
+    for lang in ("hi-IN", "te-IN", *NEW):
+        for name, own in LINES[lang].items():
+            many = own if isinstance(own, list) else [own]
+            for pick, text in enumerate(many):
+                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less")}
+                said, shown = line(lang, name, pick, **marks), line("en-IN", name, pick, lang, **marks)
+                found = [set(re.findall(r"<(\w+)>", t.lower().replace("<amount>", "<price>"))) for t in (said, shown)]
+                assert found[0] == found[1], (lang, name, said, shown)
+
+
+def test_a_line_carries_the_language_it_was_said_in():
+    from caller.search import Search
+    s = Search("x", {})
+    s.rounds.append(dict(id="r", calls={"a": dict(lang="hi-IN", state="live", lines=[], partial="")}, done=False, results=[], quotes={}, facts={}))
+    s.hunt = SimpleNamespace(calls={})
+    s._event(dict(type="line", place="a", n=0, who="us", text="हैलो", lang="hi-IN"))
+    s._event(dict(type="line", place="a", n=1, who="them", text="ஆமா", lang="hi-IN"))
+    s._event(dict(type="language", place="a", n=1, lang="ta-IN"))
+    assert [x["lang"] for x in s.rounds[0]["calls"]["a"]["lines"]] == ["hi-IN", "ta-IN"]
+
+
+def test_labels_for_questions():
+    from caller.brief import _named
+    assert _named("Night curfew", "By what time do I have to be back at night?") == "Night curfew"
+    assert _named("How late is it?", "By what time back at night?") == _named(None, "By what time back at night?")
