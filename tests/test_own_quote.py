@@ -1,6 +1,7 @@
 """The quote a user already has: said as what it is, for the same things only, and never with who gave it."""
 import asyncio
 from dataclasses import replace
+from datetime import date, timedelta
 
 import pytest
 
@@ -10,10 +11,10 @@ from caller.answer import answer, row
 from caller.board import Board
 from caller.examples import AC, PG
 from caller.haggle import MOVES
-from caller.own import OWN, as_quote, why_not
+from caller.own import OWN, as_quote, note, to_mention
 from tests.test_calls import Fake, hear, settled
 
-MINE = dict(amount=1800, what="AC repair", covers="visit and gas refill included", date="2026-12-20") | {"from": "Ravi Cooling"}
+MINE = dict(amount=1800, what="AC repair", covers="visit and gas refill included", date="") | {"from": "Ravi Cooling"}
 BASE = dict(available="yes", price=2300, item_1="included", item_2="included", other_charges="none")
 
 
@@ -28,14 +29,32 @@ def call(b, *notes, lang="en-IN", place="d"):
     return settled(c)
 
 
-@pytest.mark.parametrize("quote, used", [
-    ({}, True), (dict(covers="everything included"), True), (dict(covers="gas refill, visit charge"), True), (dict(covers="visit and gas"), True), (dict(what=""), True),
-    (dict(covers=""), False), (dict(covers="visit included"), False), (dict(covers="visit included, gas extra"), False), (dict(covers="visit included but gas refill is separate"), False),
-    (dict(covers="visit, not including gas"), False), (dict(covers="all, gas extra"), False), (dict(what="fridge repair"), False), (dict(what="Washing machine service"), False)])
-def test_only_a_quote_for_the_same_things_is_used(quote, used):
+OLD = (date.today() - timedelta(days=20)).isoformat()
+
+
+@pytest.mark.parametrize("quote, how", [
+    ({}, "compared"), (dict(covers="everything included"), "compared"), (dict(covers="gas refill, visit charge"), "compared"), (dict(covers="visit and gas"), "compared"), (dict(what=""), "compared"),
+    (dict(date=date.today().isoformat()), "compared"), (dict(covers=""), "own_price"), (dict(covers="Visit charge included."), "own_price"), (dict(date=OLD), "own_old"), (dict(date=OLD, covers=""), "own_old"),
+    (dict(covers="visit included, gas extra"), None), (dict(covers="visit included but gas refill is separate"), None), (dict(covers="visit, not including gas"), None),
+    (dict(covers="all, gas extra"), None), (dict(covers="all except parts"), None), (dict(covers="visit and gas included, parts extra"), None), (dict(covers="visit and gas included, no extra charges"), "compared"), (dict(what="fridge repair"), None), (dict(what="Washing machine service"), None)])
+def test_a_quote_is_compared_only_for_the_same_things_today(quote, how):
     b = brief(**quote)
-    assert (as_quote(b) is not None) == used == (why_not(b) is None)
-    assert used or "not mentioned in the calls" in why_not(b)
+    assert (as_quote(b) is not None) == (how == "compared") == (note(b) is None)
+    assert (to_mention(b) or [None])[0] == (how if how != "compared" else None)
+
+
+@pytest.mark.parametrize("quote, move, words", [(dict(covers=""), "own_price", "We have a quote for ₹1,800"), (dict(date=OLD), "own_old", "Some days ago")])
+@pytest.mark.parametrize("lang", ["hi-IN", "te-IN", "en-IN"])
+def test_a_quote_that_cannot_be_compared_is_named_once_and_claims_nothing(quote, move, words, lang):
+    c = call(brief(**quote), BASE, *[{}] * 9, lang=lang)
+    hear(c, "Yes, 2300 with everything")
+    said = []
+    while not (say := hear(c, "No")).done and len(said) < 9:
+        said.append(say)
+    moves = [s.move for s in said]
+    assert moves.count(move) == 1 and not {"own_quote", "own_why_not", "rival", "why_not"} & set(moves) and not any(m.startswith("walk") for m in moves)
+    line = next(s for s in said if s.move == move)
+    assert "1,800" in line.text and words in (line.english or line.text) and "includ" not in (line.english or line.text)
 
 
 def test_nothing_without_a_quote_or_without_bargaining():
@@ -93,4 +112,4 @@ def test_a_search_uses_what_the_details_hold(tmp_path, monkeypatch):
     s.start(Fake(), ["blue"], [])
     assert s.hunt.board.latest(OWN).amount == 1800 and s.brief.own_quote is None
     s.details["own_quote"] = MINE | dict(covers="")
-    assert "does not say that it includes visit charge and gas refill" in s.view()["own_quote_note"]
+    assert "does not say whether it includes visit charge and gas refill" in s.view()["own_quote_note"]

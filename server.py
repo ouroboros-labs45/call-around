@@ -21,11 +21,12 @@ from pathlib import Path
 from typing import Literal
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from websockets.exceptions import WebSocketException
 
-from caller import places
+from caller import bill, dictate, places
 from caller import search as searches
 from caller import visitors as crowd
 from caller.aloud import aloud, must_haves
@@ -113,7 +114,8 @@ class OnlyHere:
 
 COOKIE = "__Host-visit"
 CALLS_HOLD, LINK_HOLD = 4.0, 5.0         # rupees held for one search's written calls, and for a voice link on top
-HOLDS = [(re.compile(r"/speech/"), 0, 0.5), (re.compile(r"/aloud$"), 0, 0.9), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
+PHOTO = "/api/quote/photo"              # the one address that takes a file
+HOLDS = [(re.compile(f"^{PHOTO}$"), 1, 1.0), (re.compile(r"/speech/"), 0, 0.5), (re.compile(r"/aloud$"), 0, 0.9), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
 SORRY = {
     "off": "Calls are switched off for now. You can still watch the recorded example.",
     "human": "One moment, checking your browser.",
@@ -189,13 +191,13 @@ class Private:
                     more.append((b"set-cookie", f"{COOKIE}={new}; Path=/; Max-Age={int(visitors.keep)}; Secure; HttpOnly; SameSite=Lax".encode()))
                 message["headers"] = [*message.get("headers", []), *more]
             await send(message)
-        size = 0
+        size, most = 0, bill.MAX_FILE if scope["path"] == PHOTO else MAX_BODY
 
         async def small():
-            """Nothing anyone types here is longer than this."""
+            """Nothing anyone types here is longer than MAX_BODY, and no file is larger than MAX_FILE."""
             nonlocal size
             message = await receive()
-            if message["type"] == "http.request" and (size := size + len(message.get("body", b""))) > MAX_BODY:
+            if message["type"] == "http.request" and (size := size + len(message.get("body", b""))) > most:
                 raise HTTPException(413, "That is too long.")
             return message
         try:
@@ -311,6 +313,15 @@ class Basic(BaseModel):
 Short = Field(default="", max_length=120)
 
 
+class OwnQuote(BaseModel):
+    """A quote the user already has, as they confirmed it."""
+    amount: int = Field(gt=0, lt=10_000_000)
+    what: str = Field(default="", max_length=80)
+    covers: str = Field(default="", max_length=160)
+    by: str = Field(default="", max_length=60, alias="from")
+    date: str = Field(default="", pattern=r"^(\d{4}-\d\d-\d\d)?$")
+
+
 class Details(BaseModel):
     want: str = Field(max_length=120)
     place_type: str = Short
@@ -326,6 +337,7 @@ class Details(BaseModel):
     must: list[str] = Field(default=[], max_length=3)
     questions: list[str] = Field(default=[], max_length=6)
     basics: list[Basic] = Field(default=[], max_length=3)
+    own_quote: OwnQuote | None = None
 
 
 class Person(BaseModel):
@@ -416,9 +428,15 @@ async def details(search_id: str, body: Details):
     s = find(search_id)
     if s.rounds:
         raise HTTPException(409, WORDS["calls_started"])
-    new = body.model_dump() | dict(kind=s.details["kind"])
+    new = body.model_dump(by_alias=True, exclude={"own_quote"}) | dict(kind=s.details["kind"])
     new["must"], new["questions"] = ([t.strip() for t in new[k] if t.strip()] for k in ("must", "questions"))
+    if quote := body.own_quote and body.own_quote.model_dump(by_alias=True):
+        new["own_quote"] = quote | {k: bill.tidy(quote[k], len(quote[k])) for k in ("what", "covers", "from")}
     if s.brief and new == s.details:
+        return shown(s)
+    if s.brief and {**new, "own_quote": None} == {**s.details, "own_quote": None}:      # only the quote changed: no model is needed
+        s.details = new
+        s.save()
         return shown(s)
 
     async def work():
@@ -431,6 +449,27 @@ async def details(search_id: str, body: Details):
     s.details = new
     s.save()
     return shown(s)
+
+
+@app.post("/api/quote/typed")
+async def quote_typed(body: Ask):
+    """What was read, for the user to check. Nothing is stored until they confirm it with the details."""
+    return await asking(bill.from_words(sarvam(), body.request))
+
+
+@app.post(PHOTO)
+async def quote_photo(request: Request):
+    """A photo or PDF of a bill, as the body itself. It is sent to Sarvam and dropped: never written here."""
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > bill.MAX_FILE:
+            raise HTTPException(413, "That file is over 5 MB. Send a smaller one.")
+    try:
+        bill.file_kind(bytes(data))             # a file we won't send costs nothing
+    except NeedMore as error:
+        raise HTTPException(422, str(error))
+    return await asking(bill.from_file(sarvam(), bytes(data)))
 
 
 @app.get("/api/places")
@@ -640,28 +679,21 @@ async def watch(socket: WebSocket, search_id: str):
 
 
 @app.websocket("/ws/dictate/{lang}")
-async def dictate(socket: WebSocket, lang: str):
+async def speak_request(socket: WebSocket, lang: str):
     """Speak the request instead of typing it."""
     await socket.accept()
     if lang not in LANGS or not live():
         return await socket.close(4400)
     try:
-        async with sarvam().listen(lang) as ear:
-            async def send():
-                async for event in ear.events():
-                    if event["event"].startswith("transcript"):
-                        await socket.send_text(json.dumps(dict(final=event["event"].endswith("final"), text=event.get("text", "")), ensure_ascii=False))
-            sending = asyncio.create_task(send())
-            try:
-                async with asyncio.timeout(60):       # nobody needs longer to describe a task
-                    while not sending.done():
-                        await ear.feed(await socket.receive_bytes())
-            finally:
-                sending.cancel()
+        await dictate.take(socket, sarvam(), lang)
+        await socket.close()
     except (OverBudget, Limited):
         await socket.close(4402)
-    except (TimeoutError, WebSocketDisconnect, ConnectionError, RuntimeError, KeyError, OSError):
-        pass
+    except (WebSocketDisconnect, WebSocketException, ConnectionError, RuntimeError, KeyError, OSError):          # TimeoutError is an OSError
+        try:
+            await socket.close()
+        except (WebSocketDisconnect, RuntimeError):
+            pass
 
 
 @app.get("/clips/{hunt_id}/{name}")
