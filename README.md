@@ -1,6 +1,6 @@
 # Call Around
 
-Tell it what you need. It asks several places at the same time, in Hindi, Telugu or English, asks each one the same questions, bargains, and tells you which gave the best price.
+Tell it what you need. It asks several places at the same time, in Hindi, Telugu, English or one of eight newer languages, asks each one the same questions, bargains, and tells you which gave the best price.
 
 It is an app you run on your own computer. Two kinds of owner can answer:
 
@@ -116,6 +116,7 @@ PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use a
 - No one has taken a call by link in real life yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
 - Practice owners are easier to talk to than real people. It has not been tested on a phone line.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read the exact words" shows them before the calls.
+- The app also speaks Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia. These are new: at least one voice call each with a simulated owner, not checked by native speakers. Tamil, Malayalam, Marathi, Gujarati, Punjabi and Odia agreed the right price on the first try. Kannada took three: the first call ended too early because "I will hang up" was taken as "don't call again", the second broke on a missing line, and the third agreed the right price. In Marathi, "60 days" of warranty was once heard as "7 days", so such numbers are now read back. The Bengali call ended with the price not fixed, because the cost of electricity stayed open.
 - 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove on the details page.
 - If the person on a call link speaks while the caller is speaking, nothing in it is written down and the caller asks again. Without earphones, on a phone that does not remove echo, that can end the call without a price.
 - If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.

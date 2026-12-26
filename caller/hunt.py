@@ -10,6 +10,7 @@ from pathlib import Path
 from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
+from .brief import in_language
 from .haggle import OFFERS
 from .lines import VOICES
 from .person import PersonLine, save_wav
@@ -19,6 +20,8 @@ from .spoken import aloud
 
 RUNS = STATE / "runs" if STATE else Path("runs")
 MAX_TURNS = 25
+NO_ENGLISH = "(could not be translated)"
+STILL_THERE = 5           # seconds after a line was played, in which their page asks for the next one
 
 
 class PracticeLine:
@@ -152,6 +155,8 @@ class Hunt:
         self.began: float | None = None
         self.watcher = None                  # called with every event
         self.task: asyncio.Task | None = None
+        self.tongues: dict[str, asyncio.Future] = {}        # the brief in other languages
+        self.listening: dict[str, tuple[int, float]] = {}   # calls someone is listening to: the last line they asked for, and when it has been played
         self.running: dict[str, asyncio.Task] = {}
         self.stopped: set[str] = set()
         self.begun: set[str] = set()
@@ -183,6 +188,18 @@ class Hunt:
                 self.stopped.add(key)
                 if key in self.begun:        # one that has not begun sees it when it does
                     task.cancel()
+
+    def listened(self, place_id: str, n: int, seconds: float) -> None:
+        """Someone is playing line `n` of this written call, and it lasts that long."""
+        before, until = self.listening.get(place_id, (n, 0))
+        self.listening[place_id] = max(n, before), max(until, time.monotonic()) + seconds
+
+    async def _keep_pace(self, place_id: str, n: int) -> None:
+        """A written call runs faster than speech. While someone listens, wait until they have heard line `n`. If they stopped listening, go on."""
+        while (heard := self.listening.get(place_id)) and (now := time.monotonic()) < heard[1] + STILL_THERE:
+            if heard[0] >= n and now >= heard[1]:
+                break
+            await asyncio.sleep(0.1)
 
     def going(self, place_id: str | None = None) -> list[str]:
         """The calls that have not ended."""
@@ -244,39 +261,64 @@ class Hunt:
             if not thinking.done():
                 thinking.cancel()
 
+    async def _translate(self, brief: Brief, lang: str) -> Brief:
+        """Asked for once, however many calls need it. A call may have questions of its own, added while it was going on."""
+        if lang not in self.tongues:
+            self.tongues[lang] = asyncio.ensure_future(in_language(self.client, replace(self.brief, limit=None), lang))
+        try:
+            whole = await asyncio.shield(self.tongues[lang])
+        except Exception:
+            self.tongues.pop(lang, None)
+            raise
+        if [q.label for q in brief.questions] != [q.label for q in whole.questions] or brief.about != whole.about:
+            return await in_language(self.client, brief, lang)
+        return replace(whole, budget=brief.budget)
+
     def _too_much(self, amount: int) -> bool:
         """All a call may know about the private limit: yes or no, for one amount."""
         return bool(self.brief.limit and amount > self.brief.limit)
 
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai, too_much=self._too_much)
+        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai, too_much=self._too_much, translate=self._translate)
         self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
         try:
             self.begun.add(place.id)
             if place.id in self.stopped:
                 raise asyncio.CancelledError
             await asyncio.sleep(delay if self.real_time else 0)
+            if place.lang not in self.brief.want_in:
+                await call.speak_in(place.lang)
+                if not call.switched:                # better a language everyone here knows than half a sentence
+                    call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
             call.practice = line.knows_ai            # a person's page says whether they had read it
             self.tell("state", place.id, state="live")
             say = call.start_again(self.known[place.id], self.brief.budget) if place.id in self.known else call.start()
             n = 0
             while True:
+                if isinstance(line, TextLine):
+                    await self._keep_pace(place.id, n - 1)
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
-                self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
+                self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 if clip := await line.say(say.text):
                     call.history[-1]["clip"] = clip
                 if say.done or call.place_turns >= MAX_TURNS:
                     break
                 words, clip = await line.hear()
                 n += 2
+                if isinstance(line, TextLine):
+                    await self._keep_pace(place.id, n - 2)
                 if words:
-                    self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
+                    self.tell("line", place.id, n=n - 1, who="them", lang=call.place.lang, text=words, clip=self.clip(clip))
                 quotes = len(board.quotes)
-                say = await self._think(line, call.hear(words, clip, line.timing, getattr(line, "mixed", False)))
-                if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
-                    self.tell("gloss", place.id, n=n - 1, en=english)
+                say = await self._think(line, call.hear(words, clip, line.timing, getattr(line, "mixed", False), getattr(line, "tongue", (None, None))))
+                if call.switched:
+                    line.place = call.place
+                    self.tell("language", place.id, n=n - 1, lang=call.place.lang)
+                theirs = next((h for h in reversed(call.history) if h["who"] == "them"), {}) if words else {}
+                if theirs.get("en") or theirs.get("untranslated"):
+                    self.tell("gloss", place.id, n=n - 1, en=theirs.get("en") or NO_ENGLISH, missing="en" not in theirs)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None
                 now = row(call)
                 self.tell("facts", place.id, n=n - 1, firm=latest.firm if latest else None, **{k: now[k] for k in (

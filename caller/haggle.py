@@ -3,6 +3,8 @@ so the model never picks an amount."""
 import re
 from dataclasses import dataclass
 
+from .tongues import TONGUES
+
 MOVES = ("counter", "climb", "push", "reason", "rival", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
 OFFERS = ("counter", "climb", "budget")          # we name an amount of our own
 
@@ -26,13 +28,29 @@ class Thing:
     words: tuple[str, ...]
 
 
-ELECTRICITY = Thing("Electricity", {"hi-IN": "बिजली", "te-IN": "కరెంట్", "en-IN": "electricity"}, ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
-WATER = Thing("Water", {"hi-IN": "पानी", "te-IN": "నీళ్ళు", "en-IN": "water"}, ("water", "paani", "पानी", "నీళ్", "నీరు", "వాటర్", "वॉटर"))
-CLEANING = Thing("Cleaning", {"hi-IN": "सफ़ाई", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"}, ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
-VISIT = Thing("Visit charge", {"hi-IN": "विज़िट चार्ज", "te-IN": "విజిట్ ఛార్జ్", "en-IN": "the visit charge"}, ("visit", "विज़िट", "विजिट", "आने का", "విజిట్"))
-WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"}, ("wifi", "wi-fi", "internet", "वाईफाई", "वाई-फाई", "వైఫై"))
-FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"}, ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
-DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"}, ("deliver", "डिलीवरी", "డెలివరీ"))
+def _more(name: str) -> dict:
+    return {g: t["things"][name] for g, t in TONGUES.items()}
+
+
+ELECTRICITY = Thing("Electricity", {"hi-IN": "बिजली", "te-IN": "కరెంట్", "en-IN": "electricity"} | _more("electricity"), ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
+WATER = Thing("Water", {"hi-IN": "पानी", "te-IN": "నీళ్ళు", "en-IN": "water"} | _more("water"), ("water", "paani", "पानी", "నీళ్", "నీరు", "వాటర్", "वॉटर"))
+CLEANING = Thing("Cleaning", {"hi-IN": "सफ़ाई", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"} | _more("cleaning"), ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
+VISIT = Thing("Visit charge", {"hi-IN": "विज़िट चार्ज", "te-IN": "విజిట్ ఛార్జ్", "en-IN": "the visit charge"} | _more("visit"), ("visit", "विज़िट", "विजिट", "आने का", "విజిట్"))
+WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"} | _more("wifi"), ("wifi", "wi-fi", "internet", "वाईफाई", "वाई-फाई", "వైఫై"))
+FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
+DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"} | _more("delivery"), ("deliver", "डिलीवरी", "డెలివరీ"))
+
+FOOD = Thing("Food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"}, ())
+GAS = Thing("Gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ())
+KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI, DELIVERY, FOOD, GAS)}
+
+
+def known_words(label: str) -> dict:
+    """How people say it, for the things most requests are about. A translation of "visit charge" can come out as "gift fee"."""
+    name = re.sub(r"^(?:the|a|an) ", "", label.strip().lower())
+    thing = KNOWN.get({"visiting charge": "visit charge", "visit charges": "visit charge", "visit fee": "visit charge", "wifi": "wi-fi", "home delivery": "delivery", "meals": "food"}.get(name, name))
+    return thing.say if thing else {}
+
 
 # what it is about, what the price usually covers, what to ask for when the price will not move
 TRADES = [
