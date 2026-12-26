@@ -6,7 +6,7 @@ The language model never writes these, so it cannot invent a rival quote. What i
 import re
 
 from .money import has_spelled_amount, numbers, rupees
-from .tongues import CAPTIONS, NAMES, TONGUES
+from .tongues import CAPTIONS, UNITS, NAMES, TONGUES
 from .tongues import VOICES as MORE_VOICES
 
 VOICES = {"hi-IN": "simran_enhi_customer", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
@@ -89,6 +89,7 @@ LINES = {
         "walk_over": ["इतने में नहीं हो पाएगा। रहने दो फिर।", "इतना नहीं हो पाएगा। फिर रहने दो।"],
         "walk_less": ["दूसरी जगह इससे कम में हो रहा है। रहने दो फिर।", "इससे कम में दूसरी जगह मिल रहा है। फिर रहने दो।"],
         "walk_same": ["इतने में तो दूसरी जगह भी हो रहा है। रहने दो फिर।", "यही rate दूसरी जगह भी है। फिर रहने दो।"],
+        "details": "एक बार check कर लूँ, {details}। सही है ना?",
         "left": ["ठीक है, कोई बात नहीं।", "ठीक है।"],
     },
     "te-IN": {
@@ -137,6 +138,7 @@ LINES = {
         "walk_over": ["అంతకి కుదరదు అండి. అయితే వదిలేద్దాం.", "అంత అవ్వదు అండి. అయితే వద్దులెండి."],
         "walk_less": ["వేరే చోట ఇంతకంటే తక్కువకి అవుతోంది. అయితే వదిలేద్దాం.", "ఇంతకంటే తక్కువకి వేరే చోట దొరుకుతోంది అండి. అయితే వద్దులెండి."],
         "walk_same": ["ఇంతకి వేరే చోట కూడా అవుతోంది. అయితే వదిలేద్దాం.", "ఇదే rate వేరే చోట కూడా ఉంది అండి. అయితే వద్దులెండి."],
+        "details": "ఒకసారి check చేస్తాను, {details}. సరే కదా?",
         "left": ["సరే అండి, పర్వాలేదు.", "సరే అండి."],
     },
     "en-IN": {
@@ -185,6 +187,7 @@ LINES = {
         "walk_over": ["That won't work at this price. Let's leave it then.", "That's too much. We'll leave it then."],
         "walk_less": ["Another place is doing it for less. Let's leave it then.", "It's available for less at another place. We'll leave it then."],
         "walk_same": ["Another place is doing it for the same. Let's leave it then.", "Another place has the same rate. We'll leave it then."],
+        "details": "Let me check, {details}. Is that right?",
         "left": ["Okay, no problem.", "Alright."],
     },
 }
@@ -238,6 +241,21 @@ def unsafe(text: str, allowed: set[int], question: bool = False) -> str | None:
 
 def together(lang: str, names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + AND[lang] + names[-1] if names else ""
+
+
+def detail_text(lang: str, label: str, answer: str) -> str | None:
+    """"warranty 60 दिन": the one number in an answer, to read back. Numbers are misheard most easily. None if there is no single one."""
+    if len(label.split()) > 3 or len(re.findall(r"\d[\d,]*", answer.replace(":", ""))) != 1:
+        return None
+    label = label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:]
+    if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):
+        unit = ("day", "week", "month", "year", "hour").index(m[2].lower())
+        return f"{label} {m[1]} {m[2].lower() if lang == 'en-IN' and m[1] == '1' else UNITS[lang][unit]}"
+    if m := re.search(r"\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", answer, re.I):
+        return f"{label} {m[1]}{':' + m[2] if m[2] and m[2] != '00' else ''} {m[3].lower()}m"
+    if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})$", answer.strip(" ."), re.I):
+        return f"{label} ₹{rupees(int((m[1] or m[2] or m[3]).replace(',', '')))}"
+    return None
 
 
 def price_text(lang: str, amount: int, per: str) -> str:
