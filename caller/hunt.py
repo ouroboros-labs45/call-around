@@ -14,9 +14,10 @@ from .haggle import OFFERS
 from .lines import VOICES
 from .person import PersonLine, save_wav
 from .practice import PracticePlace, PretendPlace
-from .sarvam import RATE, LostLine, OverBudget, Sarvam
+from .sarvam import RATE, STATE, LostLine, OverBudget, Sarvam
+from .spoken import aloud
 
-RUNS = Path("runs")
+RUNS = STATE / "runs" if STATE else Path("runs")
 MAX_TURNS = 25
 
 
@@ -46,7 +47,7 @@ class PracticeLine:
 
     async def say(self, text: str) -> str:
         lang = self.who.place.lang
-        pcm = await self.hunt.client.speak_all(text, lang, VOICES[lang])
+        pcm = await self.hunt.client.speak_all(aloud(text, lang, self.hunt.brief.per), lang, VOICES[lang])
         clip = await self._play("us", text, pcm)
         self._last = text
         if self.hunt.real_time:
@@ -183,6 +184,10 @@ class Hunt:
                 if key in self.begun:        # one that has not begun sees it when it does
                     task.cancel()
 
+    def going(self, place_id: str | None = None) -> list[str]:
+        """The calls that have not ended."""
+        return [k for k in self.lines if place_id in (None, k) and k not in self.stopped and not (self.running.get(k) and self.running[k].done())]
+
     def tell(self, kind: str, place: str | None = None, **more) -> None:
         event = dict(type=kind, place=place, **more)
         self.began = self.began or time.monotonic()
@@ -259,7 +264,7 @@ class Hunt:
             n = 0
             while True:
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
-                self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
+                self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 if clip := await line.say(say.text):
                     call.history[-1]["clip"] = clip
                 if say.done or call.place_turns >= MAX_TURNS:

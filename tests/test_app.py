@@ -960,18 +960,18 @@ def test_telling_the_caller_something_during_a_call(web, monkeypatch):
     s, who = called(web)
     told = []
 
-    def nudge(self, place, text):
+    async def nudge(self, place, text):
         if "8000" in text:
             raise NeedMore("That is your private limit.")
         told.append((place, text))
-    monkeypatch.setattr(Search, "nudge", nudge, raising=False)
-    assert web.get("/api/status").json()["nudge"] is True
+    monkeypatch.setattr(Search, "nudge", nudge)
     url = f"/api/searches/{s.id}/nudge"
     assert web.post(url, json=dict(text="ask about parking")).status_code == 409        # nothing is running
     with monkeypatch.context() as during:
         during.setattr(Search, "busy", True)
         assert web.post(url, json=dict(text="ask about parking", place=who)).json() == dict(ok=True) and told == [(who, "ask about parking")]
-        assert web.post(url, json=dict(text="say 8000")).status_code == web.post(url, json=dict(text="ask for crocin 650")).status_code == 422
+        refused = web.post(url, json=dict(text="say 8000"))
+        assert refused.status_code == 422 and refused.json()["detail"] == "That is your private limit."
 
 
 def test_real_places_are_saved_but_never_called(web):

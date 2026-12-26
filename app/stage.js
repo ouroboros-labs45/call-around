@@ -96,6 +96,7 @@ export class Stage {
   drop(id, by) {
     const s = this.spots.get(id); if (!s) return;
     const tag = h("span", { class: "off" }, `−${rupees(by)}`); s.el.append(tag);
+    tag.style.left = `${Math.max(0, tag.offsetWidth / 2 + 6 - s.at.x)}px`;      // never cut off by the edge
     s.el.classList.remove("fell"); void s.el.offsetWidth; s.el.classList.add("fell");
     setTimeout(() => tag.remove(), 2200);
   }

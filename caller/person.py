@@ -11,6 +11,7 @@ from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
 from .sounds import FILLER, alike, echo_of, not_ours, tokens
+from .spoken import aloud
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
 PICK_UP = 15 * 60        # seconds the link waits for someone
@@ -47,6 +48,7 @@ class PersonLine:
         self.mixed = False                   # the same for the whole of their last turn
         self.interrupted = asyncio.Event()
         self.speaking = self.over = self.talking = False
+        self.words = ""                      # our line as it is spoken
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
         self.loud = False                    # our line is still coming out of their loudspeaker
@@ -153,18 +155,18 @@ class PersonLine:
 
     def _new_words(self, text: str) -> int:
         """How many words are not our own line coming back through their microphone."""
-        ours = tokens(self.saying)
+        ours = tokens(f"{self.saying} {self.words}")
         return sum(not any(alike(w, o) for o in ours) for w in tokens(text))
 
     def _heard(self, text: str, over_us: bool) -> tuple[str, bool]:
         """What they said, and whether it is unclear. Two voices at once are never taken apart: if anything but our own line
         is in it, all of it is kept, and unclear. Empty if it was only our line coming back, or a "hmm" while we were talking."""
         if over_us:
-            if all(FILLER.fullmatch(w) for w in not_ours(text, self.saying)):
+            if any(all(FILLER.fullmatch(w) for w in not_ours(text, line)) for line in (self.saying, self.words or self.saying)):
                 self.unsure = True
                 return "", False
             return text, True
-        return text, echo_of(text, self.saying) == "all" and len(tokens(text)) > 3
+        return text, "all" in (echo_of(text, self.saying), echo_of(text, self.words or self.saying)) and len(tokens(text)) > 3
 
     def _during_ours(self, words: list[dict]) -> bool:
         """Did any of it begin before our line was over? Also words from before it: they do not answer it."""
@@ -216,12 +218,13 @@ class PersonLine:
         self.interrupted.clear()
         self.saying, self.over_us, self.unsure, sound = text, False, False, bytearray()
         self.said_from = self.fed / 2 / RATE
-        voice = self.hunt.client.speak(text, self.place.lang, VOICES[self.place.lang])
+        self.words = aloud(text, self.place.lang, self.hunt.brief.per)       # with amounts in words. Transcription may write them either way
+        voice = self.hunt.client.speak(self.words, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()
             self.speaking = self.loud = True
             try:
-                await self.send(type="say", text=text)
+                await self.send(type="say", text=self.words)
                 if await self._play(sound, voice):
                     break
             finally:

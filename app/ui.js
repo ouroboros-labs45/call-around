@@ -31,7 +31,7 @@ export async function api(path, method = "GET", body) {
   try {
     response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
   } catch {
-    throw new Trouble("The app is not answering. Is it still running on this computer?");
+    throw new Trouble(["localhost", "127.0.0.1"].includes(location.hostname) ? "The app is not answering. Is it still running on this computer?" : "Can’t reach Call Around. Check your internet and try again.");
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : "Something in the form is not valid. Please check it.");

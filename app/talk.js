@@ -17,7 +17,7 @@ const LANG = { Hindi: "hi", Telugu: "te" };
 function said(l, name, code, fresh, short = x => x) {
   const words = l.text.split(/(\s+)/), pace = Math.min(90, 1500 / words.length);
   return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") },
-    h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${short(l.rival.name)}`), l.nudge && h("span", { class: "used" }, "You asked for this")),
+    h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${short(l.rival.name)}`), l.asked && h("span", { class: "used" }, "You asked for this")),
     h("p", { class: "words", lang: code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
     l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en", lang: "en" }, l.en));
 }
@@ -31,17 +31,21 @@ export const talk = {
     parts.list.onscroll = () => { if (performance.now() - by < 1500) stick = parts.list.scrollHeight - parts.list.scrollTop - parts.list.clientHeight < 50; };
     return [parts.head, parts.link, parts.list, parts.foot];
   },
-  open(on) { talk.on = on; talk.everyone = false; talk.foot = ""; },
+  open(on) { talk.on = on; talk.everyone = true; talk.why = ""; talk.foot = ""; },
   turn() { stick = true; },
 
-  draw(c, { heard, listening, behind, pinned, name, short, minutes, canNudge }) {
+  draw(c, { heard, listening, behind, pinned, name, short, minutes }) {
+    const scroll = () => {                      // the end of the talk, but never past the start of a long line
+      const now = parts.list.lastElementChild; parts.list.scrollTop = parts.list.scrollHeight;
+      if (now && now.offsetHeight > parts.list.clientHeight) parts.list.scrollTop = now.offsetTop - parts.list.offsetTop;
+    };
     if (!parts) return;
     const live = c.state === "live";
     parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} · ${wire.state(c)}`)),
       ...[live && (c.kind === "practice" || listening || c.lines.some(l => l.clip)) && h("button", { type: "button", class: "listen", "aria-pressed": String(!!listening), onclick: talk.on.onListen }, icon(listening ? "mute" : "sound"), listening ? "Mute" : "Listen"),
         c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));
 
-    const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = upto.map(l => ({ ...l }));
+    const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = upto.map(l => ({ ...l, asked: l.who === "us" && (c.nudges || []).some(n => l.move === `ask:${n.label}`) }));
     if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial" });
     const key = `${c.id}/${rows.at(-1)?.n}`, fresh = key !== last && last.startsWith(c.id + "/") && rows.at(-1)?.n !== "partial" && !last.endsWith("/partial");
     const same = key === last && parts.shown === rows.map(l => l.text.length + (l.en || "").length).join();
@@ -50,10 +54,6 @@ export const talk = {
       const still = key === last;                // only the English arrived: do not say the words again
       if (still && parts.list.lastChild?.classList.contains("fresh") && rows.at(-1).en && !parts.list.lastChild.querySelector(".en")) parts.list.lastChild.append(...said(rows.at(-1), name, LANG[c.language]).querySelectorAll(".en"));
       else parts.list.replaceChildren(...(rows.length ? rows.map((l, i) => said(l, name, LANG[c.language], fresh && i === rows.length - 1, short)) : [h("li", { class: "quietly" }, c.state === "ended" ? "Nothing was said." : c.link || c.state === "waiting" ? "" : "Ringing…")]));
-      if (stick) {                              // the end of the talk, but never past the start of a long line
-        const now = parts.list.lastElementChild; parts.list.scrollTop = parts.list.scrollHeight;
-        if (now.offsetHeight > parts.list.clientHeight) parts.list.scrollTop = now.offsetTop - parts.list.offsetTop;
-      }
     }
     last = key;
 
@@ -61,21 +61,27 @@ export const talk = {
     if (parts.link.dataset.link !== link) { parts.link.dataset.link = link; parts.link.replaceChildren(...(link ? [invite(c, name, minutes)] : [])); }
 
     // the box is only built again when it has to be, so that typing is never lost
-    const foot = `${canNudge && live}|${pinned}|${listening ? behind : ""}`;
-    const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, n.text), h("small", {}, { waiting: "Waiting for a good moment", asked: "Asking now", answered: "Asked", left_out: n.why || "Could not be asked" }[n.state])));
+    const foot = `${live}|${pinned}|${talk.everyone}|${talk.why}|${listening ? behind : ""}`;
+    const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, n.label || n.text), h("small", {}, { waiting: "Waiting for the next turn", asked: "Asked", said: "Said", answered: n.answer ? n.answer[0].toUpperCase() + n.answer.slice(1) : "Answered", left_out: n.why || "Not said" }[n.state])));
     if (talk.foot !== foot) {
       talk.foot = foot;
       const typed = parts.foot.querySelector("input")?.value || "", had = parts.foot.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
       const box = h("input", { type: "text", maxLength: 160, value: typed, placeholder: matchMedia("(min-width:900px)").matches ? "Tell your caller, “ask about parking”" : "Also ask…", "aria-label": "Tell your caller something", enterKeyHint: "send" }), send = h("button", { class: "round main", "aria-label": "Send" }, icon("up"));
-      const all = h("button", { type: "button", class: "chip", "aria-pressed": String(talk.everyone), onclick: () => { talk.everyone = !talk.everyone; all.setAttribute("aria-pressed", String(talk.everyone)); } }, "On every call");
+      const all = h("button", { type: "button", class: "chip", "aria-label": talk.everyone ? "Goes to every call. Change to this call only" : `Goes to ${name} only. Change to every call`, onclick: () => { talk.everyone = !talk.everyone; talk.on.onAim(talk.everyone); } }, talk.everyone ? "To all" : "Only here");
+      box.oninput = () => { if (talk.why) { talk.why = ""; parts.foot.querySelector(".error")?.remove(); } };
       parts.foot.replaceChildren(...[
         (pinned || listening && behind > 1) && h("div", { class: "row" }, pinned && h("button", { type: "button", class: "chip", onclick: () => talk.on.onFollow() }, "Follow all calls"), listening && behind > 1 && h("button", { type: "button", class: "chip", onclick: () => talk.on.onSkip?.() }, `${behind} lines behind, skip`)),
-        h("ul", { class: "notes" }),
-        canNudge && live && h("form", { class: "tell", onsubmit: async e => { e.preventDefault(); const v = box.value.trim(); if (v.length < 2) return box.focus(); send.disabled = true; try { await talk.on.onNudge(v, talk.everyone); box.value = ""; } catch (x) { toast(x.message); } send.disabled = false; box.focus(); } }, box, all, send),
+        h("ul", { class: "notes", "aria-live": "polite" }), talk.why && h("p", { class: "error", role: "alert" }, talk.why),
+        live && h("form", { class: "tell", onsubmit: async e => { e.preventDefault(); const v = box.value.trim(); if (v.length < 2) return box.focus();
+          send.disabled = true; send.setAttribute("aria-busy", "true"); let why = "";
+          try { await talk.on.onNudge(v, talk.everyone); } catch (x) { why = x.message; }
+          const now = parts?.foot.querySelector(".tell input"); if (now && !why && now.value.trim() === v) now.value = "";
+          talk.why = why; talk.foot = ""; talk.on.onAim(talk.everyone); parts?.foot.querySelector(".tell input")?.focus(); } }, box, all, send),
       ].filter(Boolean));
       if (had) parts.foot.querySelector("input")?.focus();
     }
     parts.foot.querySelector(".notes").replaceChildren(...notes);
+    if (stick) scroll();
   },
 };
 

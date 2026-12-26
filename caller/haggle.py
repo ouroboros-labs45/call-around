@@ -64,7 +64,7 @@ def sweetener(brief) -> Thing | None:
 
 def rounded(amount: float) -> int:
     """Always down: an offer never passes the target or the limit by rounding."""
-    step = 100 if amount >= 2000 else 50 if amount >= 500 else 10 if amount >= 100 else 1
+    step = 500 if amount >= 5000 else 100 if amount >= 2000 else 50 if amount >= 500 else 10 if amount >= 100 else 1
     return max(1, int(amount // step) * step)
 
 
@@ -88,5 +88,9 @@ def first_offer(brief, ask: int, too_much=lambda n: False) -> int | None:
 def next_offer(brief, last: int, now: int, first_ask: int | None, too_much=lambda n: False, step: float = 0.4) -> int | None:
     """Part of the way to the target, after they came down. None when there is no room left to go up."""
     top = min(brief.budget or rounded((first_ask or now) * 0.85), now)
-    offer = _allowed(min(rounded(last + step * (top - last)), top), too_much)
+    top = top // 100 * 100 if top >= 2000 else top
+    offer = rounded(last + step * (top - last))
+    if offer <= last:                           # at least one round step up
+        offer = next((n for n in (rounded(last + grain) for grain in (100, 500)) if n > last), last)
+    offer = _allowed(min(offer, top), too_much)
     return offer if last < offer < now else None
