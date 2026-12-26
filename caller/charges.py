@@ -36,7 +36,7 @@ class Charge:
 
     @property
     def clear(self) -> bool:
-        return self.amount is not None and self.per not in ("unclear", "if")
+        return self.amount is not None and self.per not in ("unclear", "if", "meter")
 
     @property
     def settled(self) -> bool:
@@ -89,7 +89,8 @@ class Charge:
             return MORE[lang]
         if self.per == "percent" or (self.per == "once" and per == "job"):
             return f"₹{rupees(self.rupees(price))}"
-        return (ONCE if self.per == "once" else {g: PRICE[g][self.per] for g in PRICE})[lang].format(rupees(self.amount))
+        words = ONCE.get(lang) if self.per == "once" else PRICE.get(lang, {}).get(self.per)
+        return words.format(rupees(self.amount)) if words else MORE[lang]           # a unit we have no words for is still one more charge
 
 
 JOINING = re.compile(r"\bjoining\b|\bregistration\b|\badmission\b|\bbrokerage\b|\bnon-?refundable\b", re.I)       # nobody pays these twice
@@ -195,6 +196,8 @@ def merged(known: list[Charge] | None, new: list[Charge], naming: bool = False) 
             out += [c] if c.amount != 0 else []
         elif c.amount == 0:
             out.pop(at)
+        elif out[at].by_use and c.amount is not None and c.per == "unclear":
+            out[at] = c                                      # "by the meter", then "300": for a month, or what? We ask
         elif not c.clear and not out[at].clear:              # "delivery is extra", then "40"
             out[at] = Charge(c.name, c.amount if c.amount is not None else out[at].amount, c.per if c.per != "unclear" else out[at].per)
         elif c.per == "if" and c.amount is None:
