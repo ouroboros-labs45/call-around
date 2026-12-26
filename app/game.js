@@ -43,7 +43,7 @@ export function game(show, alive) {
       h("p", { class: "game-off" }, rupees(e.off), h("span", {}, " off")),
       h("p", { class: "game-from" }, h("s", {}, rupees(e.first)), h("b", {}, rupees(e.got)), h("span", {}, " a month")),
       !e.agreed && h("p", { class: "game-not" }, "Not agreed. The call ran out of time."),
-      h("p", { class: "big2" }, e.agreed ? e.line : "Close. She’d have got it."))
+      h("p", { class: "big2" }, e.agreed ? e.line : "Close."))
       : h("div", { class: "game-end" }, h("p", { class: "big2" }, e.line));
     show([h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, e.got && e.off ? (e.agreed ? "She got you." : "Almost got you.") : "Call over.")],
       [h("section", { class: "game" }, off, lines,
