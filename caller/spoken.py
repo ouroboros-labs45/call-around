@@ -105,9 +105,12 @@ NUMBER |= {w: i for i, w in enumerate("సున్నా ఒకటి రెం
 NUMBER |= {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 HALVES = {"साढ़े": 0.5, "साढे": 0.5, "saadhe": 0.5, "sadhe": 0.5, "सवा": 0.25, "पौने": -0.25}
 _SMALL = "|".join(sorted(map(re.escape, NUMBER), key=len, reverse=True))
+MONTHS = (r"(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|aug|sept?|oct|nov|dec|जनवरी|फरवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|सितम्बर|अक्टूबर|अक्तूबर|नवंबर|नवम्बर|दिसंबर|दिसम्बर|"
+         r"జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జూలై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్)(?!\w)")
+AFTER_MONTH = re.compile(rf"(?<!\w){MONTHS}\s*$", re.I)       # "January 5"
 # what makes a small number something else: a time, a date, a count, or a thousand said in full
 NOT_SHORT = (r"(?!\s*-?\s*(?:%|per ?cent|बजे|तारी|दिन|महीन|साल|घंट|मिनट|मंज़िल|लोग|किलो|जन|बार|नंबर|हज़ार|हजार|सौ|लाख|k\b|am\b|pm\b|o'clock|days?\b|months?\b|years?\b|hours?\b|minutes?\b|th\b|st\b|nd\b|rd\b|people|persons?\b|box(?:es)?\b|trips?\b|pieces?\b|sharing|times?\b|km\b|floors?\b|beds?\b|rooms?\b|thousand|hundred|"
-             r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|జనవరి|january|february|जनवरी|फरवरी|[:/]\d|तारख|वाज|दिवस|वर्ष|तास|मिनिट|माणस|[\u0980-\u0bff\u0c80-\u0d7f]))")      # in the newer languages a word after it could be any of these: then it stays as it is
+             r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|" + MONTHS + r"|[:/]\d|तारख|वाज|दिवस|वर्ष|तास|मिनिट|माणस|[\u0980-\u0bff\u0c80-\u0d7f]))")      # in the newer languages a word after it could be any of these: then it stays as it is
 SHORT = re.compile(rf"(?<![\w.:/₹])(?:(?P<part>{'|'.join(HALVES)})\s+)?(?:(?P<digits>\d{{1,2}}(?:\.5)?)|(?P<word>{_SMALL}))(?![\w.:/]|\.\d)(?:\s*(?P<half>and a half|న్నర))?(?:\s+(?P<tail>\d00|[1-9]\s*(?:सौ|hundred|వందల?)|(?P<tw>{_SMALL})\s+(?:सौ|hundred|వందల?)))?{NOT_SHORT}", re.I)
 
 # a small number next to one of these is that charge, not the rent
@@ -121,6 +124,8 @@ def in_full(text: str, near: int | None) -> str:
         return text
 
     def full(m: re.Match) -> str:
+        if AFTER_MONTH.search(m.string[:m.start()]):
+            return m[0]
         if A_CHARGE.search(re.split(r"[,.।?!;]", m.string[:m.start()])[-1] + re.split(r"[,.।?!;]", m.string[m.end():])[0]):
             return m[0]
         value = float(m["digits"]) if m["digits"] else NUMBER[(m["word"]).lower()]

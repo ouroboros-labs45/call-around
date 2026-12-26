@@ -26,7 +26,7 @@ from tests.test_calls import Fake, hear
 
 DRAFT = dict(refuse="no", want="stitching of 2 blouses", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
              ask_price=True, bargain=True, about="", must=["lining"], to_ask=[], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
-WORDS = dict(want_in=dict(hi="शुक्रवार तक 2 blouse की सिलाई", te="శుక్రవారం లోపు 2 blouse కుట్టడం"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
+WORDS = dict(want_in=dict(hi="2 blouse की सिलाई", te="2 blouse కుట్టడం"), when_in=dict(hi="शुक्रवार तक", te="శుక్రవారం లోపు"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
              must=[dict(words=[], hi="lining", te="lining", en="lining")], questions=[dict(kind="yes_no", hi="क्या trial fitting होगी?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
 ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
 
@@ -174,13 +174,14 @@ def test_a_request_becomes_details_and_basics_are_told_to_places():
         d["basics"][0]["answer"] = "two metres of cotton"
         return await finish(Pretend(), d)
     brief, left_out = asyncio.run(go())
-    assert "Fabric: two metres of cotton." in brief.about and not left_out and brief.want_in["en-IN"] == "stitching of 2 blouses, by Friday"
+    assert "Fabric: two metres of cotton." in brief.about and not left_out and (brief.want_in["en-IN"], brief.when_in["en-IN"]) == ("stitching of 2 blouses", "by Friday")
 
 
 @pytest.mark.parametrize("want_in", [
     dict(hi="शनिवार को 2 BHK shifting", te="శనివారం 2 BHK shifting"),             # another request altogether
     dict(hi="शुक्रवार तक 3 blouse की सिलाई", te="శుక్రవారం లోపు 3 blouse కుట్టడం"),         # another number
     dict(hi="शुक्रवार तक blouse की सिलाई", te="శుక్రవారం లోపు blouse కుట్టడం"),             # the number is gone
+    dict(hi="5 जनवरी से 2 blouse की सिलाई", te="5 జనవరి నుంచి 2 blouse కుట్టడం"),       # the day has its own place
 ])
 def test_a_translation_that_changes_the_request_is_never_spoken(want_in):
     wrong = WORDS | dict(want_in=want_in)
@@ -197,7 +198,7 @@ def test_extra_must_haves_go_and_a_wrong_script_becomes_the_english_word():
         d = await draft(Pretend(), ASKED)
         d["when"] = "from the 5th"
         lining, room = dict(words=[], hi="లైనింగ్", te="లైనింగ్", en="lining"), dict(words=[], hi="room", te="room", en="room")
-        return await finish(Pretend(WORDS | dict(want_in=dict(hi="5th से 2 blouse की सिलाई", te="5th నుండి 2 blouse కుట్టడం"), must=[lining, room])), d)
+        return await finish(Pretend(WORDS | dict(when_in=dict(hi="5th से", te="5th నుండి"), must=[lining, room])), d)
     brief, left_out = asyncio.run(go())
     assert [i.say for i in brief.must_include] == [{"hi-IN": "lining", "te-IN": "లైనింగ్", "en-IN": "lining"}] and not left_out
 

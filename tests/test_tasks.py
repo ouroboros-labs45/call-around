@@ -29,6 +29,7 @@ REST = dict(other_charges="none", answer_1="by 6 pm", answer_2="30 days")
 def ac(*notes, board=None, firm=0.95, place="a", lang="en-IN", **brief):
     c = Call(Fake(*notes, firm=firm), replace(AC.brief, **brief), Place(place, "A Repairs", lang), board if board is not None else Board())
     c.start()
+    c.asked["details"] = 1              # the other numbers were read back: that has its own tests, in test_languages.py
     return c
 
 
@@ -104,7 +105,7 @@ def test_late_we_cannot_come_ends_the_price_too():
 def test_no_to_a_lower_price_is_not_not_available():
     c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(available="no"))
     assert hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days").move == "counter"
-    assert hear(c, "Can't do less").move == "include" and c.facts.available
+    assert hear(c, "Can't do less").move == "confirm" and c.facts.available
 
 
 # ---- bargaining only with a true, like-for-like price ----
