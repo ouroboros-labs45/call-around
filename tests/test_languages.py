@@ -11,14 +11,14 @@ import pytest
 from caller.agent import Call, Place
 from caller.board import Board
 from caller.brief import in_language
-from caller.examples import EXAMPLES
+from caller.examples import AC, PG
 from caller.lines import LANGUAGES, LINES, NEW, VOICES
 from caller.spoken import aloud, in_digits
 from caller.switch import SCRIPTS, Switch, language_of, likely
 from tests.test_calls import Fake, settled
 
 SAVED = json.loads((Path(__file__).parent / "languages.json").read_text())       # what the model wrote once, for both examples
-BRIEFS = {e.id: e.brief for e in EXAMPLES}
+BRIEFS = {e.id: e.brief for e in (PG, AC)}
 
 
 def in_(brief_id: str, lang: str, brief=None):

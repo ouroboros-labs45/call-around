@@ -35,6 +35,10 @@ def data(tmp_path):
         place(10, "Tin Drum Car AC Service", "automotive repair, automotive service"),
         place(11, "Snail Packers & Movers", "storage facility"),
         place(12, "Needle and Thread Tailors", "sewing and alterations"),
+        place(14, "Warm Kettle Geyser Service", "electrician, home service"),
+        place(15, "Spin Top Repairs", "appliance repair service, home service"),
+        place(16, "Fridge on Rent", "rental service, rental service"),
+        place(17, "Clear Drop", "water purification service, home service"),
         place(13, "Abroad Hostel", "hostel, lodging", phone="+15550000000"),
     ], path)
     return path
@@ -57,7 +61,8 @@ def test_doubtful_and_old_entries_are_marked(data):
 
 
 @pytest.mark.parametrize("want, found", [
-    ("AC repair today", ["Tin Drum A/C Repair"]), ("packers and movers for a 1BHK", ["Snail Packers & Movers"]),
+    ("AC repair today", ["Tin Drum A/C Repair"]), ("a geyser repair at home today", ["Spin Top Repairs", "Tin Drum A/C Repair", "Warm Kettle Geyser Service"]),
+    ("fix my washing machine", ["Spin Top Repairs", "Tin Drum A/C Repair", "Warm Kettle Geyser Service"]), ("RO service", ["Clear Drop"]), ("packers and movers for a 1BHK", ["Snail Packers & Movers"]),
     ("shift my house", ["Snail Packers & Movers"]), ("a good tailor nearby", ["Needle and Thread Tailors"]), ("piano tuner", [])])
 def test_other_everyday_things(data, want, found):
     assert names(want, data=data) == found

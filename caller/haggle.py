@@ -3,9 +3,10 @@ so the model never picks an amount."""
 import re
 from dataclasses import dataclass
 
+from .sarvam import setting
 from .tongues import TONGUES
 
-MOVES = ("counter", "climb", "push", "reason", "rival", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
+MOVES = ("counter", "climb", "push", "reason", "rival", "why_not", "own_quote", "own_why_not", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
 OFFERS = ("counter", "climb", "budget")          # we name an amount of our own
 
 
@@ -48,7 +49,7 @@ KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI,
 def known_words(label: str) -> dict:
     """How people say it, for the things most requests are about. A translation of "visit charge" can come out as "gift fee"."""
     name = re.sub(r"^(?:the|a|an) ", "", label.strip().lower())
-    thing = KNOWN.get({"visiting charge": "visit charge", "visit charges": "visit charge", "visit fee": "visit charge", "wifi": "wi-fi", "home delivery": "delivery", "meals": "food"}.get(name, name))
+    thing = KNOWN.get({"visiting charge": "visit charge", "visit charges": "visit charge", "visit fee": "visit charge", "wifi": "wi-fi", "home delivery": "delivery", "current bill": "electricity", "electricity bill": "electricity", "electricity charge": "electricity", "water charges": "water", "water charge": "water", "cleaning charges": "cleaning", "delivery charge": "delivery", "meals": "food"}.get(name, name))
     return thing.say if thing else {}
 
 
@@ -93,11 +94,26 @@ def _allowed(amount: int, too_much) -> int:
     return amount
 
 
+def first_share(brief) -> float | None:
+    """FIRST_OFFER sets the first offer as a percent of what they ask: one number for everything, or "month=45,service=35,other=50"
+    (rent and other monthly prices, someone who comes to do a job, all the rest). None: nothing is set for this kind of request."""
+    kind = "month" if brief.per == "month" else "service" if brief.kind == "service" else "other"
+    given = setting("FIRST_OFFER").replace(" ", "").rstrip(",")
+    if not given:
+        return None
+    parts = dict(p.partition("=")[::2] for p in given.split(",")) if "=" in given else {k: given for k in ("month", "service", "other")}
+    if not set(parts) <= {"month", "service", "other"} or not all(re.fullmatch(r"\d\d", v) and 10 <= int(v) <= 90 for v in parts.values()):
+        raise ValueError(f"FIRST_OFFER is not clear: {given!r}. Write a percent from 10 to 90, or month=45,service=35,other=50.")
+    return int(parts[kind]) / 100 if kind in parts else None
+
+
 def first_offer(brief, ask: int, too_much=lambda n: False) -> int | None:
     """Well below what they ask, but not so low that it ends the call, and never over the user's target."""
-    share = 0.58 if brief.per == "month" else 0.5 if brief.kind == "service" else 0.6
-    offer = ask * share
-    if brief.budget:
+    given = first_share(brief)
+    offer = ask * (given or (0.58 if brief.per == "month" else 0.5 if brief.kind == "service" else 0.6))
+    if given:
+        offer = min(offer, brief.budget or offer)
+    elif brief.budget:
         offer = min(max(offer, brief.budget * 0.75), brief.budget)
     offer = _allowed(rounded(offer), too_much)
     return offer if offer < ask else None
