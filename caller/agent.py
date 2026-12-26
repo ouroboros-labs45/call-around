@@ -1001,6 +1001,15 @@ class Call:
         added_up = self.so_far if self.so_far != self.facts.price else None          # "9700 plus 700", when 9000 and 700 also make 9700
         return bool(left) or added_up in amounts and self.facts.price not in amounts and self._comes_before(added_up, {c.amount for c in self.facts.charges or ()} | {c.cost for c in self.facts.covers.values()}, words) and len(amounts) > 1
 
+    def _named_apart(self, heard: dict, words: str) -> bool:
+        """Asked for one total, they gave the price and a charge beside it, and not their sum."""
+        amounts, price = self._amounts(words), heard["price"] or heard["total"]
+        beside = [x["amount"] for x in heard["other_charges"] or () if x.get("amount") in amounts and x.get("per") in SAME[self.brief.per] and x["per"] != "percent"]
+        if not beside or price not in amounts or price in beside or price + sum(beside) in amounts or price - sum(beside) in amounts - {*beside}:
+            return False
+        plain = group.without_marks(words, self.brief.count) if self.brief.count else words
+        return amounts == {price, *beside} and not (EVERYTHING.search(plain) or ALL_TOLD.search(plain) or re.search(r"\binclud", plain, re.I))
+
     def _note_all_in(self, heard: dict, words: str) -> None:
         """Their answer to "how much is it all together?" is the total, with everything in it."""
         f, amounts, form = self.facts, self._amounts(words), heard["other_charges"] or []
@@ -1047,8 +1056,10 @@ class Call:
                     self.dropped.append(f"{q.label}={answer}")
 
         if move == "all_in" and self.muddled:
-            self._note_all_in(heard, words)
-            return self._deal() != old
+            if not self._named_apart(heard, words):
+                self._note_all_in(heard, words)
+                return self._deal() != old
+            f.price, f.whole, self.muddled = None, None, False          # "7900 and 2000 maintenance": the charge stays a charge
         for i, _ in enumerate(self.brief.must_include, 1):
             if move in HAGGLE and self.last_amount and heard[f"item_{i}_cost"] == self.last_amount:       # "for my wife's cooking 6500 is too little": that is our offer, not what the food costs
                 heard[f"item_{i}"] = heard[f"item_{i}_cost"] = None
@@ -1078,7 +1089,7 @@ class Call:
             total, price = price, None
             self.guessed_all_in = not (EVERYTHING.search(words) or any(talks_of(x, words) for x in self.brief.must_include))
         costs = sum(cost for state, cost in items.values() if state == "extra" and cost)
-        if price and costs and price - costs in numbers(words):
+        if price and costs and price - costs in numbers(words) - {cost for _, cost in items.values()}:
             price -= costs                      # "2000 in total: 1800 for the repair and 200 for the gas"
         named_price = False
         if total is not None and total != self.amount:
@@ -1139,7 +1150,7 @@ class Call:
             return None, whole, items
         if beside:
             for whole in (total, price):
-                if whole and whole - beside in spoken:              # "9500 in all: 9000, and 500 maintenance"
+                if whole and whole - beside in spoken - {*charges.values(), *costs.values()}:              # "9500 in all: 9000, and 500 maintenance"
                     price, total = whole - beside, None
                     break
                 if whole and f.price and whole - beside in (f.price, self.amount) and not self._comes_before(whole, {*charges.values(), *costs.values()}, words):          # "so 9500 with maintenance": the price is what it was
@@ -1191,7 +1202,7 @@ class Call:
         found, dropped = heard_charges(form, words, f.charges)
         self.dropped += dropped
         prices = {n for n in (f.price, self.amount) if n}      # the price again is not a charge on top of it
-        found = [replace(c, amount=None, per="unclear") if c.amount in prices and c.per != "percent" else c for c in found if not any(talks_of(x, c.name) for x in self.brief.must_include)]
+        found = [replace(c, amount=None, per="unclear") if c.amount in prices and c.per != "percent" and not any(_key(k.name) == _key(c.name) and k.amount == c.amount for k in f.charges or ()) else c for c in found if not any(talks_of(x, c.name) for x in self.brief.must_include)]
         if found:
             f.note_charges(merged(f.charges, found, naming=self._open_line()["move"] in ("charge_amount", "confirm")), self.brief.per)
 

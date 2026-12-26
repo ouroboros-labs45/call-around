@@ -4,7 +4,7 @@ import { CALLER, face } from "./faces.js";
 import { Stage } from "./stage.js";
 import { Listener, hush } from "./sound.js";
 import { dictation } from "./dictate.js";
-import { sentence, change, PER, tap } from "./request.js";
+import { sentence, change, unsure, PER, tap } from "./request.js";
 import { result } from "./result.js";
 import { talk, tag, wire } from "./talk.js";
 
@@ -146,7 +146,7 @@ async function submit(request) {
 /** Works out the exact words for the calls while the user is still reading, so that calling starts at once. */
 function prepare(wait = 700) {
   const s = state.search, turn = state.prep = { state: "working" };
-  if (!s.details.area.trim()) { state.prep = null; return; }
+  if (!s.details.area.trim() || unsure(s.details)) { state.prep = null; return; }
   clearTimeout(prepare.timer);
   turn.done = new Promise(resolve => prepare.timer = setTimeout(async () => {
     try {
@@ -164,12 +164,12 @@ function check() {
   const s = state.search, d = s.details, edit = key => change(key, state.search.details, next => { Object.assign(state.search.details, next); prepare(); check(); });
   const go = h("button", { type: "button", class: "main big", id: "go" }), wrong = problem(), more = h("div", { class: "more" });
   const count = () => (s.practice.length || state.status.owners.length) - state.off.size + state.people.length;
-  if (!state.prep && d.area) { if (s.plan) state.prep = { state: "ready", done: Promise.resolve(true) }; else prepare(0); }
+  if (!state.prep && d.area && !unsure(d)) { if (s.plan) state.prep = { state: "ready", done: Promise.resolve(true) }; else prepare(0); }
 
   const label = text => go.replaceChildren(h("span", {}, text));
   check.more = () => {
     const p = state.prep, n = count();
-    label(!n ? "Choose who to call" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || p?.state === "wrong";
+    label(!n ? "Choose who to call" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || unsure(d) || p?.state === "wrong";
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
     more.replaceChildren(...[out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
@@ -192,6 +192,7 @@ function check() {
   const open = d.basics.find((b, i) => !b.answer && !skipped.has(s.id + i)), at = d.basics.indexOf(open);
   const answer = h("input", { type: "text", maxLength: 160, "aria-label": open?.ask, placeholder: "Answer, or skip", enterKeyHint: "done" });
   const question = !d.area ? h("form", { class: "one", onsubmit: e => { e.preventDefault(); if (!where.value.trim()) return where.focus(); d.area = where.value.trim(); prepare(0); check(); } }, h("label", { htmlFor: "where" }, "Which area should it call in?"), h("div", { class: "line" }, h("input", { id: "where", type: "text", maxLength: 80, placeholder: "Ameerpet" }), h("button", { class: "main" }, "Set")))
+    : unsure(d) ? h("div", { class: "one" }, h("p", {}, "Is ", h("b", {}, `₹${d.budget.toLocaleString("en-IN")}`), ` for each, or for all ${d.count} together?`), h("div", { class: "line" }, [[false, "For each"], [true, `For all ${d.count}`]].map(([all, text]) => h("button", { type: "button", onclick: () => { d.budget_for_all = all; prepare(0); check(); } }, text))))
     : open && h("form", { class: "one", onsubmit: e => { e.preventDefault(); if (!answer.value.trim()) return answer.focus(); open.answer = answer.value.trim(); prepare(); check(); } },
       h("p", {}, "They may ask: ", h("b", {}, open.ask)), h("div", { class: "line" }, answer, h("button", { class: "quiet", type: "submit" }, "Add"), h("button", { type: "button", class: "quiet mute", onclick: () => { skipped.add(s.id + at); check(); } }, "Skip")));
   const where = question && question.querySelector("#where");

@@ -114,6 +114,7 @@ def _strongly(n: int) -> re.Pattern:
 EACH_AFTER = re.compile(r"^\s*(?:/-|rupees|rs\.?|₹|रुपये|रुपए|రూపాయలు|only|a month|per month|monthly|महीना|నెలకి|\s)*\s*(?:" + ONE.pattern + ")", re.I)
 JOINS = re.compile(r"\s(?=(?:plus|and|और|aur|with|\+|प्लस|ప్లస్|మరియు)\s)", re.I)
 WITH_WHAT = re.compile(r"\b(?:with|includ\w*|food|charges?|extra|everything|plus)\b|के साथ|समेत|शामिल|खान|सब कुछ|ఇందులో|భోజన|సహా|అన్నీ", re.I)
+A_CHARGE = re.compile(r"\b(?:maintenance|deposit|advance|electricity|current bill|water|cleaning|visit|delivery|gst|(?:other|extra|service) charges?|fees?)\b|मेंटेनेंस|मेंटेनेन्स|डिपॉजिट|डिपॉज़िट|एडवांस|बिजली|మెయింటెనెన్స్|డిపాజిట్|అడ్వాన్స్|కరెంట్", re.I)
 FILLER = re.compile(r"\b(?:yes|no|that's|that is|it's|it is|is|the|price|rate|rent|rupees|only|just|for|of|a|month|per|okay|ok)\b|हाँ|हां|जी|है|हैं|होगा|लगेगा|किराया|महीने|అవును|అండి|అవుతుంది|నెలకి|[\W_]+", re.I)
 
 
@@ -160,7 +161,7 @@ def for_one(words: str, n: int, known: int | None = None, asked_for_one: bool = 
         elif whole and len(found) > 1:
             unclear |= found
         elif strong[i]:
-            if not known or fits or top < 0.5 * known:          # so small that it is a charge, not their price
+            if not known or fits or top < 0.5 * known or A_CHARGE.search(part):          # a charge, not their price
                 sums = found
             else:
                 unclear |= found                # "all three for 7500": each, or together?
@@ -176,6 +177,11 @@ def for_one(words: str, n: int, known: int | None = None, asked_for_one: bool = 
             part = "each " + _divided(_for_all(n).sub(" ", part), n, sums)
         out.append(part)
     return "".join(out) if wholes else words, unclear, wholes
+
+
+def without_marks(words: str, n: int) -> str:
+    """Without "for all three" and the like, so that its "all" is not taken for "everything"."""
+    return _strongly(n).sub(" ", _for_all(n).sub(" ", words))
 
 
 def answered(words: str, n: int, price: int | None = None) -> str | None:

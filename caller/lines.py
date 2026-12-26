@@ -31,7 +31,7 @@ CHARGE_PER = {
     "en-IN": {"month": "is it one time or every month", "day": "is it one time or every day", "visit": "is it one time or every visit", "piece": "is it one time or for each one", "job": "is it just one time"},
 }
 # Said after "how much is the deposit?" for something paid by the month. Their answer still has to give the amount
-A_MONTH_AT_MOST = {"hi-IN": "एक महीने से ज़्यादा नहीं ना?", "te-IN": "ఒక నెల కంటే ఎక్కువ కాదు కదా?", "en-IN": "Not more than a month's rent, right?"}
+A_MONTH_AT_MOST = {"hi-IN": "एक महीने के किराए से ज़्यादा तो नहीं ना?", "te-IN": "ఒక నెల అద్దె కంటే ఎక్కువ కాదు కదా?", "en-IN": "Not more than a month's rent, right?"}
 # For something rented by the month: nobody takes it unseen. Last on the list, and the user can take it out
 COME_AND_SEE = {"hi-IN": "और देखने के लिए कब आ सकते हैं?", "te-IN": "చూడటానికి ఎప్పుడు రావచ్చు అండి?", "en-IN": "When can someone come and see it?"}
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
@@ -126,7 +126,7 @@ LINES = {
         "own_quote": ["మా దగ్గర ఇప్పటికే ఒక quote ఉంది, {covers} {price}. అంతకంటే తగ్గించండి.", "ఒక quote ఉంది మా దగ్గర, {covers} {price}. అంతకంటే తక్కువకి అవుతుందా?"],
         "own_why_not": "మా దగ్గర {price} quote ఉంది కదా. మీకు ఎందుకు కుదరదు?",
         "own_price": "మా దగ్గర {price} కి ఒక quote ఉంది. అంతకంటే తక్కువకి అవుతుందా?",
-        "own_old": "కొన్ని రోజుల క్రితం {price} కి quote ఇచ్చారు. అంతకంటే తక్కువకి అవుతుందా?",
+        "own_old": "కొన్ని రోజుల క్రితం {price} కి quote వచ్చింది. అంతకంటే తక్కువకి అవుతుందా?",
         "your_total": "{covers} మీది {price} పడుతోంది.",
         "budget": ["{covers} {price} అయితే కుదిరిపోతుంది. అవుతుందా అండి?", "{covers} {price} అనుకున్నాం. అంతకి ఇవ్వండి అండి?"],
         "waive": ["సరే, rate అదే ఉంచండి. కానీ ఆ పైన charge తీసేయండి.", "Rate సరే. ఆ పైన charge వదిలేయండి అండి?"],
@@ -183,8 +183,8 @@ LINES = {
         "why_not": ["They're giving it for {amount} there. Why not you?", "It's {amount} there. Why can't you do it?"],
         "own_quote": ["We already have a quote, {price}, {covers}. Go below that.", "We have one quote already, {price}, {covers}. Can you do better than that?"],
         "own_why_not": "We do have a quote for {price}. Why not less than that?",
-        "own_price": "We have a quote for {amount}. Can you go below that?",
-        "own_old": "Some days ago we got a quote for {amount}. Can you go below that?",
+        "own_price": "We have a quote for {price}. Can you go below that?",
+        "own_old": "Some days ago we got a quote for {price}. Can you go below that?",
         "your_total": "Yours is coming to {price}, {covers}.",
         "budget": ["If it's {amount}, {covers}, it works. Can you do that?", "The idea was {amount}, {covers}. Can you do it for that?"],
         "waive": ["Fine, keep the rate. But drop that extra charge.", "The rate is fine. Will you leave out that extra charge?"],
