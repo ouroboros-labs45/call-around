@@ -4,6 +4,7 @@ import { face } from "./faces.js";
 import { realPlaces } from "./places.js";
 import { sharing } from "./card.js";
 import { hear, readCall, tag, wire } from "./talk.js";
+import { beforeYouGo } from "./before.js";
 
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 const none = t => /^none$/i.test(t || "");
@@ -103,6 +104,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
 
   const body = [
     h("p", { class: "label" }, s.title),
+    beforeYouGo(s, { short, callOf }),
     why && h("p", {}, why),
     best && aloud(s),
     won && factList(facts(s, won)),
