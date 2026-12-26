@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -223,3 +224,60 @@ def test_a_last_price_with_a_threat_to_hang_up_is_no_request_never_to_call():
     hear(c, "Yes, 9000 with food")
     asyncio.run(c.hear("Oh you will finish me", mixed=True))
     assert hear(c, "Listen, 7700 is my last. Ask for less and I will hang up the phone.").move != "bye_stop"
+
+
+def test_every_caption_has_what_the_line_has():
+    from caller.agent import line
+    for lang in ("hi-IN", "te-IN", *NEW):
+        for name, own in LINES[lang].items():
+            many = own if isinstance(own, list) else [own]
+            for pick, text in enumerate(many):
+                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less", "details")}
+                said, shown = line(lang, name, pick, **marks), line("en-IN", name, pick, lang, **marks)
+                found = [set(re.findall(r"<(\w+)>", t.lower().replace("<amount>", "<price>"))) for t in (said, shown)]
+                assert found[0] == found[1], (lang, name, said, shown)
+
+
+def test_a_line_carries_the_language_it_was_said_in():
+    from caller.search import Search
+    s = Search("x", {})
+    s.rounds.append(dict(id="r", calls={"a": dict(lang="hi-IN", state="live", lines=[], partial="")}, done=False, results=[], quotes={}, facts={}))
+    s.hunt = SimpleNamespace(calls={})
+    s._event(dict(type="line", place="a", n=0, who="us", text="हैलो", lang="hi-IN"))
+    s._event(dict(type="line", place="a", n=1, who="them", text="ஆமா", lang="hi-IN"))
+    s._event(dict(type="language", place="a", n=1, lang="ta-IN"))
+    assert [x["lang"] for x in s.rounds[0]["calls"]["a"]["lines"]] == ["hi-IN", "ta-IN"]
+
+
+def test_labels_for_questions():
+    from caller.brief import _named
+    assert _named("Night curfew", "By what time do I have to be back at night?") == "Night curfew"
+    assert _named("How late is it?", "By what time back at night?") == _named(None, "By what time back at night?")
+
+
+# ---- numbers other than the price are read back too: they are misheard as easily ----
+
+def details_call(*more):
+    c = pg("en-IN", dict(available="yes", price=7000, item_1="included", answer_1="8500", answer_2="separate", answer_3="10 pm", other_charges="none"), *more)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    return c, hear(c, "Yes. 7000 with food, nothing extra. Deposit 8500, electricity separate, gate closes at 10 pm")
+
+
+def test_the_numbers_they_were_asked_for_are_read_back_before_the_price():
+    c, say = details_call(dict(answer_1="6500"), dict())
+    while say.move != "details" and not say.done:
+        say = hear(c, "7000 is the last price")
+    assert say.move == "details" and "deposit ₹8,500" in say.text and "10 pm" in say.text
+    price = c.facts.price
+    c.client.notes = [dict(answer_1="6500")]
+    say = hear(c, "No, the deposit is 6500")
+    assert say.move == "confirm" and c.facts.answers["Deposit"] == "6500" and c.facts.price == price
+
+
+def test_a_number_is_said_the_way_people_say_it():
+    from caller.lines import detail_text
+    assert detail_text("hi-IN", "Warranty", "60 days on the gas") == "warranty 60 दिन"
+    assert detail_text("en-IN", "Coming today", "by 5:30 pm") == "coming today 5:30 pm"
+    assert detail_text("en-IN", "Deposit", "₹8,500") == "deposit ₹8,500"
+    for answer in ("separate", "7 to 8 days", "depends"):
+        assert detail_text("en-IN", "Warranty", answer) is None

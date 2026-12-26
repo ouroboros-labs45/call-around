@@ -12,7 +12,7 @@ from . import trust
 from .board import Board, Quote
 from .charges import PER, SAME, Charge, _key, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
 from .haggle import MOVES, OFFERS, STYLES, first_offer, next_offer, rounded, sweetener, usual_for
-from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
+from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
@@ -204,7 +204,7 @@ SAYS_YES = re.compile(r"(?<!\w)(?:yes|yeah|yep|correct|right|of course|included|
 NO_PROBLEM = re.compile(r"\bno problem\b|कोई बात नहीं|कोई दिक्कत नहीं|పర్వాలేదు", re.I)
 BUSY = re.compile(r"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|త్వరగా|(?:टाइम|time|समय) नहीं|जल्दी (?:बोल|बता|कर)|बिज़ी|बिजी|బిజీ", re.I)
 NO_ANSWER = ("none", "null", "n/a", "na", "unknown", "not mentioned", "not said", "not specified")
-STOP = re.compile(r"(?:don't|do not|stop|never) call|hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
+STOP = re.compile(r"(?:don't|do not|stop|never) call|(?<!will )(?<!'ll )hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
 CLEAR_NO = re.compile(r"(?<!\w)(?:no|nope|stop|nahi+n?|नहीं|नही|मत|बस|బస్|లేదు|వద్దు|చాలు|ఆపండి)(?!\w)", re.I)
 NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|more|additional) (?:charge|cost|fee)|that's all)|और कुछ नहीं|कुछ और नहीं|(?:कोई|कुछ) (?:(?:और|एक्स्ट्रा|extra|अलग) )?(?:(?:चार्ज|charge) )?नहीं|बस इतना|सब (?:कुछ )?(?:इसी में|included|मिला)|ఇంకేమీ (?:ఛార్జీ\S* |చార్జీ\S* |charges? )?లే|(?:వేరే|ఇంకా|ఇంక) (?:ఎటువంటి |ఏ )?(?:ఛార్జీ|చార్జీ|charge)\S* (?:ఏమీ |ఏవీ )?(?:లే|ఉండవ)|ఇంకేం లే|(?:charges?|ఛార్జీ\S*|చార్జీ\S*) (?:ఏమీ |ఏవీ |అస్సలు )?(?:లేవు|ఉండవు)|(?:ఏమీ|అస్సలు) (?:లేవు|ఉండవు|ఉండదు)|వేరే ఛార్జీ\w* (?:ఏమీ )?లే", re.I)
 # The same after a question about something else: "nothing" alone may be the answer to that
@@ -402,13 +402,15 @@ class Call:
                 blanks[key] = f"{blanks[key]}, {blanks['covers']}" if lang == "en-IN" else f"{blanks['covers']} {blanks[key]}"
         elif name == "went_up":
             blanks["before"] = f"₹{rupees(self.facts.raised_from)}"
+        elif name == "details":
+            blanks["details"] = together(lang, self._details(lang))
         elif name == "available" and self.heard_us:
             name = "available_short"
         elif name == "ease":
             blanks["less"] = next(q.less[lang] for q in b.questions if q.label == item)
         elif item:
             blanks["item"] = next(i.say[lang] for i in b.must_include if i.id == item)
-        return line(lang, name, pick, **blanks)
+        return line(lang, name, pick, self.place.lang if lang == "en-IN" else None, **blanks)
 
     def _say(self, *moves: str, amount=None, covers=None, prefix=("", ""), done=False, rival=None) -> Say:
         lang = self.place.lang
@@ -434,7 +436,7 @@ class Call:
         return Say(full, move, done, rival, english if lang != "en-IN" else None, aloud(full, lang, self.brief.per))
 
     def _fixed(self, name: str, **blanks) -> tuple[str, str]:
-        return tuple(line(g, name, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
+        return tuple(line(g, name, 0, self.place.lang if g == "en-IN" else None, **{**blanks, "who": self.brief.who or SOMEONE[g]}) for g in (self.place.lang, "en-IN"))
 
     def start(self) -> Say:
         return self._say("open_practice" if self.practice else "open")
@@ -821,7 +823,7 @@ class Call:
             return self._deal() != old
         items = {x.id: (heard[f"item_{i}"], heard[f"item_{i}_cost"]) for i, x in enumerate(self.brief.must_include, 1)}
         price, total = heard["price"], heard["total"]
-        if move.startswith(("ease:", "ask:")):
+        if move.startswith(("ease:", "ask:", "details")):
             other = set().union(*(numbers(f.answers.get(q.label, "")) for q in self.brief.questions if q.kind == "amount"))
             price, total = (None if n in other and n != f.price else n for n in (price, total))      # a deposit is not the price
         self.guessed_all_in = False
@@ -1171,6 +1173,15 @@ class Call:
         moves += [("charge_amount", not all_clear(f.charges) and not self.asked.get("charge_amount"))]
         return next((m for m, missing in moves if missing and self.asked.get(m, 0) < MAX_ASKS), None)
 
+    def _details(self, lang: str) -> list[str]:
+        """What they answered with a number, other than the price: how many days, how much deposit, by what time."""
+        found = ((q.label, self.facts.answers.get(q.label)) for q in self.brief.questions)
+        return [text for label, answer in found if answer and (text := detail_text(lang, label, answer))]
+
+    def _check_details(self) -> bool:
+        """Read them back once, before the price, so that a yes to the price is a yes to nothing else."""
+        return not self.asked.get("details") and not self.asked.get("confirm") and bool(self._details(self.place.lang))
+
     def _questions(self, last_try: bool = False) -> list[str]:
         """What the user wants to know: one thing, or two that go together. `last_try`: a deposit they have not named yet."""
         open_ = [f"ask:{q.label}" for q in self.brief.questions if q.label not in self.facts.answers]
@@ -1200,7 +1211,7 @@ class Call:
             return "", ""
         self.reacted_at = self.place_turns
         pick = self.style + self.place_turns
-        self.reacted = name, tuple(line(g, name, pick, theirs=f"₹{rupees(now)}" if now else "") for g in (self.place.lang, "en-IN"))
+        self.reacted = name, tuple(line(g, name, pick, self.place.lang if g == "en-IN" else None, theirs=f"₹{rupees(now)}" if now else "") for g in (self.place.lang, "en-IN"))
         return self.reacted[1]
 
     def _next(self, prefix: tuple[str, str]) -> Say:
@@ -1251,6 +1262,8 @@ class Call:
             return self._leave(prefix)
         if moves := self._questions():
             return self._say(*moves, prefix=prefix)
+        if not b.ask_price and self._check_details():
+            return self._say("details", prefix=prefix)
         if not b.ask_price:
             self.outcome = "answered"
             return self._say("bye", prefix=("", "") if self.reaction else prefix, done=True)
@@ -1263,6 +1276,8 @@ class Call:
             return self._leave(prefix)
         if not self.asked.get("confirm") and (moves := self._questions(last_try=True)):
             return self._say(*moves, prefix=prefix)
+        if self._check_details():
+            return self._say("details", prefix=prefix)
         if self._must_read_back():
             return self._read_back(prefix)
         self.outcome = "price agreed" if self._firm_now() and self.trust and self.trust.verdict == trust.SUPPORTED else "price not fixed"
