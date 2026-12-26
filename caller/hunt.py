@@ -299,7 +299,7 @@ class Hunt:
                 if isinstance(line, TextLine):
                     await self._keep_pace(place.id, n - 1)
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
-                self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
+                self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 if clip := await line.say(say.text):
                     call.history[-1]["clip"] = clip
                 if say.done or call.place_turns >= MAX_TURNS:
@@ -309,12 +309,12 @@ class Hunt:
                 if isinstance(line, TextLine):
                     await self._keep_pace(place.id, n - 2)
                 if words:
-                    self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
+                    self.tell("line", place.id, n=n - 1, who="them", lang=call.place.lang, text=words, clip=self.clip(clip))
                 quotes = len(board.quotes)
                 say = await self._think(line, call.hear(words, clip, line.timing, getattr(line, "mixed", False), getattr(line, "tongue", (None, None))))
                 if call.switched:
                     line.place = call.place
-                    self.tell("language", place.id, lang=call.place.lang)
+                    self.tell("language", place.id, n=n - 1, lang=call.place.lang)
                 if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
                     self.tell("gloss", place.id, n=n - 1, en=english)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None

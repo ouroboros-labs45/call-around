@@ -411,3 +411,16 @@ TONGUES = {
             "left": "ହଉ, କିଛି ଅସୁବିଧା ନାହିଁ।",
         }),
 }
+
+
+# What the lines above say, in English, for the caption: they have one wording each, and it is not always the first English one
+CAPTIONS = {
+    "price": "{how_much}", "covers": "{item}, that's all in it, right?", "item": "Is {item} in that, or extra?", "all_in": "All together, how much will it come to?", "cost": "How much extra for {item}?",
+    "charge_amount": "That extra charge, how much is it, and {charge_per}?", "reason": "{reason} Bring it down a little.",
+    "rival": "Another place is saying {price}, {covers}. Can you go below that?", "budget": "If it's {amount}, {covers}, it works. Can you do that?", "waive": "Okay, keep the rate. Just take off that extra charge.",
+    "confirm": "So that's {price}, {covers}. Final, right?", "confirm_extra": "So that's {price}, {covers}, and {extra} extra on top. Final, right?", "again": "Sorry, I didn't hear that properly. Could you say it once more?",
+    "ok": "Okay.", "high": "{theirs}? That's a lot.", "good": "Yes, that's fine.", "down": "{theirs}? A bit more.", "held": "Okay, I understand.", "same": "I understand.",
+    "counter": "{reason} Can it be {amount}, {covers}?", "climb": "Okay, I'll come up a little. {amount}, okay?", "push": "That's still high. Bring it down a little.",
+    "include": "Okay, keep the rate. Will you include {item} in it?", "went_up": "You just said {before}. How is it {price} now?",
+    "walk_over": "That much won't work. Let's leave it then.", "walk_less": "It's available for less at another place. Let's leave it then.", "walk_same": "Another place has the same rate. Let's leave it then.", "left": "Okay, no problem.",
+}

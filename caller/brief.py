@@ -221,9 +221,9 @@ PHRASE = """An assistant will phone places in India. Say these details in simple
 - want_in: translate the text in "want_and_when" as one noun phrase, in hi and te. {day} Translate exactly that text, all of it, and nothing else: no day, number or count that is not there. For a move or a trip keep both places, spelled in that language's script. Never a full sentence.
 - area_in: only the area's name, spelled in Devanagari for hi and in Telugu script for te. Spell the sounds of the name you are given.
 - must: the same things in the same order. hi, te, en are the noun alone. words are up to 4 other ways people say it in any of the three languages.
-- questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. hi is Hindi in Devanagari letters and te is Telugu in Telugu letters, so the two are never the same sentence. kind is "amount" if the answer is a sum of money, "yes_no" or "text"."""
+- questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. hi is Hindi in Devanagari letters and te is Telugu in Telugu letters, so the two are never the same sentence. kind is "amount" if the answer is a sum of money, "yes_no" or "text". label: 1 to 3 plain English words that name what is asked, never a question, like "Night curfew" for "By what time do I have to be back at night?"."""
 PHRASES = _obj(want_in=_obj(hi=_S, te=_S), area_in=_obj(hi=_S, te=_S), must=_list(3, _obj(words=_list(4, _S), **_SAY)),
-               questions=_list(6, _obj(kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, **_SAY)))
+               questions=_list(6, _obj(kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, label=_S, **_SAY)))
 
 
 class WrongScript(Exception):
@@ -393,7 +393,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         refuse="no", reason={}, want=want, kind=d["kind"], place_type=d["place_type"], area=d["area"], when=d["when"], who=d["who"],
         budget=d["budget"], limit=d["limit"], per=d["per"], ask_price=d["ask_price"], bargain=d["bargain"], about="",
         must_include=[dict(x, label=label) for x, label in zip(new["must"], d["must"])],
-        questions=[dict(q, label=_short(own), en=own if own.endswith("?") else own + "?") for q, own in zip(new["questions"], d["questions"])])
+        questions=[dict(q, label=_named(q.get("label"), own), en=own if own.endswith("?") else own + "?") for q, own in zip(new["questions"], d["questions"])])
     request = " . ".join([*texts, d["area"], d["who"], str(d["budget"] or ""), str(d["limit"] or "")])
     brief, left_out = from_model(got, request)
     safe = []
@@ -461,6 +461,13 @@ def _telling(text: str) -> set:
 DULL = "is are do does did can could will would you your the a an it what which how much many i we they them there have has any for of to in at on be this that with"
 DULL = set(DULL.split())
 SAME = dict(meal="food", mess="food", tiffin="food", wifi="internet", bijli="electricity", power="electricity", bill="electricity")
+
+
+def _named(label: str | None, question: str) -> str:
+    """The model's own label if it is one: short, plain, and about the question."""
+    words_ = (label or "").strip(" .?").split()
+    fine = 1 <= len(words_) <= 3 and re.fullmatch(r"[A-Za-z][A-Za-z '/-]{1,29}", " ".join(words_)) and not re.match(r"(?:how|what|when|where|who|is|are|do|does|can|will)\b", words_[0], re.I)
+    return _heading(" ".join(words_)) if fine else _short(question)
 
 
 def _short(question: str) -> str:
