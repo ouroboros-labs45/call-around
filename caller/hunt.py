@@ -10,6 +10,7 @@ from pathlib import Path
 from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
+from .haggle import OFFERS
 from .lines import VOICES
 from .person import PersonLine, save_wav
 from .practice import PracticePlace, PretendPlace
@@ -258,7 +259,7 @@ class Hunt:
             n = 0
             while True:
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
-                self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival)
+                self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 if clip := await line.say(say.text):
                     call.history[-1]["clip"] = clip
                 if say.done or call.place_turns >= MAX_TURNS:
@@ -273,7 +274,7 @@ class Hunt:
                     self.tell("gloss", place.id, n=n - 1, en=english)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None
                 now = row(call)
-                self.tell("facts", place.id, firm=latest.firm if latest else None, **{k: now[k] for k in (
+                self.tell("facts", place.id, n=n - 1, firm=latest.firm if latest else None, **{k: now[k] for k in (
                     "available", "instead", "amount", "amount_text", "first_amount", "first_text", "covers_text", "other_charges", "answers", "to_compare", "charges_clear", "went_up_from", "usual")})
                 if getattr(line, "hung_up", False):
                     call.they_hung_up()

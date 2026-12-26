@@ -179,13 +179,16 @@ class Search:
             card["partial"] = e["text"]
         elif e["type"] == "line":
             card["partial"] = ""
-            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move")))
+            card["lines"].append(dict(n=e["n"], who=e["who"], text=e["text"], en=e.get("en"), clip=e.get("clip"), rival=e.get("rival"), move=e.get("move"), offer=e.get("offer")))
         elif e["type"] == "gloss":
             for x in card["lines"]:
                 if x["n"] == e["n"]:
                     x["en"] = e["en"]
         elif e["type"] == "facts":
-            card["facts"] = {k: v for k, v in e.items() if k not in ("type", "place")}
+            before, now_at = card["facts"].get("to_compare"), e.get("to_compare")
+            card["facts"] = {k: v for k, v in e.items() if k not in ("type", "place", "n")}
+            if now_at and now_at != before and (line := next((x for x in card["lines"] if x["n"] == e["n"]), None)):
+                line["price"] = now_at           # for the page: where their price stood after these words
         elif e["type"] == "state":
             card |= dict(state=e["state"], outcome=e.get("outcome"), partial="")
             if e["state"] == "live":
