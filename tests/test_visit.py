@@ -39,3 +39,8 @@ def test_a_room_is_seen_first_in_words_we_wrote():
 @pytest.mark.parametrize("more", [dict(kind="service"), dict(per="job"), dict(ask_price=False), dict(questions=["Can I visit the room today?"])])
 def test_not_for_other_things_and_not_twice(more):
     assert COME_AND_SEE["en-IN"] not in drafted(**more)[1]["questions"]
+
+
+@pytest.mark.parametrize("question", ["Can I see photos of the room?", "Can you show me the menu?"])
+def test_a_question_about_photos_does_not_replace_it(question):
+    assert drafted(questions=[question])[1]["questions"] == [question, COME_AND_SEE["en-IN"]]

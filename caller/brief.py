@@ -315,6 +315,10 @@ def _again(question: str, before: list[str]) -> bool:
     return bool(words) and any(len(words & w) > 0.6 * max(len(words), len(w)) for w in map(_telling, before) if w)
 
 
+TO_SEE_IT = re.compile(r"\b(?:visit(?!ors?|ing)|see|seen|look at|tour|show)\b", re.I)
+NOT_THE_PLACE = re.compile(r"\b(?:photos?|pics?|pictures?|images?|videos?|menu|bills?|agreement|papers|documents?|receipts?|location|map|visit charges?)\b", re.I)
+
+
 async def draft(client, request: str) -> dict:
     """What the model made of a request, for the user to change."""
     request = clean(request, keep="\u200c\u200d").strip()
@@ -357,7 +361,7 @@ async def draft(client, request: str) -> dict:
     count = group.counted(request) if got["ask_price"] else None
     for_all, budget, limit = group.own_prices(request, got["per"], count, budget, limit) if count else (False, budget, limit)
     questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)]
-    if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(re.search(r"\b(?:visit(?!ors?|ing)|see|seen|look at|tour|show)\b", q, re.I) for q in questions):
+    if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(TO_SEE_IT.search(q) and not NOT_THE_PLACE.search(q) for q in questions):
         questions.append(COME_AND_SEE["en-IN"])
     if count:
         got["want"] = group.without_people(got["want"].strip(), count)

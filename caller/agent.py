@@ -369,6 +369,8 @@ class Call:
         self.no_more = False                # a "no" while we were talking: we stop asking for less
         self.confirmed: tuple | None = None      # the amount, what it covers and the other charges, as last read back
         self.news = True                         # did this call change what we know? Not yet, when we ring someone back
+        self.learned = False                     # or, with the same price, anything beside it: a deposit, what is included
+        self.earlier_deal: Facts | None = None   # what we had noted when they put the price up, for "the first one"
         self.trust: trust.Check | None = None
         self.nudges: list[tuple[dict, dict]] = []      # what the user added during the call and we have not said yet: the words, and how it stands
 
@@ -718,11 +720,17 @@ class Call:
             _, unsure, divided = group.for_one(heard["english"], self.brief.count, theirs, before["move"] == "price" and self.place.lang in group.EACH)
             either = either | unsure | set(divided.values())
         said_before, asked_for = changed.told(self.facts, self.brief), self.so_far
-        price_changed = self._note(heard, words, whose, either, wholes)
-        self._which_is_right(before["move"], said_before, words)
+        deal, terms_before = self._deal(), self.terms
+        earlier_deal = replace(self.facts, covers={k: replace(c) for k, c in self.facts.covers.items()}) if asked_for else None
+        self._note(heard, words, whose, either, wholes)
+        self._which_is_right(before["move"], said_before, words, heard["english"])
+        price_changed = self._deal() != deal
         self._notice_a_raise(before["moves"], known)
+        if self.raise_to and earlier_deal and asked_for == self.facts.raised_from:
+            self.earlier_deal = earlier_deal
         self._notice_a_change(before["move"], said_before, asked_for)
-        self.news |= price_changed or before["move"] == "confirm" or self.facts.available is False or TAKES_BACK.search(words) is not None
+        self.learned |= changed.told(self.facts, self.brief) != said_before
+        self.news |= price_changed or self.terms != terms_before or before["move"] == "confirm" or self.facts.available is False or TAKES_BACK.search(words) is not None
 
         mood = None
         if price_changed:
@@ -1246,15 +1254,32 @@ class Call:
                 self.raise_to = now
         self.lowest[self.covers] = min(now, self.lowest.get(self.covers, now))
 
-    def _which_is_right(self, move: str, before: dict, words: str) -> None:
-        """We asked which of the two holds. "The first one", or only the number, is an answer too."""
+    def _which_is_right(self, move: str, before: dict, words: str, english: str | None) -> None:
+        """We asked which of the two holds. "The first one", or only the number, is an answer too. What is not plain changes nothing."""
+        if move == "went_up":
+            f, was = self.facts, self.earlier_deal
+            if changed.picked(words) == "first" and not self._amounts(words) and f.raised_from and self.so_far == self.last_total:
+                if was:
+                    f.price, f.covers, f.whole = was.price, was.covers, was.whole
+                    f.note_charges(was.charges, self.brief.per)
+                else:
+                    self.muddled = True         # an earlier price we no longer have the parts of: they say it once more
+            return
         key = move.partition(":")[2]
         c = move.startswith("changed:") and next((c for c in self.facts.changed if c["key"] == key), None)
-        if not c or changed.told(self.facts, self.brief).get(key) != before.get(key):
+        if not c:
             return
-        old, (kind, _, name) = tuple(c["was"]), key.partition(":")
-        back = changed.FIRST_ONE.search(words) and not numbers(words) or kind == "answer" and numbers(old[0]) and numbers(old[0]) == {n for n in numbers(words) if n >= 10 or n in numbers(old[0])}
-        if not back:
+        old, (kind, _, name), now = tuple(c["was"]), key.partition(":"), changed.told(self.facts, self.brief).get(key)
+        only_old = kind == "answer" and bool(numbers(old[0])) and numbers(old[0]) == {n for n in numbers(words) if n >= 10 or n in numbers(old[0])}
+        if now != before.get(key):
+            if only_old and now == old and changed.WRONG.search(words):          # "5000 was wrong", noted as 5000
+                self.facts.answers[name] = before[key][0]
+            return
+        if key == "charges":
+            gone = [x for x in self.facts.charges or () if tuple((x.name, x.amount, x.per)) not in list(map(tuple, old)) and any(changed.taken_back(t, x.name) for t in (words, english or "")) and not KEEPS.search(words) and not self._amounts(words)]
+            if gone:
+                return self.facts.note_charges([x for x in self.facts.charges if x not in gone], self.brief.per)
+        if not (changed.picked(words) == "first" and not self._amounts(words) or only_old and not changed.WRONG.search(words) and not changed.OPEN.search(words)):
             return
         if kind == "answer":
             self.facts.answers[name] = old[0]
@@ -1284,6 +1309,9 @@ class Call:
         if self.raise_to and not any(c["n_after"] == n and c["r_after"] is None and c["key"] != "price" for c in f.changed):
             m = f.moments.get(f"price:{f.raised_from}") or {}
             f.changed = [c for c in f.changed if c["key"] != "price"] + [dict(key="price", was=[f.raised_from], now=self.raise_to, n_before=m.get("n"), r_before=m.get("round"), n_after=n, r_after=None)]
+        for c in f.changed:
+            if c["key"] == "price" and f.raised_from and self.so_far and self.so_far != c["now"]:          # "I meant 8500": the card shows where it stands now
+                c |= dict(was=[f.raised_from], now=self.so_far, n_after=n, r_after=None)
         f.changed = [c for c in f.changed if (f.raised_from if c["key"] == "price" else c["key"] in now and changed.clash(c["key"], tuple(c["was"]), now[c["key"]]))]      # back to what they said first: nothing changed
         self.clashes = [k for k in self.clashes if any(c["key"] == k for c in f.changed)]
         self._remember(n)
@@ -1792,4 +1820,4 @@ class Call:
                     firm=self.outcome == "price agreed", extra=self.extra, extra_text=shown_total(self.facts.charges, self.brief.per, self.amount),
                     charges_clear=all_clear(self.facts.charges), first_amount=self.first_total or (first.amount if first else None),
                     quote=asdict(latest) if latest else None, trust=asdict(self.trust) if self.trust else None,
-                    history=self.history, dropped=self.dropped, unanswered=self.unanswered, news=self.news)
+                    history=self.history, dropped=self.dropped, unanswered=self.unanswered, news=self.news, learned=self.learned)

@@ -137,3 +137,70 @@ def test_included_and_extra_as_answers(before, after, yes):
     assert changed.clash("answer:Electricity", (before,), (after,)) == yes
     if yes:
         assert changed._said("answer:Electricity", (after,), "hi-IN", "month") == "अलग से"
+
+
+@pytest.mark.parametrize("words", ["The first one was wrong", "Not the first one", "The first one? No", "Maybe the first one", "The second one", "The first one, no, the second one", "5000 was wrong", "Not 5000", "पहला वाला गलत था", "మొదటిది తప్పు"])
+def test_an_answer_that_is_not_plainly_the_first_changes_nothing(words):
+    c = call(FIRST, dict(answer_1="8000", english="8000"), dict(answer_1="5000" if "5000" in words else None, english=words), *[dict(english="yes")] * 5)
+    hear(c, SAID), hear(c, "The deposit is 8000"), hear(c, words)
+    assert c.facts.answers[DEPOSIT] == "8000" and row(c)["changed"][0]["after"] == "₹8,000" and len(asks(c)) == 1
+
+
+@pytest.mark.parametrize("words, english, gone", [("No, there is no maintenance", None, True), ("Sorry, no extra maintenance", None, True), ("नहीं, maintenance नहीं है", "No, there is no maintenance", True), ("maintenance లేదు", "There is no maintenance", True), ("The first one", None, True),
+    ("No", None, False), ("No, maintenance is mandatory", None, False), ("No no, maintenance is there", None, False), ("No, maintenance is 1000", None, False)])
+def test_a_charge_they_take_back_is_gone_and_so_is_the_change(words, english, gone):
+    c = call(FIRST, dict(other_charges="maintenance 1000 once", english="x"), dict(other_charges="none", english=english or words), *[dict(english="yes")] * 6)
+    hear(c, SAID), hear(c, "There is maintenance, 1000 once"), hear(c, words)
+    assert bool(c.facts.charges) != gone and bool(row(c)["changed"]) != gone and row(c)["other_charges"] == ("none" if gone else "maintenance ₹1,000 one time")
+
+
+@pytest.mark.parametrize("words, price", [("The first one", 8000), ("पहले वाला", 8000), ("The first one was wrong", 9000), ("The second one", 9000), ("Now is right", 9000)])
+def test_after_a_rise_the_first_one_brings_the_first_price_back(words, price):
+    c = call(FIRST, dict(price=9000, english="9000"), *[dict(english=words)], *[dict(english="yes")] * 6)
+    hear(c, SAID)
+    assert hear(c, "It is 9000 with food").move == "went_up"
+    hear(c, words)
+    assert c.facts.price == price and bool(row(c)["changed"]) == (price == 9000) and (row(c)["went_up_from"] is None) == (price == 8000)
+    while c.outcome == "in progress":
+        say = hear(c, "Yes, fixed")
+    assert f"{price:,}" in [h for h in c.history if h.get("move") == "confirm"][-1]["text"] and row(c)["amount"] == price
+
+
+def test_a_corrected_rise_shows_the_corrected_price_and_its_own_line():
+    c = call(FIRST, dict(price=9000, english="9000"), dict(price=8500, english="8500"), *[dict(english="yes")] * 6)
+    hear(c, SAID), hear(c, "It is 9000 with food"), hear(c, "I meant 8500")
+    assert [{k: x[k] for k in ("before", "after", "n_before", "n_after")} for x in row(c)["changed"]] == [dict(before="₹8,000 a month", after="₹8,500 a month", n_before=1, n_after=5)]
+
+
+def test_a_new_deposit_on_a_call_that_breaks_off_is_kept_beside_the_rent(tmp_path, monkeypatch):
+    from caller import hunt as hunts, search as searches
+    monkeypatch.setattr(hunts, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(searches, "FOLDER", tmp_path / "searches")
+    monkeypatch.setattr(Fake, "spent", 0, raising=False)
+    s = searches.Search("x", dict(want="a PG", area="Ameerpet", own_quote=None))
+    s.brief, s.practice = replace(QUIET, bargain=True, budget=7500), PG.places
+
+    def play(client, *words):
+        c = Call(client, s.hunt.brief, PG.places[0].place, s.hunt.board, practice=True, too_much=s.hunt._too_much)
+        key = PG.places[0].place.id
+        s.hunt.calls[key] = c
+        c.start_again(s.hunt.known[key], s.hunt.brief.budget) if key in s.hunt.known else c.start()
+        settled(c) if key not in s.hunt.known else None
+        for w in words:
+            hear(c, w)
+        c.they_hung_up()
+        s.rounds[-1]["calls"][key]["state"] = "ended"
+        s._note(key)
+        s.rounds[-1]["done"] = True
+        return c
+    key = PG.places[0].place.id
+    s.start(Fake(), [key], [])
+    play(Fake(FIRST, dict(answer_1="8000", english="x")), SAID, "The deposit is 8000")
+    old = s.results()[0]
+    s.again(Fake(), 7000, [key])
+    play(Fake(dict(answer_1="9000", english="x")), "The deposit is 9000 now")
+    now = s.results()[0]
+    assert old["answers"][DEPOSIT] == "₹8,000" and now["answers"][DEPOSIT] == "₹9,000" and now["amount"] == old["amount"] == 8000 and now["round"] == 0
+    assert (now["changed"][0]["after"], now["changed"][0]["r_after"]) == ("₹9,000", 1)
+    s.again(Fake(), 6900, [key])
+    assert s.hunt.known[key].answers[DEPOSIT] == "9000", "the next call begins with it"
