@@ -122,3 +122,11 @@ def test_a_quote_for_several_is_used_only_if_the_price_itself_is_for_each():
         assert as_quote(b(**q)) is None and to_mention(b(**q)) is None and "for all 2" in note(b(**q))
     for q in (dict(what="AC repair, each"), dict(what="AC repair per AC"), dict(covers="visit and gas refill included, each"), dict(covers="visit and gas refill included. Price is for each.")):
         assert as_quote(b(**q)).amount == 1800, q
+
+
+def test_the_amount_is_said_the_way_each_language_needs_it():
+    from caller.lines import LINES
+    for name in ("own_quote", "own_why_not", "own_price", "own_old"):
+        for lang, blank in (("hi-IN", "{amount}"), ("te-IN", "{price}"), ("en-IN", "{price}")):
+            lines = LINES[lang][name]
+            assert all(blank in x for x in ([lines] if isinstance(lines, str) else lines)), (lang, name)

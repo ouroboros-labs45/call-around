@@ -3,7 +3,9 @@ import { h, icon, api, busy, panel, rupees } from "./ui.js";
 import { state } from "./app.js";
 
 /** With a number of people or jobs, a price is for each of them or for all together, and always says which. */
-const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/.test(per) ? PER[per] + " " : ""}${d.budget_for_all ? `for all ${d.count}` : "each"}`;
+const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/.test(per) ? PER[per] + " " : ""}${unsure(d) ? `for each or all ${d.count}?` : d.budget_for_all ? `for all ${d.count}` : "each"}`;
+/** The price is for each or for all of them, and nobody has said which. No call begins before that. */
+export const unsure = d => !!(d.ask_price && d.count && d.budget && d.budget_for_all == null);
 export const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
 /** A piece of running text that works like a button. A real button cannot break across lines. */
@@ -100,7 +102,7 @@ export function change(key, d, save) {
     area: ["Which area?", () => { const a = text(d.area, { maxLength: 80, required: true, "aria-label": "Area" }); return [a, () => ({ area: a.value.trim() })]; }],
     when: ["When?", () => { const a = text(d.when, { maxLength: 120, placeholder: "By Friday", "aria-label": "When" }); return [[a, h("div", { class: "row" }, ["today", "tomorrow", "this week", "this weekend"].map(x => h("button", { type: "button", class: "chip", onclick: () => { a.value = x; a.form.requestSubmit(); } }, x[0].toUpperCase() + x.slice(1))))], () => ({ when: a.value.trim() })]; }],
     must: ["What must the price include?", () => { const a = several(d.must, 3, "For example delivery"); return [[h("p", { class: "mute" }, "Some places charge extra for these, so each one is asked."), a.el], () => ({ must: a.values() })]; }],
-    count: ["For how many?", () => { const a = number(d.count, { min: 2, max: 50, placeholder: "3", "aria-label": "How many people or jobs" }); return [[h("p", { class: "mute" }, "For example 3 people or 2 ACs. It asks for a lower price each. Leave it empty for one."), a], () => ({ count: +a.value > 1 ? Math.round(+a.value) : null, budget_for_all: +a.value > 1 && d.budget_for_all })]; }],
+    count: ["For how many?", () => { const a = number(d.count, { min: 2, max: 50, placeholder: "3", "aria-label": "How many people or jobs" }); return [[h("p", { class: "mute" }, "For example 3 people or 2 ACs. It asks for a lower price each. Leave it empty for one."), a], () => ({ count: +a.value > 1 ? Math.round(+a.value) : null, budget_for_all: +a.value > 1 && d.count ? d.budget_for_all : null })]; }],
     questions: ["What else should it ask?", () => { const a = several(d.questions, 6, "Is there a warranty?"); return [[h("p", { class: "mute" }, d.ask_price ? "The price and any extra charges are always asked." : "Every place is asked these."), a.el], () => ({ questions: a.values() })]; }],
     about: ["What may it tell them?", () => {
       const a = text(d.who, { maxLength: 20 }), b = text(d.about, { maxLength: 200 }), rest = d.basics.map(x => text(x.answer, { maxLength: 160 }));
@@ -110,9 +112,9 @@ export function change(key, d, save) {
     price: ["Price", () => {
       const a = number(d.budget), b = number(d.limit), num = x => x.value ? Math.round(+x.value) : null, bargain = h("input", { type: "checkbox", class: "switch", checked: d.bargain });
       let per = d.per; const pers = h("div", { class: "row" }, Object.entries(PER).filter(([k]) => !d.count || k !== "piece" || per === k).map(([k, v]) => h("button", { type: "button", class: "chip", "aria-pressed": String(k === per), onclick: e => { per = k; [...pers.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, d.count && k === "job" ? "one time" : v)));
-      let all = !!d.budget_for_all; const both = d.count && h("div", { class: "row" }, [[false, "For each"], [true, `For all ${d.count}`]].map(([v, name]) => h("button", { type: "button", class: "chip", "aria-pressed": String(v === all), onclick: e => { all = v; [...both.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, name)));
+      let all = d.budget_for_all; const both = d.count && h("div", { class: "row" }, [[false, "For each"], [true, `For all ${d.count}`]].map(([v, name]) => h("button", { type: "button", class: "chip", "aria-pressed": String(v === all), onclick: e => { all = v; [...both.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, name)));
       return [[h("div", { class: "sums" }, money("Aim for", a, "It may say this while bargaining."), money("Never above", b, "Private. No place is ever told.")), both, pers, h("label", { class: "row apart" }, "Bargain for less", bargain)],
-        () => ({ budget: num(a), limit: num(b), per, budget_for_all: !!d.count && all, bargain: bargain.checked }), () => num(b) && !num(a) ? "Give a price to aim for too." : num(b) && num(b) <= num(a) ? "The top price has to be more than the one you aim for." : ""];
+        () => ({ budget: num(a), limit: num(b), per, budget_for_all: d.count ? all : null, bargain: bargain.checked }), () => d.count && num(a) && all == null ? `Say if it is for each or for all ${d.count}.` : num(b) && !num(a) ? "Give a price to aim for too." : num(b) && num(b) <= num(a) ? "The top price has to be more than the one you aim for." : ""];
     }],
   };
   const [title, make] = EDIT[key], [body, read, bad] = make();
