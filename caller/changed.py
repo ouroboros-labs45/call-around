@@ -28,6 +28,14 @@ def _yes_no(text: str) -> str | None:
     return m and m[1].lower()
 
 
+def _in_it(text: str) -> str | None:
+    """"Electricity: included", when it was asked as a question of its own."""
+    text = text.strip(" .").lower()
+    if re.fullmatch(r"(?:yes,? )?(?:it is |it's )?(?:included|no extra(?: charge)?|not extra)", text):
+        return "included"
+    return "extra" if re.fullmatch(r"(?:no,? )?(?:it is |it's )?(?:extra|separate|not included)", text) else None
+
+
 def clash(key: str, before: tuple, after: tuple) -> bool:
     """Only what can't both be true: included and then extra, 5000 and then 8000, yes and then no."""
     if key.startswith(("item:", "usual:")):
@@ -35,6 +43,8 @@ def clash(key: str, before: tuple, after: tuple) -> bool:
     if key == "charges":
         return not before and bool(after)
     a, b = before[0], after[0]
+    if _in_it(a) and _in_it(b):
+        return (_in_it(a), _in_it(b)) == ("included", "extra")
     if _yes_no(a) and _yes_no(b):
         return _yes_no(a) != _yes_no(b)
     shape = lambda text: re.sub(r"\d[\d,]*", "#", text.split(",")[0] if not re.match(r"\d[\d,]*\d$", text) else text).strip(" .₹").lower()
@@ -66,6 +76,8 @@ def _said(key: str, value: tuple, lang: str, per: str) -> str:
         from .charges import Charge
         return together(lang, [f"{c.name} {c.spoken(lang, per)}" if c.clear else c.name for c in (Charge(*v) for v in value)]) or NOTHING[lang]
     if key.startswith("answer:"):
+        if state := _in_it(value[0]):
+            return IN_IT[lang][state]
         return YES_NO[lang][yes == "no"] if (yes := _yes_no(value[0])) else _amount(value[0]).rstrip(".")
     return IN_IT[lang][value[0]] + (f", ₹{rupees(value[1])}" if value[1] else "")
 

@@ -291,3 +291,10 @@ def test_what_we_expect_of_the_deposit_is_never_written_down_as_their_answer(wor
     assert "Not more than a month" in hear(c, "Yes, 7000 with food").text
     say = hear(c, words)
     assert c.facts.answers.get("Deposit") == kept and ("How much is the deposit" in say.text or kept)
+
+
+@pytest.mark.parametrize("when, wrong, right", [("tomorrow", ("कल से", "రేపు నుంచి"), ("कल", "రేపు")), ("Today", ("आज से", "ఈరోజు"), ("आज", "ఈరోజు")), ("Sunday", ("रविवार से", "ఆదివారం నుంచి"), ("रविवार", "ఆదివారం")),
+    ("from 5 January", ("5 January से", "5 January నుంచి"), ("5 January से", "5 January నుంచి")), ("by Friday", ("शुक्रवार तक", "శుక్రవారం లోపు"), ("शुक्रवार तक", "శుక్రవారం లోపు"))])
+def test_a_day_is_said_as_it_was_given(when, wrong, right):
+    from caller.brief import _when
+    assert tuple(_when(when, k, w) for k, w in zip(("hi", "te"), wrong)) == right

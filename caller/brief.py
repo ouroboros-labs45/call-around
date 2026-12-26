@@ -38,7 +38,7 @@ SCHEMA = _obj(
     ask_price={"type": "boolean"}, bargain={"type": "boolean"}, about=_S, must=_list(2, _S), to_ask=_list(3, _S), questions=_list(3, _S), basics=_list(2, _obj(label=_S, ask=_S)))
 PROMPT = """Someone in India wants an everyday thing done and would normally phone several places to ask. Turn their request, in any language or mix, into a short brief in simple English. Use only what the request says. Never change or guess a fact.
 - refuse: "medicine" for any medicine, drug, pharmacy or medical advice; "emergency" for ambulance, blood, hospital beds, fire or police; "harmful" for anything illegal, dangerous, or meant to bother or spy on someone; "not_a_phone_task" if there is nothing to ask a business by phone; otherwise "no".
-- want: what they need, as a noun phrase that fits after "someone who needs". Keep every number, size, count and kind they gave: "stitching of 2 blouses", "a 1 kg eggless chocolate cake", "a 2 BHK house shift from Gachibowli to Uppal", "maths tuition for a class 9 girl, 3 days a week", "fridge repair". It is said aloud as one short phrase, so leave out the price, the day, the area, what is wrong (that goes in about) and everything you put in must: "a PG room", not "a PG room with food from 5 January".
+- want: what they need, as a noun phrase that fits after "someone who needs". Keep every number, size, count and kind they gave: "stitching of 2 blouses", "a 1 kg eggless chocolate cake", "a 2 BHK house shift from Gachibowli to Uppal", "maths tuition for a class 9 girl, 3 days a week", "fridge repair", "repair of 2 ACs" for "2 ACs not cooling". It is said aloud as one short phrase, so leave out the price, the day, the area, what is wrong (that goes in about) and everything you put in must: "a PG room", not "a PG room with food from 5 January".
 - kind: "service" if the place does something, "thing" if the place has something (a room, a cake, a hall).
 - place_type: who to phone, singular, 1 to 3 words, such as "tailor", "fridge repair shop", "movers", "sofa cleaning service", "PG".
 - area: the locality as they named it, in English letters, without the city. For a trip or a move, only the starting place. Empty if they named none.
@@ -326,6 +326,9 @@ async def draft(client, request: str) -> dict:
     if not got["want"].strip():
         raise NeedMore(REFUSALS["not_a_phone_task"])
     known, spelled = numbers(request) | {n * 1000 for n in numbers(request) if n < 1000 and re.search(rf"(?<!\d){n} ?k\b", request, re.I)}, has_spelled_amount(request)
+    if re.fullmatch(r"(?:(?:a|an|per|each|every) (?:month|day|week|visit)|(?:month|dai|week)ly)?", got["when"].strip(" ."), re.I):
+        got["when"] = ""                                        # "8000 a month" says what the price is for, not when it is needed
+    got["about"] = " ".join(s for s in sentences(got["about"]) if not re.search(r"\b(?:for|of) (?:\w+ of )?us\b", s, re.I))
     budget, limit = (n if n and n > 0 and (n in known or spelled) else None for n in (got["budget"], got["limit"]))          # else it made one up
     if not budget and got["ask_price"] and len(told := set(re.findall(r"(?:₹|\brs\.?|\baround|\babout|\bunder|\bbudget|\bup ?to|\bmax)\s*₹?\s*(\d[\d,]*\d)(?![\d,]*\s*(?:%|km|kg|days?|pm|am)\b)", request, re.I))) == 1:
         budget = next((n for n in [int(told.pop().replace(",", ""))] if n >= 50), None)      # it said so, and the model left it out
@@ -355,6 +358,8 @@ async def draft(client, request: str) -> dict:
     questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)]
     if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(re.search(r"\b(?:visit(?!ors?|ing)|see|seen|look at|tour|show)\b", q, re.I) for q in questions):
         questions.append(COME_AND_SEE["en-IN"])
+    if count:
+        got["want"] = group.without_people(got["want"].strip(), count)
     return dict(
         count=count, budget_for_all=bool(count) and group.means_all(request, got["per"], count), want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
@@ -384,6 +389,7 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
         if d.get("budget_for_all"):                               # on the calls every amount is for one
             d |= {k: d[k] and max(1, d[k] // count) for k in ("budget", "limit")}
             d["limit"] = d["limit"] if d["limit"] and d["limit"] > d["budget"] else None
+        d["want"] = group.without_people(d["want"], count)
         limits += [n for n in (d["limit"], (d["limit"] or 0) * count) if n and n not in limits]
     told, removed = await _sayable(client, d, basics)
     texts = [d["want"], d["place_type"], d["when"], *d["must"], *d["questions"], *told]
@@ -432,6 +438,19 @@ def _day(lang: str, when: str) -> str | None:
     return WHEN[lang][m[1].lower().replace("on", "for")].format(m[2]) if m and lang in WHEN else None
 
 
+# The days people name most, in our own words. A model turned "tomorrow" into "from tomorrow" every time
+PLAIN_DAYS = {"today": ("आज", "ఈరోజు"), "tomorrow": ("कल", "రేపు"), "day after tomorrow": ("परसों", "ఎల్లుండి"), "tonight": ("आज रात", "ఈరోజు రాత్రి"), "this week": ("इसी हफ़्ते", "ఈ వారం"), "next week": ("अगले हफ़्ते", "వచ్చే వారం"),
+              "this weekend": ("इसी weekend", "ఈ weekend"), "this evening": ("आज शाम", "ఈరోజు సాయంత్రం"), "tomorrow morning": ("कल सुबह", "రేపు ఉదయం"), "tomorrow evening": ("कल शाम", "రేపు సాయంత్రం"), "tomorrow afternoon": ("कल दोपहर", "రేపు మధ్యాహ్నం")}
+ADDED_FROM = re.compile(r"\s*(?:से|నుంచి|నుండి)$")
+
+
+def _when(own: str, k: str, text: str) -> str:
+    """In Hindi or Telugu. A "from" that the user did not say is taken off again."""
+    if days := PLAIN_DAYS.get(re.sub(r"^(?:the )", "", own.strip(" .").lower())):
+        return days[k == "te"]
+    return ADDED_FROM.sub("", text) or text if not (FROM.search(own) or UNTIL.search(own)) else text
+
+
 def _one_script(text: str, lang: str) -> str:
     """The model sometimes begins a Telugu word in Hindi letters. The letters of both sit in the same order."""
     own, other = (0x0c00, 0x0900) if lang == "te" else (0x0900, 0x0c00)
@@ -457,17 +476,22 @@ def _expecting(q: Question, per: str) -> Question:
 
 
 def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new: dict) -> tuple[Brief, list[dict]]:
+    if (n := d.get("count")) and d["ask_price"] and n in numbers(d["want"]) and any(n not in said(new["want_in"][k]) for k in ("hi", "te")):
+        d = d | dict(want=group.without_count(d["want"], n) or d["want"])       # a translation lost the number: it is said by itself, in our words
+        new["want_in"] = {k: group.without_count(v, n) or v for k, v in new["want_in"].items()}
     want = re.sub(r"\bmy\b", "their", _small(d["want"]), flags=re.I)         # it speaks for someone else
     if 1 not in numbers(want):                # "1 washing machine" for "a washing machine"
         new["want_in"] = {k: re.sub(r"(?<!\S)1 (?=\S)", "", v) for k, v in new["want_in"].items()}
     new["want_in"]["en"] = f"{'an' if want[0] in 'aeiou' else 'a'} {want}" if ONE.search(want) and not NO_ARTICLE.match(want) else want
     apart = d["when"] and d["when"].lower() not in want.lower()        # the day has its own place in the sentence
-    new["when_in"] = {k: v.strip(" .।,") for k, v in new["when_in"].items()} | {"en": d["when"]} if apart else dict(hi="", te="", en="")
+    new["when_in"] = {k: _when(d["when"], k, v.strip(" .।,")) for k, v in new["when_in"].items()} | {"en": d["when"]} if apart else dict(hi="", te="", en="")
     for part in ("want_in", "when_in"):
         new[part] |= {k: _one_script(new[part][k], k) for k in ("hi", "te")}
     new["area_in"]["en"] = d["area"]
     for key in ("must", "questions"):
         new[key] = new[key][:len(d[key])]                    # it sometimes adds things nobody asked for
+    if len(new["must"]) != len(d["must"]):                       # it put two into one: then each is said as people here know it, or in English
+        new["must"] = [dict(words=[], hi=label, te=label) for label in d["must"]]
     for x, label in zip(new["must"], d["must"]):
         x["en"] = known_words(label).get("en-IN", label)
         for k, g in (("hi", "hi-IN"), ("te", "te-IN")):
@@ -482,8 +506,8 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
     for q, own in zip(new["questions"], d["questions"]):
         if own == COME_AND_SEE["en-IN"]:
             q |= dict(kind="text", label="Visit time", hi=COME_AND_SEE["hi-IN"], te=COME_AND_SEE["te-IN"])
-    if len(new["must"]) != len(d["must"]) or len(new["questions"]) != len(d["questions"]):
-        raise NeedMore("I could not put all of that into Hindi and Telugu. Please make the must-haves and questions simpler.")
+    if len(new["questions"]) != len(d["questions"]):
+        raise NeedMore("I could not put all of that into Hindi and Telugu. Please make the questions simpler.")
     got = new | dict(
         refuse="no", reason={}, want=want, kind=d["kind"], place_type=d["place_type"], area=d["area"], when=d["when"], who=d["who"],
         budget=d["budget"], limit=d["limit"], per=d["per"], ask_price=d["ask_price"], bargain=d["bargain"], about="",

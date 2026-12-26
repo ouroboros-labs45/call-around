@@ -17,7 +17,7 @@ THINGS = (r"(?:acs?|a\.c\.s?|fridges?|refrigerators?|geysers?|washing machines?|
 ONE_FOR_ALL = re.compile(r"\b(?:\d ?bhk|flat|apartment|house|villa|hall|cab|taxi|car|bus|van|tempo|cake|table|catering|party|trip|tour|sharing)\b", re.I)      # shared by everyone: the price is not for each person
 _N = "|".join([r"(?<![\d.,])\d{1,2}(?![\d.,]*\d)", *(rf"\b{w}\b" for w in (*_EN[2:], *_ROMAN[3:])), *(rf"(?<!\w){w}(?!\w)" for w in (*_HI[2:], *_TE[2:]))])
 _COUNTS = [re.compile(p, re.I) for p in (
-    rf"({_N})\s+of\s+us\b", rf"\b(?:we are|we're|us|hum|ham)\s+({_N})\b", rf"(?:हम|మేము)\s+({_N})(?!\w)", rf"({_N})\s+(?:working |college |young )?{PEOPLE}(?!\w)")]
+    r"\b(?:hum|ham)\s+(do)\b", r"\b(do)\s+(?:log|logon|jan|ladke|ladkiyan)\b", rf"({_N})\s+of\s+us\b", rf"\b(?:we are|we're|us|hum|ham)\s+({_N})\b", rf"(?:हम|మేము)\s+({_N})(?!\w)", rf"({_N})\s+(?:working |college |young )?{PEOPLE}(?!\w)")]
 _JOBS = re.compile(rf"({_N})\s+(?:(?:split|window|old|double|single)\s+)?{THINGS}(?!\w)", re.I)
 
 
@@ -151,6 +151,18 @@ def price_for_one(lang: str, brief, text: str) -> str:
     if not brief.count or brief.per == "piece":
         return text
     return f"{text} each" if lang == "en-IN" or lang not in EACH else f"{EACH[lang][not people(brief)]} {text}"
+
+
+def without_people(want: str, n: int) -> str:
+    """"PG room for 3 of us" as "PG room": how many it is for is said in our own words, never as "us"."""
+    word = f"|{_EN[n]}" if n < len(_EN) else ""
+    return re.sub(rf"\s*\bfor (?:the )?(?:{n}{word})(?: (?:of us|{PEOPLE}))?(?=$|[,.]|\s+(?:in|near|at|from|with)\b)", "", want, flags=re.I) or want
+
+
+def without_count(want: str, n: int) -> str:
+    """"Service of 2 ACs" as "service of ACs", for when a translation has lost the number."""
+    word = f"|{_EN[n]}" if n < len(_EN) else ""
+    return re.sub(rf"(?<![\d.,-])\b(?:{n}{word})\s+(?=[^\W\d_])(?!(?:kg|g|bhk|litres?|ltr|tons?|seater|days?|hours?|months?|years?)\b)", "", without_people(want, n), count=1, flags=re.I)
 
 
 def text_for_all(lang: str, brief, amount: int) -> str:
