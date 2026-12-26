@@ -234,12 +234,15 @@ class WrongScript(Exception):
         self.result = result
 
 
-async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=lambda got: got):
-    """A form filled in by the model, and what `use` makes of it. Tried again if it comes back broken or cannot be used."""
+async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=lambda got: got, longest: int = 1800, part: bool = False):
+    """A form filled in by the model, and what `use` makes of it. Tried again if it comes back broken or cannot be used.
+    `part`: the last time, take it with fields missing, as empty text."""
     again = ""
     for temperature in (0, 0.3, 0.6):
-        raw = await client.chat([dict(role="system", content=prompt), dict(role="user", content=text + again)], schema=schema, temperature=temperature, max_tokens=1800)
+        raw = await client.chat([dict(role="system", content=prompt), dict(role="user", content=text + again)], schema=schema, temperature=temperature, max_tokens=longest)
         try:
+            if part and temperature == 0.6 and not raw.rstrip().endswith("}"):         # it wrote some fields, then only spaces
+                raw = json.dumps({k: "" for k in schema["required"]} | json.loads(raw.rstrip().rstrip(",") + "}"))
             got = json.loads(raw)
             if got.keys() >= set(schema["required"]):
                 return use(got)
@@ -411,38 +414,35 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
 
 
 IN_ANOTHER = """An assistant is on the phone with a place in India and has to go on in {language}. Say these details in simple spoken {language}, the way people talk on the phone, in {language}'s own script. Common English words such as "AC", "booking" or "PG room" may stay in English letters. Change nothing and add nothing: keep every number, count, size and day.
-- want: the text in "want" as one noun phrase, never a sentence. area: only the name of the area, spelled in {language} letters by its sound.
-- must: the same things in the same order, each as the noun alone. words: up to 3 other ways to say each, one list for each thing.
-- questions: the same questions in the same order, each one short polite spoken question to the place, ending in a question mark.
-- first_question, reason: the same, or an empty text if they are empty. The reason leaves the person out: no name, no "they", no "I"."""
-TOLD = _obj(want=_S, area=_S, first_question=_S, reason=_S, must=_list(3, _S), words=_list(3, _list(3, _S)), questions=_list(12, _S))
+- want: the text in "want" as one noun phrase, never a sentence, and without a word for "a" or "one". area: only the name of the area, spelled in {language} letters by its sound.
+- thing_1, thing_2: that thing as a noun alone.
+- question_1, question_2: that question as one short polite spoken question to the place, ending in a question mark.
+- first_question: as short as it is. reason: the same, in full. The reason leaves the person out: no name, no "they", no "I"."""
 
 
 async def in_language(client, brief: Brief, lang: str) -> Brief:
     """The user's own words in one more language, checked like the first ones. What fails a check is said in English, which people know too."""
     if lang in brief.want_in and all(lang in x.say for x in brief.must_include) and all(lang in q.ask for q in brief.questions):
         return brief
-    ask = dict(want=brief.want_in.get("en-IN") or brief.need, area=brief.area, first_question=brief.first_ask.get("en-IN", ""), reason=brief.reason.get("en-IN", ""),
-               must=[i.say["en-IN"] for i in brief.must_include], questions=[q.ask["en-IN"] for q in brief.questions])
-    allowed = set().union(*(said(t) | numbers(t) for t in (ask["want"], ask["reason"], ask["first_question"], brief.area, *ask["must"], *ask["questions"])))
+    things, asks = [i.say["en-IN"] for i in brief.must_include], [q.ask["en-IN"] for q in brief.questions]
+    ask = dict(want=brief.want_in.get("en-IN") or brief.need, area=brief.area) | {k: v for k, v in (("first_question", brief.first_ask.get("en-IN")), ("reason", brief.reason.get("en-IN"))) if v} \
+        | {f"thing_{n}": x for n, x in enumerate(things, 1)} | {f"question_{n}": x for n, x in enumerate(asks, 1)}
+    allowed = set().union(*(said(t) | numbers(t) for t in ask.values()))
+    form = _obj(**{k: _S for k in ask})
 
     def use(got: dict) -> Brief:
-        if len(got["must"]) != len(ask["must"]) or len(got["questions"]) != len(ask["questions"]):
-            raise NeedMore("some of it was missing")
-
         def fits(text: str, plain: str, question=False) -> bool:
             return bool(text.strip()) and in_script(lang, text) and unsafe(text, allowed, question) is None and numbers(plain) <= said(text) and not tells_money(text)
         if not spoken_mix({lang: got["want"], "en-IN": ask["want"]}) or re.search(r"[.?!।]", got["want"]) or not numbers(ask["want"]) <= said(got["want"]) or not numbers(got["want"]) <= allowed:
             raise NeedMore("not usable")
-        words = [*got["words"], *([[]] * 3)]
+        told = {k: got[k].strip() for k in ("first_question", "reason") if k in ask and fits(got[k], ask[k], k != "reason")}
         return replace(
             brief, want_in=brief.want_in | {lang: got["want"].strip()}, area_in=brief.area_in | {lang: got["area"].strip() if in_script(lang, got["area"]) and len(got["area"]) < 60 else brief.area},
-            first_ask=brief.first_ask | ({lang: got["first_question"].strip()} if fits(got["first_question"], ask["first_question"], True) and ask["first_question"] else {}),
-            reason=brief.reason | ({lang: got["reason"].strip()} if ask["reason"] and fits(got["reason"], ask["reason"]) else {}),
-            must_include=[replace(i, say=i.say | {lang: new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}) and not unsafe(new, allowed) else i.say["en-IN"]}, words=[*i.words, *(w for w in more if len(w) > 1)])
-                          for i, new, more in zip(brief.must_include, got["must"], words)],
-            questions=[replace(q, ask=q.ask | {lang: new.strip() if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}) for q, new in zip(brief.questions, got["questions"])])
-    return await _form(client, IN_ANOTHER.replace("{language}", LANGUAGES[lang]), json.dumps(ask, ensure_ascii=False), TOLD, f"The details could not be put into {LANGUAGES[lang]}.", use)
+            first_ask=brief.first_ask | ({lang: told["first_question"]} if "first_question" in told else {}), reason=brief.reason | ({lang: told["reason"]} if "reason" in told else {}),
+            must_include=[replace(i, say=i.say | {lang: re.sub("^the ", "", new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}) and not unsafe(new, allowed) else i.say["en-IN"])})
+                          for n, i in enumerate(brief.must_include, 1) for new in [got[f"thing_{n}"]]],
+            questions=[replace(q, ask=q.ask | {lang: new.strip() if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}) for n, q in enumerate(brief.questions, 1) for new in [got[f"question_{n}"]]])
+    return await _form(client, IN_ANOTHER.replace("{language}", LANGUAGES[lang]), json.dumps(ask, ensure_ascii=False) + "\n\nFill in every field, down to the last: " + ", ".join(ask), form, f"The details could not be put into {LANGUAGES[lang]}.", use, 700, True)
 
 
 async def make_brief(client, request: str) -> tuple[Brief, list[dict]]:

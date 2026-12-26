@@ -20,6 +20,8 @@ from caller.lines import LINES, line, unsafe
 from caller.money import has_spelled_amount, is_range, numbers, percents, said
 from tests.test_calls import Fake, hear, settled
 
+BASE = ("hi-IN", "te-IN", "en-IN")       # the newer languages: test_languages.py
+
 BOTH = dict(item_1="included", item_2="included")
 REST = dict(other_charges="none", answer_1="by 6 pm", answer_2="30 days")
 
@@ -179,7 +181,7 @@ def test_the_final_check_can_undo_a_yes_but_not_make_one():
 # ---- lines ----
 
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
-@pytest.mark.parametrize("lang", list(LINES))
+@pytest.mark.parametrize("lang", BASE)
 def test_every_line_is_filled_and_tidy(example, lang):
     c = Call(Fake(), example.brief, Place("a", "A", lang), Board())
     ids = [i.id for i in example.brief.must_include]
@@ -278,7 +280,7 @@ def test_the_model_can_decline_too():
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: e.id)
 def test_the_plan_shows_the_exact_words(example):
     shown = plan(example.brief)
-    for lang in LINES:
+    for lang in BASE:
         c = Call(Fake(), example.brief, Place("a", "A", lang), Board(), practice=True)
         assert c.start().text == shown["opening"][lang]
         assert c._words(lang, "price", None, None) == shown["asks"][0]["text"][lang]
@@ -327,7 +329,7 @@ def test_the_best_moment_has_both_recordings():
 def test_presets_are_complete():
     for e in EXAMPLES:
         for thing in (e.brief.want_in, e.brief.area_in, *(i.say for i in e.brief.must_include), *(q.ask for q in e.brief.questions)):
-            assert set(thing) == set(LINES)
+            assert set(thing) == set(BASE)
         assert len(e.places) == 4 and all(p.prompt() and set(p.covers) == {i.id for i in e.brief.must_include} for p in e.places)
 
 
@@ -527,7 +529,7 @@ SAID = "Yes. 9000 with food, deposit 8000, electricity included, back by 10 pm, 
 
 
 def test_the_first_turn_names_the_customer_then_says_it_is_an_ai():
-    for lang in LINES:
+    for lang in BASE:
         text = Call(Fake(), PG.brief, Place("a", "A", lang), Board()).start().text
         assert text.index("Rahul") < text.index("AI") < text.index({"hi-IN": "खाली"}.get(lang, "bed"))
 

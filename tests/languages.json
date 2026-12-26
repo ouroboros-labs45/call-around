@@ -1,0 +1,378 @@
+{
+ "pg:gu-IN": {
+  "want": "PG room",
+  "area": "અમીરપેટ",
+  "first": "કોઈ bed free છે?",
+  "reason": "આખા વર્ષ માટે છે, જે 5th થી શરૂ થાય છે.",
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "Deposit કેટલું છે?",
+   "એમાં electricity પણ છે?",
+   "રાત્રે gate કેટલા વાગ્યે બંધ થાય છે?"
+  ]
+ },
+ "pg:bn-IN": {
+  "want": "একটা PG room",
+  "area": "আমিরপেট",
+  "first": "কোনো bed ফাঁকা আছে?",
+  "reason": null,
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "Deposit কত?",
+   "সেটাতে electricity-ও আছে?",
+   "রাতে gate কতটায় বন্ধ হয়?"
+  ]
+ },
+ "pg:ta-IN": {
+  "want": "PG room",
+  "area": "அமீர்பேட்",
+  "first": "எதாவது bed free இருக்கா?",
+  "reason": "இது full year-க்கு, 5th-ல இருந்து ஆரம்பிக்கிறது.",
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "எவ்வளவு deposit?",
+   "அதுலயும் electricity இருக்கா?",
+   "ராத்திரி gate எப்போ close ஆகும்?"
+  ]
+ },
+ "pg:od-IN": {
+  "want": "PG room",
+  "area": "ଆମେରପେଟ",
+  "first": "କୌଣସି bed free ଅଛି କି?",
+  "reason": null,
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "Deposit କେତେ?",
+   "ସେଥିରେ electricity ବି ଅଛି କି?",
+   "ରାତିରେ gate କେତେବେଳେ close ହୁଏ?"
+  ]
+ },
+ "pg:pa-IN": {
+  "want": "PG room",
+  "area": "ਅਮੀਰਪੈੱਟ",
+  "first": "ਕੀ ਕੋਈ bed free ਹੈ?",
+  "reason": null,
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "deposit ਕਿੰਨੀ ਹੈ?",
+   "ਕੀ ਬਿਜਲੀ ਵੀ ਉਸ ਵਿੱਚ ਸ਼ਾਮਲ ਹੈ?",
+   "ਰਾਤ ਨੂੰ gate ਕਿੰਨੇ ਵਜੇ ਬੰਦ ਹੁੰਦਾ ਹੈ?"
+  ]
+ },
+ "pg:mr-IN": {
+  "want": "PG room",
+  "area": "अमीरपेट",
+  "first": "कोणतीही bed free आहे का?",
+  "reason": null,
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "Deposit किती आहे?",
+   "त्यामध्ये electricity पण आहे का?",
+   "रात्री gate किती वाजता बंद होतं?"
+  ]
+ },
+ "pg:ml-IN": {
+  "want": "PG room",
+  "area": "അമീര്‍പ്പേട്ട്",
+  "first": "ഏതെങ്കിലും bed free ആണോ?",
+  "reason": "ഇത് full year-ലേക്ക് ആണ്, 5th-ന് start ചെയ്യുന്നു.",
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "deposit എത്രയാണ്?",
+   "electricity അതിലും ഉണ്ടോ?",
+   "രാത്രി gate close ആകുന്ന സമയം എന്താണ്?"
+  ]
+ },
+ "pg:kn-IN": {
+  "want": "PG room",
+  "area": "ಅಮರ್‌ಪೇಟೆ",
+  "first": "ಯಾವುದಾದರೂ bed free ಇದೆಯಾ?",
+  "reason": "ಇದು ಪೂರ್ತಿ ವರ್ಷದದ್ದು, 5ನೇ ತಾರೀಖಿನಿಂದ ಶುರುವಾಗುತ್ತೆ.",
+  "must": [
+   "food"
+  ],
+  "words": [
+   [
+    "tiffin",
+    "फ़ूड",
+    "फूड"
+   ]
+  ],
+  "ask": [
+   "Deposit ಎಷ್ಟು?",
+   "ಅದರಲ್ಲಿ electricity ಕೂಡ ಸೇರಿದ್ದಾ?",
+   "ರಾತ್ರಿ gate close ಆಗೋ time ಎಷ್ಟು?"
+  ]
+ },
+ "ac:ta-IN": {
+  "want": "வீட்டுல இன்னைக்கு AC repair with gas refill",
+  "area": "கூகட்பள்ளி",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "இன்னைக்கு எத்தன மணிக்கு யாராவது வர முடியும்?",
+   "இந்த வேலைக்கு எவ்ளோ நாள் warranty இருக்கு?"
+  ]
+ },
+ "ac:kn-IN": {
+  "want": "ಮನೆಯಲ್ಲಿ ಇವತ್ತು AC repair with gas refill",
+  "area": "ಕುಕಟ್ಪಲ್ಲಿ",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "ಇವತ್ತು ಎಷ್ಟು ಹೊತ್ತಿಗೆ ಬರ್ತಾರೆ?",
+   "ಕೆಲಸದ warranty ಎಷ್ಟು ದಿನ ಇರುತ್ತೆ?"
+  ]
+ },
+ "ac:bn-IN": {
+  "want": "আজ বাড়িতে AC repair with gas refill",
+  "area": "কুকটপল্লী",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "আজ কতক্ষণের মধ্যে কেউ আসতে পারবে?",
+   "এই কাজের warranty কতদিনের?"
+  ]
+ },
+ "ac:gu-IN": {
+  "want": "home પર આજે AC repair with gas refill",
+  "area": "કુકાટપલ્લી",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "આજે કેટલા વાગ્યા સુધીમાં કોઈ આવી શકે?",
+   "કામ પર કેટલી વારની warranty છે?"
+  ]
+ },
+ "ac:pa-IN": {
+  "want": "ਅੱਜ ਘਰ AC repair with gas refill",
+  "area": "ਕੁਕਟਪਲੀ",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "ਅੱਜ ਕਿੰਨੇ ਵਜੇ ਤੱਕ ਕੋਈ ਆ ਸਕਦਾ ਹੈ?",
+   "ਕੰਮ ਦੀ warranty ਕਿੰਨੇ time ਦੀ ਹੈ?"
+  ]
+ },
+ "ac:od-IN": {
+  "want": "ଆଜି ଘରେ AC repair ସହିତ gas refill",
+  "area": "କୁକଟପଲ୍ଲୀ",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "ଆଜି କେତେ ସମୟ ଭିତରେ କେହି ଆସିପାରିବେ?",
+   "ଏହି କାମର warranty କେତେ ଦିନ ଅଛି?"
+  ]
+ },
+ "ac:mr-IN": {
+  "want": "आज घरी AC repair सोबत gas refill",
+  "area": "कुकटपल्ली",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "आज किती वाजेपर्यंत कोणी येऊ शकतं?",
+   "या कामाची warranty किती काळ आहे?"
+  ]
+ },
+ "ac:ml-IN": {
+  "want": "വീട്ടിൽ ഇന്ന് AC repair-ഉം gas refill-ഉം",
+  "area": "കുക്കട്പള്ളി",
+  "first": null,
+  "reason": null,
+  "must": [
+   "visit charge",
+   "gas refill"
+  ],
+  "words": [
+   [
+    "విజిట్",
+    "వచ్చినందుకు",
+    "రావడానికి"
+   ],
+   [
+    "gas",
+    "गैस",
+    "గ్యాస్"
+   ]
+  ],
+  "ask": [
+   "ഇന്ന് എത്ര സമയത്തിനുള്ളിൽ വരാൻ പറ്റും?",
+   "ഈ പണിക്ക് എത്ര നാൾ warranty ഉണ്ട്?"
+  ]
+ }
+}

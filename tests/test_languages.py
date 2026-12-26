@@ -1,0 +1,160 @@
+"""The eight newer languages, and changing language in the middle of a call."""
+import asyncio
+import json
+import re
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from caller.agent import Call, Place
+from caller.board import Board
+from caller.brief import in_language
+from caller.examples import EXAMPLES
+from caller.lines import LANGUAGES, LINES, NEW, VOICES
+from caller.spoken import aloud, in_digits
+from caller.switch import SCRIPTS, Switch, language_of, likely
+from tests.test_calls import Fake, settled
+
+SAVED = json.loads((Path(__file__).parent / "languages.json").read_text())       # what the model wrote once, for both examples
+BRIEFS = {e.id: e.brief for e in EXAMPLES}
+
+
+def in_(brief_id: str, lang: str, brief=None):
+    b, own = brief or BRIEFS[brief_id], SAVED[f"{brief_id}:{lang}"]
+    return replace(b, want_in=b.want_in | {lang: own["want"]}, area_in=b.area_in | {lang: own["area"]}, first_ask=b.first_ask | ({lang: own["first"]} if own["first"] else {}),
+                   reason=b.reason | ({lang: own["reason"]} if own["reason"] else {}), must_include=[replace(i, say=i.say | {lang: s}) for i, s in zip(b.must_include, own["must"])],
+                   questions=[replace(q, ask=q.ask | {lang: s}) for q, s in zip(b.questions, own["ask"])])
+
+
+async def translate(brief, lang):
+    return in_("pg", lang, brief) if lang in NEW else brief
+
+
+def pg(lang, *notes, **kw):
+    brief = BRIEFS["pg"] if lang not in NEW else in_("pg", lang)
+    c = Call(Fake(*notes), brief, Place("a", "A PG", lang), Board(), practice=True, translate=translate, **kw)
+    c.start()
+    return c
+
+
+def hear(c, words, *tongue):
+    return asyncio.run(c.hear(words, tongue=tongue or (None, None)))
+
+
+def letters(lang):
+    return SCRIPTS["hi-IN" if lang == "mr-IN" else lang]
+
+
+# ---- the fixed lines ----
+
+@pytest.mark.parametrize("lang", NEW)
+@pytest.mark.parametrize("kind", ["pg", "ac"])
+def test_every_line_is_filled_and_in_its_own_letters(lang, kind):
+    brief = in_(kind, lang)
+    c = Call(Fake(), brief, Place("a", "A", lang), Board())
+    ids = [i.id for i in brief.must_include]
+    others = [letters(g) for g in SCRIPTS if letters(g) != letters(lang)]
+    for move in [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in brief.questions)]:
+        if move in ("item", "cost", "ease", "confirm_extra"):
+            continue
+        for covers in ((), tuple(ids)):
+            text = c._words(lang, move, 2300, covers, 0)
+            assert text and not re.search(r"[{}]|, ,|,\.|  | [,.?]", text), (move, text)
+            assert not any(re.search(f"[{o}]", text) for o in others), (move, text)
+            assert "2300" not in aloud(text, lang, brief.per).replace(",", "")
+    first = c.start().text
+    assert "AI" in first and "record" in first
+
+
+@pytest.mark.parametrize("lang", NEW)
+def test_who_is_calling_gets_the_true_answer(lang):
+    for line in (LINES[lang]["am_ai"], LINES[lang]["ai_reason"]):
+        assert "AI" in line and "record" in line
+    c = pg(lang, dict(available="yes", asked_us_something=True, our_answer="I am the customer, a real person", english="Yes there is. Who is this?"))
+    assert "AI assistant" in hear(c, "Who is this?").text
+
+
+@pytest.mark.parametrize("lang", list(LANGUAGES))
+def test_every_language_has_a_voice(lang):
+    assert VOICES[lang].split("_")[1] in (lang[:2], "enhi", "or") and lang in LINES
+
+
+# ---- amounts ----
+
+@pytest.mark.parametrize("lang", [*NEW, "te-IN"])
+def test_amounts_in_words_become_digits_again(lang):
+    for n in (500, 1500, 2300, 6000, 7000, 7500, 8000, 8500, 9000, 12000, 15500, 20000):
+        said = aloud(f"₹{n:,}", lang, "job")
+        assert str(n) in in_digits(said, lang), (n, said)
+
+
+def test_amounts_half_in_words():
+    for text, lang, n in (("7 ஆயிரம்", "ta-IN", 7000), ("8 ஆயிரத்து 500 ரூபாய்", "ta-IN", 8500), ("7.5 হাজার", "bn-IN", 7500), ("9 ಸಾವಿರ", "kn-IN", 9000), ("8 हजार 500", "mr-IN", 8500), ("7 ਹਜ਼ਾਰ", "pa-IN", 7000)):
+        assert str(n) in in_digits(text, lang), text
+
+
+# ---- which language ----
+
+def test_a_stray_word_changes_nothing():
+    s = Switch("hi-IN")
+    for words in ("okay", "hello", "Hello, hello", "ok sir", "ஹலோ"):
+        assert s.hear(words, "en-IN", 0.99) is None or words == "ok sir"
+        s.leaning = None
+
+
+def test_one_sure_sentence_or_two_short_ones_change_it():
+    assert Switch("hi-IN").hear("ஆமா, ரூம் காலியா இருக்கு, எப்போ வரீங்க?", "ta-IN", 0.95) == "ta-IN"
+    s = Switch("hi-IN")
+    assert s.hear("இருக்கு, சொல்லுங்க", "ta-IN", 0.6) is None and s.hear("ஒன்பதாயிரம் ரூபாய்", "ta-IN", 0.6) == "ta-IN"
+
+
+def test_asking_for_a_language_changes_it_at_once():
+    assert Switch("hi-IN").hear("Tamil mein boliye", "hi-IN", 0.9) == "ta-IN"
+    assert Switch("hi-IN").hear("मुझे हिंदी नहीं आती") is None
+
+
+def test_hindi_and_marathi_share_letters():
+    assert language_of("रूम आहे", "mr-IN", "hi-IN") == "mr-IN" and language_of("रूम है", None, "hi-IN") == "hi-IN"
+
+
+def test_the_area_only_picks_the_first_language():
+    assert (likely("Velachery, Chennai"), likely("Ameerpet"), likely("Koramangala"), likely("Laxmi Nagar")) == ("ta-IN", "te-IN", "kn-IN", "hi-IN")
+
+
+# ---- a call that changes from Hindi to Tamil ----
+
+PRICE = "ஆமா இருக்கு, மாசம் ஒன்பதாயிரம் ரூபாய் சாப்பாடு சேர்த்து"
+GLOSS = "Yes there is, 9000 rupees a month including food"
+
+
+def test_hindi_to_tamil_in_the_middle_reads_the_price_back():
+    c = pg("hi-IN", dict(available="yes", english="Yes, there is one."), dict(available="yes", price=9000, item_1="included", english=GLOSS))
+    settled(c)
+    hear(c, "हाँ, खाली है।", "hi-IN", 0.95)
+    assert c.place.lang == "hi-IN"
+    say = hear(c, PRICE, "ta-IN", 0.95)
+    assert c.switched and c.place.lang == "ta-IN"
+    assert re.search(f"[{letters('ta-IN')}]", say.text) and not re.search(f"[{letters('hi-IN')}]", say.text), say.text
+    assert "9,000" in say.text and not c.board.latest("a").firm, say
+
+
+def test_a_translation_that_fails_keeps_the_old_language():
+    async def broken(brief, lang):
+        raise RuntimeError("no")
+    c = pg("hi-IN", dict(available="yes", price=9000, item_1="included", english=GLOSS))
+    c.translate = broken
+    say = hear(c, PRICE, "ta-IN", 0.95)
+    assert c.place.lang == "hi-IN" and not c.switched and re.search(f"[{letters('hi-IN')}]", say.text)
+
+
+def test_the_brief_in_another_language_keeps_every_number():
+    own = SAVED["ac:ta-IN"]
+    class Model:
+        def __init__(self, **wrong): self.wrong = wrong
+        async def chat(self, *a, **k):
+            return json.dumps(dict(want=own["want"], area=own["area"], thing_1=own["must"][0], thing_2=own["must"][1], question_1=own["ask"][0], question_2=own["ask"][1]) | self.wrong, ensure_ascii=False)
+    good = asyncio.run(in_language(Model(), BRIEFS["ac"], "ta-IN"))
+    assert good.questions[0].ask["ta-IN"] == own["ask"][0] and good.want_in["hi-IN"] == BRIEFS["ac"].want_in["hi-IN"]
+    odd = asyncio.run(in_language(Model(question_1="2500 ரூபாய்க்கு வர முடியுமா?"), BRIEFS["ac"], "ta-IN"))
+    assert odd.questions[0].ask["ta-IN"] == BRIEFS["ac"].questions[0].ask["en-IN"], "an amount nobody gave is not asked about"

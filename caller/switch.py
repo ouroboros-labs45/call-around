@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 SCRIPTS = {"bn-IN": "\u0980-\u09ff", "pa-IN": "\u0a00-\u0a7f", "gu-IN": "\u0a80-\u0aff", "od-IN": "\u0b00-\u0b7f", "ta-IN": "\u0b80-\u0bff",
-           "te-IN": "\u0c00-\u0c7f", "kn-IN": "\u0c80-\u0cff", "ml-IN": "\u0d00-\u0d7f", "hi-IN": "\u0900-\u097f"}
+           "te-IN": "\u0c00-\u0c7f", "kn-IN": "\u0c80-\u0cff", "ml-IN": "\u0d00-\u0d7f", "hi-IN": "\u0900-\u0963\u0966-\u097f"}         # without the full stop, which others use too
 SAME_LETTERS = ("hi-IN", "mr-IN")
 NAMES = {
     "hi-IN": "hindi|हिंदी|हिन्दी|హిందీ|ஹிந்தி|இந்தி|ಹಿಂದಿ|ഹിന്ദി|হিন্দি|હિન્દી|ਹਿੰਦੀ|ହିନ୍ଦୀ", "en-IN": "english|अंग्रेज़ी|अंग्रेजी|इंग्लिश|इंग्रजी|ఇంగ్లీష్|ఇంగ్లిష్|ஆங்கில|இங்கிலீஷ்|ಇಂಗ್ಲಿಷ್|ഇംഗ്ലീഷ്|ইংরেজি|অংরেজি|અંગ્રેજી|ਅੰਗਰੇਜ਼ੀ|ଇଂରାଜୀ",
