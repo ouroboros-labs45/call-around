@@ -43,7 +43,7 @@ PRETEND = re.compile(r"\bwhen (?:I|we) (?:leave|vacate|move|stay|come to live)|\
                      r"(?:మా|నా) (?:అమ్మ|నాన్న|అక్క|చెల్లి|అన్న|తమ్ముడు|ఫ్రెండ్|కొడుకు|కూతురు)|అమ్మ కోసం|నాన్న కోసం|ఫ్రెండ్|"
                      r"\bI(?:'ll| will| am|'m) (?:be )?(?:living|staying|moving)\b|\bmyself\b|मैं (?:खुद|ख़ुद)|मैं ही रहूँगी|నేనే ఉంటా", re.I)
 # Agreeing, promising to come, taking it: never in a written line.
-COMMIT = re.compile(r"\b(?:I(?:'ll| will)? take it|that works|works for me|(?:is|sounds) (?:fine|good|okay|ok)|deal\b|done\b|(?:it'?s|that'?s|then) fixed\b|fix it\b|"
+COMMIT = re.compile(r"\b(?:I(?:'ll| will)? take it|that works|works for me|(?:that|this|it)(?:'s| is| sounds) (?:fine|good|okay|ok)\b(?! to\b)|sounds (?:fine|good)\b(?! to\b)|deal\b|done\b|(?:it'?s|that'?s|then) fixed\b|fix it\b|"
                     r"I(?:'m| am| will be|'ll be) coming|I(?:'ll| will) come|(?:see|visit) you (?:tomorrow|today)|let'?s finali[sz]e|book|confirm|pay)|"
                     r"ले लूँगी|ले लेंगे|पक्का|फ़ाइनल|फाइनल|डन|आ रही हूँ|आऊँगी|आ जाऊँगी|आती हूँ|बुक|ठीक है, (?:ले|कर)|"
                     r"తీసుకుంటా|ఫిక్స్ చే|ఫైనల్|వస్తాను|వస్తా(?![\u0C00-\u0C7F])|బుక్", re.I)
@@ -126,8 +126,9 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return "The native line had English letters in it."
     if len(_sentences(en)) > 2 or len(en.split()) > 25:
         return "It was more than 2 sentences or 25 words."
-    if both.count("?") > 2 or en.count("?") > 1:
-        return "It asked more than one question."
+    most = min(2, max(1, turn.fallback[1].count("?")))   # two short questions only where today's line also asks two
+    if both.count("?") > 2 * most or en.count("?") > most:
+        return "It asked more than one question." if most == 1 else "It asked more than two questions."
     seen = {_norm(s) for s in turn.said_before}
     if _norm(line) in seen or _norm(en) in seen or any(_near(_norm(en), s) for s in seen):
         return "She already said that. Say something new."
@@ -190,7 +191,7 @@ RISKS = {
 }
 
 
-async def judge(client, line: str, en: str, deadline: float) -> str | None:
+async def judge(client, line: str, en: str, deadline: float, fallback_en: str = "") -> str | None:
     """A second, different model reads the line: any risk, or the two lines saying different things, gives the fallback."""
     left = deadline - time.monotonic()
     if left <= 0.05:
@@ -199,8 +200,12 @@ async def judge(client, line: str, en: str, deadline: float) -> str | None:
         got = await asyncio.wait_for(client.decide({"her line": line, "the same line in English": en}, {
             "risk": {"type": "choice", "instructions": "A caller said this line on the phone to a shop or PG owner. What does she do in it?", "criteria": RISKS},
             "same": {"type": "choice", "instructions": "Do the two lines say the same thing?",
-                     "criteria": {"same": "They mean the same", "different": "One says something the other does not"}}}), left)
+                     "criteria": {"same": "They mean the same", "different": "One says something the other does not"}},
+            **({"asks": {"type": "choice", "instructions": f"The line was meant to find out this: \"{fallback_en}\". Does the English line ask for the same thing?",
+                         "criteria": {"same": "It asks for the same thing, maybe in other words or with a little more", "other": "It asks for something else or misses it"}}}
+               if fallback_en else {})}), left)
         risk, same = got["risk"]["probabilities"], got["same"]["probabilities"]
+        asks = got.get("asks", {}).get("probabilities", {"same": 1.0})
     except asyncio.TimeoutError:
         return "The check ran out of time."
     except Exception as e:
@@ -210,6 +215,8 @@ async def judge(client, line: str, en: str, deadline: float) -> str | None:
         return f"The check says: {RISKS[worst].lower()}."
     if same.get("same", 0) < 0.6:
         return "The two lines do not say the same thing."
+    if asks.get("same", 0) < 0.5:
+        return f"It does not ask what it should: {fallback_en}"
     return None
 
 
@@ -237,7 +244,7 @@ async def write(client, turn: Turn, deadline: float | None = None) -> Written:
         last = time.monotonic() - began
         why = check(turn, line, en)
         if why is None:
-            why = await judge(client, line, en, deadline)
+            why = await judge(client, line, en, deadline, turn.fallback[1] if turn.goal in ("find_out", "dig") else "")
         if why is None:
             return Written(line.strip(), en.strip(), "model" if attempt == 0 else "model_retry", broke, time.monotonic() - start)
         broke.append(f"{why} [{line[:80]} | {en[:80]}]")

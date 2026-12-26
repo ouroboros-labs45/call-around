@@ -189,3 +189,26 @@ def test_asking_if_a_charge_is_fixed_is_not_agreeing():
 def test_she_never_talks_as_if_she_will_live_there(line, en):
     assert check(turn(), line, en)
     assert check(turn(), "जाते वक़्त डिपॉज़िट पूरा वापस मिलता है?", "Is the full deposit returned on leaving?") is None
+
+
+def test_asking_when_to_come_is_not_agreeing():
+    assert check(turn(goal="find_out"), "आने के लिए कौन सा समय ठीक रहेगा?", "What time is good to come?") is None
+    assert check(turn(goal="find_out"), "ठीक है, वो चलेगा।", "That sounds fine.")
+
+
+def test_two_short_questions_only_when_the_fallback_has_two():
+    two = "खाना शामिल है? और दिन में कितनी बार?"
+    assert check(turn(goal="find_out"), two, "Is food included? And how many times a day?")
+    t = turn(goal="find_out", fallback=("खाना शामिल है? कितनी बार?", "Is food included? How many times?"))
+    assert check(t, two, "Is food included? And how many times a day?") is None
+
+
+def test_the_check_asks_whether_it_finds_out_the_same_thing():
+    seen = {}
+
+    class C:
+        async def decide(self, state, questions):
+            seen.update(questions)
+            return {"risk": {"probabilities": {"fine": 1.0}}, "same": {"probabilities": {"same": 1.0}}, "asks": {"probabilities": {"same": 0.1, "other": 0.9}}}
+    why = asyncio.run(write.judge(C(), "x", "Is there parking?", time.monotonic() + 1, "How much is the deposit?"))
+    assert "asks" in seen and why.startswith("It does not ask what it should")

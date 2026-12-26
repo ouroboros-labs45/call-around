@@ -1,0 +1,140 @@
+{
+ "summary": {
+  "spent": 0.53,
+  "runs": 3,
+  "took_median": 0.28,
+  "took_worst": 0.45,
+  "cases": {
+   "find_out": {
+    "model": 3,
+    "fallback": 0,
+    "distinct": 3,
+    "broke": []
+   },
+   "dig": {
+    "model": 3,
+    "fallback": 0,
+    "distinct": 3,
+    "broke": [
+     "It does not ask what it should: How much is electricity? [तो एक महीने में बिजली का बिल लगभग कितना बन जाता है? | So roughly how much does the electricity bill come to in a month?]"
+    ]
+   },
+   "te_find_out": {
+    "model": 3,
+    "fallback": 0,
+    "distinct": 3,
+    "broke": [
+     "It asked more than one question. [అవునా, భోజనం కూడా కలుపుతారా? రోజుకి ఎన్ని పూటలు వస్తారు? | Oh, is food included? How many meals a day do you get?]"
+    ]
+   },
+   "cost_elec": {
+    "model": 3,
+    "fallback": 0,
+    "distinct": 3,
+    "broke": []
+   }
+  }
+ },
+ "rows": {
+  "find_out": [
+   {
+    "source": "model",
+    "line": "रात में वापस आने का क्या समय है, और अगर कोई लेट हो जाए तो क्या होता है?",
+    "en": "What is the latest time one can return at night, and what happens if someone is late?",
+    "broke": [],
+    "took": 0.41,
+    "roman": "Raat men vapas aane ka kya samay hai, aur agar koi late ho jaaye toh kya hota hai?"
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक वापसी हो सकती है, और देर हो जाए तो क्या दिक्कत होती है?",
+    "en": "What is the latest time one can come back at night, and what happens if it's late?",
+    "broke": [],
+    "took": 0.31
+   },
+   {
+    "source": "model",
+    "line": "रात को कितने बजे तक वापस आ सकते हैं, और देर होने पर क्या होता है?",
+    "en": "What is the latest time one can return at night, and what happens if you are late?",
+    "broke": [],
+    "took": 0.27
+   }
+  ],
+  "dig": [
+   {
+    "source": "model",
+    "line": "तो एक महीने का बिजली का बिल लगभग कितना आता है?",
+    "en": "So roughly how much does the electricity bill come to in a month?",
+    "broke": [],
+    "took": 0.23,
+    "roman": "Toh ek mahine ka bijli ka bill lagbag kitna aata hai?"
+   },
+   {
+    "source": "model_retry",
+    "line": "बिजली का बिल महीने में लगभग कितना आता है?",
+    "en": "How much does the electricity bill usually come to in a month?",
+    "broke": [
+     "It does not ask what it should: How much is electricity? [तो एक महीने में बिजली का बिल लगभग कितना बन जाता है? | So roughly how much does the electricity bill come to in a month?]"
+    ],
+    "took": 0.45
+   },
+   {
+    "source": "model",
+    "line": "तो महीने का बिजली का बिल लगभग कितना आता है?",
+    "en": "So roughly how much does the monthly electricity bill come to?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "te_find_out": [
+   {
+    "source": "model_retry",
+    "line": "భోజనం కూడా కలుపుతారా, రోజుకి ఎన్ని పూటలు ఇస్తారు?",
+    "en": "Is food included, and how many meals a day do you provide?",
+    "broke": [
+     "It asked more than one question. [అవునా, భోజనం కూడా కలుపుతారా? రోజుకి ఎన్ని పూటలు వస్తారు? | Oh, is food included? How many meals a day do you get?]"
+    ],
+    "took": 0.41,
+    "roman": "Bhojan-e kooda kaluputhara, dinaku enni pootalu istaaru?"
+   },
+   {
+    "source": "model",
+    "line": "అన్నం కూడా కలుపుతారా, రోజుకి ఎన్ని పూటలు భోజనం పెడతారు?",
+    "en": "Do you include food, and how many meals do you provide per day?",
+    "broke": [],
+    "took": 0.28
+   },
+   {
+    "source": "model",
+    "line": "ఇక్కడ భోజనం కలుపుకుంటారా, రోజుకి ఎన్ని పూటల భోజనం ఇస్తారు?",
+    "en": "Do you include food here, and how many meals a day do you provide?",
+    "broke": [],
+    "took": 0.26
+   }
+  ],
+  "cost_elec": [
+   {
+    "source": "model",
+    "line": "तो बिजली का बिल मीटर से आता है या फिर फिक्स्ड रहता है?",
+    "en": "So is the electricity bill metered or is it a fixed amount?",
+    "broke": [],
+    "took": 0.26,
+    "roman": "Toh bijli ka bill meter se aata hai ya phir fixed rehta hai?"
+   },
+   {
+    "source": "model",
+    "line": "तो क्या बिजली का बिल मीटर के हिसाब से आता है, या फिर एक फिक्स चार्ज होता है?",
+    "en": "So is the electricity bill calculated by the meter, or is there a fixed charge?",
+    "broke": [],
+    "took": 0.28
+   },
+   {
+    "source": "model",
+    "line": "वो मीटर से नापी जाती है या फिर फिक्स रहती है?",
+    "en": "Is it measured by a meter, or is it a fixed amount?",
+    "broke": [],
+    "took": 0.22
+   }
+  ]
+ }
+}
