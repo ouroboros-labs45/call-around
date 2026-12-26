@@ -11,6 +11,7 @@ from caller.examples import PG
 from caller.hunt import Hunt
 
 WAIT = 60.0              # seconds of silence from the player before the call ends
+LIMIT = 90.0             # the whole game, from her first line; then the best price so far counts, not agreed
 KEEP = 15 * 60           # a game is forgotten this long after it started
 YOU = Place("you", "Your PG", "en-IN")
 BRIEF = replace(PG.brief, questions=[], reason={}, who="", about="", limit=None)       # a short call: the price and what it covers
@@ -24,6 +25,8 @@ class PlayerLine:
     def __init__(self, place: Place):
         self.place, self.timing, self.hung_up = place, [], False
         self.inbox: asyncio.Queue = asyncio.Queue()
+        self.deadline: float | None = None       # set when she says her first line
+        self.timed_out = False
 
     async def connect(self) -> None:
         pass
@@ -35,23 +38,29 @@ class PlayerLine:
         return None
 
     async def hear(self) -> tuple[str, None]:
+        if self.deadline is None:
+            self.deadline = time.monotonic() + LIMIT
+        left = self.deadline - time.monotonic()
         try:
-            words = await asyncio.wait_for(self.inbox.get(), WAIT)
+            words = await asyncio.wait_for(self.inbox.get(), max(0.0, min(WAIT, left)))
         except asyncio.TimeoutError:
             words = None
+            self.timed_out = time.monotonic() >= self.deadline
         if words is None:                    # hung up, or gone quiet
             self.hung_up = True
             return "Sorry, I have to go. Bye.", None
         return words, None
 
 
-def verdict(first: int | None, got: int | None, agreed: bool) -> dict:
-    """How the player did, in one dry line."""
+def verdict(first: int | None, got: int | None, agreed: bool, timed_out: bool = False) -> dict:
+    """How the player did, in one dry line. When time runs out, her best price so far counts, marked not agreed."""
+    if timed_out and first and got and got < first:
+        return dict(first=first, got=got, off=first - got, agreed=False, line="Time’s up. Best so far, not agreed.")
     if not agreed or not first or not got:
-        return dict(first=first, got=None, off=0, line="No deal. She’ll find another place.")
+        return dict(first=first, got=None, off=0, agreed=False, line="No deal. She’ll find another place.")
     off = max(0, first - got)
     line = "Told you." if off >= 0.15 * first else "Keep going." if off else "You held. Most don’t."
-    return dict(first=first, got=got, off=off, line=line)
+    return dict(first=first, got=got, off=off, agreed=True, line=line)
 
 
 class Game:
@@ -79,7 +88,7 @@ class Game:
         finally:
             call = self.hunt.calls.get(YOU.id)
             r = row(call) if call else {}
-            self.end = verdict(r.get("first_amount"), r.get("amount"), r.get("outcome") == "price agreed") | dict(outcome=r.get("outcome"))
+            self.end = verdict(r.get("first_amount"), r.get("amount"), r.get("outcome") == "price agreed", self.line.timed_out) | dict(limit=LIMIT, outcome=r.get("outcome"))
             self.events.append(dict(type="end", **self.end))
 
     def say(self, words: str) -> None:
