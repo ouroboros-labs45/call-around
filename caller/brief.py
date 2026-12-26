@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import replace
 
 from .agent import Brief, Item, Question
-from .haggle import usual_for
+from .haggle import known_words, usual_for
 from .lines import CAN_YOU, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
@@ -235,8 +235,8 @@ PHRASE = """An assistant will phone places in India. Say these details in simple
 - want_in: translate the text in "want" as one noun phrase, in hi and te, without a word for "a" or "one". Translate exactly that text, all of it, and nothing else: no day, number or count that is not there. Keep it as short as people say it, like "PG room" or "AC repair". For a move or a trip keep both places, spelled in that language's script. Never a full sentence.
 - when_in: the text in "when", in hi and te, as people add it after a sentence: "from 5 January" is "5 January से" and "5 January నుంచి", "by Friday" is "शुक्रवार तक" and "శుక్రవారం లోపు", "today" is "आज" and "ఈరోజు", "for Sunday" is "Sunday के लिए" and "Sunday కి". Only the day or time, no verb. Empty if "when" is empty.
 - area_in: only the area's name, spelled in Devanagari for hi and in Telugu script for te. Spell the sounds of the name you are given.
-- must: the same things in the same order. hi, te, en are the noun alone, in the word people use at home: "food" is "खाना" and "భోజనం". words are up to 4 other ways people say it in any of the three languages.
-- questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. hi is Hindi in Devanagari letters and te is Telugu in Telugu letters, so the two are never the same sentence. kind is "amount" if the answer is a sum of money, "yes_no" or "text". label: 1 to 3 plain English words that name what is asked, never a question, like "Night curfew" for "By what time do I have to be back at night?"."""
+- must: the same things in the same order. hi, te, en are the noun alone, as people say it on the phone. Never a literal translation: keep the English word where that is what they say, like "visit charge", "lining" or "packing". words are up to 4 other ways people say it in any of the three languages.
+- questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. hi is Hindi in Devanagari letters and te is Telugu in Telugu letters, so the two are never the same sentence. Ask it the way people do: "What are the night timings?" is "रात को कितने बजे तक आ सकते हैं?" and "రాత్రి ఎన్ని గంటల లోపు రావాలి?". kind is "amount" if the answer is a sum of money, "yes_no" or "text". label: 1 to 3 plain English words that name what is asked, never a question, like "Night curfew" for "By what time do I have to be back at night?"."""
 PHRASES = _obj(want_in=_obj(hi=_S, te=_S), when_in=_obj(hi=_S, te=_S), area_in=_obj(hi=_S, te=_S), must=_list(3, _obj(words=_list(4, _S), **_SAY)),
                questions=_list(6, _obj(kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, label=_S, **_SAY)))
 
@@ -444,6 +444,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         new[key] = new[key][:len(d[key])]                    # it sometimes adds things nobody asked for
     for x, label in zip(new["must"], d["must"]):
         for k, g in (("hi", "hi-IN"), ("te", "te-IN")):
+            x[k] = known_words(label).get(g, x[k])
             if not spoken_mix({g: x[k], "en-IN": label}):    # in the wrong script: people know the English word too
                 x[k] = label
     for text, own in ((new[part][k], d[field]) for part, field in (("want_in", "want"), *([("when_in", "when")] if apart else [])) for k in ("hi", "te")):
@@ -508,7 +509,7 @@ async def in_language(client, brief: Brief, lang: str) -> Brief:
             brief, want_in=brief.want_in | {lang: got["want"].strip()}, when_in=brief.when_in | ({lang: when or ask["when"]} if "when" in ask else {}), area_in=brief.area_in | {lang: got["area"].strip() if in_script(lang, got["area"]) and spelled_right(brief.area, got["area"]) else brief.area},
             first_ask=brief.first_ask | ({lang: told["first_question"]} if "first_question" in told else {}), reason=brief.reason | ({lang: told["reason"]} if "reason" in told else {}),
             must_include=[replace(i, say=i.say | {lang: re.sub("^the ", "", new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}) and not unsafe(new, allowed) else i.say["en-IN"])})
-                          for n, i in enumerate(brief.must_include, 1) for new in [got[f"thing_{n}"]]],
+                          for n, i in enumerate(brief.must_include, 1) for new in [known_words(i.label).get(lang) or got[f"thing_{n}"]]],
             questions=[replace(q, ask=q.ask | {lang: new.strip() if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}) for n, q in enumerate(brief.questions, 1) for new in [got[f"question_{n}"]]])
         if in_english or any(q.ask[lang] == q.ask["en-IN"] for q in done.questions) or len(told) < sum(k in ask for k in ("first_question", "reason")):
             raise WrongScript(done)
@@ -533,7 +534,7 @@ SAME = dict(meal="food", mess="food", tiffin="food", wifi="internet", bijli="ele
 
 def _named(label: str | None, question: str) -> str:
     """The model's own label if it is one: short, plain, and about the question."""
-    words_ = (label or "").strip(" .?").split()
+    words_ = re.sub(r"(?<=\w) (?:amount|details?|info|information)$", "", (label or "").strip(" .?"), flags=re.I).split()
     fine = 1 <= len(words_) <= 3 and re.fullmatch(r"[A-Za-z][A-Za-z '/-]{1,29}", " ".join(words_)) and not re.match(r"(?:how|what|when|where|who|is|are|do|does|can|will)\b", words_[0], re.I)
     return _heading(" ".join(words_)) if fine else _short(question)
 

@@ -9,6 +9,7 @@ from caller.agent import Call, Place
 from caller.board import Board
 from caller.brief import _again, _bare, _day, _one_script, _same_time, _question, draft, plan
 from caller.examples import PG
+from caller.haggle import known_words
 from caller.lines import LANGUAGES, LINES, NEW
 from caller.sounds import spelled_right
 from tests.test_calls import Fake, hear
@@ -128,3 +129,46 @@ def test_a_day_keeps_its_meaning():
 def test_mixed_letters_and_a_wrong_vowel():
     assert _one_script("2 ब्लाउజుల stitching", "te") == "2 బ్లాఉజుల stitching" and _one_script("कोंडापुर", "te") == "कोंडापुर" and _one_script("AC repair", "hi") == "AC repair"
     assert spelled_right("Madhapur", "माधापुर") and not spelled_right("Madhapur", "मधुपुर")
+
+
+def test_having_just_heard_that_it_is_an_ai_they_are_not_told_again():
+    c = pg(dict(available="yes", asks_who_is_calling=True, english="x"), dict(price=9900, asks_who_is_calling=True, english="AI assistant? Strange. Look, 9900"), lang="hi-IN")
+    assert "AI assistant" in hear(c, "मिल जाएगा। कौन बोल रहा है?").text
+    assert "AI assistant" not in hear(c, "AI assistant? अजीब है। देखो, 9900 महीना है।").text
+    c = pg(dict(available="yes", asks_who_is_calling=True, english="x"), dict(price=9900, asks_who_is_calling=True, english="x"))
+    hear(c, "Yes. Who is this?")
+    assert "AI assistant" in hear(c, "9900. Are you a robot?").text, "asked again, it is said again"
+
+
+def test_an_answer_ends_like_a_sentence():
+    c = pg(dict(available="yes", asked_us_something=True, our_answer="5 January से", our_answer_in_english="from 5 January", english="When?"), lang="hi-IN", when="from 5 January")
+    say = hear(c, "मिल जाएगा। कब आना है?")
+    assert say.text.startswith("5 January से। ") and say.english.startswith("From 5 January. ")
+
+
+def test_common_things_are_said_in_words_people_use():
+    assert known_words("visit charge")["hi-IN"] == "विज़िट चार्ज" and known_words("The visit charge")["ta-IN"] and known_words("food")["te-IN"] == "భోజనం" and known_words("lining") == {}
+
+
+def test_asked_for_the_address_she_does_not_speak_of_booking():
+    c = pg(dict(available="yes", wants_booking_or_advance=True, asked_us_something=True, english="Okay, I will. Send the address."), lang="hi-IN")
+    say = hear(c, "ठीक है, कर दूँगा। पता भेज दो।")
+    assert LINES["hi-IN"]["no_address"] in say.text and LINES["hi-IN"]["no_booking"] not in say.text
+
+
+def test_with_the_visit_charge_is_not_an_extra():
+    from caller.examples import AC
+    def ac(words, **note):
+        c = Call(Fake(dict(available="yes", price=2100, english="x", **note)), replace(AC.brief, questions=[], must_include=AC.brief.must_include[:1]), Place("a", "AC", "hi-IN"), Board(), practice=True)
+        c.start()
+        hear(c, words)
+        return c.facts.covers["visit"].state
+    assert ac("Total 2100 लगेगा, visit charge के साथ।", item_1="extra") == "included"
+    assert ac("2100, visit charge अलग से।", item_1="extra") == "extra"
+
+
+def test_a_lower_price_beside_a_yes_and_no_other_charges():
+    c = pg(dict(available="yes", price=8500, item_1="included", english="8500"), dict(price=8000, english="Yes, all together. I will do it for 8000. No other charges."), lang="te-IN")
+    assert hear(c, "నెలకి 8500, food included").move == "covers"
+    hear(c, "అవునండి, అన్నీ కలిపే! సరే, మీ కోసం 8000 కి చేస్తాను. ఇక వేరే charges ఏమీ ఉండవు.")
+    assert c.amount == 8000 and not c.muddled

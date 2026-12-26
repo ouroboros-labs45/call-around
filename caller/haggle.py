@@ -40,6 +40,18 @@ WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"} | _
 FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
 DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"} | _more("delivery"), ("deliver", "डिलीवरी", "డెలివరీ"))
 
+FOOD = Thing("Food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"}, ())
+GAS = Thing("Gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ())
+KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI, DELIVERY, FOOD, GAS)}
+
+
+def known_words(label: str) -> dict:
+    """How people say it, for the things most requests are about. A translation of "visit charge" can come out as "gift fee"."""
+    name = re.sub(r"^(?:the|a|an) ", "", label.strip().lower())
+    thing = KNOWN.get({"visiting charge": "visit charge", "visit charges": "visit charge", "visit fee": "visit charge", "wifi": "wi-fi", "home delivery": "delivery", "meals": "food"}.get(name, name))
+    return thing.say if thing else {}
+
+
 # what it is about, what the price usually covers, what to ask for when the price will not move
 TRADES = [
     (re.compile(r"\bpg\b|paying guest|hostel|\bco-?living\b", re.I), (ELECTRICITY, WATER, CLEANING), WIFI),
