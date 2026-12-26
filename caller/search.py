@@ -243,6 +243,11 @@ class Search:
         """Keep what one finished call gave."""
         now, hunt = self.rounds[-1], self.hunt
         call, line = hunt.calls[key], hunt.lines[key][1]
+        number = len(self.rounds) - 1
+        for m in call.facts.moments.values():
+            m.setdefault("round", number)
+        for c in call.facts.changed:
+            c |= {k: number if c[k] is None else c[k] for k in ("r_before", "r_after")}
         now["facts"][key] = asdict(call.facts)
         latest = hunt.board_for(key).latest(key)
         now["quotes"][key] = asdict(latest) if latest else None

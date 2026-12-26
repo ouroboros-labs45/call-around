@@ -1,7 +1,7 @@
 """The one honest answer: which place came out best, in sentences made only from what was heard."""
 import re
 
-from . import group
+from . import changed, group
 from .agent import RIVALS, Brief, Call
 from .lines import covers_text, price_text
 from .money import rupees
@@ -67,7 +67,18 @@ def row(call: Call) -> dict:
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", charges_clear=s["charges_clear"],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], asked_you=asked,
-                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
+                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=money(b, f["raised_from"]) if clear and f["raised_from"] else None)
+
+
+def changes(call: Call) -> list[dict]:
+    """What they said one way first and another way later: both, with the number of the line each was said in.
+    `r_before`, `r_after`: the round of calls, filled in when the round is kept."""
+    f, b, now = call.facts, call.brief, changed.told(call.facts, call.brief)
+    out = []
+    for c in f.changed:
+        text = dict(what="Price", before=money(b, c["was"][0]), after=money(b, c["now"])) if c["key"] == "price" else changed.shown(c["key"], b, tuple(tuple(x) if isinstance(x, list) else x for x in c["was"]), now[c["key"]])
+        out.append(text | {k: c[k] for k in ("n_before", "n_after", "r_before", "r_after")})
+    return out
 
 
 def not_mentioned(brief: Brief, r: dict) -> list[str]:
@@ -130,6 +141,9 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         detail.append(f"They first asked {best['first_text']}{', with the extra' if best.get('extra_text') else ''}.")
     if best.get("went_up_from"):
         detail.append(f"It went up during the call: they had said {best['went_up_from']} in all.")
+    for c in best.get("changed") or ():
+        if c["what"] != "Price":
+            detail.append(f"{c['what']} changed: first {c['before']}, later {c['after']}.")
     if best["other_charges"] and best["other_charges"].lower() != "none":
         detail.append(f"Extra: {best['other_charges']}.")
     if missing := not_mentioned(brief, best):

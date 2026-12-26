@@ -232,7 +232,7 @@ def test_every_caption_has_what_the_line_has():
         for name, own in LINES[lang].items():
             many = own if isinstance(own, list) else [own]
             for pick, text in enumerate(many):
-                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less", "details", "many", "each", "count")}
+                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less", "details", "many", "each", "count", "thing", "after")}
                 said, shown = line(lang, name, pick, **marks), line("en-IN", name, pick, lang, **marks)
                 found = [set(re.findall(r"<(\w+)>", t.lower().replace("<amount>", "<price>"))) for t in (said, shown)]
                 assert found[0] == found[1], (lang, name, said, shown)

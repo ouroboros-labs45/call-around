@@ -60,10 +60,9 @@ function range(rows, won, end, name) {
 
 /** They said one thing first and another later: both moments, to read and to hear. */
 function changes(s, r) {
-  const call = s.rounds[r.round]?.calls.find(c => c.id === r.place.id), lines = call ? spoken(call.lines, call.lang) : [];
-  const moment = (when, n) => { const l = lines.find(l => l.n === n); return l && h("div", { class: "moment" }, h("p", { class: "mute small" }, when), h("p", { lang: l.code }, l.text), l.en && l.en.trim() !== l.text.trim() && h("p", { class: "mute", lang: "en" }, l.en),
-    (l.clip || r.kind === "practice") && hear(async () => l.clip || (await api(`searches/${s.id}/speech/${r.round}/${r.place.id}/${n}`, "POST")).clip)); };
-  return (r.changed || []).map(c => h("details", { class: "changed" }, h("summary", {}, h("span", {}, h("b", {}, plain(c.what)), `First said ${c.before}, later said ${c.after}`), icon("next")), moment("First", c.n_before), moment("Later", c.n_after)));
+  const moment = (when, n, round = r.round) => { const call = s.rounds[round]?.calls.find(c => c.id === r.place.id), lines = call ? spoken(call.lines, call.lang) : [], l = lines.find(l => l.n === n); return l && h("div", { class: "moment" }, h("p", { class: "mute small" }, when), h("p", { lang: l.code }, l.text), l.en && l.en.trim() !== l.text.trim() && h("p", { class: "mute", lang: "en" }, l.en),
+    (l.clip || r.kind === "practice") && hear(async () => l.clip || (await api(`searches/${s.id}/speech/${round}/${r.place.id}/${n}`, "POST")).clip)); };
+  return (r.changed || []).map(c => h("details", { class: "changed" }, h("summary", {}, h("span", {}, h("b", {}, plain(c.what)), `First said ${c.before}, later said ${c.after}`), icon("next")), moment("First", c.n_before, c.r_before ?? r.round), moment("Later", c.n_after, c.r_after ?? r.round)));
 }
 
 /** The answer read out, in the language of the person who asked. Made when it is asked for. */
