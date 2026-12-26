@@ -7,6 +7,27 @@ from .lines import together
 from .money import numbers, rupees
 
 FIRST_ONE = re.compile(r"\b(?:first|earlier|before|previous|old) (?:one|price|amount)\b|\bthe first\b|\bpehle ?wala\b|पहले ?वाल|पहला|మొదటి|ముందు (?:చెప్పిం|అన్న|ద)", re.I)
+LATER_ONE = re.compile(r"\b(?:second|later|latest|last|new|now|current|other) (?:one|price|amount)\b|\bthe (?:second|latter|new one)\b|\bnow is right\b|दूसरा|दूसरी|दूसरे|बाद ?वाल|अभी ?वाल|నాకు రెండో|రెండో|రెండవ|తర్వాత|ఇప్పుడు (?:చెప్పిం|అన్న)", re.I)
+WRONG = re.compile(r"\b(?:wrong|mistake\w*|incorrect|old|not|isn't|wasn't|never)\b|n't\b|ग़लत|गलत|नहीं (?:है|था|थी)|ఇది కాదు|తప్పు|కాదు|పొరపాటు", re.I)
+OPEN = re.compile(r"\?|\b(?:maybe|perhaps|think|not sure|don't know|either)\b|शायद|पता नहीं|తెలియదు|బహుశా", re.I)
+
+
+def picked(words: str) -> str | None:
+    """After "which one is right?": "first", "later", or None if the words do not plainly say so. "The first one was wrong" is no "first"."""
+    a, b = FIRST_ONE.search(words), LATER_ONE.search(words)
+    if bool(a) == bool(b) or OPEN.search(words):
+        return None
+    if WRONG.search(words):
+        return "later" if a else None
+    return "first" if a else "later"
+
+
+def taken_back(words: str, name: str) -> bool:
+    """"No, there is no maintenance"."""
+    names = r"\s+".join(map(re.escape, name.split()))
+    return re.search(rf"\b(?:no|without|not any|isn't any|aren't any)\s+(?:(?:extra|other|separate|such|monthly|more|any)\s+)*{names}\b(?!\s+(?:is|are) (?:optional|negotiable))|(?<!\w){names}(?!\w)(?:\s+(?:charges?|fees?|चार्ज|ఛార్జ్\S*|भी|तो|का|की|कोई|ఏమీ|అంటూ))*\s+(?:नहीं (?:है|लगता|लगेगा|लगती|लगेगी|लेते)|లేదు|ఉండదు|(?:is|are) not there|isn't there)", words, re.I) is not None
+
+
 IN_IT = {"hi-IN": {"included": "इसी में", "extra": "अलग से", "none": "नहीं मिलेगा"}, "te-IN": {"included": "ఇందులోనే", "extra": "విడిగా", "none": "ఉండదు"}, "en-IN": {"included": "included", "extra": "extra", "none": "not included"}}
 YES_NO = {"hi-IN": ("हाँ", "नहीं"), "te-IN": ("ఉంది", "లేదు"), "en-IN": ("yes", "no")}
 NOTHING = {"hi-IN": "कुछ नहीं", "te-IN": "ఏమీ లేదు", "en-IN": "none"}

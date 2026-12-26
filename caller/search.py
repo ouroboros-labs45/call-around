@@ -131,6 +131,7 @@ class Search:
     def again(self, client, target: int, places: list[str]) -> None:
         """Ring some of them back and ask for `target`."""
         known = {r["place"]["id"]: self.rounds[r["round"]] for r in self.results()}          # the round each one's offer is from
+        noted = {r["place"]["id"]: self.rounds[r.get("noted", r["round"])] for r in self.results()}          # and the last one that told us anything
         chosen = [k for k in known if k in places and self.can_ring_back(k)]
         if not chosen:
             raise NeedMore("None of these places can be rung back.")
@@ -151,7 +152,7 @@ class Search:
                 card = old["calls"][key]
                 self._person(hunt, Place(key, card["name"], card["lang"]))
             quote = old["quotes"].get(key)
-            hunt.spoke_before(key, load_facts(old["facts"][key]), quote and Quote(**quote | dict(covers=tuple(quote["covers"]))))
+            hunt.spoke_before(key, load_facts(noted[key]["facts"][key]), quote and Quote(**quote | dict(covers=tuple(quote["covers"]))))
 
     def can_ring_back(self, key: str) -> bool:
         return any(r["place"]["id"] == key and r["to_compare"] and r["available"] for r in self.results())
@@ -270,8 +271,11 @@ class Search:
             for row in r["results"]:
                 if r["calls"][row["place"]["id"]]["state"] == "ended":
                     old = latest.get(row["place"]["id"])
-                    if old and old["available"] and not row.get("news", True):
-                        continue             # they hung up or said nothing new: what they told us before still stands
+                    nothing_new = old and old["available"] and not row.get("news", True)          # they hung up or said nothing new: what they told us before still stands
+                    if (nothing_new or old and old["to_compare"] and row["available"] is not False and not row["to_compare"]) and row.get("learned"):        # but not the deposit, or what comes with it
+                        latest[row["place"]["id"]] = old = old | {k: row[k] for k in ("answers", "usual", "changed") if k in row} | dict(noted=n)
+                    if nothing_new:
+                        continue
                     if old and old["to_compare"] and not row["to_compare"] and row["available"] is not False:
                         continue             # a second call that led nowhere does not wipe the first
                     first = old or row
