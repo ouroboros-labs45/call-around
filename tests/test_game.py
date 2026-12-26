@@ -106,3 +106,23 @@ def test_the_routes_start_answer_and_read_a_game(tmp_path, monkeypatch):
             time.sleep(0.05)
         assert seen["over"] and seen["events"][-1]["type"] == "end"
         assert web.get("/api/games/nope").status_code == 404
+
+
+def test_when_time_runs_out_her_best_price_counts_but_is_not_agreed():
+    v = games.verdict(10000, 9000, False, timed_out=True)
+    assert v["got"] == 9000 and v["off"] == 1000 and v["agreed"] is False and "not agreed" in v["line"]
+    assert games.verdict(10000, 10000, False, timed_out=True)["got"] is None     # nothing came off: plain no deal
+    assert games.verdict(10000, 9000, True)["agreed"] is True
+
+
+def test_the_clock_starts_at_her_first_line_and_ends_the_call(monkeypatch):
+    monkeypatch.setattr(games, "LIMIT", 0.05)
+    line = games.PlayerLine(games.YOU)
+
+    async def go():
+        line.inbox.put_nowait("₹9,500 a month.")
+        first = await line.hear()
+        second = await line.hear()                 # nothing typed, the clock runs out
+        return first, second
+    first, second = asyncio.run(go())
+    assert first[0] == "₹9,500 a month." and line.timed_out and line.hung_up and second[0].startswith("Sorry")
