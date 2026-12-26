@@ -102,10 +102,12 @@ def place(brief: Brief, row: dict, rows: list[dict]) -> dict:
     return dict(id=row["place"]["id"], tea=tea, leaves=leaves[:5], nobody=nobody)
 
 
-def skip_reason(row: dict) -> str:
-    """Why a place is not worth the trip, from facts only, never about the person."""
+def skip_reason(row: dict, limit: int | None = None) -> str:
+    """Why a place is not worth the trip, from facts only, never about the person. Never says the limit itself."""
     if row.get("available") is False:
         return f"Can't, offered {row['instead']}" if row.get("instead") else "Said they can't"
+    if not row.get("suits", True):
+        return "Said no to what you asked"
     if not row.get("amount"):
         return {"they hung up": "Hung up before a price", "the call broke": "Call broke off"}.get(row.get("outcome") or "", "Gave no price")
     if row.get("outcome") == "they hung up":
@@ -114,15 +116,18 @@ def skip_reason(row: dict) -> str:
         return "Price not fixed"
     if not row.get("covers_all"):
         return "Not everything you asked for"
+    if limit and (row.get("to_compare") or row["amount"]) > limit:
+        return "Costs too much for you"
     return ""
 
 
 def page(brief: Brief, rows: list[dict]) -> dict:
-    """Which to see, which to skip and why, and each place's file. `rows` come from Search.results(), best first."""
-    go = [r for r in rows if r.get("available") and r.get("to_compare") and r.get("covers_all")]
-    kind = go[0]["kind"] if go else None
-    see = [r["place"]["id"] for r in go if r.get("kind") == kind][:2]
-    skip = [dict(id=r["place"]["id"], why=skip_reason(r) or "Costs more for the same") for r in rows if r["place"]["id"] not in see]
+    """Which to see, which to skip and why, and each place's file. `rows` come from Search.results(), best first.
+    Same group rule as Search.best(): real people first, and a practice price is never set against a real one."""
+    people, practice = ([r for r in rows if r.get("kind") == k] for k in ("person", "practice"))
+    group = people if any(r.get("available") for r in people) or not practice else practice
+    see = [r["place"]["id"] for r in group if r.get("to_compare") and not skip_reason(r, brief.limit)][:2]
+    skip = [dict(id=r["place"]["id"], why=skip_reason(r, brief.limit) or ("Costs more" if r in group else "Practice call, not compared")) for r in rows if r["place"]["id"] not in see]
     return dict(mode="go" if brief.per in ("month", "day") or brief.place_type in ("pg", "hostel", "room") else "book",
-                see=see, skip=skip, practice=kind == "practice" or (not go and any(r.get("kind") == "practice" for r in rows)),
+                see=see, skip=skip, practice=bool(group) and group[0].get("kind") == "practice",
                 places=[place(brief, r, rows) for r in rows])

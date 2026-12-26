@@ -60,7 +60,7 @@ def test_page_sees_at_most_two_and_skips_with_fact_reasons():
     p = before.page(brief(), rows)
     assert p["see"] == ["a", "b"] and p["mode"] == "go" and p["practice"]
     why = {s["id"]: s["why"] for s in p["skip"]}
-    assert why == {"c": "Costs more for the same", "d": "Hung up before a price", "e": "Can't, offered next month"}
+    assert why == {"c": "Costs more", "d": "Hung up before a price", "e": "Can't, offered next month"}
 
 
 def test_none_worth_the_trip():
@@ -93,3 +93,22 @@ def test_skip_says_hung_up_and_not_fixed():
 def test_what_you_need_is_tea_when_covered():
     r = row("p1", covers=["food"], moments={"item:food": dict(value=[], n=4)})
     assert before.place(brief(), r, [r])["tea"][0] == dict(label="Food", text="Included", line=dict(round=0, place="p1", n=4))
+
+
+def test_practice_never_beats_a_real_place():
+    rows = [row("p1", amount=5000, to_compare=5000), row("r1", kind="person", amount=6500, to_compare=6500)]
+    p = before.page(brief(), rows)
+    assert p["see"] == ["r1"] and not p["practice"]
+    assert {s["id"]: s["why"] for s in p["skip"]} == {"p1": "Practice call, not compared"}
+
+
+def test_over_the_limit_is_not_recommended_and_the_limit_is_not_said():
+    b = brief(); b.limit = 7000
+    p = before.page(b, [row("a", amount=9500, to_compare=9500)])
+    assert p["see"] == [] and p["skip"] == [dict(id="a", why="Costs too much for you")]
+    assert "7000" not in repr(p) and "7,000" not in repr(p)
+
+
+def test_a_no_to_the_main_question_is_skipped():
+    p = before.page(brief(), [row("a", suits=False), row("b", to_compare=6600)])
+    assert p["see"] == ["b"] and p["skip"] == [dict(id="a", why="Said no to what you asked")]
