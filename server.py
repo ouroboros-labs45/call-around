@@ -111,7 +111,7 @@ class OnlyHere:
 
 COOKIE = "__Host-visit"
 CALLS_HOLD, LINK_HOLD = 4.0, 5.0         # rupees held for one search's written calls, and for a voice link on top
-HOLDS = [(re.compile(r"/speech/"), 0, 0.5), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
+HOLDS = [(re.compile(r"/speech/"), 0, 0.5), (re.compile(r"^/api/roman"), 0, 0.3), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
 SORRY = {
     "off": "Calls are switched off for now. You can still watch the recorded example.",
     "human": "One moment, checking your browser.",
@@ -360,6 +360,35 @@ class Saved(BaseModel):
 
 class Text(BaseModel):
     text: str = Field(max_length=5000)
+
+
+INDIC = re.compile(r"[\u0900-\u0DFF]")
+romans: dict[str, str] = {}             # the same line is shown many times: pay for it once
+
+
+def same_numbers(native: str, roman: str) -> bool:
+    """A price must read the same in both: if any number changed, show only the English line."""
+    digits = lambda t: sorted(re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", t.translate(DIGITS))))
+    return digits(native) == digits(roman)
+
+
+DIGITS = str.maketrans("०१२३४५६७८९౦౧౨౩౪౫౬౭౮౯", "01234567890123456789")
+
+
+class Native(BaseModel):
+    texts: list[str] = Field(max_length=20)
+
+
+@app.post("/api/roman")
+async def romanise(body: Native):
+    """Indian script shown in English letters. The words spoken and stored stay in their own script."""
+    texts = [t[:400] for t in body.texts]
+    todo = sorted({t for t in texts if INDIC.search(t) and t not in romans})
+    if todo:
+        client = sarvam()
+        got = await asyncio.gather(*(client.roman(t) for t in todo), return_exceptions=True)
+        romans.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
+    return dict(roman=[romans.get(t, t if not INDIC.search(t) else None) for t in texts])
 
 
 @app.get("/api/status")
@@ -729,7 +758,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
 @door.get("/app/{name:path}")
 async def call_part(name: str):
     """Only what the call page itself loads."""
-    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "words.js", "words.json", "style.css", "icon.svg") and not name.startswith("fonts/"):
+    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "roman.js", "words.js", "words.json", "style.css", "icon.svg") and not name.startswith("fonts/"):
         raise HTTPException(404)
     return await part(name)
 
