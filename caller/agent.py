@@ -318,6 +318,7 @@ class Call:
         self.confirmed: tuple | None = None      # the amount, what it covers and the other charges, as last read back
         self.news = True                         # did this call change what we know? Not yet, when we ring someone back
         self.trust: trust.Check | None = None
+        self.nudges: list[tuple[dict, dict]] = []      # what the user added during the call and we have not said yet: the words, and how it stands
 
     # ---- what we know -------------------------------------------------
 
@@ -392,7 +393,8 @@ class Call:
         elif name == "include":
             blanks["item"] = sweetener(b).say[lang]
         elif name == "climb" and self.has_extras and covers:        # "7,000" alone could be the room or the room with food
-            blanks["price"] = f"{blanks['price']}, {blanks['covers']}" if lang == "en-IN" else f"{blanks['covers']} {blanks['price']}"
+            for key in ("price", "amount"):
+                blanks[key] = f"{blanks[key]}, {blanks['covers']}" if lang == "en-IN" else f"{blanks['covers']} {blanks[key]}"
         elif name == "went_up":
             blanks["before"] = f"₹{rupees(self.facts.raised_from)}"
         elif name == "available" and self.heard_us:
@@ -1130,6 +1132,30 @@ class Call:
         return self.reacted[1]
 
     def _next(self, prefix: tuple[str, str]) -> Say:
+        if self.nudges and self.facts.available and not self.muddled and not self.raise_to and not self.read_back_unanswered:
+            note, card = self.nudges.pop(0)
+            card |= dict(state="asked" if note["kind"] == "ask" else "said", turn=self.place_turns)
+            if note["kind"] == "ask":
+                self._add_question(note)
+                return self._say(f"ask:{note['label']}", prefix=("", "") if self.reaction else prefix)
+            self.brief = replace(self.brief, about=f"{self.brief.about} {note['say']['en-IN']}".strip())       # they may ask about it later
+            self._new_forms()
+            prefix = self._both(("", "") if self.reaction else prefix, tuple(note["say"][g] for g in (self.place.lang, "en-IN")))
+            self.reaction = False
+        return self._go_on(prefix)
+
+    def _add_question(self, note: dict) -> None:
+        """Their answer is noted like the answer to any other question."""
+        new = Question(note["label"], note["answer"], note["say"])
+        self.brief = replace(self.brief, questions=[*(q for q in self.brief.questions if q.label != new.label), new])
+        self.facts.answers.pop(new.label, None)
+        self.asked.pop(f"ask:{new.label}", None)
+        self._new_forms()
+
+    def _new_forms(self) -> None:
+        self.schema, self.prompt = heard_schema(self.brief), listen_prompt(self.brief, self.place.lang)
+
+    def _go_on(self, prefix: tuple[str, str]) -> Say:
         f, b = self.facts, self.brief
         if f.available is None and self.asked.get("available", 0) < MAX_ASKS:
             return self._say("available", prefix=prefix)
