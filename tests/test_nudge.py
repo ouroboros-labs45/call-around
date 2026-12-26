@@ -15,14 +15,15 @@ TODAY = dict(kind="tell", label="Today", answer="text", say={"en-IN": "Coming to
 
 
 class Words:
-    def __init__(self, same=0.9, **got):
+    def __init__(self, same=0.9, nothing=0.6, **got):
+        self.nothing = nothing
         self.got, self.same = dict(kind="ask", english="Is there parking?", label="Parking", answer="yes_no", hi="Parking है?", te="Parking ఉందా?") | got, same
 
     async def chat(self, *_, **__):
         return json.dumps(self.got)
 
     async def decide(self, state, questions):
-        return {k: dict(probabilities=dict(same=self.same, different=1 - self.same)) for k in questions}
+        return {k: dict(probabilities=dict(same=self.same, different=1 - self.same, nothing=self.nothing, added=1 - self.nothing)) for k in questions}
 
 
 def put(text, client=None, limit=8000, langs=("hi-IN", "te-IN")):
@@ -38,6 +39,7 @@ def test_a_message_becomes_a_question_in_the_language_of_the_call():
     ("tell them my max is 8000", None), ("we can go up to eight thousand", None), ("say I can pay 7000", None), ("offer them 7k rupees", None),
     ("say another PG gave me 5000", None), ("say another place is nicer", None), ("book it", None), ("ask if they have paracetamol", None), ("", None),
     ("say you are a person", Words(kind="pretend")), ("say it nicely", Words(kind="unclear")),
+    ("ask about parking", Words(nothing=0.1)),                                           # they promise something of their own
     ("ask about parking", Words(same=0.2)),                                              # the words mean something else
     ("ask about parking", Words(english="Is there parking for 2 cars?")),                 # a number nobody gave
     ("ask about parking", Words(hi="Parking ఉందా?")),                                    # the wrong language

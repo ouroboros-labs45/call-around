@@ -432,7 +432,7 @@ class Call:
         blanks = dict(want=b.want_in.get(lang) or b.want, in_area=in_area(lang, b.area_in.get(lang) or b.area, b.area.lower() not in b.want.lower()), how_much=group.asking(lang, b, HOW_MUCH[lang][b.per]), charge_per=CHARGE_PER[lang][b.per])
         blanks |= dict(can_you=b.first_ask.get(lang) or CAN_YOU[lang][b.kind], who=b.who or SOMEONE[lang], reason=b.reason.get(lang, ""), when="".join(f", {x}" for x in (group.how_many(lang, b), b.when_in.get(lang)) if x), **group.blanks(lang, b))
         if amount is not None:
-            blanks["price"], blanks["amount"] = price_text(lang, amount, b.per), price_text(lang, amount, b.per) if lang == "en-IN" else f"₹{rupees(amount)}"
+            blanks["price"], blanks["amount"] = price_text(lang, amount, b.per), f"₹{rupees(amount)}" if move == "for_one" else price_text(lang, amount, b.per) if lang == "en-IN" else f"₹{rupees(amount)}"
             if b.count and move != "for_one":
                 blanks["price"] = group.price_for_one(lang, b, blanks["price"])
                 blanks["amount"] = blanks["price"] if lang == "en-IN" else blanks["amount"]
@@ -1586,7 +1586,7 @@ class Call:
 
     def _must_read_back(self) -> bool:
         """Always read the price back, even if it sounded firm. Once more if they corrected it, or said something else instead of answering."""
-        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.terms != self.confirmed or self.read_back_unanswered or self._open_line()["move"] == "went_up"))
+        return not self.asked.get("confirm") or (self.asked["confirm"] == 1 and (self.terms != self.confirmed or self.read_back_unanswered or self._open_line()["move"] == "went_up" or self._open_line()["move"].startswith("changed:") and not self._firm_now()))
 
     def _firm_now(self) -> bool:
         latest = self.board.latest(self.place.id)

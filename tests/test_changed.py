@@ -116,3 +116,24 @@ def test_a_yes_does_not_replace_an_amount():
     c = call(FIRST, dict(answer_1="yes", english="yes"), *[dict(english="yes")] * 3)
     hear(c, SAID), hear(c, "Yes")
     assert c.facts.answers[DEPOSIT] == "5000" and not c.facts.changed
+
+
+def test_a_deposit_that_changes_at_the_read_back_is_settled_and_the_price_is_read_back_again():
+    c = call(FIRST, dict(english="x"), dict(english="x"), *[{}] * 9)
+    hear(c, SAID)
+    say = hear(c, "Okay")
+    while say.move != "confirm":
+        say = hear(c, "Okay")
+    c.client.notes, c.client.mood = [dict(answer_1="10000")], "vague"
+    assert hear(c, "Yes, but the deposit is 10000").move == f"changed:answer:{DEPOSIT}"
+    assert hear(c, "It is 10000").move == "confirm"
+    c.client.mood = None
+    hear(c, "Yes, fixed")
+    assert c.outcome == "price agreed" and row(c)["changed"][0]["after"] == "₹10,000"
+
+
+@pytest.mark.parametrize("before, after, yes", [("included", "extra", True), ("Included.", "separate", True), ("extra", "included", False), ("included", "included, with a fan", False)])
+def test_included_and_extra_as_answers(before, after, yes):
+    assert changed.clash("answer:Electricity", (before,), (after,)) == yes
+    if yes:
+        assert changed._said("answer:Electricity", (after,), "hi-IN", "month") == "अलग से"

@@ -70,10 +70,13 @@ async def _trouble(client, text: str, kind: str, say: dict, limit: int | None) -
         if not in_script(g, words) or not numbers(text) <= said(words) or reveals(words, limit) or tells_money(words):
             return WHY["unclear"]
     try:
-        got = await client.decide({"the customer typed": text, **{f"the caller would say, {LANGUAGES[g]}": w for g, w in say.items()}}, {g[:2]: {
-            "type": "choice", "instructions": f"Compare the {LANGUAGES[g]} line with what the customer typed. It speaks for the customer, so it may leave the person out.",
-            "criteria": {"same": "It asks or says what the customer typed, and adds no fact, reason, promise or time", "different": "It leaves the point out, turns it around, answers it, or adds something"}} for g in say})
-        ok = all(got[g[:2]]["probabilities"]["same"] > 0.5 for g in say)
+        got = await client.decide({"the customer's instruction to the caller": text, "what it is": "something to ask the place" if kind == "ask" else "something to tell the place about the customer",
+                                   **{f"the caller then says to the place, {LANGUAGES[g]}": w for g, w in say.items()}}, {g[:2]: {
+            "type": "choice", "instructions": f"The customer gives an instruction, such as \"ask them X\" or \"tell her X\", where them and her are the place. Does the {LANGUAGES[g]} line carry it out? It is short and leaves out who it is about, which is right.",
+            "criteria": {"same": "It asks or tells exactly the X of the instruction", "different": "Its X is another one: another topic, the opposite, a different number or day, an answer in place of the question, or a fact, reason or promise the customer did not give"}} for g in say} | {"more": {
+            "type": "choice", "instructions": "Compare every action, promise, fact and reason in the lines with the instruction. Leaving out who it is about is fine.",
+            "criteria": {"nothing": "The lines have nothing beyond the instruction", "added": "A line also has an action, a promise, a fact or a reason that the instruction does not have"}}})
+        ok = all(got[g[:2]]["probabilities"]["same"] > 0.5 for g in say) and got["more"]["probabilities"]["nothing"] > 0.25       # good ones were at 0.4 to 0.9 when tried, an added promise at 0.1
     except (KeyError, TypeError, RuntimeError):
         ok = False
     return None if ok else WHY["unclear"]

@@ -28,7 +28,7 @@ def call(b, *notes, lang="en-IN", place="d"):
 
 
 @pytest.mark.parametrize("request_, n", [
-    ("PG in Ameerpet for 3 of us, 8000 a month", 3), ("AC repair, 2 ACs", 2), ("service of two split ACs", 2), ("hum 3 log hain, PG chahiye", 3), ("हम तीन लोग हैं, PG चाहिए", 3), ("మేము ముగ్గురం", None),
+    ("PG in Ameerpet for 3 of us, 8000 a month", 3), ("AC repair, 2 ACs", 2), ("service of two split ACs", 2), ("hum 3 log hain, PG chahiye", 3), ("हम तीन लोग हैं, PG चाहिए", 3), ("మేము ముగ్గురం", None), ("hum do log hain, PG chahiye", 2), ("what to do", None),
     ("stitching of 2 blouses", 2), ("three friends need a PG", 3), ("me and 2 friends need a PG", None), ("2 BHK house shift", None), ("a hotel room for 2", None), ("cab for 4 people", None), ("3 days a week tuition", None),
     ("2 ACs and 3 fans", None), ("PG for a few friends", None), ("1 AC", None), ("a 1 kg cake", None), ("AC repair for my friends", None)])
 def test_only_a_number_the_user_gave(request_, n):
@@ -148,3 +148,39 @@ def test_the_practice_owner_knows_the_amounts_are_for_one():
 
 def test_lines_exist_where_the_words_are_known():
     assert {g for g in LINES if "group" in LINES[g]} == {g for g in LINES if "for_one" in LINES[g]} == set(group.EACH) == {"hi-IN", "te-IN", "en-IN"}
+
+
+@pytest.mark.parametrize("want, n, left", [("Service of 2 split ACs", 2, "Service of split ACs"), ("Two blouses", 2, "blouses"), ("PG room for 3 of us", 3, "PG room"), ("PG room for 3 friends in Ameerpet", 3, "PG room in Ameerpet"), ("2 ton AC repair", 2, "2 ton AC repair"), ("AC repair", 2, "AC repair")])
+def test_the_number_has_its_own_place_in_the_sentence(want, n, left):
+    assert group.without_count(want, n) == left
+
+
+def test_a_number_the_translation_would_lose_is_said_anyway():
+    from tests.test_app import WORDS
+    words = WORDS | dict(want_in=dict(hi="blouse की सिलाई", te="blouse కుట్టడం"))
+    b, _ = asyncio.run(finish(Pretend(words), asyncio.run(draft(Pretend(), ASKED))))
+    assert "2 हैं" in plan(b)["opening"]["hi-IN"] and "2 of them" in plan(b)["opening"]["en-IN"] and b.need.count("2") == 1
+
+
+def test_the_price_is_named_without_each_when_we_ask_which_it_is():
+    c = call(TWO, dict(available="yes", price=3600, english="x"))
+    assert hear(c, "Yes, total 3600").text.endswith("₹3,600, is that for one, or for all 2?")
+
+
+@pytest.mark.parametrize("when, about, kept", [("a month", "They need it for 3 of us.", ("", "")), ("from 5 January", "They are students.", ("from 5 January", "They are students."))])
+def test_a_month_is_not_a_day_and_the_number_is_not_told_twice(when, about, kept):
+    class Model:
+        async def chat(self, *_, **__):
+            import json
+            from tests.test_app import DRAFT
+            return json.dumps(DRAFT | dict(want="PG room", kind="thing", per="month", when=when, about=about))
+    got = asyncio.run(draft(Model(), "PG for 3 of us, 8000 a month, students, from 5 January"))
+    assert (got["when"], got["about"]) == kept and got["count"] == 3
+
+
+def test_the_caller_never_says_us():
+    got = asyncio.run(draft(Pretend(), ASKED)) | dict(want="PG room for 3 of us", count=3, per="month", kind="thing", when="", budget=None, budget_for_all=False)
+    from tests.test_app import WORDS
+    b, _ = asyncio.run(finish(Pretend(WORDS | dict(want_in=dict(hi="PG room", te="PG room"), when_in=dict(hi="", te=""))), got))
+    said = plan(b)["opening"]
+    assert "for 3 people" in said["en-IN"] and " us" not in said["en-IN"] and "3 మందికి" in said["te-IN"] and " us" not in b.told

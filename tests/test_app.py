@@ -187,7 +187,7 @@ def test_a_translation_that_changes_the_request_is_never_spoken(want_in):
     wrong = WORDS | dict(want_in=want_in)
 
     async def go(client):
-        return await finish(client, await draft(client, ASKED))
+        return await finish(client, await draft(client, ASKED) | dict(count=None))
     assert "2 blouse" in asyncio.run(go(Pretend(wrong)))[0].want_in["hi-IN"], "a second try may be right"
     with pytest.raises(NeedMore, match="Hindi and Telugu"):
         asyncio.run(go(Pretend(wrong, wrong, wrong)))
