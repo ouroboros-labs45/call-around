@@ -189,7 +189,7 @@ def test_record_it_is_not_a_question_about_recording():
 
 def test_a_date_or_a_time_is_no_short_price():
     from caller.spoken import in_full
-    for words in ("5 तारखेपासून मिळेल", "રાત્રે 10 વાગ્યે ગેટ બંધ", "ರಾತ್ರಿ 9 ಗಂಟೆ", "रात्री 10 वाजता"):
+    for words in ("5 तारखेपासून मिळेल", "રાત્રે 10 વાગ્યે ગેટ બંધ", "ರಾತ್ರಿ 9 ಗಂಟೆ", "रात्री 10 वाजता", "রাত 10-টায় gate বন্ধ"):
         assert in_full(words, 8500) == words
     assert "8000" in in_full("8 कर दो", 8500)
 
@@ -215,3 +215,11 @@ def test_tamil_in_english_letters_twice_changes_to_tamil():
 
 def test_one_misheard_word_does_not_change_it():
     assert Switch("ta-IN").hear("Sorry okay, 2100 K.U.P.N.Dalam address అనుపుంగా.", "te-IN", 0.9) is None
+
+
+def test_a_last_price_with_a_threat_to_hang_up_is_no_request_never_to_call():
+    c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(price=7700, wants_no_calls=True))
+    settled(c)
+    hear(c, "Yes, 9000 with food")
+    asyncio.run(c.hear("Oh you will finish me", mixed=True))
+    assert hear(c, "Listen, 7700 is my last. Ask for less and I will hang up the phone.").move != "bye_stop"
