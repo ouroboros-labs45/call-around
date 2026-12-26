@@ -116,12 +116,13 @@ class Search:
     def _card(self, place: Place, kind: str, **more) -> None:
         self.rounds[-1]["calls"][place.id] = dict(id=place.id, name=place.name, lang=place.lang, language=LANGUAGES[place.lang], kind=kind, state="ringing", outcome=None, lines=[], partial="", facts={}, **more)
 
-    def start(self, client, practice: list[str], people: list[dict]) -> None:
+    def start(self, client, practice: list[str], people: list[dict], spoken: bool = False) -> None:
+        """`spoken`: the practice owners talk instead of write, which costs about seven times as much."""
         self.check_names([p["name"] for p in people])
         hunt = self._hunt(client, self.brief, None)
         for who in self.practice:
             if who.place.id in practice:
-                hunt.add_text(who)
+                (hunt.add_practice if spoken else hunt.add_text)(who)
                 self._card(who.place, "practice")
         for n, p in enumerate(people, 1):
             self._person(hunt, Place(f"link{n}", p["name"], p["lang"]))
