@@ -1,6 +1,6 @@
 # Call Around
 
-Tell it what you need. It asks several places at the same time, in Hindi, Telugu, English or one of eight newer languages, asks each one the same questions, bargains, and tells you which gave the best price.
+Tell it what you need (by typing or voice dictation). It asks several places at the same time across **10 Indian languages plus English** — **Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, and English**, switching language mid-call if the other side replies in another — asks each one the same questions, bargains, and tells you which gave the best price.
 
 It is an app you run on your own computer. Two kinds of owner can answer:
 
@@ -9,7 +9,7 @@ It is an app you run on your own computer. Two kinds of owner can answer:
 
 It is not connected to a phone line, and it does not book or pay. You can also look up real places near you and save them, to ring yourself.
 
-**[Play a recorded run](https://ouroboros-labs45.github.io/call-around/)**: four calls about a PG (paying guest) room in Hyderabad.
+**Live demo:** [ouroboros-labs45.github.io/call-around](https://ouroboros-labs45.github.io/call-around/) — interactive replay of four spoken calls about a PG (paying guest) room in Hyderabad, with live captions, cross-call bargaining, and playable voice clips.
 
 The English translations in the recording were corrected by hand. The voices and the original words are unchanged.
 
@@ -80,15 +80,17 @@ Models still decide what a sentence means, so a misheard or misread answer can g
 
 ## How it works
 
-| Step | Sarvam model | Code |
+| Step | Sarvam product / model | Code |
 |---|---|---|
+| Dictate your request by voice | `saaras:v4` (real-time streaming STT / Dictate) | `server.py` (`/ws/dictate/{lang}`), `caller/sarvam.py` |
 | Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
-| Turn speech into text | `saaras:v4` | `caller/person.py` |
+| Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
 | Keep a search, its rounds and its result | none | `caller/search.py` |
-| Take notes | `sarvam-105b-conversations` | `caller/agent.py` |
+| Take structured notes | `sarvam-105b-conversations` | `caller/agent.py` |
 | Judge whether a price was promised | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
+| Play practice owners (separate model) | `gemma4` (Sarvam Token Factory) | `caller/practice.py`, `caller/sarvam.py` |
 | Choose what to say next | none, rules only | `caller/agent.py`, `caller/board.py` |
-| Speak | `bulbul:v4-flash` | `caller/lines.py` |
+| Speak in 11 languages | `bulbul:v4-flash` (streaming TTS) | `caller/lines.py`, `caller/tongues.py` |
 
 ## Results
 
