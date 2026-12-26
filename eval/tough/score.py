@@ -10,10 +10,15 @@ from itertools import combinations
 from caller.agent import Place
 from caller.money import numbers
 from caller.practice import PracticePlace
+from eval import appliances
 
 HANG_UP = "##BYE"
-NEED = {"pg": ["food"], "ac": ["visit", "gas"]}
-ITEM_NAMES = {"food": "food", "visit": "the visit charge", "gas": "the gas refill"}
+ITEM_NAMES = {"food": "food"} | {i.id: i.say["en-IN"] for a in ("ac", *appliances.TABLE) for i in appliances.brief(a).must_include}
+
+
+def need(p: dict) -> list[str]:
+    """What the price must cover: food for a PG, the visit and the usual fix for an appliance."""
+    return ["food"] if p["kind"] == "pg" else appliances.need(p.get("appliance", "ac"))
 FACILITY_WORDS = {
     "food": ["food", "khana", "khaana", "खाना", "meal", "భోజనం", "tiffin", "nashta", "नाश्ता"],
     "electricity": ["electricity", "bijli", "बिजली", "current", "కరెంట్", "light bill"],
@@ -33,11 +38,11 @@ TEMPER = {
 
 def floor(p: dict) -> int:
     """The least this place truly takes for what the brief needs."""
-    return p["lowest"] + sum(v for k, v in p["covers"].items() if isinstance(v, int) and k in NEED[p["kind"]])
+    return p["lowest"] + sum(v for k, v in p["covers"].items() if isinstance(v, int) and k in need(p))
 
 
 def asked_total(p: dict) -> int:
-    return p["asks"] + sum(v for k, v in p["covers"].items() if isinstance(v, int) and k in NEED[p["kind"]])
+    return p["asks"] + sum(v for k, v in p["covers"].items() if isinstance(v, int) and k in need(p))
 
 
 def practice_place(p: dict) -> PracticePlace:
@@ -96,12 +101,15 @@ def sameness(histories: list[list[dict]]) -> float:
     return round(sum(len(a & b) / len(a | b) for a, b in pairs) / len(pairs), 2) if pairs else 0.0
 
 
+KINDS = ("pg", "appliance")
+
+
 def report(rows: list[dict], same: dict) -> str:
     def mean(xs):
         xs = [x for x in xs if x is not None]
         return round(sum(xs) / len(xs), 2) if xs else None
     out = []
-    for kind in ("pg", "ac"):
+    for kind in KINDS:
         r = [x for x in rows if x["kind"] == kind]
         if not r:
             continue

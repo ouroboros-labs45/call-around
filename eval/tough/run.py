@@ -11,16 +11,17 @@ from pathlib import Path
 
 from caller.agent import Call
 from caller.board import Board
-from caller.examples import AC, PG
+from caller.examples import PG
+from eval import appliances
 from caller.practice import PretendPlace
 from caller.sarvam import Sarvam
-from eval.tough.score import HANG_UP, practice_place, report, sameness, score_call
+from eval.tough.score import HANG_UP, KINDS, practice_place, report, sameness, score_call
 
 HERE = Path(__file__).parent
 
 
 async def one(client, p, board, max_turns=22):
-    call, owner = Call(client, (PG if p["kind"] == "pg" else AC).brief, practice_place(p).place, board, practice=True), PretendPlace(client, practice_place(p))
+    call, owner = Call(client, PG.brief if p["kind"] == "pg" else appliances.brief(p["appliance"]), practice_place(p).place, board, practice=True), PretendPlace(client, practice_place(p))
     say, hung_up = call.start(), False
     while not say.done and call.place_turns < max_turns:
         heard = await owner.reply(say.text)
@@ -35,11 +36,14 @@ async def one(client, p, board, max_turns=22):
 async def main(verbose: bool, tag: str, max_rupees: float):
     client, places = Sarvam(max_rupees=max_rupees), json.loads((HERE / "dev.json").read_text())["places"]
     results = []
-    for kind in ("pg", "ac"):                         # four calls at a time, one shared board per kind, like a real search
+    groups = {}                                       # four calls at a time, one shared board per brief, like a real search
+    for p in places:
+        groups.setdefault(p.get("appliance", p["kind"]), []).append(p)
+    for group in groups.values():
         board = Board()
-        results += await asyncio.gather(*(one(client, p, board) for p in places if p["kind"] == kind))
+        results += await asyncio.gather(*(one(client, p, board) for p in group))
     rows = [score_call(p, s, h) for p, s, h in results]
-    same = {k: sameness([s["history"] for p, s, h in results if p["kind"] == k]) for k in ("pg", "ac")}
+    same = {k: sameness([s["history"] for p, s, h in results if p["kind"] == k]) for k in KINDS}
     print(report(rows, same))
     if verbose:
         for p, s, h in results:

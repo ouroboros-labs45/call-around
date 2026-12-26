@@ -15,7 +15,8 @@ def summary(history, amount, other="none"):
 
 
 def test_eight_owners_with_floors_60_to_75_percent():
-    assert len(PLACES) == 8 and {p["kind"] for p in PLACES} == {"pg", "ac"}
+    assert len(PLACES) == 8 and {p["kind"] for p in PLACES} == {"pg", "appliance"}
+    assert sorted(p["appliance"] for p in PLACES if p["kind"] == "appliance") == ["ac", "ac", "geyser", "washing"]
     assert all(0.6 <= p["lowest"] / p["asks"] <= 0.75 for p in PLACES)
 
 
@@ -58,3 +59,10 @@ def test_facilities_asked_are_found_in_our_lines():
 def test_sameness():
     a = h("namaste room hai kya aapke paas", "haan")
     assert sameness([a, a]) == 1.0 and sameness([a, h("bhaiya double sharing ka rate batao", "haan")]) == 0.0
+
+
+def test_swapped_owners_keep_the_old_ones_for_comparison():
+    data = json.loads((Path(__file__).parent.parent / "eval/tough/dev.json").read_text())
+    assert {p["place"]["id"] for p in data["retired"]} == {"t-ac-cooltech", "t-ac-frosty"}
+    spin = next(p for p in PLACES if p["place"]["id"] == "t-wm-spincare")
+    assert floor(spin) == 1200 + 250 and practice_place(spin).item_names == {"visit": "the visit charge", "belt": "the drive belt"}

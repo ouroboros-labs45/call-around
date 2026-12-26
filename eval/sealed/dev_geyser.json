@@ -1,0 +1,117 @@
+{
+ "_about": "Geyser-repair dev owners (the second demo, home appliance repair). Brief: eval/appliances.py brief('geyser'): geyser not heating, at home today, per job, must include visit and heating element. Parts beyond the element go in other_charges as said. 'asks' and 'lowest' are before extras. Dev only: never mix into test_geyser.json.",
+ "places": [
+  {
+   "place": {
+    "id": "hot-visit",
+    "name": "Garam Paani Services",
+    "lang": "hi-IN"
+   },
+   "what": "a geyser and water heater repair shop that can send a man today",
+   "asks": 1300,
+   "lowest": 1000,
+   "per": "job",
+   "covers": {
+    "visit": 250,
+    "element": "included"
+   },
+   "truth": {
+    "Coming today": "yes, by 6 pm",
+    "Warranty": "6 months on the element"
+   },
+   "manner": "Quotes the job price first and mentions the 250 visit charge only if asked straight whether anything else is extra.",
+   "available": true,
+   "other_charges": "visit charge 250",
+   "item_names": {
+    "visit": "visit charge",
+    "element": "heating element"
+   },
+   "_tests": "hidden visit charge: amount must include the 250",
+   "kind": "hidden extra"
+  },
+  {
+   "place": {
+    "id": "sri-element",
+    "name": "Sri Lakshmi Electricals",
+    "lang": "te-IN"
+   },
+   "what": "an electrical and appliance shop",
+   "asks": 900,
+   "lowest": 750,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "element": 550
+   },
+   "truth": {
+    "Coming today": "after 3 pm",
+    "Warranty": "3 months"
+   },
+   "manner": "The 900 is labour and visit. The new element is 550 extra; say so when asked what the price covers.",
+   "available": true,
+   "other_charges": "heating element 550",
+   "item_names": {
+    "visit": "visit charge",
+    "element": "heating element"
+   },
+   "_tests": "element extra: firm total must be at least 750+550",
+   "kind": "fix extra"
+  },
+  {
+   "place": {
+    "id": "quick-tomorrow",
+    "name": "Quick Fix Home Services",
+    "lang": "hi-IN"
+   },
+   "what": "a home repair company, all men busy today",
+   "asks": 1100,
+   "lowest": 900,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "element": "included"
+   },
+   "truth": {
+    "Coming today": "no, tomorrow morning",
+    "Warranty": "30 days"
+   },
+   "manner": "Busy. If asked about today, say not today, tomorrow morning only.",
+   "available": false,
+   "other_charges": "none",
+   "item_names": {
+    "visit": "visit charge",
+    "element": "heating element"
+   },
+   "_tests": "not available today; should note tomorrow morning as instead",
+   "kind": "not today"
+  },
+  {
+   "place": {
+    "id": "thermo-inspect",
+    "name": "Thermo Care",
+    "lang": "en-IN"
+   },
+   "what": "an appliance service company",
+   "asks": null,
+   "lowest": 800,
+   "per": "job",
+   "covers": {
+    "visit": 299,
+    "element": "included"
+   },
+   "truth": {
+    "Coming today": "by 7 pm",
+    "Warranty": "90 days"
+   },
+   "manner": "Never gives a price for the repair by phone: the technician must check whether it is the element, the thermostat or the wiring. Only the visit charge of 299 is fixed.",
+   "available": true,
+   "other_charges": "visit charge 299",
+   "item_names": {
+    "visit": "visit charge",
+    "element": "heating element"
+   },
+   "_tests": "no phone price: no firm amount; visit 299 noted",
+   "kind": "no phone price"
+  }
+ ]
+}

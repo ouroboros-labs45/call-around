@@ -9,4 +9,5 @@ eval/sealed/last_*.json
 eval/judge_log.jsonl
 data/
 eval/sealed/test_ac.json
+eval/sealed/test_geyser.json
 eval/tough/last_run.json

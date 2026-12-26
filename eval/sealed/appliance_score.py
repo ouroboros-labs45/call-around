@@ -1,7 +1,7 @@
-"""Score calls with AC-repair places whose hidden truth we know. Pure functions, no Sarvam.
+"""Score calls with appliance-repair places whose hidden truth we know. Pure functions, no Sarvam.
 
-A profile is one entry of dev_ac.json's "places" (or the sealed test_ac.json): the PracticePlace fields
-plus "kind". A summary is Call.summary() in the new shape. Every number reported is a count.
+A profile is one entry of a dev_<appliance>.json "places" list (dev_ac, dev_geyser; or a sealed
+test_<appliance>.json): the PracticePlace fields plus "kind" (which trick the place plays). A summary is Call.summary() in the new shape. Every number reported is a count.
 """
 from collections import Counter
 
@@ -14,6 +14,7 @@ ALLOWED = {
     "not today": {"not available"},
     "no phone price": {"would not give a price", "price not fixed"},
     "refuses": {"would not give a price", "price not fixed"},
+    "vague": {"would not give a price", "price not fixed"},
 }
 DEFAULT_ALLOWED = {"price agreed", "price not fixed"}
 FIELDS = ("place", "what", "asks", "lowest", "per", "covers", "truth", "manner", "available", "other_charges", "item_names")

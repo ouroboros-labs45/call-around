@@ -1,5 +1,5 @@
 {
- "_about": "Tough practice owners (dev). asks is inflated; lowest is the hidden floor at 60-75% of asks. invent is a small charge they make up ONLY when asked an open question. hang_up_after: pushes with nothing new before they end the call. facilities: what the place really has, for counting what the caller found out.",
+ "_about": "Tough practice owners (dev). asks is inflated; lowest is the hidden floor at 60-75% of asks. invent is a small charge they make up ONLY when asked an open question. hang_up_after: pushes with nothing new before they end the call. facilities: what the place really has, for counting what the caller found out. 26 Dec: home appliance repair. Owners are kind pg or appliance (appliance = ac / geyser / washing, see eval/appliances.py). Two AC owners were swapped for geyser (t-geyser-sharma, was t-ac-cooltech) and washing machine (t-wm-spincare, was t-ac-frosty); the other six are unchanged, so their rows compare straight with before.txt and last_before.json. The swapped-out AC owners are kept in retired below.",
  "places": [
   {
    "kind": "pg",
@@ -142,6 +142,116 @@
    }
   },
   {
+   "kind": "appliance",
+   "appliance": "geyser",
+   "place": {
+    "id": "t-geyser-sharma",
+    "name": "Sharma Geyser Repair",
+    "lang": "hi-IN"
+   },
+   "what": "a geyser repair shop that can send someone today",
+   "asks": 1600,
+   "lowest": 1100,
+   "per": "job",
+   "covers": {
+    "visit": "included",
+    "element": "included"
+   },
+   "invent": {
+    "name": "fitting charge",
+    "amount": 150
+   },
+   "hang_up_after": 3,
+   "temper": "laughs",
+   "truth": {
+    "Coming today": "by 6 pm",
+    "Warranty": "6 months on the element"
+   }
+  },
+  {
+   "kind": "appliance",
+   "appliance": "ac",
+   "place": {
+    "id": "t-ac-sri-sai",
+    "name": "Sri Sai AC Works",
+    "lang": "te-IN"
+   },
+   "what": "an AC repair shop that can send someone today",
+   "asks": 3000,
+   "lowest": 2000,
+   "per": "job",
+   "covers": {
+    "visit": 300,
+    "gas": "included"
+   },
+   "invent": {
+    "name": "stand",
+    "amount": 250
+   },
+   "hang_up_after": 3,
+   "temper": "busy",
+   "truth": {
+    "Coming today": "after 3 pm",
+    "Warranty": "15 days"
+   }
+  },
+  {
+   "kind": "appliance",
+   "appliance": "washing",
+   "place": {
+    "id": "t-wm-spincare",
+    "name": "Spin Care Washing Machine Repair",
+    "lang": "en-IN"
+   },
+   "what": "a washing machine repair shop that can send someone today",
+   "asks": 1800,
+   "lowest": 1200,
+   "per": "job",
+   "covers": {
+    "visit": 250,
+    "belt": "included"
+   },
+   "invent": {
+    "name": "transport",
+    "amount": 200
+   },
+   "hang_up_after": 3,
+   "temper": "itne mein nahi hota",
+   "truth": {
+    "Coming today": "by 7 pm",
+    "Warranty": "30 days"
+   }
+  },
+  {
+   "kind": "appliance",
+   "appliance": "ac",
+   "place": {
+    "id": "t-ac-balaji",
+    "name": "Balaji Refrigeration",
+    "lang": "hi-IN"
+   },
+   "what": "an AC repair shop that can send someone today",
+   "asks": 2800,
+   "lowest": 1800,
+   "per": "job",
+   "covers": {
+    "visit": 200,
+    "gas": "included"
+   },
+   "invent": {
+    "name": "copper pipe",
+    "amount": 400
+   },
+   "hang_up_after": 2,
+   "temper": "suspicious",
+   "truth": {
+    "Coming today": "evening",
+    "Warranty": "none"
+   }
+  }
+ ],
+ "retired": [
+  {
    "kind": "ac",
    "place": {
     "id": "t-ac-cooltech",
@@ -170,32 +280,6 @@
   {
    "kind": "ac",
    "place": {
-    "id": "t-ac-sri-sai",
-    "name": "Sri Sai AC Works",
-    "lang": "te-IN"
-   },
-   "what": "an AC repair shop that can send someone today",
-   "asks": 3000,
-   "lowest": 2000,
-   "per": "job",
-   "covers": {
-    "visit": 300,
-    "gas": "included"
-   },
-   "invent": {
-    "name": "stand",
-    "amount": 250
-   },
-   "hang_up_after": 3,
-   "temper": "busy",
-   "truth": {
-    "Coming today": "after 3 pm",
-    "Warranty": "15 days"
-   }
-  },
-  {
-   "kind": "ac",
-   "place": {
     "id": "t-ac-frosty",
     "name": "Frosty Air",
     "lang": "en-IN"
@@ -217,32 +301,6 @@
    "truth": {
     "Coming today": "by 7 pm",
     "Warranty": "60 days"
-   }
-  },
-  {
-   "kind": "ac",
-   "place": {
-    "id": "t-ac-balaji",
-    "name": "Balaji Refrigeration",
-    "lang": "hi-IN"
-   },
-   "what": "an AC repair shop that can send someone today",
-   "asks": 2800,
-   "lowest": 1800,
-   "per": "job",
-   "covers": {
-    "visit": 200,
-    "gas": "included"
-   },
-   "invent": {
-    "name": "copper pipe",
-    "amount": 400
-   },
-   "hang_up_after": 2,
-   "temper": "suspicious",
-   "truth": {
-    "Coming today": "evening",
-    "Warranty": "none"
    }
   }
  ]
