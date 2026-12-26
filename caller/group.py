@@ -1,11 +1,14 @@
 """One price for several people or jobs: "3 of us", "2 ACs". On a call every amount is kept for one, so that places can be compared.
 What they say for all of them is turned into the price for one here, and when it is not clear which one they mean, the caller asks."""
+import os
 import re
 from math import ceil
 
 from .money import AMOUNT, _plain, numbers, rupees
 
 MOST = 50
+# Off: the calls ask for one person or one job, whatever the number in the request. GROUP_DEALS=on brings it back.
+ENABLED = os.environ.get("GROUP_DEALS", "") == "on"
 _HI = "x एक दो तीन चार पाँच छह सात आठ नौ दस".split()
 _TE = "x ఒక రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది".split()
 _EN = "x one two three four five six seven eight nine ten".split()
@@ -276,6 +279,19 @@ def without_count(want: str, n: int) -> str:
     """"Service of 2 ACs" as "service of ACs", for when a translation has lost the number."""
     word = f"|{_EN[n]}" if n < len(_EN) else ""
     return re.sub(rf"(?<![\d.,-])\b(?:{n}{word})\s+(?=[^\W\d_])(?!(?:kg|g|bhk|litres?|ltr|tons?|seater|days?|hours?|months?|years?)\b)", "", without_people(want, n), count=1, flags=re.I)
+
+
+def only_one(want: str, n: int) -> str:
+    """"PG room for 3 of us" as "PG room", and "Service of 2 split ACs" as "Service of 1 split AC"."""
+    word = f"|{_EN[n]}" if n < len(_EN) else ""
+    def one(m: re.Match) -> str:
+        return "1 " + re.sub(r"(?i)(?<=mattress)es$|(?<=[^\W\d_])'?s$", "", m[1])
+    return re.sub(rf"(?<![\d.,-])\b(?:{n}{word})\s+((?:(?:split|window|old|double|single)\s+)?{THINGS})(?!\w)", one, without_people(want, n), count=1, flags=re.I)
+
+
+def names_several(text: str) -> bool:
+    """"We are 3 friends": not told to a place that is asked the price for one."""
+    return bool(counted(text)) or re.search(rf"(?:{_N})\s+(?:of (?:us|them)|{PEOPLE})(?!\w)", text, re.I) is not None
 
 
 ABOUT = {"hi-IN": "क़रीब {}", "te-IN": "సుమారు {}"}

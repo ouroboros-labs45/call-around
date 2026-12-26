@@ -360,13 +360,24 @@ async def draft(client, request: str) -> dict:
             got[key] = [x for x in got[key] if not reveals(x, limit)]
     count = group.counted(request) if got["ask_price"] else None
     for_all, budget, limit = group.own_prices(request, got["per"], count, budget, limit) if count else (False, budget, limit)
+    one = ""
+    if count and not group.ENABLED:             # it asks for one, and the page says so
+        if budget and for_all is None:
+            budget = limit = None
+            one = f"The calls ask the price for one, not for all {count}. Add your price for one."
+        else:
+            budget, limit = (v and max(1, v // count) if for_all else v for v in (budget, limit))
+            one = f"The calls ask the price for one, not for all {count}."
+        got["want"] = group.only_one(got["want"].strip(), count)
+        about = " ".join(s for s in sentences(about) if not group.names_several(s)).strip()
+        count, for_all = None, None
     questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)]
     if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(TO_SEE_IT.search(q) and not NOT_THE_PLACE.search(q) for q in questions):
         questions.append(COME_AND_SEE["en-IN"])
     if count:
         got["want"] = group.without_people(got["want"].strip(), count)
     return dict(
-        count=count, budget_for_all=for_all, want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
+        count=count, for_one=one, budget_for_all=for_all, want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
         ask_price=got["ask_price"], bargain=got["ask_price"] and got["bargain"], about=about[:200],
         must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=questions,
@@ -388,6 +399,8 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
     if d["limit"] and d["limit"] <= d["budget"]:
         raise NeedMore("Your upper limit has to be more than your target price.")
     limits = [d["limit"]] if d["limit"] else []                 # every way the private one could be written
+    if not group.ENABLED:
+        d |= dict(count=None, budget_for_all=None)
     if count := d.get("count") if d["ask_price"] else None:
         if not 2 <= count <= group.MOST:
             raise NeedMore(f"It can ask for 2 to {group.MOST} at a time.")
