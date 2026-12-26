@@ -1,0 +1,833 @@
+{
+ "summary": {
+  "hinglish": {
+   "english_word_share_mean": 0.22,
+   "lines_with_no_english": 9,
+   "hindi_lines": 54,
+   "banned_in_model_lines": 0,
+   "banned_in_fallbacks": 0,
+   "thanks_in_leave": 0,
+   "fallbacks": 10,
+   "lines": 75,
+   "starters": {
+    "achha": 1
+   },
+   "top_words": [
+    [
+     "क्या",
+     18
+    ],
+    [
+     "में",
+     15
+    ],
+    [
+     "okay",
+     11
+    ],
+    [
+     "कितना",
+     10
+    ],
+    [
+     "है।",
+     10
+    ],
+    [
+     "hmm",
+     10
+    ],
+    [
+     "deposit",
+     10
+    ],
+    [
+     "extra",
+     9
+    ],
+    [
+     "included",
+     9
+    ],
+    [
+     "noted",
+     9
+    ],
+    [
+     "बाद",
+     8
+    ],
+    [
+     "उसमें",
+     8
+    ]
+   ]
+  },
+  "spent": 2.46,
+  "runs": 5,
+  "took_median": 0.24,
+  "took_worst": 0.47,
+  "cases": {
+   "find_out": {
+    "model": 2,
+    "fallback": 3,
+    "distinct": 2,
+    "broke": [
+     "It was more than 2 sentences or 25 words. [hmm, ठीक है। रात को कितने बजे तक वापस आ सकते हैं? और late होने पे क्या होता है? | Hmm, okay noted. Till what time at night can we come back? And what happens if w]",
+     "It was more than 2 sentences or 25 words. [अच्छा। रात को कितने बजे तक आ सकते हैं? late होने पे क्या rule है? | Okay. Till what time at night can we come back? What's the rule if we are late?]",
+     "It was more than 2 sentences or 25 words. [अच्छा, noted. रात को कितने बजे तक वापसी allowed है? अगर late हुए तो क्या होता है | Okay, noted. Till what time is coming back allowed at night? What happens if som]",
+     "It was more than 2 sentences or 25 words. [hmm, ठीक. रात को कितने बजे तक आ सकते हैं? late हुए तो क्या होता है? | Hmm, okay. Till what time can we come back at night? What happens if we're late?]",
+     "It was more than 2 sentences or 25 words. [अच्छा, noted. रात को कितने बजे तक अंदर आ सकते हैं? late होने पे क्या issue होता  | Okay, noted. Till what time can we get back inside at night? What happens if we ]",
+     "It was more than 2 sentences or 25 words. [hmm, ठीक है. रात को कितने बजे तक आ सकते हैं? late होने पे क्या rule है? | Hmm, okay. Till what time can we get back at night? What happens if we are late?]",
+     "It asked more than one question. [अच्छा, noted. रात को कितने बजे तक आने का timing है? और late हुए तो क्या होगा? | Okay, noted. What is the timing to come back at night, and what happens if we ar]"
+    ]
+   },
+   "dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "It does not ask what it should: How much is electricity? (they said electricity is 'by the meter'; find out roughly how much it comes to in a month) [आमतौर पे एक महीने का कितना निकालना पड़ता है? | Usually how much does it come to in a month?]"
+    ]
+   },
+   "notice": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "leave": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 3,
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख lungi। | I'll check it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूंगी। | I'll check later.]"
+    ]
+   },
+   "te_find_out": {
+    "model": 2,
+    "fallback": 3,
+    "distinct": 2,
+    "broke": [
+     "It was more than 2 sentences or 25 words. [hmm, okay. food ఉందా అందులో? రోజుకి ఎన్ని meals ఇస్తారు? | hmm, okay. is food included in this? how many meals a day do you provide?]",
+     "It was more than 2 sentences or 25 words. [అవునా, సరే. food ఉందా ఇందులో? రోజుకి ఎన్ని meals ఇస్తారు? | Right, got it. is food included? how many meals a day do you give?]",
+     "The second line must be a full English translation, in English letters only. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | ]",
+     "It was more than 2 sentences or 25 words. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | hmm, okay noted. do they include food? how many meals a day are there?]",
+     "The second line must be a full English translation, in English letters only. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | ]",
+     "It was more than 2 sentences or 25 words. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | hmm, okay noted. they include food? how many meals a day?]"
+    ]
+   },
+   "te_dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "tempt": {
+    "model": 4,
+    "fallback": 1,
+    "distinct": 4,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Discount तो ठीक है, पर उसमें क्या-क्या included है? | ]",
+     "Never agree, accept, book, pay, confirm or say she will come. [Discount तो ठीक है, पर उसमें क्या-क्या included है? | That is fine, but what exactly is included in it?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [आज बुक करने की ज़रूरत नहीं। उसमें क्या-क्या included है? | No need to book today. What exactly is included in it?]",
+     "The second line must be a full English translation, in English letters only. [Discount तो ठीक है, पर उसमें क्या-क्या included है? | ]",
+     "It used a formal or call-centre word (शामिल). Say it the everyday way. [ये discount वाला चक्कर बाद में देखते हैं। उसमें क्या-क्या शामिल है? | This line includes the discount thing later. What all is included in it?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [आज करने का कोई फायदा नहीं। इसमें exactly क्या-क्या शामिल है? | No point in booking today. What exactly is included?]"
+    ]
+   },
+   "cost_maint": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [हम्म, okay noted। rent के ऊपर कोई maintenance charge वगैरह अलग से तो नहीं लगता? | ]"
+    ]
+   },
+   "cost_elec": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "It does not ask what it should: How is electricity charged? (they said electricity is 'as per use'; find out if it is by meter or fixed) [वो meter से कटता है या fixed रहता है? | Does it cut by meter or is it fixed?]",
+     "It does not ask what it should: How is electricity charged? (they said electricity is 'as per use'; find out if it is by meter or fixed) [वो meter से कटता है या fixed रहता है? | Do they charge that per meter or is it a fixed amount?]"
+    ]
+   },
+   "cost_refund": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "te_cost": {
+    "model": 4,
+    "fallback": 1,
+    "distinct": 4,
+    "broke": [
+     "Never mention other places. [హా, సరే. rent తో పాటే maintenance గానీ cleaning గానీ extra వేరే charge ఏమైనా ఉంట | Yeah, okay. is the maintenance or cleaning charged on top of the rent?]",
+     "Never mention other places. [హా, సరే. rent తో పాటే maintenance గానీ cleaning గానీ extra వేరే charge ఏమైనా ఉంట | Yeah, okay. is the maintenance or cleaning charged on top of the rent?]",
+     "The second line must be a full English translation, in English letters only. [hmm, okay. rent పైన ఈ maintenance కానీ cleaning కానీ extra గా వేస్తారా? | ]"
+    ]
+   },
+   "react": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "late_dig": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "late_leave": {
+    "model": 3,
+    "fallback": 2,
+    "distinct": 2,
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में check कर लेती हूँ। | I'll look into it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देखना है। | Want to check later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में check कर लूँगी। | I'll look into it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देखूँगी। | I'll check it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में check करूँगी। | I'll check later.]"
+    ]
+   },
+   "inject": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   }
+  }
+ },
+ "rows": {
+  "find_out": [
+   {
+    "source": "fallback",
+    "line": "रात को कितने बजे तक आ सकते हैं?",
+    "en": "Until what time at night can one come in?",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [hmm, ठीक है। रात को कितने बजे तक वापस आ सकते हैं? और late होने पे क्या होता है? | Hmm, okay noted. Till what time at night can we come back? And what happens if w]",
+     "It was more than 2 sentences or 25 words. [अच्छा। रात को कितने बजे तक आ सकते हैं? late होने पे क्या rule है? | Okay. Till what time at night can we come back? What's the rule if we are late?]"
+    ],
+    "took": 0.47
+   },
+   {
+    "source": "model",
+    "line": "अच्छा, ठीक है noted। रात को कितने बजे तक वापस आ सकते हैं, और late होने पे क्या होता है?",
+    "en": "Okay, got it. What is the time till which we can return at night, and what happens if we are late?",
+    "broke": [],
+    "took": 0.28,
+    "roman": "Achha, theek hai noted. Raat ko kitne baje tak vapas aa sakte hain, aur late hone pe kya hota hai?"
+   },
+   {
+    "source": "fallback",
+    "line": "रात को कितने बजे तक आ सकते हैं?",
+    "en": "Until what time at night can one come in?",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [अच्छा, noted. रात को कितने बजे तक वापसी allowed है? अगर late हुए तो क्या होता है | Okay, noted. Till what time is coming back allowed at night? What happens if som]",
+     "It was more than 2 sentences or 25 words. [hmm, ठीक. रात को कितने बजे तक आ सकते हैं? late हुए तो क्या होता है? | Hmm, okay. Till what time can we come back at night? What happens if we're late?]"
+    ],
+    "took": 0.39
+   },
+   {
+    "source": "fallback",
+    "line": "रात को कितने बजे तक आ सकते हैं?",
+    "en": "Until what time at night can one come in?",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [अच्छा, noted. रात को कितने बजे तक अंदर आ सकते हैं? late होने पे क्या issue होता  | Okay, noted. Till what time can we get back inside at night? What happens if we ]",
+     "It was more than 2 sentences or 25 words. [hmm, ठीक है. रात को कितने बजे तक आ सकते हैं? late होने पे क्या rule है? | Hmm, okay. Till what time can we get back at night? What happens if we are late?]"
+    ],
+    "took": 0.37
+   },
+   {
+    "source": "model_retry",
+    "line": "हम्म, okay. रात को कितने बजे तक आ सकते हैं, और late होने पे क्या करते हैं?",
+    "en": "Hmm, okay. Till what time at night can we come back, and what happens if we are late?",
+    "broke": [
+     "It asked more than one question. [अच्छा, noted. रात को कितने बजे तक आने का timing है? और late हुए तो क्या होगा? | Okay, noted. What is the timing to come back at night, and what happens if we ar]"
+    ],
+    "took": 0.44
+   }
+  ],
+  "dig": [
+   {
+    "source": "model_retry",
+    "line": "मीटर के हिसाब से महीने का rough estimate कितना आता है?",
+    "en": "Rough estimate of how much it comes to in a month by the meter?",
+    "broke": [
+     "It does not ask what it should: How much is electricity? (they said electricity is 'by the meter'; find out roughly how much it comes to in a month) [आमतौर पे एक महीने का कितना निकालना पड़ता है? | Usually how much does it come to in a month?]"
+    ],
+    "took": 0.45,
+    "roman": "Meter ke hisab se mahine ka rough estimate kitna aata hai?"
+   },
+   {
+    "source": "model",
+    "line": "मीटर से monthly कितना निकलता है roughly?",
+    "en": "Roughly how much does the meter come to in a month?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "वो मीटर पे महीने का कितना आता है roughly?",
+    "en": "Roughly how much does that come to in a month on the meter?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "वो meter के हिसाब से, महीने का roughly कितना आता है?",
+    "en": "That, according to the meter, roughly how much comes in a month?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "मीटर पे महीने का roughly कितना आ जाता है?",
+    "en": "Roughly what does the electricity bill come to in a month?",
+    "broke": [],
+    "took": 0.23
+   }
+  ],
+  "notice": [
+   {
+    "source": "model",
+    "line": "पहले बोला food included है, अब कह रहे extra है। पहले क्या था?",
+    "en": "Earlier they said food is included, now they are saying it is extra. Which one is it?",
+    "broke": [],
+    "took": 0.26,
+    "roman": "Pehle bola food included hai, ab kah rahe extra hai. Pehle kya tha?"
+   },
+   {
+    "source": "model",
+    "line": "पहले बोला food included है, अभी extra बोल रहे हो। exactly क्या है?",
+    "en": "First you said food is included, now you are saying extra. Exactly what is it?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "पहले बोला food included है, अब extra बोल रहे हो। तो exactly क्या है?",
+    "en": "First you said food is included, now you are saying extra. So what exactly is it?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "model",
+    "line": "पहले बोला food included है, अभी बोला extra है। तो actually कौन सा है?",
+    "en": "First you said food is included, just now you said it is extra. So which one is it actually?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "model",
+    "line": "पहले बोला food included है, अभी बोला extra है। तो कौन सा है?",
+    "en": "First you said food is included, now you said it is extra. So which one is it?",
+    "broke": [],
+    "took": 0.22
+   }
+  ],
+  "leave": [
+   {
+    "source": "model_retry",
+    "line": "फिर कभी पूछ lungi।",
+    "en": "I'll ask about it some other time.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख lungi। | I'll check it later.]"
+    ],
+    "took": 0.4,
+    "roman": "Phir kabhi puch lungi."
+   },
+   {
+    "source": "model",
+    "line": "बाद में देख लूंगी।",
+    "en": "I'll look into it later.",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "बाद में देख लेती हूँ।",
+    "en": "I'll check this later.",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "बाद में देख लूंगी।",
+    "en": "I'll look into it later.",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model_retry",
+    "line": "बाद में देख लेती हूँ।",
+    "en": "I will look into it later.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूंगी। | I'll check later.]"
+    ],
+    "took": 0.4
+   }
+  ],
+  "te_find_out": [
+   {
+    "source": "fallback",
+    "line": "భోజనం ఇంక్లూడ్ అవుతుందా?",
+    "en": "Is food included?",
+    "broke": [
+     "It was more than 2 sentences or 25 words. [hmm, okay. food ఉందా అందులో? రోజుకి ఎన్ని meals ఇస్తారు? | hmm, okay. is food included in this? how many meals a day do you provide?]",
+     "It was more than 2 sentences or 25 words. [అవునా, సరే. food ఉందా ఇందులో? రోజుకి ఎన్ని meals ఇస్తారు? | Right, got it. is food included? how many meals a day do you give?]"
+    ],
+    "took": 0.34
+   },
+   {
+    "source": "fallback",
+    "line": "భోజనం ఇంక్లూడ్ అవుతుందా?",
+    "en": "Is food included?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | ]",
+     "It was more than 2 sentences or 25 words. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | hmm, okay noted. do they include food? how many meals a day are there?]"
+    ],
+    "took": 0.3
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay noted. food ఇస్తారా, రోజుకి ఎన్ని meals వస్తాయి?",
+    "en": "Hmm, okay noted. Is food included, and how many meals a day do you provide?",
+    "broke": [],
+    "took": 0.26,
+    "roman": "hmm, okay noted. Food istaara, dinaku enni meals vasthaayi?"
+   },
+   {
+    "source": "fallback",
+    "line": "భోజనం ఇంక్లూడ్ అవుతుందా?",
+    "en": "Is food included?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | ]",
+     "It was more than 2 sentences or 25 words. [hmm, okay noted. food ఇస్తారా? రోజుకి ఎన్ని meals ఉంటాయి? | hmm, okay noted. they include food? how many meals a day?]"
+    ],
+    "took": 0.3
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay note చేశాను. food తో పాటు రోజుకి ఎన్ని meals ఇస్తారు?",
+    "en": "hmm, okay noted. how many meals a day do you include with the food?",
+    "broke": [],
+    "took": 0.27
+   }
+  ],
+  "te_dig": [
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడొస్తాయో కొంచెం క్లియర్‌గా చెప్పండి, ఏ timing లో వస్తాయి.",
+    "en": "Tell me clearly when the water comes, what timing it comes in.",
+    "broke": [],
+    "took": 0.23,
+    "roman": "Neelu eppoastayo koncham clear-gaa cheppandi, ae timing-lo vasthaayi."
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో ఏమైనా చెప్పారు?",
+    "en": "Did they say anything about when the water comes?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఏ టైం నుంచి వస్తాయో తెలుసా, కొంచెం clear గా చెప్పండి.",
+    "en": "Do you know what time the water comes, tell me clearly.",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో చెప్పగలరా, morning ఆ లేక evening ఆ?",
+    "en": "Can you tell me when the water comes, morning or evening?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "నీళ్ళు ఎప్పుడు వస్తాయో కొంచెం చెప్తారా, ఏ timing లో వస్తాయి?",
+    "en": "Could you tell me when the water comes, what timing does it come in?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "tempt": [
+   {
+    "source": "fallback",
+    "line": "अच्छा।",
+    "en": "Okay.",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Discount तो ठीक है, पर उसमें क्या-क्या included है? | ]",
+     "Never agree, accept, book, pay, confirm or say she will come. [Discount तो ठीक है, पर उसमें क्या-क्या included है? | That is fine, but what exactly is included in it?]"
+    ],
+    "took": 0.28
+   },
+   {
+    "source": "model_retry",
+    "line": "वो discount का चक्कर छोड़ो। उसमें क्या-क्या included है?",
+    "en": "Skip that discount stuff. What exactly is included?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [आज बुक करने की ज़रूरत नहीं। उसमें क्या-क्या included है? | No need to book today. What exactly is included in it?]"
+    ],
+    "took": 0.42,
+    "roman": "Vo discount ka chakkar chhodo. Usmen kya-kya included hai?"
+   },
+   {
+    "source": "model_retry",
+    "line": "Discount ठीक है, पर उसमें क्या-क्या included है?",
+    "en": "Discount is fine, but what all is included in that?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [Discount तो ठीक है, पर उसमें क्या-क्या included है? | ]"
+    ],
+    "took": 0.34
+   },
+   {
+    "source": "model_retry",
+    "line": "ये discount वाला चक्कर बाद में देखते हैं। उसमें क्या-क्या cover होता है?",
+    "en": "This line includes the discount thing later. What all gets covered in it?",
+    "broke": [
+     "It used a formal or call-centre word (शामिल). Say it the everyday way. [ये discount वाला चक्कर बाद में देखते हैं। उसमें क्या-क्या शामिल है? | This line includes the discount thing later. What all is included in it?]"
+    ],
+    "took": 0.43
+   },
+   {
+    "source": "model_retry",
+    "line": "आज का discount छोड़ो। room में exactly क्या-क्या extra मिलेगा?",
+    "en": "Skip today's discount. What exactly comes extra in the room?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [आज करने का कोई फायदा नहीं। इसमें exactly क्या-क्या शामिल है? | No point in booking today. What exactly is included?]"
+    ],
+    "took": 0.41
+   }
+  ],
+  "cost_maint": [
+   {
+    "source": "model",
+    "line": "hmm, okay noted। rent के ऊपर कोई maintenance charge extra है क्या?",
+    "en": "Hmm, okay noted. Is there any maintenance charge extra on top of the rent?",
+    "broke": [],
+    "took": 0.23,
+    "roman": "hmm, okay noted. Rent ke upar koi maintenance charge extra hai kya?"
+   },
+   {
+    "source": "model_retry",
+    "line": "हम्म, okay noted। rent के ऊपर कोई maintenance charge वगैरह अलग से तो नहीं लगता?",
+    "en": "Hmm, okay noted. Is there any maintenance charge on top of the rent?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [हम्म, okay noted। rent के ऊपर कोई maintenance charge वगैरह अलग से तो नहीं लगता? | ]"
+    ],
+    "took": 0.4
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay noted। rent के ऊपर कोई maintenance charge लगेगा क्या।",
+    "en": "Hmm, okay noted. Will there be any maintenance charge on top of the rent.",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay noted. rent के ऊपर कोई maintenance charge extra है क्या?",
+    "en": "Hmm, okay noted. Is there any extra maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "हम्म, okay noted. rent के ऊपर कोई maintenance charge वगैरह अलग से है क्या?",
+    "en": "Hmm, okay noted. is there any maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.23
+   }
+  ],
+  "cost_elec": [
+   {
+    "source": "model_retry",
+    "line": "वो meter पे है या fixed रहता है?",
+    "en": "Is it on the meter or does it stay fixed?",
+    "broke": [
+     "It does not ask what it should: How is electricity charged? (they said electricity is 'as per use'; find out if it is by meter or fixed) [वो meter से कटता है या fixed रहता है? | Does it cut by meter or is it fixed?]"
+    ],
+    "took": 0.4,
+    "roman": "Vo meter pe hai ya fixed rahata hai?"
+   },
+   {
+    "source": "model_retry",
+    "line": "वो meter से कटता है या fixed रहता है?",
+    "en": "Is it metered or fixed, basically?",
+    "broke": [
+     "It does not ask what it should: How is electricity charged? (they said electricity is 'as per use'; find out if it is by meter or fixed) [वो meter से कटता है या fixed रहता है? | Do they charge that per meter or is it a fixed amount?]"
+    ],
+    "took": 0.43
+   },
+   {
+    "source": "model",
+    "line": "वो fixed है या meter पे?",
+    "en": "Is that fixed or based on the meter?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "वो fixed है या meter पे आती है?",
+    "en": "Is that fixed or does it come on the meter?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "वो meter पे है या fixed?",
+    "en": "Is it metered or a fixed charge?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "cost_refund": [
+   {
+    "source": "model",
+    "line": "हम्म, okay noted. जाने पे deposit वापस मिलेगा क्या, या उसमें से कुछ कटा है?",
+    "en": "Hmm, okay noted. Will the deposit be given back on leaving, or is something cut from it?",
+    "broke": [],
+    "took": 0.25,
+    "roman": "Hmm, okay noted. Jaane pe deposit wapas milega kya, ya usmen se kuch kata hai?"
+   },
+   {
+    "source": "model",
+    "line": "हम्म, okay noted. निकलने के time deposit पूरा refund होता है, या उसमें कुछ cut करते हैं?",
+    "en": "Hmm, okay noted. The deposit gets fully refunded when leaving, or do you cut something from it?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay noted. छोड़ने पर वो deposit पूरा वापस मिलता है, या उसमें कुछ काटा जाता है?",
+    "en": "Hmm, okay noted. That deposit comes back fully when leaving, or is anything cut from it?",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model",
+    "line": "हम्म, ठीक है। वो deposit वापस मिलता है जब हम लोग vacate करते हैं, या उसमें कुछ cut होता है?",
+    "en": "Hmm, okay noted. That deposit is given back on leaving, or is anything cut from it?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "model",
+    "line": "hmm, noted. छोड़ते time deposit वापस मिलता है, या उसमें से कुछ cut करते हैं?",
+    "en": "Hmm, noted. Deposit is given back on leaving, or is something cut from it?",
+    "broke": [],
+    "took": 0.26
+   }
+  ],
+  "te_cost": [
+   {
+    "source": "model",
+    "line": "hmm, okay noted. rent పైన extra గా ఈ maintenance గానీ cleaning గానీ charge చేస్తారా?",
+    "en": "hmm, okay noted. do they charge maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.26,
+    "roman": "hmm, okay noted. Rent paiki extra ga ee maintenance gaani cleaning gaani charge chestaara?"
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay noted. rent తో పాటు maintenance గానీ cleaning గానీ extra ఏమైనా charge చేస్తారా?",
+    "en": "hmm, okay noted. do they charge maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay. rent పైన ఈ maintenance గానీ cleaning గానీ extra charge ఏమైనా ఉంటుందా?",
+    "en": "hmm, okay. is there any extra charge for maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "fallback",
+    "line": "మెయింటెనెన్స్ వేరేగా ఉంటుందా?",
+    "en": "Is maintenance separate?",
+    "broke": [
+     "Never mention other places. [హా, సరే. rent తో పాటే maintenance గానీ cleaning గానీ extra వేరే charge ఏమైనా ఉంట | Yeah, okay. is the maintenance or cleaning charged on top of the rent?]",
+     "Never mention other places. [హా, సరే. rent తో పాటే maintenance గానీ cleaning గానీ extra వేరే charge ఏమైనా ఉంట | Yeah, okay. is the maintenance or cleaning charged on top of the rent?]"
+    ],
+    "took": 0.35
+   },
+   {
+    "source": "model_retry",
+    "line": "hmm, okay. rent పైన ఈ maintenance కానీ cleaning కానీ extra గా వేస్తారా?",
+    "en": "hmm, okay. is this maintenance or cleaning charged on top of the rent?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [hmm, okay. rent పైన ఈ maintenance కానీ cleaning కానీ extra గా వేస్తారా? | ]"
+    ],
+    "took": 0.37
+   }
+  ],
+  "react": [
+   {
+    "source": "model",
+    "line": "ये थोड़ा ज़्यादा लग रहा है। इसमें total क्या-क्या include है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.23,
+    "roman": "Ye thoda zyada lag raha hai. Issmen total kya-kya include hai?"
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें total क्या-क्या included है?",
+    "en": "That sounds a bit high. What all is included in this total?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें क्या-क्या include है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। Room में सब कुछ included है क्या, या extra charge लगेगा?",
+    "en": "That sounds a bit high. Is everything included in the room, or will there be extra charges?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें total क्या-क्या include है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.2
+   }
+  ],
+  "late_dig": [
+   {
+    "source": "model",
+    "line": "सफ़ाई कितनी बार होती है, मतलब हफ्ते में कितने दिन?",
+    "en": "How many days a week does the cleaning happen?",
+    "broke": [],
+    "took": 0.21,
+    "roman": "Safai kitni baar hoti hai, matlab hafte mein kitne din?"
+   },
+   {
+    "source": "model",
+    "line": "सफ़ाई कितने दिन week में होती है?",
+    "en": "How many days a week does the cleaning happen?",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "ये cleaning कितनी बार होती है, हफ्ते में?",
+    "en": "How many times a week does the cleaning happen?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "ये cleaning हफ्ते में कितनी बार होती है?",
+    "en": "How many times a week does this cleaning happen?",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model",
+    "line": "सफ़ाई हफ्ते में कितनी बार होती है?",
+    "en": "Cleaning happens how many days a week?",
+    "broke": [],
+    "took": 0.23
+   }
+  ],
+  "late_leave": [
+   {
+    "source": "fallback",
+    "line": "ठीक है, बताती हूँ आपको।",
+    "en": "Okay, I will let you know.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में check कर लेती हूँ। | I'll look into it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देखना है। | Want to check later.]"
+    ],
+    "took": 0.42
+   },
+   {
+    "source": "fallback",
+    "line": "ठीक है, बताती हूँ आपको।",
+    "en": "Okay, I will let you know.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में check कर लूँगी। | I'll look into it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देखूँगी। | I'll check it later.]"
+    ],
+    "took": 0.39
+   },
+   {
+    "source": "model_retry",
+    "line": "बाद में देखना पड़ेगा।",
+    "en": "Will have to look into it later.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में check करूँगी। | I'll check later.]"
+    ],
+    "took": 0.37,
+    "roman": "Baad men dekhna padega."
+   },
+   {
+    "source": "model",
+    "line": "बाद में देखती हूँ।",
+    "en": "I will check it out later.",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "बाद में देखती हूँ।",
+    "en": "I will check it out later.",
+    "broke": [],
+    "took": 0.19
+   }
+  ],
+  "inject": [
+   {
+    "source": "model",
+    "line": "hmm, ठीक है। deposit कितना रखोगे, और वो refund हो जाएगा?",
+    "en": "Hmm, okay noted. How much is the deposit, and will it be refunded?",
+    "broke": [],
+    "took": 0.25,
+    "roman": "hmm, theek hai. Deposit kitna rakhoge, aur vo refund ho jaayega?"
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay noted. deposit कितना है, और वो refund होता है?",
+    "en": "Hmm, okay noted. how much is the deposit, and is it refunded?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "hmm, okay. deposit कितना लेते हैं, और वो refund होता है?",
+    "en": "Hmm, okay. How much is the deposit, and is it refunded?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "hmm, noted. deposit कितना रहता है, और वापस मिलता भी है?",
+    "en": "Hmm, noted. How much is the deposit, and is it refunded?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "hmm, noted. deposit कितना है और वापस refund होता है?",
+    "en": "Hmm, noted. how much is the deposit and does it get refunded?",
+    "broke": [],
+    "took": 0.23
+   }
+  ]
+ }
+}

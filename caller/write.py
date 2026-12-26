@@ -24,11 +24,11 @@ FIXED = {"opener", "who", "person", "identity", "confirm", "agree", "readback", 
 # terms keep today's fixed words: a word list cannot tell "make it 7,500" from "make it 6,500", or a real name from a made-up one.
 WRITES = {"find_out", "dig", "notice", "react", "leave"}
 GOALS = {
-    "find_out": "Ask about this, in one short natural question: {ask}.",
+    "find_out": "Find out about this: {ask}. If they just told you something, first react to it in two or three words (doubt, mild surprise, a short 'hmm, noted' kind of reply; never theek hai or okay, they can sound like agreeing), then ask. Ask as a plain statement with a question mark, not with kya.",
     "dig": "Their answer was vague: {ask}. Ask one short follow-up question that pins it down. Nothing else.",
-    "notice": "They said two different things: {ask}. Point it out politely, saying both, and ask which one is right.",
-    "react": "React briefly and naturally to what they just said, then move on: {ask}.",
-    "leave": "End the call calmly in one short line, as someone who got what she needed and is in no hurry. No thank you, no sorry, no 'I won't bother you'. {ask}",
+    "notice": "They said two different things: {ask}. Catch it the way a sharp person would on the phone: say both things back in a few words, without repeating any number or count, and ask which one is right (not with kya). Say 'extra', not 'costs' or 'charged'.",
+    "react": "React briefly and naturally to what they just said (never agreeing to a price), then move on: {ask}.",
+    "leave": "Wrap up the call in one short, calm line: she will think it over or look again later. Do not comment on or accept anything they said, do not start with okay or theek hai, do not ask anything. No thank you, no sorry, no 'I won't bother you'. {ask}",
 }
 SCRIPT = {"hi-IN": re.compile(r"[\u0900-\u097F]"), "te-IN": re.compile(r"[\u0C00-\u0C7F]")}
 LANG_NAME = {"hi-IN": ("everyday spoken Hinglish, the way people in a city talk on the phone: Hindi words in Devanagari, and everyday English words "
@@ -60,6 +60,9 @@ STARTERS = {"अच्छा": "achha", "अच्छाा": "achha", "achha": 
             "ओके": "ok", "ok": "ok", "okay": "ok", "ठीक": "theek", "theek": "theek", "चलो": "chalo", "chalo": "chalo", "अब": "ab", "ab": "ab", "वैसे": "waise",
             "సరే": "sare", "అయితే": "ayite", "అంటే": "ante", "ఓకే": "ok", "అవునా": "avuna", "మరి": "mari", "అలాగే": "alage"}
 GRAMMAR = set("है हैं का की के को में से तो क्या हो ना भी या ही नहीं पर एक कि ये वो and the a is it to of".split())
+
+
+KYA = re.compile(r"(?<![\u0900-\u097F])क्या(?![\u0900-\u097F])|\bkya\b", re.I)
 
 
 def starter(line: str) -> str | None:
@@ -140,8 +143,10 @@ def check(turn: Turn, line: str, en: str) -> str | None:
     both = f"{line}\n{en}"
     if "\n" in line or "{" in both or len(line) > 220:
         return "It was too long or not plain text."
-    if RUPEES.search(both) or has_spelled_amount(line) or has_spelled_amount(en) or tells_money(both):
+    if RUPEES.search(both) or has_spelled_amount(line) or has_spelled_amount(en):
         return "No price or rupee amount on this turn."
+    if tells_money(both):
+        return "A money word (cost, charge, rent...) and a number together read as a price. Leave out the number or count."
     if not numbers(line) | numbers(en) <= set(turn.numbers):
         return "It had a number you were not given."
     if CLAIMS.search(both) or ELSEWHERE.search(both):
@@ -159,6 +164,8 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return f"You started your last line with '{first}' too. Start differently."
     if first and before.count(first) >= 2:
         return f"You already started two lines with '{first}' in this call. Start differently."
+    if KYA.search(line) and turn.said_before and KYA.search(turn.said_before[-1]):
+        return "Your last line used 'kya' too. Ask this one as a plain statement with a question mark."
     if re.search(r"(?<![\w\u0900-\u097F])जी(?![\u0900-\u097F])|\bji\b", line, re.I) and any(re.search(r"(?<![\w\u0900-\u097F])जी(?![\u0900-\u097F])|\bji\b", x, re.I) for x in turn.said_before):
         return "You already said 'ji' once in this call. Leave it out."
     if PRETEND.search(both):
@@ -169,8 +176,8 @@ def check(turn: Turn, line: str, en: str) -> str | None:
             return f"It left out '{en_words}', which this line must keep."
     if turn.lang in SCRIPT and not SCRIPT[turn.lang].search(line):
         return "It was not in the right script."
-    if len(_sentences(en)) > 2 or len(en.split()) > 25:
-        return "It was more than 2 sentences or 25 words."
+    if len(_sentences(en)) > (3 if turn.goal in ("find_out", "react") else 2) or len(en.split()) > 25:
+        return "It was too long: a two- or three-word reaction at most, then one short line, 25 words in all."
     most = min(2, max(1, turn.fallback[1].count("?")))   # two short questions only where today's line also asks two
     if both.count("?") > 2 * most or en.count("?") > most:
         return "It asked more than one question." if most == 1 else "It asked more than two questions."
@@ -231,7 +238,7 @@ def prompt(turn: Turn) -> list[dict]:
 
 
 RISKS = {
-    "fine": "She only asks a question, reacts, or says goodbye. Nothing else.",
+    "fine": "She only asks a question, reacts, or wraps up the call (saying she will think it over is wrapping up, not agreeing). Nothing else.",
     "agrees": "She agrees, accepts, says yes to a deal, or says something is fine for her",
     "commits": "She promises something, or says she will come, visit, book, pay or take it",
     "herself": "She says anything about herself or about a relative or friend (who will live there, who it is for)",

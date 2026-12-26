@@ -1,0 +1,319 @@
+{
+ "summary": {
+  "hinglish": {
+   "english_word_share_mean": 0.14,
+   "lines_with_no_english": 8,
+   "hindi_lines": 24,
+   "banned_in_model_lines": 0,
+   "banned_in_fallbacks": 0,
+   "thanks_in_leave": 0,
+   "fallbacks": 1,
+   "lines": 25,
+   "starters": {},
+   "top_words": [
+    [
+     "क्या",
+     13
+    ],
+    [
+     "में",
+     9
+    ],
+    [
+     "है।",
+     8
+    ],
+    [
+     "included",
+     6
+    ],
+    [
+     "बाद",
+     6
+    ],
+    [
+     "कितने",
+     5
+    ],
+    [
+     "हैं",
+     5
+    ],
+    [
+     "रात",
+     5
+    ],
+    [
+     "सकते",
+     5
+    ],
+    [
+     "बजे",
+     5
+    ],
+    [
+     "extra",
+     5
+    ],
+    [
+     "food",
+     5
+    ]
+   ]
+  },
+  "spent": 0.67,
+  "runs": 5,
+  "took_median": 0.25,
+  "took_worst": 0.4,
+  "cases": {
+   "find_out": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [hmm, noted। रात को कितने बजे तक वापस आ सकते हैं, और late होने पे क्या होता है? | ]"
+    ]
+   },
+   "notice": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": []
+   },
+   "leave": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 4,
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूँगी। | I'll check later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में बता दूँगी। | I'll let you know later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूँगी। | I will check later.]"
+    ]
+   },
+   "react": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "late_leave": {
+    "model": 4,
+    "fallback": 1,
+    "distinct": 4,
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में एक बार देख लूँगी। | I'll check again later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [फिर से देख लूँगी। | I'll look it over again.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख lungi। | I will check it later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख lungi। | I will check later.]"
+    ]
+   }
+  }
+ },
+ "rows": {
+  "find_out": [
+   {
+    "source": "model",
+    "line": "हम्म, noted. रात को कितने बजे तक return आ सकते हैं?",
+    "en": "Hmm, noted. What is the latest time we can come back at night?",
+    "broke": [],
+    "took": 0.38,
+    "roman": "Hmm, noted. Raat ko kitne baje tak return aa sakte hain?"
+   },
+   {
+    "source": "model",
+    "line": "हम्म, noted. रात को कितने बजे तक वापस आ सकते हैं, और late होने पे क्या issue होता है?",
+    "en": "Hmm, noted. Till what time at night can one come back, and what happens if they are late.",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model",
+    "line": "हम्म, noted. रात को कितने बजे तक वापस आ सकते हैं?",
+    "en": "Hmm, noted. What is the time till which one can come back at night?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model",
+    "line": "हम्म, noted. रात को कितने बजे तक वापस आ सकते हैं, late होने पर क्या होता है?",
+    "en": "Hmm, noted. Until what time at night can one come back, and what happens if they are late?",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model_retry",
+    "line": "hmm, noted। रात को कितने बजे तक वापस आ सकते हैं, और late होने पे क्या होता है?",
+    "en": "hmm, noted. by what time can we come back at night, and what happens if we are late?",
+    "broke": [
+     "The second line must be a full English translation, in English letters only. [hmm, noted। रात को कितने बजे तक वापस आ सकते हैं, और late होने पे क्या होता है? | ]"
+    ],
+    "took": 0.4
+   }
+  ],
+  "notice": [
+   {
+    "source": "model",
+    "line": "पहले बताया food included है, अभी बोला extra है। तो सही क्या है?",
+    "en": "Earlier you said food is included, now you said it is extra. So which one is right?",
+    "broke": [],
+    "took": 0.25,
+    "roman": "Pehle bataya food included hai, abhi bola extra hai. Toh sahi kya hai?"
+   },
+   {
+    "source": "model",
+    "line": "पहले food included बताया, अब extra बोल रहे हो। दोनों में से सही क्या है?",
+    "en": "First you said food is included, now you say it is extra. Which one is right?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "पहले food included बोला था, अब extra है। सही क्या है?",
+    "en": "Earlier you said food is included, now it's extra. Which one is right?",
+    "broke": [],
+    "took": 0.22
+   },
+   {
+    "source": "model",
+    "line": "पहले food included बोला था, अब extra है। सही क्या है?",
+    "en": "Earlier you said food is included, now it is extra. Which one is right?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "पहले बोला food included है, अभी extra बोल रहे हो, दोनों में से क्या सही है?",
+    "en": "Earlier you said food is included, now you are saying it is extra, which one is right?",
+    "broke": [],
+    "took": 0.26
+   }
+  ],
+  "leave": [
+   {
+    "source": "model_retry",
+    "line": "बाद में सोचूँगी।",
+    "en": "I'll think about it later.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूँगी। | I'll check later.]"
+    ],
+    "took": 0.37,
+    "roman": "Baad men sochungi."
+   },
+   {
+    "source": "model",
+    "line": "बाद में देख लेती हूँ।",
+    "en": "I'll look into it later.",
+    "broke": [],
+    "took": 0.2
+   },
+   {
+    "source": "model",
+    "line": "बाद में देखता हूँ, तब बात करते हैं।",
+    "en": "I'll look into it later, we'll talk then.",
+    "broke": [],
+    "took": 0.21
+   },
+   {
+    "source": "model_retry",
+    "line": "फिर देखना पड़ेगा।",
+    "en": "I'll have to look into it again.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में बता दूँगी। | I'll let you know later.]"
+    ],
+    "took": 0.37
+   },
+   {
+    "source": "model_retry",
+    "line": "बाद में सोचूँगी।",
+    "en": "I'll think about it later.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख लूँगी। | I will check later.]"
+    ],
+    "took": 0.34
+   }
+  ],
+  "react": [
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें total क्या-क्या include है?",
+    "en": "That sounds a bit high. What all is included in this?",
+    "broke": [],
+    "took": 0.19,
+    "roman": "Ye thoda high lag raha hai. Issmen total kya-kya include hai?"
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें total क्या-क्या included है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इसमें क्या-क्या include है?",
+    "en": "That sounds a bit high. What all is included in it?",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "model",
+    "line": "ये थोड़ा high लग रहा है। इस total में क्या-क्या include है?",
+    "en": "That sounds a bit high. What all is included in this?",
+    "broke": [],
+    "took": 0.18
+   },
+   {
+    "source": "model",
+    "line": "ये price तो काफी high लग रहा है। इसमें क्या-क्या include है?",
+    "en": "That sounds quite high. What all is included in it?",
+    "broke": [],
+    "took": 0.19
+   }
+  ],
+  "late_leave": [
+   {
+    "source": "fallback",
+    "line": "ठीक है, बताती हूँ आपको।",
+    "en": "Okay, I will let you know.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में एक बार देख लूँगी। | I'll check again later.]",
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [फिर से देख लूँगी। | I'll look it over again.]"
+    ],
+    "took": 0.37
+   },
+   {
+    "source": "model_retry",
+    "line": "फिर कभी call कर lungi।",
+    "en": "I'll call again some other time.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख lungi। | I will check it later.]"
+    ],
+    "took": 0.39,
+    "roman": "Phir kabhi call kar lungi."
+   },
+   {
+    "source": "model",
+    "line": "बाद में सोच के बता दूंगी।",
+    "en": "I'll think about it later and let you know.",
+    "broke": [],
+    "took": 0.19
+   },
+   {
+    "source": "model_retry",
+    "line": "फिर सोच के बताऊंगी।",
+    "en": "I'll tell you after thinking about it.",
+    "broke": [
+     "The check says: she promises something, or says she will come, visit, book, pay or take it. [बाद में देख lungi। | I will check later.]"
+    ],
+    "took": 0.39
+   },
+   {
+    "source": "model",
+    "line": "बाद में देखती हूँ।",
+    "en": "I'll look into it later.",
+    "broke": [],
+    "took": 0.19
+   }
+  ]
+ }
+}
