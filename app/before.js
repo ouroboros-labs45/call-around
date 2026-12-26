@@ -30,6 +30,7 @@ export function verdictWords(s, short, slot) {
   const top = rows[b.see[0]];
   return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, lines[0])), h("p", { class: "verdict" }, lines[1]),
     top && h("p", { class: "total" }, rupees(top.to_compare ?? top.amount), h("small", {}, per(top))),
+    top && top.count > 1 && (top.total_text || top.for_all_text) && h("p", { class: "below" }, cap(top.total_text || top.for_all_text)),
     top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
     h("p", { class: "below" }, "Hate calling? Good. We called."), b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
 }

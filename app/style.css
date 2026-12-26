@@ -190,3 +190,4 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .byg-flow { grid-template-columns:minmax(0,1fr) } .byg-flow > * { min-width:0 }
 .cost-card { display:grid; gap:6px; padding:14px 0; border-top:1px solid rgba(255,255,255,.35) } .cost-card .parts { list-style:none; margin:0; padding:0 } .cost-card .mute { opacity:.65; font-weight:500 } .cost-card input { width:7em; font:inherit; padding:6px 10px; border-radius:10px; border:0 } .byg .num.huge2 { font-size:44px; font-stretch:75% }
 .cost-card b.mute { color:#fff !important; opacity:.8; font-style:italic } .cost-card input { background:#fff !important; color:#1c0a14 !important; text-align:right }
+#say .verdict { margin-top:10px }
