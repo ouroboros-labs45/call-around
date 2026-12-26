@@ -56,8 +56,11 @@ export const calm = matchMedia("(prefers-reduced-motion:reduce)");
 let timer;
 export function toast(text) {
   const el = document.getElementById("toast");
-  el.textContent = text; el.classList.add("show");
-  clearTimeout(timer); timer = setTimeout(() => el.classList.remove("show"), 2600);
+  el.textContent = text;
+  if (!el.hasAttribute("popover") && el.showPopover) el.setAttribute("popover", "manual");
+  if (el.showPopover) { try { el.hidePopover(); el.showPopover(); } catch {} }
+  el.classList.add("show");
+  clearTimeout(timer); timer = setTimeout(() => { el.classList.remove("show"); try { el.hidePopover?.(); } catch {} }, 2600);
 }
 
 export async function copy(text, done = "Copied") {

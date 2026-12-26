@@ -314,14 +314,8 @@ function drawBoard() {
   stage.place();
   const lead = $("lead"), line = $("leadline"); if (!lead) return;
   const left = calls.filter(c => c.state !== "ended").length;
-  if (best) { if (+lead.dataset.n !== cost(best)) { rollTo(lead, +lead.dataset.n || first(best), cost(best)); lead.dataset.n = cost(best); } line.replaceChildren("Lowest so far, ", h("b", {}, short(best.name)), " ", tag(best.kind)); }
+  if (best) { if (+lead.dataset.n !== cost(best)) { lead.textContent = rupees(cost(best)); lead.dataset.n = cost(best); } line.replaceChildren("Lowest so far, ", h("b", {}, short(best.name)), " ", tag(best.kind)); }
   else { lead.textContent = calls.some(c => c.state === "live") ? "On the line" : calls.every(c => c.state === "waiting") ? "Waiting for them" : `Calling ${calls.length} place${calls.length > 1 ? "s" : ""}`; line.textContent = left < calls.length ? `${calls.length - left} of ${calls.length} finished` : state.search.title; }
-}
-function rollTo(el, from, to) {
-  if (calm.matches || !from || from === to) { el.textContent = rupees(to); return; }
-  const began = performance.now(), run = el.run = Symbol();
-  const step = now => { if (el.run !== run) return; const t = Math.min(1, (now - began) / 900); el.textContent = rupees(Math.round(from + (to - from) * (1 - (1 - t) ** 3))); if (t < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
 }
 
 function drawTalk() {

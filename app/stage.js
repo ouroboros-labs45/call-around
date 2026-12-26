@@ -45,16 +45,7 @@ export class Stage {
     s.button.setAttribute("aria-pressed", String(!!chosen));
     if (offer !== s.offer) { s.offer = offer; if (offer) s.ours.lastChild.textContent = rupees(offer); }
     s.first = first || s.first;
-    if (price !== s.price) { const was = s.price; s.price = price; this.roll(s, was, price); }
-  }
-
-  roll(s, from, to) {
-    cancelAnimationFrame(s.raf);
-    if (!to) { s.amount.textContent = ""; return; }
-    if (!from || calm.matches) { s.amount.textContent = rupees(to); return; }
-    const began = performance.now();
-    const step = now => { const t = Math.min(1, (now - began) / 900); s.amount.textContent = rupees(Math.round(from + (to - from) * (1 - (1 - t) ** 3))); if (t < 1) s.raf = requestAnimationFrame(step); };
-    s.raf = requestAnimationFrame(step);
+    if (price !== s.price) { s.price = price; s.amount.textContent = price ? rupees(price) : ""; }
   }
 
   /** Works out where everyone goes. The scale is the same for all, so heights can be compared. */

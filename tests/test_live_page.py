@@ -197,3 +197,28 @@ def test_swap_script_refuses_bad_recordings_and_keeps_existing_folder(tmp_path):
 def test_swap_script_help_documents_the_command():
     out = subprocess.run([sys.executable, str(ROOT / "scripts" / "make_replay.py"), "--help"], capture_output=True, text=True, check=True).stdout
     assert "make_replay.py" in out and "web/replays/latest/" in out
+
+
+def test_replay_notice_stays_separate_from_changing_caption(site):
+    html = (site / "index.html").read_text()
+    assert re.search(r'notice\s*=\s*h\("p",\s*\{\s*class:\s*"notice"\s*\}.*"Recorded".*"AI owners, made-up prices\."', html)
+    assert '$("say").append(notice, said)' in html
+    tell = re.search(r"function tell\(at\)\s*\{([^}]*)\}", html)
+    assert tell and "said.textContent = text" in tell.group(1) and "notice" not in tell.group(1)
+
+
+def test_board_updates_prices_directly_without_rolling_intermediate_numbers(site):
+    stage = (site / "app" / "stage.js").read_text()
+    app = (site / "app" / "app.js").read_text()
+    assert not re.search(r"\broll\(", stage) and not re.search(r"\brollTo\(", app)
+    assert "s.amount.textContent = price ? rupees(price) : \"\"" in stage
+    assert "drop(id, by)" in stage and "flag(id, text, move)" in stage
+
+
+def test_missing_clip_reports_an_error_instead_of_failing_silently(site):
+    sound = (site / "app" / "sound.js").read_text()
+    words = json.loads((site / "app" / "words.json").read_text())
+    assert "can’t be played" in words["no_sound"] or "can't be played" in words["no_sound"]
+    assert "sound.onerror = end" not in sound
+    assert "sound.onerror = () => fail()" in sound
+    assert 'toast(message("no_sound"))' in sound

@@ -1,6 +1,6 @@
 // Listening in on one call. A practice call is written, so its lines are spoken only while someone listens: nothing is made, or paid for, before that.
 import { words as message } from "./words.js";
-import { api, toast } from "./ui.js";
+import { api, toast, Trouble } from "./ui.js";
 
 export class Listener {
   /** `onLine(line | null)`: the line being heard now. `onChange()`: on, off, or how far behind it is. */
@@ -33,11 +33,11 @@ export class Listener {
     try {
       const { clip } = line.clip ? line : await api(this.where + line.n, "POST");
       if (run !== this.run || this.now !== line) return;
-      this.sound.src = clip; this.sound.onended = () => this.done(); this.sound.onerror = () => this.done();
+      this.sound.src = clip; this.sound.onended = () => this.done(); this.sound.onerror = () => { if (run === this.run && this.now === line) { toast(message("no_sound")); this.done(); } };
       await this.sound.play();
     } catch (error) {
-      if (run !== this.run || error.name === "AbortError") return;
-      toast(error.name === "NotAllowedError" ? message("sound_blocked") : error.message); this.stop();
+      if (run !== this.run || this.now !== line || error.name === "AbortError") return;
+      toast(error instanceof Trouble ? error.message : error.name === "NotAllowedError" ? message("sound_blocked") : message("no_sound")); this.stop();
     }
   }
   done() { this.now = null; if (this.on) this.next(); }
@@ -51,8 +51,9 @@ export async function play(get, onEnd) {
   hush();
   const sound = new Audio(); let over = false;
   const end = () => { if (over) return; over = true; sound.pause(); if (stop === end) stop = null; onEnd(); };
+  const fail = error => { if (over) return; toast(error instanceof Trouble ? error.message : error?.name === "NotAllowedError" ? message("sound_blocked") : message("no_sound")); end(); };
   stop = end;
-  try { sound.src = await get(); if (over) return; sound.onended = sound.onerror = end; await sound.play(); }
-  catch (error) { if (!over) toast(error.message || message("no_sound")); end(); }
+  try { sound.src = await get(); if (over) return; sound.onended = end; sound.onerror = () => fail(); await sound.play(); }
+  catch (error) { if (error?.name !== "AbortError") fail(error); else end(); }
 }
 export const hush = () => stop?.();
