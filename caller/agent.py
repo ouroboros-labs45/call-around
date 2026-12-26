@@ -1401,6 +1401,7 @@ class Call:
             self.whose = True                   # nothing is made of it until they say, also when it is the number we had
         self._drop_elsewhere(heard, words)
         self._power_missed(words)
+        self._only_a_guess(words, about)
         if f.price is not None and not self._in_answers(heard) and (missed := self._names_a_charge(heard)):
             f.note_charges([*(f.charges or ()), *map(Charge, missed)], self.brief.per)
         if had and not power():
@@ -1429,6 +1430,13 @@ class Call:
     def _of_a_meter(self, part: str) -> bool:
         """"Water is separate": that charge stands, so nothing is unexplained."""
         return any(OWN_METER[k].search(part) for c in self.standing if not c.clear and (k := meter_of(c.name)))
+
+    def _only_a_guess(self, words: str, asked: bool) -> None:
+        """"By the meter, around 300", with no unit: nobody can name that amount beforehand, so it is by the meter."""
+        said = own_meters(words, next((k for c in self.standing if not c.settled and (k := meter_of(c.name))), None))
+        by_use = lambda c: is_electricity(c.name) and by_the_meter(words, asked) or said.get(meter_of(c.name))
+        if any(c.per == "unclear" and c.amount and by_use(c) for c in self.facts.charges or ()):
+            self.facts.note_charges([Charge(c.name, None, "meter") if c.per == "unclear" and by_use(c) else c for c in self.facts.charges], self.brief.per)
 
     def _own_meters(self, words: str, moves: list[str]) -> None:
         """Water by the meter works like electricity: paid beside the price, and named with it."""
