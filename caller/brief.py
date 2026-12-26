@@ -231,14 +231,15 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
 
 # ---- the same in two steps, so the user can change anything in between ----
 
-PHRASE = """An assistant will phone places in India. Say these details in simple spoken Hindi, Telugu and English (hi, te, en), the way people talk, each in that language's own script. Common English words such as "AC", "booking" or "fitting" may stay in English letters. Change nothing and add nothing: keep every number, count and size.
+PHRASE = """An assistant will phone places in India. Say these details in simple spoken Hindi and Telugu (hi, te), the way people talk, each in that language's own script. Common English words such as "AC", "booking" or "fitting" may stay in English letters. Change nothing and add nothing: keep every number, count and size.
 - want_in: translate the text in "want" as one noun phrase, in hi and te, without a word for "a" or "one". Translate exactly that text, all of it, and nothing else: no day, number or count that is not there. Keep it as short as people say it, like "PG room" or "AC repair". For a move or a trip keep both places, spelled in that language's script. Never a full sentence.
 - when_in: the text in "when", in hi and te, as people add it after a sentence: "from 5 January" is "5 January से" and "5 January నుంచి", "by Friday" is "शुक्रवार तक" and "శుక్రవారం లోపు", "today" is "आज" and "ఈరోజు", "for Sunday" is "Sunday के लिए" and "Sunday కి". Only the day or time, no verb. Empty if "when" is empty.
 - area_in: only the area's name, spelled in Devanagari for hi and in Telugu script for te. Spell the sounds of the name you are given.
-- must: the same things in the same order. hi, te, en are the noun alone, as people say it on the phone. Never a literal translation: keep the English word where that is what they say, like "visit charge", "lining" or "packing". words are up to 4 other ways people say it in any of the three languages.
+- must: the same things in the same order. hi and te are the noun alone, as people say it on the phone. Never a literal translation: keep the English word where that is what they say, like "visit charge", "lining" or "packing". words are up to 4 other ways people say it in any of the three languages.
 - questions: the same questions in the same order, each as one short polite spoken question to the place, ending in a question mark. hi is Hindi in Devanagari letters and te is Telugu in Telugu letters, so the two are never the same sentence. Ask it the way people do: "What are the night timings?" is "रात को कितने बजे तक आ सकते हैं?" and "రాత్రి ఎన్ని గంటల లోపు రావాలి?". kind is "amount" if the answer is a sum of money, "yes_no" or "text". label: 1 to 3 plain English words that name what is asked, never a question, like "Night curfew" for "By what time do I have to be back at night?"."""
-PHRASES = _obj(want_in=_obj(hi=_S, te=_S), when_in=_obj(hi=_S, te=_S), area_in=_obj(hi=_S, te=_S), must=_list(3, _obj(words=_list(4, _S), **_SAY)),
-               questions=_list(6, _obj(kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, label=_S, **_SAY)))
+# No field for what we know already: the model leaves it out, and then writes blanks until it is cut off
+PHRASES = _obj(want_in=_obj(hi=_S, te=_S), when_in=_obj(hi=_S, te=_S), area_in=_obj(hi=_S, te=_S), must=_list(3, _obj(words=_list(4, _S), hi=_S, te=_S)),
+               questions=_list(6, _obj(kind={"type": "string", "enum": ["text", "yes_no", "amount"]}, label=_S, hi=_S, te=_S)))
 
 
 class WrongScript(Exception):
@@ -322,8 +323,10 @@ async def draft(client, request: str) -> dict:
         raise NeedMore(REFUSALS["not_a_phone_task"])
     known, spelled = numbers(request) | {n * 1000 for n in numbers(request) if n < 1000 and re.search(rf"(?<!\d){n} ?k\b", request, re.I)}, has_spelled_amount(request)
     budget, limit = (n if n and n > 0 and (n in known or spelled) else None for n in (got["budget"], got["limit"]))          # else it made one up
+    if not budget and got["ask_price"] and len(told := set(re.findall(r"(?:₹|\brs\.?|\baround|\babout|\bunder|\bbudget|\bup ?to|\bmax)\s*₹?\s*(\d[\d,]*\d)(?![\d,]*\s*(?:%|km|kg|days?|pm|am)\b)", request, re.I))) == 1:
+        budget = next((n for n in [int(told.pop().replace(",", ""))] if n >= 50), None)      # it said so, and the model left it out
     who = got["who"].strip()
-    said_, covered_ = _telling(request + " " + got["want"]), _telling(" ".join([got["want"], got["when"], got["area"], *got["must"], "service available availability possible provide do have can come open"]))
+    said_, covered_ = _telling(request + " " + got["want"]), _telling(" ".join([got["want"], got["when"], got["area"], *got["must"], "service available availability possible provide do have can come open", "include" * (len(got["must"]) > 0)]))
 
     def new(question: str, known_words: set) -> bool:
         """Does it ask for anything that is not in there already?"""
@@ -443,6 +446,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
     for key in ("must", "questions"):
         new[key] = new[key][:len(d[key])]                    # it sometimes adds things nobody asked for
     for x, label in zip(new["must"], d["must"]):
+        x["en"] = known_words(label).get("en-IN", label)
         for k, g in (("hi", "hi-IN"), ("te", "te-IN")):
             x[k] = known_words(label).get(g, x[k])
             if not spoken_mix({g: x[k], "en-IN": label}):    # in the wrong script: people know the English word too
