@@ -1,3 +1,4 @@
+import { words as message } from "./words.js";
 import { h, icon } from "./ui.js";
 import { openMic, Speaker } from "./mic.js";
 import { CALLER } from "./faces.js";
@@ -14,8 +15,8 @@ const closed = (title, text) => { clock.textContent = ""; asker.classList.remove
 
 async function open() {
   let response;
-  try { response = await fetch(base + "/info"); } catch { return closed("Couldn’t open this call", "Check your internet connection, then reload the page."); }
-  if (!response.ok) return closed("This call is over", "The link works once and for a short time. Ask for a new one.");
+  try { response = await fetch(base + "/info"); } catch { return closed("Couldn’t open this call", message("call_not_opened")); }
+  if (!response.ok) return closed("This call is over", message("link_used"));
   info = await response.json();
   before();
 }
@@ -34,7 +35,7 @@ function before(trouble) {
   no.onclick = async () => { await fetch(base + "/decline", { method: "POST" }).catch(() => {}); closed("No problem", "They will see that you didn’t take the call."); };
   const what = [info.want, info.area && "in " + info.area, info.when].filter(Boolean).join(", ");
   page([asker, h("h1", {}, info.again ? "A second call for " : "A call for ", info.place), h("p", {}, info.again ? "They want a better price on " : "Someone needs ", h("b", {}, what), ".")],
-    h("div", { class: "notice" }, h("b", {}, "The caller is an AI, and the call is recorded."), h("p", {}, "Your voice goes to Sarvam, a speech service, to be turned into text. The recording and the text stay with the person who sent you this link, on their computer, until they delete them.")),
+    h("div", { class: "notice" }, h("b", {}, "The caller is an AI, and the call is recorded."), h("p", {}, message("where_voice_goes"))),
     h("p", {}, `You answer as ${info.place}, in ${LANGS[info.lang] || info.lang}, for about two minutes. Have a price in mind, and keep the lowest you would take to yourself.`),
     h("p", {}, h("b", {}, "Please use earphones."), " On a loudspeaker the caller hears its own voice and has to ask again."),
     wrong, h("div", { class: "pair" }, no, join), h("p", { class: "small mute" }, "Your browser will ask to use the microphone."));
@@ -68,8 +69,8 @@ function connect() {
   mine.onclose = event => {
     if (over || ending || socket !== mine) return;
     if (event.code === 4404) return end("Call over", "You can close this page.");
-    if (++tries > 8) return end("The connection was lost", "Check your internet connection. If the call is still open, reload this page to join again.");
-    state.textContent = "Connection lost. Trying again…"; speaker.hush();
+    if (++tries > 8) return end("The connection was lost", message("call_lost"));
+    state.textContent = message("connection_lost"); speaker.hush();
     clearTimeout(retry); retry = setTimeout(connect, Math.min(4000, 400 * 2 ** tries));
   };
 }

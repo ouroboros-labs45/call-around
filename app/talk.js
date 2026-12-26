@@ -1,5 +1,6 @@
 // The conversation of the call being watched, as it is spoken: the newest line is large, the ones before it step back.
-import { h, icon, toast, panel } from "./ui.js";
+import { words as message } from "./words.js";
+import { h, icon, toast, panel, topic } from "./ui.js";
 import { play } from "./sound.js";
 
 export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "Practice"));
@@ -62,7 +63,7 @@ export const talk = {
 
     // the box is only built again when it has to be, so that typing is never lost
     const foot = `${live}|${pinned}|${talk.everyone}|${talk.why}|${listening ? behind : ""}`;
-    const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, n.label || n.text), h("small", {}, { waiting: "Waiting for the next turn", asked: "Asked", said: "Said", answered: n.answer ? n.answer[0].toUpperCase() + n.answer.slice(1) : "Answered", left_out: n.why || "Not said" }[n.state])));
+    const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, topic(n.label || n.text)), h("small", {}, { waiting: "Waiting for the next turn", asked: "Asked", said: "Said", answered: n.answer ? n.answer[0].toUpperCase() + n.answer.slice(1) : "Answered", left_out: n.why || "Not said" }[n.state])));
     if (talk.foot !== foot) {
       talk.foot = foot;
       const typed = parts.foot.querySelector("input")?.value || "", had = parts.foot.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
@@ -86,7 +87,7 @@ export const talk = {
 };
 
 function invite(c, name, minutes) {
-  const copied = h("button", { type: "button", class: "main", onclick: async () => { try { await navigator.clipboard.writeText(c.link); talk.sent = c.link; copied.textContent = "Copied"; setTimeout(() => copied.textContent = "Copy the link", 2000); } catch { box.select(); toast("Couldn’t copy. Select the link and copy it."); } } }, "Copy the link");
+  const copied = h("button", { type: "button", class: "main", onclick: async () => { try { await navigator.clipboard.writeText(c.link); talk.sent = c.link; copied.textContent = "Copied"; setTimeout(() => copied.textContent = "Copy the link", 2000); } catch { box.select(); toast(message("no_copy")); } } }, "Copy the link");
   const box = h("input", { type: "text", readOnly: true, value: c.link, "aria-label": "Call link", onfocus: e => e.target.select() });
   return h("div", { class: "invite" }, h("p", {}, `Send this to ${name}. It works once, for ${minutes[0]} minutes.`), box, h("div", { class: "row" }, copied, navigator.share && h("button", { type: "button", class: "quiet", onclick: () => { talk.sent = c.link; navigator.share({ title: "Call Around", text: "Please take this call for me:", url: c.link }).catch(() => {}); } }, icon("share"), "Share")),
     h("p", { class: "small mute" }, "Before joining they read that the caller is an AI and that the call is recorded."));

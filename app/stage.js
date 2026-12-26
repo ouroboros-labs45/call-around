@@ -2,12 +2,12 @@
 import { h, rupees, calm } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 
-const HANG = { phone: 54, wide: 84 };
+const HANG = { phone: 54, wide: 84 }, LOOSE = [.3, .72, .12, .56, .34];     // how low each one hangs while nothing is being compared
 
 export class Stage {
   /** `el` holds the faces, `above` is the text they hang under. `onPick(id)` is called when one is tapped. */
   constructor(el, above, onPick) {
-    this.el = el; this.above = above; this.onPick = onPick; this.spots = new Map(); this.mode = "peek"; this.target = null; this.slot = null;
+    this.el = el; this.above = above; this.onPick = onPick; this.spots = new Map(); this.mode = "peek"; this.target = null; this.slot = null; this.taken = [];
     this.wire = h("i", { class: "wire" }); this.aim = h("i", { class: "aim" }, h("span", {})); this.list = h("ul", { class: "spots" });
     el.append(this.wire, this.aim, this.list);
     const seen = new ResizeObserver(() => this.place(true)); seen.observe(el); seen.observe(above);
@@ -34,7 +34,7 @@ export class Stage {
     this.place();
   }
 
-  setMode(mode, slot) { this.mode = mode; this.slot = slot; this.el.dataset.mode = mode; this.place(); }
+  setMode(mode, slot) { this.mode = mode; this.slot = slot; this.place(); }
 
   /** One place's state: mood, price now, first ask, a few words for a screen reader. */
   set(id, { mood, price, first, says, talk, chosen, low, unsure, offer = null }) {
@@ -64,12 +64,16 @@ export class Stage {
     this.list.style.width = this.wire.style.width = this.aim.style.width = `${Math.max(W, col * n)}px`;
     const prices = ids.map(id => this.spots.get(id)).flatMap(s => s.price ? [s.price, s.first, wide && s.offer] : []).concat(this.target || []).filter(Boolean);
     const high = Math.max(...prices), low = Math.min(...prices), room = Math.max(high - low, high * 0.05);
-    const size = this.mode === "board" ? Math.min(wide ? HANG.wide : HANG.phone, col - 12) : Math.min(wide ? 190 : 82, col * 0.97);
-    const top = this.above.offsetTop + this.above.offsetHeight + (wide ? 44 : 30), bottom = Math.max(top + 40, H - size - (wide ? 100 : 100)), y = v => top + (high - v) / room * (bottom - top);
+    const priced = prices.length > (this.target ? 1 : 0), top = this.above.offsetTop + this.above.offsetHeight + (wide ? 44 : 30), space = H - top;
+    // on a wide screen they hang from the wire from the start, loosely; when the calls begin they are level, until there are prices to compare
+    const hang = wide && this.mode === "peek" && space > 260; this.el.dataset.mode = hang ? "hang" : this.mode; this.el.classList.toggle("sway", hang || wide && this.mode === "board" && !priced);
+    const large = Math.min(150, col - 24, space * .45), size = hang || wide && this.mode === "board" && !priced ? large : this.mode === "board" ? Math.min(wide ? HANG.wide : HANG.phone, col - 12) : Math.min(wide ? 190 : 82, col * 0.97);
+    const bottom = Math.max(top + 40, H - size - 100), level = top + (bottom - top) * .32, y = v => top + (high - v) / room * (bottom - top);
     this.el.classList.toggle("still", !!now); this.el.style.setProperty("--wire", `${top - 16}px`);
     ids.forEach((id, i) => {
       const s = this.spots.get(id); let x = col * (i + 0.5), at, k = size / 100, fade = 1;
-      if (this.mode === "board") at = s.price ? y(s.price) : top;
+      if (this.mode === "board") at = s.price ? y(s.price) : priced ? top : level;
+      else if (hang) at = top + 24 + LOOSE[i % 5] * Math.max(0, H - size - 48 - top - 24);
       else if (this.mode === "peek" || wide && this.slot?.win !== id) at = H - size * (wide ? 0.8 : 0.72) + (i % 2 ? size * 0.09 : 0);
       else {
         const box = this.slot?.win === id && this.slot.el.getBoundingClientRect(), here = this.el.getBoundingClientRect();
@@ -80,7 +84,7 @@ export class Stage {
       // our own offer climbs from below to meet their price
       const show = this.mode === "board" && s.price && s.offer && s.offer < s.price; s.ours.classList.toggle("on", !!show);
       if (show) s.ours.style.setProperty("--gap", `${Math.max(size + (wide ? 84 : 72), y(s.offer) - at + size / 2 - 12)}px`);
-      s.at = { x, y: at, size: k * 100 };
+      s.at = { x, y: at, size: k * 100 }; s.col = col;
       if (s.fresh) { s.fresh = false; s.el.getBoundingClientRect(); }
     });
     const showAim = this.mode === "board" && this.target && ids.some(id => this.spots.get(id).price);
@@ -92,9 +96,21 @@ export class Stage {
       this.aim.style.setProperty("--y", `${y(this.target) + size / 2}px`); this.aim.firstChild.textContent = `Your ${rupees(this.target)}`; }
   }
 
+  /** Waits until nothing else is flying or shown between these two points, so that a price and a drop are never on top of each other.
+      False when that would take so long that it is no longer news. */
+  async room(x1, x2, time) {
+    const now = performance.now(), [from, to] = [Math.min(x1, x2), Math.max(x1, x2)]; this.taken = this.taken.filter(t => t.end > now);
+    let start = now; for (const t of [...this.taken].sort((a, b) => a.start - b.start)) if (t.from < to && t.to > from && t.start < start + time && t.end > start) start = t.end;
+    if (start - now > 3000) return false;
+    this.taken.push({ from, to, start, end: start + time });
+    if (start > now) await new Promise(ok => setTimeout(ok, start - now));
+    return this.mode === "board";
+  }
+
   /** The big moment: how much just came off. */
-  drop(id, by) {
-    const s = this.spots.get(id); if (!s) return;
+  async drop(id, by) {
+    const s = this.spots.get(id); if (!s?.at) return;
+    const half = Math.min(50, s.col * .48); if (!await this.room(s.at.x - half, s.at.x + half, 1900) || this.spots.get(id) !== s) return;
     const tag = h("span", { class: "off" }, `−${rupees(by)}`); s.el.append(tag);
     tag.style.left = `${Math.max(0, tag.offsetWidth / 2 + 6 - s.at.x)}px`;      // never cut off by the edge
     s.el.classList.remove("fell"); void s.el.offsetWidth; s.el.classList.add("fell");
@@ -102,8 +118,10 @@ export class Stage {
   }
 
   /** One place's price, carried across the board to be used on another. */
-  carry(from, to, text) {
-    const a = this.spots.get(from)?.at, b = this.spots.get(to)?.at; if (!a || !b || this.mode !== "board") return;
+  async carry(from, to, text) {
+    const s1 = this.spots.get(from), s2 = this.spots.get(to); if (!s1?.at || !s2?.at || this.mode !== "board") return;
+    const half = Math.min(50, s1.col * .48), way = Math.sign(s2.at.x - s1.at.x); if (!await this.room(s1.at.x - way * half, s2.at.x + way * half, 1700)) return;
+    const a = s1.at, b = s2.at;
     const chip = h("span", { class: "carry" }, text); this.list.append(chip);
     const up = Math.min(a.y, b.y) - 26, mid = (a.x + b.x) / 2, p = (x, y) => `translate(${x}px, ${y}px) translate(-50%, 0)`;
     const y1 = a.y + a.size * .3, y2 = b.y + b.size * .3;

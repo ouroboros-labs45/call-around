@@ -1,3 +1,4 @@
+import { words as message } from "./words.js";
 import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 import { Stage } from "./stage.js";
@@ -118,7 +119,7 @@ async function home(turn, text = "", trouble = "") {
   speak.button.disabled = send.disabled = !on;
   show("home", {
     words: [h("h1", {}, "What do you need?"), h("p", {}, "It phones several places at once, bargains, and brings you one answer.")], bar: [historyTool()],
-    body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? "Start the app with LIVE=1 to turn them on." : "Put your Sarvam key in the file .env with LIVE=1, then start the app again."),
+    body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
       form, wrong, h("p", { class: "label" }, "Or try one"), examples, h("p", { class: "small mute" }, "Not for medicines or emergencies. ", h("a", { href: "example/" }, "Hear a recorded run"))],
   });
   fail(wrong, trouble); cast(); stage.setMode("peek"); grow();
@@ -233,8 +234,8 @@ function who() {
         h("ul", { class: "people" }, all.map(p => h("li", {}, h("label", {}, face(p.id, "practice"), h("span", { class: "grow" }, h("b", {}, short(p.name)), h("small", {}, `${p.language.replace("Indian ", "")} · ${p.note}`)),
           h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
       h("section", { class: "stack" }, h("h3", {}, "A real person, by link"), h("p", { class: "mute" }, "They open the link and answer by voice, as the place. Before joining they read that the caller is an AI and that it is recorded."), list,
-        h("form", { class: "stack", onsubmit: e => { e.preventDefault(); if (!name.value.trim()) return name.focus(); if (state.people.length >= 4) return fail(wrong, "Four people at most."); state.people.push({ name: name.value.trim(), lang: lang.value }); name.value = ""; drawPeople(); } }, h("div", { class: "line" }, name, lang, h("button", { class: "quiet" }, "Add")), wrong),
-        !state.status.share && h("p", { class: "small mute" }, "For now a link opens only on this computer.")),
+        h("form", { class: "stack", onsubmit: e => { e.preventDefault(); if (!name.value.trim()) return name.focus(); if (state.people.length >= 4) return fail(wrong, message("four_people")); state.people.push({ name: name.value.trim(), lang: lang.value }); name.value = ""; drawPeople(); } }, h("div", { class: "line" }, name, lang, h("button", { class: "quiet" }, "Add")), wrong),
+        !state.status.share && h("p", { class: "small mute" }, message("link_here_only"))),
       h("button", { type: "button", class: "main", onclick: close }, "Done"));
   }, { onclose: () => state.phase === "check" && check() });
 }
@@ -253,7 +254,7 @@ function live() {
   since = weight = 0; reacting.clear();
   if (!round().calls.some(c => c.id === state.focus)) state.focus = null;
   const stop = h("button", { type: "button", class: "tool", onclick: async () => { if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all")) api(`searches/${state.search.id}/stop`, "POST", {}).catch(e => toast(e.message)); } }, "Stop all");
-  show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, "Connection lost. Trying again…")], bar: [stop], body: talk.shell() });
+  show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: talk.shell() });
   talk.open({ onListen: listen, onNudge: nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
   cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.details.budget : null); stage.setMode("board");
   const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); } }, 300);
@@ -358,8 +359,8 @@ function openHistory() {
       try {
         const past = await api("searches");
         box.replaceChildren(past.length ? h("ul", { class: "past" }, past.map(p => h("li", {}, h("a", { href: "#/s/" + p.id, onclick: close }, h("b", {}, p.title), h("span", {}, p.answer || HOW[p.step]), h("small", {}, ago(p.created), p.kind && [" · ", p.kind === "person" ? "Real person" : "Practice"])),
-          h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => { if (await sure("Delete this?", "What was said and any recordings are removed from this computer.", "Delete")) { try { await api("searches/" + p.id, "DELETE"); if (state.search?.id === p.id) location.hash = "#/"; draw(); } catch (e) { toast(e.message); } } } }, icon("bin")))))
-          : h("p", { class: "mute" }, "Nothing yet. What you ask for is kept here, on this computer only."));
+          h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => { if (await sure("Delete this?", message("delete"), "Delete")) { try { await api("searches/" + p.id, "DELETE"); if (state.search?.id === p.id) location.hash = "#/"; draw(); } catch (e) { toast(e.message); } } } }, icon("bin")))))
+          : h("p", { class: "mute" }, message("nothing_yet")));
       } catch (e) { box.replaceChildren(h("p", { class: "error" }, e.message)); }
     };
     draw(); return box;

@@ -1,4 +1,6 @@
 // Small helpers. Text always goes in as text, never as HTML.
+import { words as message } from "./words.js";
+
 export function h(tag, props, ...kids) {
   const el = tag === "svg" ? null : document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -31,10 +33,10 @@ export async function api(path, method = "GET", body) {
   try {
     response = await fetch("api/" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
   } catch {
-    throw new Trouble(["localhost", "127.0.0.1"].includes(location.hostname) ? "The app is not answering. Is it still running on this computer?" : "Can’t reach Call Around. Check your internet and try again.");
+    throw new Trouble(message("no_answer"));
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : "Something in the form is not valid. Please check it.");
+  if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : message("form_wrong"));
   return data;
 }
 
@@ -49,7 +51,7 @@ export function toast(text) {
 
 export async function copy(text, done = "Copied") {
   try { await navigator.clipboard.writeText(text); toast(done); }
-  catch { toast("Couldn’t copy. Select the text and copy it yourself."); }
+  catch { toast(message("no_copy")); }
 }
 
 // A panel over the page: from the bottom on a phone, in the middle on a wide screen. Escape and a tap outside close it.
@@ -77,7 +79,7 @@ export async function busy(button, where, work) {
   try { return await work(); }
   catch (error) {
     if (!(error instanceof Trouble)) console.error(error);
-    where.textContent = error instanceof Trouble ? error.message : "Something went wrong. Please try again.";
+    where.textContent = error instanceof Trouble ? error.message : message("went_wrong");
     where.hidden = false; where.scrollIntoView({ block: "center", behavior: "smooth" });
   } finally { button.disabled = false; button.removeAttribute("aria-busy"); }
 }
@@ -87,3 +89,6 @@ export function ago(seconds) {
   const d = new Date(seconds * 1000), today = new Date().toDateString() === d.toDateString();
   return today ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
+
+/** The heading over an answer. Some are made from the first words of a question and read oddly. */
+export const topic = label => /\bback\b.*\bnight\b|\bnight\b.*\bback\b|\bcurfew\b|\bgate\b.*\bclos/i.test(label) ? "Night timing" : label;

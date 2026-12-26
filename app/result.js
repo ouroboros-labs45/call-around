@@ -1,5 +1,5 @@
 // One answer first. Everything else comes after it.
-import { h, icon, api, panel, copy, rupees } from "./ui.js";
+import { h, icon, api, panel, copy, rupees, topic } from "./ui.js";
 import { face } from "./faces.js";
 import { realPlaces } from "./places.js";
 import { sharing } from "./card.js";
@@ -16,9 +16,9 @@ function facts(s, r) {
   if (outside) other.push([cap(outside[1]), "Not in this price"]);
   for (const u of r.usual || []) u.state === "included" ? yes.push(u.label + " included") : u.state === "extra" ? other.push([u.label, "Extra"]) : u.state === "none" ? other.push([u.label, "Not offered"]) : silent.push(u.label.toLowerCase());
   if (r.amount) none(r.other_charges) ? yes.push("They said nothing is extra") : r.other_charges ? other.push(["Extra", cap(r.other_charges)]) : silent.push("other charges");
-  for (const a of s.plan.asks.filter(a => a.optional)) r.answers[a.label] ? other.push([a.label, cap(r.answers[a.label])]) : silent.push(a.label.toLowerCase());
+  for (const a of s.plan.asks.filter(a => a.optional)) r.answers[a.label] ? other.push([topic(a.label), cap(r.answers[a.label])]) : silent.push(topic(a.label).toLowerCase());
   const planned = new Set(s.plan.asks.map(a => a.label));                          // and what you added during the call
-  for (const n of s.rounds[r.round]?.calls.find(c => c.id === r.place.id)?.nudges || []) if (n.kind === "ask" && !planned.has(n.label)) { planned.add(n.label); if (r.answers[n.label]) other.push([n.label, cap(r.answers[n.label])]); else if (n.state !== "left_out") silent.push(n.label.toLowerCase()); }
+  for (const n of s.rounds[r.round]?.calls.find(c => c.id === r.place.id)?.nudges || []) if (n.kind === "ask" && !planned.has(n.label)) { planned.add(n.label); if (r.answers[n.label]) other.push([topic(n.label), cap(r.answers[n.label])]); else if (n.state !== "left_out") silent.push(topic(n.label).toLowerCase()); }
   return { yes, other, silent };
 }
 const factList = f => [f.yes.length > 0 && h("ul", { class: "ticks" }, f.yes.map(t => h("li", {}, icon("tick"), t))), f.other.length > 0 && h("dl", { class: "facts" }, f.other.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),

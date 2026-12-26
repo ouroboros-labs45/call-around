@@ -1,4 +1,5 @@
 // A picture of the answer, to send to a friend. A practice run says so on the picture itself.
+import { words as message } from "./words.js";
 import { h, icon, panel, copy, rupees, toast } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 
@@ -36,6 +37,6 @@ export async function sharing(view, summary) {
   let blob; try { blob = await draw(view); } catch (error) { console.error(error); return copy(summary, "Copied, ready to paste"); }
   const url = URL.createObjectURL(blob), file = new File([blob], "call-around.png", { type: "image/png" }), can = navigator.canShare?.({ files: [file] });
   panel("Share", () => h("div", { class: "stack" }, h("img", { class: "shot", src: url, alt: `${view.rows[0].name}, ${rupees(view.rows[0].price)} ${view.per}` }), h("div", { class: "acts" },
-    can ? h("button", { type: "button", class: "main", onclick: () => navigator.share({ files: [file], text: view.title }).catch(e => e.name !== "AbortError" && toast("Couldn’t share it.")) }, icon("share"), "Share picture") : h("a", { class: "button main", href: url, download: "call-around.png" }, "Save picture"),
+    can ? h("button", { type: "button", class: "main", onclick: () => navigator.share({ files: [file], text: view.title }).catch(e => e.name !== "AbortError" && toast(message("no_share"))) }, icon("share"), "Share picture") : h("a", { class: "button main", href: url, download: "call-around.png" }, "Save picture"),
     h("button", { type: "button", onclick: () => copy(summary, "Copied, ready to paste") }, icon("copy"), "Copy as text"))), { onclose: () => URL.revokeObjectURL(url) });
 }
