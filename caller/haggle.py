@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from .sarvam import setting
 from .tongues import TONGUES
 
-MOVES = ("counter", "climb", "push", "reason", "rival", "why_not", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
+MOVES = ("counter", "climb", "push", "reason", "rival", "why_not", "own_quote", "own_why_not", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
 OFFERS = ("counter", "climb", "budget")          # we name an amount of our own
 
 
