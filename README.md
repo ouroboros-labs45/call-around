@@ -1,6 +1,6 @@
 # Call Around
 
-**Say what you need once. Call Around asks several places at the same time in their language, bargains using only real verified quotes, and brings back one honest answer.**
+**Say what you need once. Call Around calls several places at the same time, asks them all the same questions, and uses each one's price to bring the others down while the calls are still running.**
 
 [Live Demo (Interactive Replay)](https://ouroboros-labs45.github.io/call-around/) · [15s Demo Video (YouTube)](https://youtu.be/mE9EygWyiDQ) · [How It Works](#how-it-works) · [Run Locally](#run-it) · [Evaluation Results](#results)
 
