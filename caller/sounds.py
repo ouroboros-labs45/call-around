@@ -26,6 +26,21 @@ def same_name(plain: str, spelled: str) -> bool:
     return a == b or SequenceMatcher(None, a, b).ratio() >= 0.7
 
 
+def _vowels(text: str) -> str:
+    text = unicodedata.normalize("NFC", text.lower())
+    if re.search(r"[\u0900-\u0d7f]", text):
+        at = {n: v for v, ns in dict(i=(0x07, 0x08, 0x3f, 0x40), u=(0x09, 0x0a, 0x41, 0x42), e=(0x0e, 0x0f, 0x10, 0x46, 0x47, 0x48), o=(0x12, 0x13, 0x14, 0x4a, 0x4b, 0x4c)).items() for n in ns}
+        return "".join(at.get(ord(c) % 0x80, "") for c in text if "\u0900" <= c <= "\u0d7f")
+    for a, b in ((r"ee", "i"), (r"oo", "u"), (r"[ae]i|ay\b", "e"), (r"y\b", "i")):
+        text = re.sub(a, b, text)
+    return re.sub(r"[^iueo]", "", text)
+
+
+def spelled_right(plain: str, spelled: str) -> bool:
+    """The same with its vowels: "Madhapur" is not "Madhupur"."""
+    return same_name(plain, spelled) and _vowels(plain) == _vowels(spelled)
+
+
 NO = re.compile(r"no|not|nope|never|don't|can't|nahi+n?|nahin|na|mat|नहीं|नही|ना|न|मत|లేదు|కాదు|వద్దు|కుదరదు|లేవు", re.I)
 
 

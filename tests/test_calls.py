@@ -36,6 +36,8 @@ class Fake:
         self.told = self.all_in = self.fits = self.asks = 1.0
 
     async def chat(self, messages, schema, **_):
+        if schema["required"] == ["english"]:           # only the caption, asked for when the notes have none
+            return json.dumps(dict(english=getattr(self, "caption", "")))
         note = dict.fromkeys(schema["required"])
         note.update(self.notes.pop(0) if self.notes else {})
         if "other_charges" in note:

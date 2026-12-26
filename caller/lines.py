@@ -44,11 +44,11 @@ CAN_YOU = {
 LINES = {
     # Short and spoken. {amount} is said without "a month", {theirs} is what they just asked.
     "hi-IN": {
-        "open": "नमस्ते जी, {who} के लिए {in_area}{want} चाहिए। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
-        "open_practice": "हैलो, {in_area}{want} चाहिए था। {can_you}",
+        "open": "नमस्ते जी, {who} के लिए {in_area}{want} चाहिए{when}। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
+        "open_practice": "हैलो, {in_area}{want} चाहिए{when}। {can_you}",
         "hello_again_practice": "हैलो, अभी थोड़ी देर पहले बात हुई थी ना।",
         "hello_again": "नमस्ते जी, {who} के लिए फिर से call कर रही हूँ। मैं AI assistant हूँ, call record हो रही है।",
-        "available": "मतलब, {in_area}{want} चाहिए। {can_you}",
+        "available": "मतलब, {in_area}{want} चाहिए{when}। {can_you}",
         "price": ["{how_much}", "और {how_much}"],
         "covers": ["{item}, सब इसी में ना?", "इसमें {item} भी है ना?", "मतलब {item}, सब मिलाके ना?", "{item} इसी में है ना?"],
         "item": ["{item} इसी में है, या अलग से?", "{item} भी इसी में ना?"],
@@ -72,6 +72,7 @@ LINES = {
         "am_ai": "जी, मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
         "for_who": "{who} के लिए है जी।",
         "dont_know": "ये नहीं पता, पूछना पड़ेगा।",
+        "you_first": "पहले आप rate बताओ।",
         "no_address": "Address और number अभी नहीं दे सकती।",
         "no_booking": "Booking और payment मैं नहीं कर सकती।",
         "ok": ["ठीक है।", "अच्छा।", "हाँ, ठीक।"],
@@ -93,11 +94,11 @@ LINES = {
         "left": ["ठीक है, कोई बात नहीं।", "ठीक है।"],
     },
     "te-IN": {
-        "open": "నమస్తే అండి, {who} కోసం {in_area}{want} కావాలి. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
-        "open_practice": "నమస్తే అండి, {in_area}{want} కావాలి. {can_you}",
+        "open": "నమస్తే అండి, {who} కోసం {in_area}{want} కావాలి{when}. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
+        "open_practice": "నమస్తే అండి, {in_area}{want} కావాలి{when}. {can_you}",
         "hello_again_practice": "నమస్తే అండి, ఇందాక మాట్లాడాను కదా.",
         "hello_again": "నమస్తే అండి, {who} కోసం మళ్ళీ call చేస్తున్నాను. నేను AI assistant-ని, call record అవుతోంది.",
-        "available": "అదే అండి, {in_area}{want} కావాలి. {can_you}",
+        "available": "అదే అండి, {in_area}{want} కావాలి{when}. {can_you}",
         "price": ["{how_much}", "మరి {how_much}"],
         "covers": ["{item}, అన్నీ ఇందులోనే కదా?", "ఇందులో {item} వచ్చేసినట్టే కదా?", "అంటే {item}, అన్నీ కలిపే కదా?", "{item} ఇందులోనే కదా?"],
         "item": ["{item} ఇందులోనేనా, లేక విడిగానా?", "ఇందులో {item} కూడా వచ్చేసినట్టేనా?"],
@@ -121,6 +122,7 @@ LINES = {
         "am_ai": "నేను AI assistant-ని అండి, {who} కోసం call చేస్తున్నాను, ఈ call record అవుతోంది.",
         "for_who": "{who} కోసం అండి.",
         "dont_know": "అది నాకు తెలియదు అండి, అడగాలి.",
+        "you_first": "ముందు మీరు rate చెప్పండి.",
         "no_address": "Address, number ఇప్పుడు ఇవ్వలేను అండి.",
         "no_booking": "Booking, payment నేను చేయలేను అండి.",
         "ok": ["సరే అండి.", "ఓకే.", "ఆ, సరే."],
@@ -142,11 +144,11 @@ LINES = {
         "left": ["సరే అండి, పర్వాలేదు.", "సరే అండి."],
     },
     "en-IN": {
-        "open": "Hi, I'm looking for {want}{in_area}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
-        "open_practice": "Hi, I'm looking for {want}{in_area}. {can_you}",
+        "open": "Hi, I'm looking for {want}{in_area}{when}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
+        "open_practice": "Hi, I'm looking for {want}{in_area}{when}. {can_you}",
         "hello_again_practice": "Hi, we spoke a little while ago.",
         "hello_again": "Hi, I'm calling again for {who}. I'm the AI assistant, and this call is recorded.",
-        "available": "So, I'm looking for {want}{in_area}. {can_you}",
+        "available": "So, I'm looking for {want}{in_area}{when}. {can_you}",
         "price": ["{how_much}", "And {how_much}"],
         "covers": ["{item}, that's all in it, right?", "That already has {item} in it, no?", "So {item}, all together, right?", "{item} in that, right?"],
         "item": ["Is {item} in that, or extra?", "And that includes {item}, right?"],
@@ -170,6 +172,7 @@ LINES = {
         "am_ai": "I'm an AI assistant calling for {who}, and this call is recorded.",
         "for_who": "It's for {who}.",
         "dont_know": "I don't know that one, I'll have to ask.",
+        "you_first": "You tell me the rate first.",
         "no_address": "I can't give the address or number right now.",
         "no_booking": "I can't do the booking or payment.",
         "ok": ["Okay.", "Alright.", "Yes, okay."],
@@ -279,7 +282,7 @@ def line(lang: str, name: str, pick: int = 0, caption_of: str | None = None, **b
     text = LINES[lang][name] if caption_of not in NEW else CAPTIONS.get(name) or LINES[lang][name]
     if isinstance(text, list):
         text = text[pick % len(text)]
-    text = text.format_map({"price": "", "covers": "", "reason": "", "amount": "", "theirs": "", **blanks} | ({"in_area": in_area(lang, blanks["area"])} if "area" in blanks and "in_area" not in blanks else {}))
+    text = text.format_map({"when": "", "price": "", "covers": "", "reason": "", "amount": "", "theirs": "", **blanks} | ({"in_area": in_area(lang, blanks["area"])} if "area" in blanks and "in_area" not in blanks else {}))
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"(?:,\s*)+(?=[.।?,])", "", text)
     text = re.sub(r"^[\s,]+", "", text).replace(" ,", ",").strip()
