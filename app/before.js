@@ -88,7 +88,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     const draw = () => picks.forEach((r, i) => { const t = +(travel.get(r.place.id) || 0); sum[i].textContent = rupees(price(r) + t) + (open_(r).length || !t ? " +" : "");
       const out = [...unsaid(r).map(l => l.toLowerCase()), ...(t ? [] : ["your travel"])];
       notes[i].textContent = out.length ? "Not in the total: " + out.join(", ") + "." + (unsaid(r).length ? " They didn’t say" + (t ? "." : ", and you haven’t typed your travel.") : "") : ""; notes[i].hidden = !out.length; });
-    const card = (r, i) => { const id = r.place.id, parts = [["Rent they agreed", rupees(price(r)) + (r.count > 1 ? " each" : "")],
+    const card = (r, i) => { const id = r.place.id, parts = [["Rent they agreed", rupees(r.amount ?? price(r)) + (r.count > 1 ? " each" : "")],
         ...["Food", "Electricity", "Water", "Other charges"].map(l => [l, said(id, l) ? cap(said(id, l).text) : "Didn’t say"])];
       return h("div", { class: "cost-card" }, h("h3", { class: "big2" }, name(id)),
         h("ul", { class: "parts" }, parts.map(([l, v]) => h("li", { class: "line" }, h("span", {}, l), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v)))),
