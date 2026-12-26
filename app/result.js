@@ -79,10 +79,12 @@ export function result(s, { short, live, onCalls, onSaved }) {
   const slot = h("div", { class: "slot" }), total = r => r.to_compare ?? r.amount, per = r => r.amount_text.replace(/^[^\d₹]*₹?[\d,]+\s*/, "");
   const off = priced ? Math.max(0, won.first_amount - total(won)) : 0, name = won && short(won.place.name);
 
+  const mine = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(best?.detail || "")?.[0].trim().replace(/^That is /, "");
   const words = priced ? [
     h("div", { class: "who" }, slot, h("h1", {}, won.firm ? name : h("span", {}, name, h("small", {}, "Lowest price named, not promised")))),
     h("p", { class: "total" }, rupees(total(won)), h("small", {}, per(won))),
     h("p", { class: "below" }, off > 0 ? [h("s", {}, rupees(won.first_amount)), ` ${rupees(off)} less than they first asked `] : "Their first price ", tag(won.kind)),
+    mine && h("p", { class: "below" }, cap(mine)),
   ] : [won && h("div", { class: "who" }, slot, h("h1", {}, name)), h("h1", { class: won ? "plain" : "" }, best ? best.title : "No call was finished."), best && h("p", { class: "below" }, tag(best.kind))];
 
   const again = rows.filter(r => r.to_compare && r.available), share = async () => {

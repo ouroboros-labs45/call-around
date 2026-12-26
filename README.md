@@ -29,7 +29,8 @@ Sarvam powers the entire conversation loop—dictation, briefing, live streaming
 
 | Step | Sarvam product / model | Code |
 |---|---|---|
-| Dictate your request by voice | `saaras:v4` (real-time) | `server.py` (`/ws/dictate/{lang}`), `caller/sarvam.py` |
+| Dictate your request by voice | Sarvam Dictate live, in Latin letters (`saaras:v4` if it fails) | `caller/dictate.py`, `caller/sarvam.py` |
+| Read a quote you already have | Sarvam Document AI (Extract) | `caller/bill.py` |
 | Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
 | Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
 | Keep a search, its rounds and its result | none | `caller/search.py` |
@@ -58,8 +59,9 @@ cp .env.example .env                   # put your key in .env, and set LIVE=1
 
 1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
 2. Tap **Call 5 places**. Those are practice owners; under **Change** you can pick others, or add a call link for a real person.
-3. Watch the prices come down live. The lower a face hangs, the lower its price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it.
-4. Get one answer, with what is included and what nobody mentioned. Share it, or bargain again with a new target.
+3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
+4. Watch the prices come down live. The lower a face hangs, the lower its price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it.
+5. Get one answer, with what is included and what nobody mentioned. Share it, or bargain again with a new target.
 
 Practice calls are written, so **Listen** has each line spoken when you ask for it, about ₹2 for 1,000 letters. Nothing is spoken, or paid for, until then.
 

@@ -5,7 +5,12 @@ HOST_NAME {
 		X-Content-Type-Options nosniff
 		-Server
 	}
-	request_body {
+	@photo path /api/quote/photo
+	request_body @photo {
+		max_size 5MB
+	}
+	@rest not path /api/quote/photo
+	request_body @rest {
 		max_size 100KB
 	}
 	reverse_proxy 127.0.0.1:8000
