@@ -10,6 +10,7 @@ from pathlib import Path
 from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
+from .brief import in_language
 from .haggle import OFFERS
 from .lines import VOICES
 from .person import PersonLine, save_wav
@@ -152,6 +153,7 @@ class Hunt:
         self.began: float | None = None
         self.watcher = None                  # called with every event
         self.task: asyncio.Task | None = None
+        self.tongues: dict[str, asyncio.Future] = {}        # the brief in other languages
         self.running: dict[str, asyncio.Task] = {}
         self.stopped: set[str] = set()
         self.begun: set[str] = set()
@@ -244,19 +246,36 @@ class Hunt:
             if not thinking.done():
                 thinking.cancel()
 
+    async def _translate(self, brief: Brief, lang: str) -> Brief:
+        """Asked for once, however many calls need it. A call may have questions of its own, added while it was going on."""
+        if lang not in self.tongues:
+            self.tongues[lang] = asyncio.ensure_future(in_language(self.client, replace(self.brief, limit=None), lang))
+        try:
+            whole = await asyncio.shield(self.tongues[lang])
+        except Exception:
+            self.tongues.pop(lang, None)
+            raise
+        if [q.label for q in brief.questions] != [q.label for q in whole.questions] or brief.about != whole.about:
+            return await in_language(self.client, brief, lang)
+        return replace(whole, budget=brief.budget)
+
     def _too_much(self, amount: int) -> bool:
         """All a call may know about the private limit: yes or no, for one amount."""
         return bool(self.brief.limit and amount > self.brief.limit)
 
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai, too_much=self._too_much)
+        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai, too_much=self._too_much, translate=self._translate)
         self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
         try:
             self.begun.add(place.id)
             if place.id in self.stopped:
                 raise asyncio.CancelledError
             await asyncio.sleep(delay if self.real_time else 0)
+            if place.lang not in self.brief.want_in:
+                await call.speak_in(place.lang)
+                if not call.switched:                # better a language everyone here knows than half a sentence
+                    call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
             call.practice = line.knows_ai            # a person's page says whether they had read it
             self.tell("state", place.id, state="live")
@@ -274,7 +293,10 @@ class Hunt:
                 if words:
                     self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
                 quotes = len(board.quotes)
-                say = await self._think(line, call.hear(words, clip, line.timing, getattr(line, "mixed", False)))
+                say = await self._think(line, call.hear(words, clip, line.timing, getattr(line, "mixed", False), getattr(line, "tongue", (None, None))))
+                if call.switched:
+                    line.place = call.place
+                    self.tell("language", place.id, lang=call.place.lang)
                 if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
                     self.tell("gloss", place.id, n=n - 1, en=english)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None
