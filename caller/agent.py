@@ -13,6 +13,7 @@ from .board import Board, Quote
 from .charges import BY_USE, PER, SAME, Charge, _key, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
 from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
 from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
+from .own import OWN
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
@@ -26,6 +27,7 @@ MAX_UNCLEAR = 3       # times in a row we ask again when both were talking
 DEPOSIT = re.compile(r"\b(?:deposit|advance)\b", re.I)
 THE_DEPOSIT = re.compile(r"\W*(?:(?:refundable )?(?:security )?deposit|advance)\W*", re.I)      # the deposit itself, not a fee for handling it
 HAGGLE = (*MOVES, "confirm")
+RIVALS = ("rival", "why_not", "own_quote", "own_why_not")
 NO_AI = "did not want to talk to an AI"
 
 
@@ -68,6 +70,7 @@ class Brief:
     first_ask: dict = field(default_factory=dict)   # "is any bed free?", if there is a better question than the usual one
     when: str = ""                                  # "from 5 January", "today after 4 pm"
     when_in: dict = field(default_factory=dict)     # the same in each language, said after the thing
+    own_quote: dict | None = None                   # a price the user already has, as they confirmed it: amount, what, covers, from, date. See own.py
     reason: dict = field(default_factory=dict)      # why a place should want this customer, from the request: a full sentence
 
     @property
@@ -1147,7 +1150,7 @@ class Call:
         if BASE_ONLY.search(words):
             return False
         # we said "2100 with everything in it" and they said "2200": theirs is with everything too. The read-back says so again
-        return price > f.price or self._open_line()["move"] in (*OFFERS, "rival", "why_not") and self.last_amount is not None
+        return price > f.price or self._open_line()["move"] in (*OFFERS, *RIVALS) and self.last_amount is not None
 
     async def _price_mood(self, our_line: str, words: str) -> str:
         answers = await self.client.decide(
@@ -1491,27 +1494,22 @@ class Call:
         too_dear = bool(b.budget and self.amount > b.budget)
         if self.last_words and too_dear and done and not self.insisted:        # "final", but more than the user wants to pay: once more, and not a rupee higher
             self.insisted = True
-            rival = self.board.rival_below(self.place.id, all_in, self.covers)
-            if rival and rival.amount not in self.told and all_in - rival.amount >= 0.03 * all_in:
-                return "rival", rival.amount, rival
-            if rival and rival.amount in self.told and "why_not" not in done and "why_not" in LINES[self.place.lang]:
-                return "why_not", rival.amount, rival
+            if push := self._name_a_rival(all_in, again=True) or self._name_a_rival(all_in):
+                return push
             if b.reason and "reason" not in done and not style.reason_first:
                 return "reason", None, None
             return ("counter", self.offer, None) if self.offer and "push" in done else ("push", None, None)
-        rounds = sum(m in ("counter", "climb", "push", "reason", "rival", "why_not", "budget") for m in done)
+        rounds = sum(m in ("counter", "climb", "push", "reason", *RIVALS, "budget") for m in done)
         if not done:
             offer = first_offer(b, self.amount, too_much)
             return ("counter", offer, None) if offer else ("push", None, None)
         if self.asked_our_offer and self.offer and done.count("counter") < 3:
             return "counter", self.offer, None
-        same = self.refused and "why_not" not in done and "why_not" in LINES[self.place.lang] and self.board.rival_below(self.place.id, all_in, self.covers)
-        if same and same.amount in self.told:   # they heard another place's price and did not move. It still stands, so once more
-            return "why_not", same.amount, same
+        if self.refused and (push := self._name_a_rival(all_in, again=True)):        # they heard another place's price and did not move. It still stands, so once more
+            return push
         if rounds < style.rounds and self.refused < 2:
-            rival = self.board.rival_below(self.place.id, all_in, self.covers)
-            if rival and rival.amount not in self.told and all_in - rival.amount >= 0.03 * all_in and done.count("rival") < 2:
-                return "rival", rival.amount, rival
+            if push := self._name_a_rival(all_in):
+                return push
             if dropped and not self.refused and self.offer and (offer := next_offer(b, self.offer, self.amount, self.first_ask, too_much, 0.65 if self.annoyed else 0.4)):
                 if offer < min([self.facts.price, *(n - beside for n in self.told)]):      # nobody offers more than what they, or another place, just asked
                     return "climb", offer, None
@@ -1530,12 +1528,21 @@ class Call:
                 return f"ease:{eased.label}", None, None
             if sweetener(b) and not self._has_sweetener():
                 return "include", None, None
-        if self.refused and too_dear and self.offer and not self.insisted and "why_not" not in done:
+        if self.refused and too_dear and self.offer and not self.insisted and not {"why_not", "own_why_not"} & set(done):
             self.insisted = True
             return "counter", self.offer, None
         if self.refused and (why := self._why_leave()):
             return why, None, None
         return None, None, None
+
+    def _name_a_rival(self, all_in: int, again: bool = False) -> tuple[str, int, Quote] | None:
+        """Another place's price for the same things, or the quote the user already has, each in its own words. `again`: one they have heard."""
+        lines, names = LINES[self.place.lang], ("why_not", "own_why_not") if again else ("rival", "own_quote")
+        rival = self.board.rival_below(self.place.id, all_in, self.covers, () if names[1] in lines else (OWN,))
+        move = rival and names[rival.place_id == OWN]
+        if not rival or move not in lines or (rival.amount in self.told) != again or self.bargained.count(move) >= (1 if again else 2) or not again and all_in - rival.amount < 0.03 * all_in:
+            return None
+        return move, rival.amount, rival
 
     def _why_leave(self) -> str | None:
         """Only for a true reason: it is over the limit, or another place gives the same for no more."""

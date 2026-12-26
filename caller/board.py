@@ -35,13 +35,13 @@ class Board:
     def latest(self, place_id: str) -> Quote | None:
         return next((q for q in reversed(self.quotes) if q.place_id == place_id), None)
 
-    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...]) -> Quote | None:
+    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = ()) -> Quote | None:
         """The cheapest price we may truthfully mention to this place.
 
         It has to be another place's current price, firmly given, covering
         exactly the same things, and lower than what this place asks.
         """
-        current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.unsettled - {place_id}]
+        current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.unsettled - {place_id, *besides}]
         usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount]
         return min(usable, key=lambda q: q.amount, default=None)
 
