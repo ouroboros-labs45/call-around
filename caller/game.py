@@ -63,6 +63,15 @@ def verdict(first: int | None, got: int | None, agreed: bool, timed_out: bool = 
     return dict(first=first, got=got, off=off, agreed=True, line=line)
 
 
+def caught(r: dict) -> list[str]:
+    """The best moment of a game: the owner said one thing, then another, and she noticed."""
+    out = []
+    for c in r.get("changed") or ():
+        what = "the price" if c["what"] == "Price" else c["what"].lower()
+        out.append(f"She caught you: {what} was {c['before']}, then {c['after']}.")
+    return out
+
+
 class Game:
     def __init__(self, client, real_time: bool = True):
         self.id, self.started = secrets.token_urlsafe(9), time.monotonic()
@@ -89,6 +98,9 @@ class Game:
             call = self.hunt.calls.get(YOU.id)
             r = row(call) if call else {}
             self.end = verdict(r.get("first_amount"), r.get("amount"), r.get("outcome") == "price agreed", self.line.timed_out) | dict(limit=LIMIT, outcome=r.get("outcome"))
+            self.end |= dict(caught=caught(r), extra=r.get("extra_text") or "", walked=bool(call and call.amount and call.too_high and not self.line.hung_up))
+            if self.end["walked"] and not self.end["agreed"]:
+                self.end["line"] = "No deal. Still too much for her, so she walked."
             self.events.append(dict(type="end", **self.end))
 
     def say(self, words: str) -> None:
