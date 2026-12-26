@@ -29,7 +29,6 @@ from caller.person import save_wav
 from caller.practice import OWNERS, invent_places
 from caller.sarvam import RATE, OverBudget, Sarvam, setting
 from caller.search import Search, links
-from caller.switch import language_of
 
 HERE = Path(__file__).parent
 APP, WEB = HERE / "app", HERE / "web"
@@ -360,7 +359,7 @@ async def speech(search_id: str, number: int, place: str, n: int):
     name = f"{place}-{n:03d}-said.wav"
     async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
         if not (folder / name).exists():
-            lang = line.get("lang") or language_of(line["text"], None, call["lang"]) or call["lang"]         # the call may have changed language since
+            lang = line.get("lang", call["lang"])         # the call may have changed language since
             pcm = await asking(client.speak_all(line["text"], lang, VOICES[lang] if line["who"] == "us" else owner.voice))
             if s.deleted:
                 raise HTTPException(404, WORDS["search_gone"])

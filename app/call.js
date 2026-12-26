@@ -1,5 +1,5 @@
 import { words as message } from "./words.js";
-import { h, icon, tongue } from "./ui.js";
+import { h, icon } from "./ui.js";
 import { openMic, Speaker } from "./mic.js";
 import { CALLER } from "./faces.js";
 
@@ -61,7 +61,7 @@ function connect() {
   mine.onmessage = event => {
     if (typeof event.data !== "string") return speaker.push(event.data);
     const m = JSON.parse(event.data);
-    if (m.type === "say") { speaker.hush(); words.replaceChildren(h("p", { lang: tongue(m.text, info.lang) }, m.text)); }
+    if (m.type === "say") { speaker.hush(); words.replaceChildren(h("p", { lang: m.lang || info.lang }, m.text)); }
     if (m.type === "hush") speaker.hush();
     if (m.type === "ended") { ending = true; setTimeout(() => end("Call over", "Thank you. You can close this page."), Math.max(0, (speaker.at - mic.ctx.currentTime) * 1000)); }
   };

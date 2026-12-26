@@ -248,16 +248,17 @@ const cost = c => settled(c) || c.state === "live" && c.facts?.available !== fal
 const first = c => cost(c) ? Math.max(c.facts.first_amount || 0, cost(c) || 0) : null;
 const round = () => state.search.rounds.at(-1);
 const reacting = new Map();              // a face that just heard something: until when, and how it looks
-let since = 0, weight = 0;
+let since = 0, weight = 0, over = null;                  // `over`: the call being followed has just ended
 
 function live() {
-  since = weight = 0; reacting.clear();
+  since = weight = 0; over = null; reacting.clear();
   if (!round().calls.some(c => c.id === state.focus)) state.focus = null;
   const stop = h("button", { type: "button", class: "tool", onclick: async () => { if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all")) api(`searches/${state.search.id}/stop`, "POST", {}).catch(e => toast(e.message)); } }, "Stop all");
   show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: talk.shell() });
   talk.open({ onListen: listen, onNudge: nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
   cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.details.budget : null); stage.setMode("board");
-  const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); } }, 300);
+  const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); }
+    if (over && performance.now() - over.at > 3500 && !(ear.id === over.id && ear.now) && round().calls.some(c => c.state === "live")) { over = null; state.pinned = false; ear.stop(); look(round().calls.find(c => c.state === "live").id, false, 9); drawLive(); } }, 300);
   leave = () => clearInterval(tick);
   drawLive();
 }
@@ -272,7 +273,7 @@ function changed(old, c) {
   if (fresh && line.rival) { const from = round().calls.find(x => x.name === line.rival.name); if (from) stage.carry(from.id, c.id, line.rival.amount_text.split(" ")[0].replace(/[^\d₹,]/g, "") || line.rival.amount_text); react(c.id, "shock", 3200); look(c.id, false, 3); }
   else if (fresh) look(c.id, false, 1);
   if (old.lang !== c.lang) { const name = c.language.replace("Indian ", ""); stage.note(c.id, name); look(c.id, false, 3); $("news").textContent = `${short(c.name)}: switched to ${name}.`; }
-  if (old.state !== c.state && c.state === "ended") { look(c.id, false, 2); $("news").textContent = `${short(c.name)}: ${wire.ended(c.outcome)}.`; }
+  if (old.state !== c.state && c.state === "ended") { if (state.pinned && state.focus === c.id) over = { id: c.id, at: performance.now() }; look(c.id, false, 2); $("news").textContent = `${short(c.name)}: ${wire.ended(c.outcome)}.`; }
 }
 const react = (id, mood, ms) => reacting.set(id, { mood, until: performance.now() + ms });
 
@@ -282,7 +283,7 @@ const held = () => { const c = round().calls.find(c => c.id === state.focus); re
 
 function look(id, pinned, w = 9) {
   const now = performance.now();
-  if (pinned) { if (ear.on && ear.id !== id) ear.stop(); state.pinned = true; }
+  if (pinned) { over = null; if (ear.on && ear.id !== id) ear.stop(); state.pinned = true; }
   else if (state.pinned || held() || state.focus === id && w <= weight || state.focus && state.focus !== id && now - since < (w > weight ? 1800 : 4500)) return;
   if (state.focus !== id) talk.turn();
   state.focus = id; since = now; weight = w;
@@ -326,7 +327,7 @@ function drawLive() {
 }
 
 function listen() {
-  if (ear.on) return ear.stop();
+  if (ear.on) { state.pinned = false; ear.stop(); return drawLive(); }
   const c = round().calls.find(c => c.id === state.focus);
   state.pinned = true; ear.start(state.search.id, state.search.rounds.length - 1, c); drawLive();
 }
