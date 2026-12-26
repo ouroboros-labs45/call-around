@@ -1,5 +1,5 @@
 // The request as one sentence. Every part of it can be tapped and changed.
-import { h, icon, panel, rupees } from "./ui.js";
+import { h, icon, api, busy, panel, rupees } from "./ui.js";
 
 export const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
@@ -23,7 +23,48 @@ export function sentence(d, edit) {
       (d.about || d.who || d.basics.some(b => b.answer)) && h("span", {}, icon("tick"), "Tells them: ", part("about", [d.who && `for ${d.who}`, d.about.replace(/\.$/, ""), ...d.basics.map(b => b.answer && `${b.label.toLowerCase()}: ${b.answer}`)].filter(Boolean).join(", "), "About you")),
       d.ask_price && !d.bargain && h("span", {}, part("price", "Will not bargain", "Bargaining")),
     ].filter(Boolean)),
+    d.ask_price && h("p", { class: "also" }, d.own_quote
+      ? h("span", {}, icon("tick"), "Your quote: ", part("quote", [rupees(d.own_quote.amount), d.own_quote.what, d.own_quote.covers, d.own_quote.from && `from ${d.own_quote.from}`].filter(Boolean).join(", "), "Your quote"))
+      : h("span", {}, icon("plus"), tap("I already have a quote", "Add a quote you already have", () => edit("quote")))),
   ];
+}
+
+/** A photo, made smaller before it is sent. Drawing it again also drops where and when it was taken. */
+async function smaller(file) {
+  const picture = file.type !== "application/pdf" && await createImageBitmap(file).catch(() => null);
+  if (!picture) return file;
+  const k = Math.min(1, 2200 / Math.max(picture.width, picture.height)), sheet = h("canvas", { width: Math.round(picture.width * k), height: Math.round(picture.height * k) }), pen = sheet.getContext("2d");
+  pen.fillStyle = "#fff"; pen.fillRect(0, 0, sheet.width, sheet.height); pen.drawImage(picture, 0, 0, sheet.width, sheet.height);
+  return new Promise(done => sheet.toBlob(small => done(small || file), "image/jpeg", .85));
+}
+
+/** A quote the user already has: typed or read from a photo, then shown to check. Only what they confirm is saved. */
+function quote(d, save) {
+  panel("A quote you have", close => {
+    const inside = h("div", { class: "stack" });
+    const check = q => {
+      const amount = number(q.amount, { required: true }), what = text(q.what || "", { maxLength: 80 }), covers = text(q.covers || "", { maxLength: 160 }), from = text(q.from || "", { maxLength: 60 }), date = h("input", { type: "date", value: q.date || "" });
+      inside.replaceChildren(h("form", { class: "stack", onsubmit: e => { e.preventDefault(); close(); save({ own_quote: { amount: Math.round(+amount.value), what: what.value.trim(), covers: covers.value.trim(), from: from.value.trim(), date: date.value } }); } },
+        h("p", { class: "mute" }, "Check it and change anything that is wrong. It is used only if you say so."),
+        money("Price", amount), h("label", { class: "field" }, "For what", what), h("label", { class: "field" }, "What the price includes", covers), h("label", { class: "field" }, "From whom (optional)", from), h("label", { class: "field" }, "Date (optional)", date),
+        h("button", { class: "main" }, "Use this quote"),
+        d.own_quote ? h("button", { type: "button", class: "quiet mute", onclick: () => { close(); save({ own_quote: null }); } }, "Remove the quote") : h("button", { type: "button", class: "quiet mute", onclick: ask }, "Start again")));
+      amount.focus();
+    };
+    const ask = () => {
+      const wrong = h("p", { class: "error", role: "alert", hidden: true });
+      const read = (button, path, body) => busy(button, wrong, async () => { const got = await api(path, "POST", await body()); if (inside.isConnected) check(got); });
+      const said = h("textarea", { rows: 2, maxLength: 800, placeholder: "Geyser guy said 1,800, visit included", "aria-label": "What you were quoted" });
+      const go = h("button", { class: "main" }, h("span", {}, "Read it"));
+      const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,application/pdf", hidden: true, onchange: () => { const chosen = file.files[0]; file.value = ""; if (chosen) read(add, "quote/photo", () => smaller(chosen)); } });
+      const add = h("button", { type: "button", onclick: () => file.click() }, h("span", {}, "Add a photo or PDF of the bill"));
+      inside.replaceChildren(h("form", { class: "stack", onsubmit: e => { e.preventDefault(); if (said.value.trim().length < 3) return said.focus(); read(go, "quote/typed", () => ({ request: said.value.trim() })); } }, said, go),
+        h("div", { class: "stack" }, add, file, h("p", { class: "small mute" }, "One page, up to 5 MB. The photo goes to Sarvam to be read. We don’t keep it; Sarvam keeps uploads for up to 45 days.")),
+        wrong, h("button", { type: "button", class: "quiet mute", onclick: () => check({}) }, "Fill it in myself"));
+    };
+    d.own_quote ? check(d.own_quote) : ask();
+    return inside;
+  });
 }
 
 const text = (value, props) => h("input", { type: "text", value, ...props });
@@ -42,6 +83,7 @@ function several(values, most, placeholder) {
 
 /** Change one part. `save` gets only what changed. */
 export function change(key, d, save) {
+  if (key === "quote") return quote(d, save);
   const EDIT = {
     want: ["What do you need?", () => { const a = text(d.want, { maxLength: 120, required: true, "aria-label": "What you need" }), b = text(d.place_type, { maxLength: 80, "aria-label": "Kind of place" }); return [[a, h("label", { class: "field" }, "Who to phone", b)], () => ({ want: a.value.trim(), place_type: b.value.trim() })]; }],
     area: ["Which area?", () => { const a = text(d.area, { maxLength: 80, required: true, "aria-label": "Area" }); return [a, () => ({ area: a.value.trim() })]; }],
