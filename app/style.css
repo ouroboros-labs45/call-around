@@ -155,3 +155,4 @@ dialog { border:0; border-radius:16px; padding:22px; max-width:min(420px,calc(10
 }
 @media (prefers-reduced-motion:reduce) { *,*::before { animation-duration:.01s !important; animation-iteration-count:1 !important; transition:none !important } }
 summary { cursor:pointer } details:not(.place,.fold) > summary { color:var(--accent, #0b6e4f); font-weight:500; padding:6px 0 }
+.up { color:var(--stop) }

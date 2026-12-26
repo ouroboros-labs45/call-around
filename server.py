@@ -373,8 +373,9 @@ async def dictate(socket: WebSocket, lang: str):
 
 @app.get("/clips/{hunt_id}/{name}")
 async def clip(hunt_id: str, name: str):
+    """A recording belongs to a search. When that is gone, or is not yours, so is the recording."""
     path = RUNS / hunt_id / name
-    if not re.fullmatch(r"[\w-]+", hunt_id) or not re.fullmatch(r"[\w-]+\.wav", name) or not path.exists():
+    if not any(r["id"] == hunt_id for s in open_searches.values() for r in s.rounds) or not re.fullmatch(r"[\w-]+", hunt_id) or not re.fullmatch(r"[\w-]+\.wav", name) or not path.exists():
         raise HTTPException(404)
     return FileResponse(path, media_type="audio/wav")
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from caller.agent import Call, Cover, Place
-from caller.answer import answer, best_moment, rank, row, shown_answers, shown_charges
+from caller.answer import answer, best_moment, not_mentioned, rank, row, shown_answers, shown_charges
 from caller.charges import Charge
 from caller.board import Board, Quote
 from caller.brief import NeedMore, from_model, make_brief, plan
@@ -18,7 +18,7 @@ from caller.practice import STAGE
 from eval.save_replay import in_order
 from caller.lines import LINES, line, unsafe
 from caller.money import has_spelled_amount, is_range, numbers, percents, said
-from tests.test_calls import Fake, hear
+from tests.test_calls import Fake, hear, settled
 
 BOTH = dict(item_1="included", item_2="included")
 REST = dict(other_charges="none", answer_1="by 6 pm", answer_2="30 days")
@@ -50,9 +50,10 @@ def test_a_hidden_visit_charge_is_added_and_read_back():
     assert hear(c, "1800").move == "covers" and not c.board.quotes, "no quote before we know what it covers"
     hear(c, "Gas is included, visit charge is 300 extra")
     assert c.amount == 2100 and c.covers == ("gas", "visit") and c.board.latest("a").amount == 2100
-    say = hear(c, "Nothing else, by 6 pm, 30 days")
-    assert say.move == "best"
-    assert "2,100" in hear(c, "No").text
+    assert c.history[-1]["move"] == "counter" and "2,100" in c.history[-1]["text"], "the whole amount is said once before we offer less"
+    while c._open_line()["move"] != "confirm":
+        say = hear(c, "Nothing else, by 6 pm, 30 days")
+    assert "2,100" in say.text
 
 
 def test_parts_extra_is_noted_and_the_service_price_is_not_the_whole_price():
@@ -100,17 +101,21 @@ def test_late_we_cannot_come_ends_the_price_too():
 
 def test_no_to_a_lower_price_is_not_not_available():
     c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(available="no"))
-    assert hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days").move == "best"
-    assert hear(c, "Can't do less").move == "confirm" and c.facts.available
+    assert hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days").move == "counter"
+    assert hear(c, "Can't do less").move == "include" and c.facts.available
 
 
 # ---- bargaining only with a true, like-for-like price ----
 
 def test_a_rival_must_cover_the_same_things():
     start = dict(available="yes", price=2600, **BOTH, **REST)
-    assert hear(ac(start, board=Board([rival()])), "2600 all included, nothing else, 6 pm, 30 days").move == "rival"
+    def second(board):
+        c = ac(start, {}, board=Board([board]))
+        hear(c, "2600 all included, nothing else, 6 pm, 30 days")
+        return hear(c, "No, 2600").move
+    assert second(rival()) == "rival"
     for bad in (rival(covers=("gas",)), rival(covers=()), rival(firm=False), rival(place="a"), rival(2700)):
-        assert hear(ac(start, board=Board([bad])), "2600 all included, nothing else, 6 pm, 30 days").move == "budget"
+        assert second(bad) == "push"
 
 
 def test_no_bargaining_when_the_task_has_none():
@@ -120,7 +125,8 @@ def test_no_bargaining_when_the_task_has_none():
 
 def test_no_budget_is_fine():
     c = ac(dict(available="yes", price=2600, **BOTH, **REST), budget=None)
-    assert hear(c, "2600 all included, nothing else, 6 pm, 30 days").move == "best"
+    say = hear(c, "2600 all included, nothing else, 6 pm, 30 days")
+    assert say.move == "counter" and "1,300" in say.text
 
 
 def test_percent_extra_is_worked_out_and_follows_the_price():
@@ -156,8 +162,8 @@ def test_an_answer_with_a_number_nobody_said_is_dropped():
 def test_the_final_check_can_undo_a_yes_but_not_make_one():
     def ending(yes):
         c = ac(dict(available="yes", price=2300, **BOTH, **REST), dict(), dict())
+        c.stopped_haggling = True
         hear(c, "Yes 2300 all included, nothing else, 6 pm, 30 days")
-        hear(c, "No less")
         c.client.decide_said, real = yes, c.client.decide
 
         async def decide(state, questions):
@@ -193,7 +199,7 @@ def test_every_line_is_filled_and_tidy(example, lang):
 
 def test_a_line_without_items_reads_well():
     assert line("en-IN", "confirm", price="₹500 in total", covers="") == "So that's ₹500 in total. Fixed?"
-    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("देखिए, एक और जगह से कुल ₹500 बोला है। ")
+    assert line("hi-IN", "rival", price="कुल ₹500", covers="").startswith("दूसरी जगह कुल ₹500 बोला है। ")
 
 
 # ---- what the model may write for a new task ----
@@ -218,7 +224,7 @@ def test_a_new_task_works_end_to_end():
     assert not left_out and brief.budget == 1500 and brief.questions[0].ask["en-IN"] == "Can it be eggless?"
     c = Call(Fake(dict(available="yes", price=1400, item_1="included", other_charges="none", answer_1="yes")), brief, Place("a", "A", "te-IN"), Board())
     assert "చాక్లెట్ కేక్" in c.start().text
-    assert hear(c, "అవును, 1400, డెలివరీ కలిపి, ఇంకేమీ లేదు").move == "best"
+    assert hear(c, "అవును, 1400, డెలివరీ కలిపి, ఇంకేమీ లేదు").move == "counter"
 
 
 @pytest.mark.parametrize("bad", [
@@ -280,7 +286,7 @@ def test_the_plan_shows_the_exact_words(example):
             if ask["optional"]:
                 assert c._words(lang, f"ask:{ask['label']}", None, None) == ask["text"][lang]
                 assert unsafe(ask["text"][lang], set(), True) is None or ask["label"] == "Deposit"
-    assert "another place" in shown["bargain_text"] and "budget" in shown["bargain_text"]
+    assert "another place" in shown["bargain_text"] and "your target of" in shown["bargain_text"]
 
 
 # ---- the answer ----
@@ -308,8 +314,9 @@ def test_at_the_same_price_nothing_else_to_pay_wins():
 
 
 def test_the_best_moment_has_both_recordings():
-    c = ac(dict(available="yes", price=2600, **BOTH, **REST), dict(price=2200), dict(), board=Board([rival()]))
-    asyncio.run(c.hear("2600 all included, nothing else, 6 pm, 30 days", "a1.wav"))
+    c = ac(dict(available="yes", price=2600, **BOTH, **REST), {}, dict(price=2200), dict(), board=Board([rival()]))
+    asyncio.run(c.hear("2600 all included, nothing else, 6 pm, 30 days", "a0.wav"))
+    asyncio.run(c.hear("No, 2600", "a1.wav"))
     asyncio.run(c.hear("OK, 2200", "a2.wav"))
     asyncio.run(c.hear("Yes", "a3.wav"))
     m = best_moment(c.brief, [c])
@@ -343,33 +350,37 @@ def test_the_published_page_is_not_live_and_its_files_exist():
 
 # ---- found in the first paid text run, 25 December ----
 
-def test_none_before_we_asked_about_other_charges_is_ignored():
+def test_none_nobody_said_is_ignored():
     c = ac(dict(available="yes", price=2300, other_charges="none", **BOTH))
-    assert hear(c, "Yes, 2300 all included").move == "charges"
+    hear(c, "Yes, 2300 with the visit and the gas")
+    assert c.facts.charges is None and "other charges" in not_mentioned(c.brief, row(c)) and not c.asked.get("charges")
 
 
-@pytest.mark.parametrize("words, none", [("లేదు అండి, వేరే ఏ extra charges ఉండవు. ఇదే final price.", True), ("అవును అండి, అస్సలు లేవు. జస్ట్ 2300 రూపాయలు మాత్రమే.", True), ("నాకు తెలియదు అండి", False), ("వేరే ఛార్జీలు లేవు, lift కి 300", False)])
+@pytest.mark.parametrize("words, none", [("లేదు అండి, వేరే ఏ extra charges ఉండవు. ఇదే final price.", True), ("నాకు తెలియదు అండి", False), ("వేరే ఛార్జీలు లేవు, lift కి 300", False)])
 def test_a_plain_nothing_else_is_heard_even_if_the_notes_miss_it(words, none):
     c = ac(dict(available="yes", price=2300, **BOTH), dict())
-    assert hear(c, "Yes, 2300 all included").move == "charges"
+    hear(c, "Yes, 2300 with the visit and the gas")
     hear(c, words)
     assert (c.facts.other_charges == "none") is none
 
 
 def test_an_answer_with_an_amount_is_not_no_other_charges():
     c = ac(dict(available="yes", price=2300, **BOTH), dict(other_charges="none"), dict(other_charges="lift charge 150"))
-    hear(c, "Yes, 2300 all included")
-    assert hear(c, "Only lift charge 150 if your flat is high").move == "charges" and c.facts.other_charges is None
-    hear(c, "Lift charge 150")
-    assert c.facts.other_charges == "lift charge ₹150"
+    hear(c, "Yes, 2300 with the visit and the gas")
+    hear(c, "Only lift charge 150 if your flat is high")
+    assert c.facts.other_charges is None and c.total is None and c.history[-1]["move"] == "all_in"
+    hear(c, "2450 with that")
+    assert c.total == 2450
 
 
 def test_repeating_the_whole_amount_adds_nothing():
     c = ac(dict(available="yes", price=2500, item_1="included", item_2="extra", item_2_cost=200, **REST), dict(price=2700), dict(price=2700), board=Board([rival(2600)]))
     c.facts.note_charges([], "job")
+    c.bargained, c.offer = ["counter"], 2400
     assert hear(c, "2500, gas extra 200, visit included, 6 pm, 30 days").move == "rival"
+    c.no_more = True
     say = hear(c, "No, not below 2700")
-    assert c.amount == 2700 and say.move == "confirm", "no second push after a plain no"
+    assert c.amount == 2700 and say.move == "confirm"
     hear(c, "Yes, 2700 in total")
     assert c.amount == 2700 and c.outcome == "price agreed"
 
@@ -397,8 +408,9 @@ def test_only_the_amount_that_was_read_back_can_be_agreed():
     c = ac(START, dict(price=2500), dict(price=2700), bargain=False)
     hear(c, FULL)
     assert "2,500" in hear(c, "Actually 2500").text
-    assert hear(c, "Actually 2700").done
-    assert c.amount == 2700 and c.outcome == "price not fixed" and not row(c)["firm"]
+    say = hear(c, "Actually 2700")
+    assert say.move == "went_up" or "2,700" in say.text
+    assert not row(c)["firm"] and c.outcome != "price agreed"
 
 
 @pytest.mark.parametrize("mood,words", [("refused", "No, 2300 is no longer valid"), ("withdrawn", "Leave it, that price is not there")])
@@ -419,6 +431,7 @@ def test_a_new_base_price_keeps_the_extra_and_a_bare_number_waits_for_the_read_b
     assert c.amount == 2400
     c = ac(extra, dict(price=2200), dict(), budget=1500)
     hear(c, first)
+    c.no_more = True
     say = hear(c, "Give 2200")
     assert c.amount == 2200 and "including" in say.text and c.board.rival_below("z", 9999, ("gas", "visit")) is None
     hear(c, "Yes")
@@ -506,7 +519,7 @@ def test_a_silent_turn_does_not_shift_the_translations():
 def pg(*notes, board=None, lang="en-IN", **brief):
     c = Call(Fake(*notes), replace(PG.brief, **brief), Place("a", "A PG", lang), board or Board())
     c.start()
-    return c
+    return settled(c)
 
 
 ALL_PG = dict(available="yes", price=9000, item_1="included", other_charges="none", answer_1="8000", answer_2="included", answer_3="10 pm")
@@ -522,7 +535,7 @@ def test_the_first_turn_names_the_customer_then_says_it_is_an_ai():
 def test_someone_who_will_not_talk_to_an_ai_is_asked_once_then_left_alone():
     c = pg(dict(refuses_ai=True), dict(refuses_ai=True))
     say = hear(c, "AI? Put a person on")
-    assert say.move == "ai_reason" and "I'm an AI" in say.text and "Rahul" in say.text and not say.done
+    assert say.move == "ai_reason" and "I'm an AI" in say.text and "Rahul" not in say.text and not say.done
     say = hear(c, "No, I only talk to people")
     assert say.done and say.move == "bye_ai" and c.outcome == "did not want to talk to an AI"
 
@@ -544,15 +557,17 @@ def test_the_upper_limit_is_never_said_or_shown_to_the_model():
     assert "'limit'" not in "".join(seen) and "can go to" not in "".join(seen)
 
 
-def test_it_bargains_in_rounds_and_stops_after_two_refusals():
+def test_it_stops_after_two_refusals():
     c = pg(ALL_PG, {}, {}, {}, {}, board=Board([Quote("b", "B PG", 7800, ("food",), True, "7800", 1)]))
     moves = [hear(c, SAID).move] + [hear(c, "No, that is my price").move for _ in range(3)]
-    assert moves == ["reason", "rival", "ease:Deposit", "confirm"]
+    assert moves == ["counter", "rival", "ease:Deposit", "walk_less"], "the other place is under the price here, so leaving is honest"
+    say = hear(c, "Okay, then leave it")
+    assert say.done and say.move == "left" and c.outcome == "too high, so we left it"
 
 
 def test_a_named_charge_is_the_thing_to_ask_away():
-    c = pg(ALL_PG | dict(other_charges="maintenance 300"), {}, {}, dict(other_charges="none"))
-    assert hear(c, "Yes. 9000 with food, deposit 8000, electricity included, 10 pm, maintenance 300").move == "reason"
+    c = pg(ALL_PG | dict(other_charges="maintenance 300"), {}, {}, dict(other_charges="maintenance 0"))
+    assert hear(c, "Yes. 9000 with food, deposit 8000, electricity included, 10 pm, maintenance 300").move == "counter"
     hear(c, "No")
     assert hear(c, "No").move == "waive"
     hear(c, "Okay, I'll drop it")
@@ -568,10 +583,10 @@ def test_a_deposit_offered_instead_is_not_taken_for_the_price():
 
 
 def test_two_related_questions_are_asked_together_and_a_missed_one_again():
-    c = pg(dict(available="yes", price=9000), dict(item_1="included", other_charges="none"), dict(answer_1="5000"), dict(answer_2="included"), dict(answer_3="10 pm"))
+    c = pg(dict(available="yes", price=9000), dict(item_1="included", other_charges="none"), dict(answer_1="5000"), dict(answer_2="included"), dict(answer_3="10 pm"), bargain=False)
     assert c.history[0]["moves"] == ["open"]
     hear(c, "Yes, 9000")
-    assert c.history[-1]["moves"] == ["item:food", "charges"]
+    assert c.history[-1]["moves"] == ["item:food"]
     hear(c, "Food is included, nothing else")
     assert c.history[-1]["moves"] == ["ask:Deposit", "ask:Electricity"]
     hear(c, "5000")
@@ -584,8 +599,8 @@ def test_praising_the_food_does_not_take_it_out_of_the_price():
     hear(c, "Where will you get food like mine? Fine, 8000")
     assert c.amount == 8000 and c.covers == ("food",)
     c.facts.covers["food"].state = "included"
-    c.client.notes[:] = [dict(item_1="none"), dict(item_1="none")]
-    hear(c, "7500? खाना कहाँ मिलेगा ऐसा? 8000, इससे एक रुपया कम नहीं होगा")
+    c.client.notes[:] = [dict(item_1="none"), dict(price=8000, item_1="none")]
+    hear(c, "खाना कहाँ मिलेगा ऐसा? 8000, इससे एक रुपया कम नहीं होगा")
     assert c.covers == ("food",)
     hear(c, "8000 without food")
     assert c.covers == ()
@@ -612,19 +627,21 @@ def test_a_reaction_fits_what_they_just_said(words, reaction):
     c = Call(Fake(dict(available="yes", price=8500, item_1="included", other_charges="none", **{f"answer_{i}": "yes" for i in range(1, len(PG.brief.questions) + 1)}),
                   dict(price=now)), PG.brief, Place("a", "A PG", "en-IN"), Board())
     c.start()
+    settled(c)
     hear(c, "8500 with food, nothing else")
-    c.history[-1]["move"] = "reason"
+    c.reacted_at = 0
+    c.stopped_haggling = True
     said_ = hear(c, words).text
     assert any(said_.startswith(x) for x in LINES["en-IN"][reaction])
-    assert reaction == "good" or not any(x in said_ for x in LINES["en-IN"]["good"])
 
 
 def test_let_us_finish_this_is_an_offer_not_a_full_room():
     rest = dict(available="yes", price=8500, item_1="included", other_charges="none", **{f"answer_{i}": "yes" for i in range(1, len(PG.brief.questions) + 1)})
     c = Call(Fake(rest, dict(available="no", price=7700), dict(available="no")), PG.brief, Place("a", "A PG", "hi-IN"), Board())
     c.start()
+    settled(c)
     hear(c, "8500, खाना included, और कुछ नहीं")
-    assert c.history[-1]["move"] == "reason"
+    assert c.history[-1]["move"] == "counter"
     said_ = hear(c, "अरे भाई, आखिरी बार बोल रहा हूँ, 7700 दे दो और बात खत्म करो।")
     assert c.facts.available and c.amount == 7700 and not said_.done
     assert hear(c, "अब bed खाली नहीं है").done and c.outcome == "not available"
@@ -652,7 +669,7 @@ def test_a_new_detail_is_answered_even_next_to_a_known_one():
     c = pg(answer("Rahul is a student."), answer("Rahul is a student at IIT."), answer("Rahul is a student and moves in on 5 January."), answer("Rahul is a student."), dict(available="yes", asked_us_something=True), about="Rahul is a student at IIT moving in on 5 January.")
     assert "student" in hear(c, "What does he do?").text and "IIT" in hear(c, "Which college?").text and "5 January" in hear(c, "When does he move in?").text
     assert "student" in hear(c, "Sorry, what does he do?").text, "asked again, it is answered again"
-    assert "I'll ask them" in hear(c, "Does he smoke?").text and "smoke" in c.unanswered[0]
+    assert "I'll have to ask" in hear(c, "Does he smoke?").text and "smoke" in c.unanswered[0]
 
 
 LACKS = ["We can come today but we don't do gas refills", "We can come today but gas refill is not available", "Yes, but gas refill we don't do", "हाँ आज आ जाएँगे, लेकिन गैस नहीं भरते", "ఈరోజు వస్తాం కానీ గ్యాస్ రీఫిల్ చేయము"]

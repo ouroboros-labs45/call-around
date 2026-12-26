@@ -184,8 +184,8 @@ function showDetails() {
     bargain: h("input", { type: "checkbox", id: "bargain", checked: d.bargain }),
   };
   f.per.value = d.per;
-  const must = lines("Must be in the price", "Some places charge extra for these, so each one is asked.", d.must, 3, "For example delivery", "Add a must-have");
-  const questions = lines("Ask every place", "Besides the price and any extra charges.", d.questions, 6, "For example: Is there a warranty?", "Add a question");
+  const must = lines("Must be in the price", "Every place is asked if its price has these in it.", d.must, 3, "For example delivery", "Add a must-have");
+  const questions = lines("Ask every place", "Optional. The price and your must-haves are asked anyway.", d.questions, 6, "For example: Is there a warranty?", "Add a question");
   const basics = d.basics.map(b => ({ ...b, el: input({ value: b.answer, maxLength: 160, placeholder: "Leave empty to skip" }) }));
   const next = h("button", { class: "main" }, h("span", {}, "Continue"));
   const told = h("div", { class: "stack" });
@@ -202,7 +202,7 @@ function showDetails() {
     basics.length > 0 && { el: h("section", { class: "card stack" }, h("div", { class: "stack tight" }, h("h2", {}, "Places will probably ask"), h("p", { class: "small mute" }, "Answer what you can, so the call doesn’t get stuck.")), basics.map(b => field(b.ask, b.el))), sum() {} },
     part("What and where", () => [f.want.value, f.area.value || "area missing", f.when.value].filter(Boolean).join(" · "), [field("What you need", f.want), h("div", { class: "two" }, field("Area", f.area), field("When", f.when)), field("Kind of place to call", f.place_type)], !d.area),
     d.ask_price && part("Price", () => (num(f.budget) ? `Aim for ${rupees(num(f.budget))} ${PER[f.per.value]}` : "No target") + (num(f.limit) ? `, limit ${rupees(num(f.limit))}, private` : "") + (f.bargain.checked ? "" : ", no bargaining"),
-      [h("div", { class: "two" }, field("Target price", f.budget, "What you hope to pay."), field("Upper limit", f.limit, "Private. Never told to a place.")),
+      [h("div", { class: "two" }, field("Target price", f.budget, "What you hope to pay."), field("Upper limit", f.limit, "Private: the most you would pay. The caller leaves politely above it and never says it.")),
         h("div", { class: "two" }, field("The price is", f.per), h("label", { class: "row", htmlFor: "bargain", style: "align-self:end;min-height:46px;font-weight:400" }, f.bargain, "Bargain for a lower price"))]),
     d.ask_price && part("Must be in the price", () => list(must) || "Nothing", must.el),
     part("Ask every place", () => list(questions) || (d.ask_price ? "Only the price" : "Nothing yet"), questions.el),
@@ -259,7 +259,7 @@ function showWho() {
   const calls = () => [
     h("section", { class: "stack" }, h("div", { class: "stack tight" }, h("h2", {}, "Real people, by link"), h("p", { class: "mute" }, "You get a link for each. They open it in a browser and answer by voice, as the place.")), added, addPerson,
       !status.share && h("p", { class: "note" }, "For now a link opens only on this computer. A phone needs the app to run on an https address.")),
-    h("section", { class: "stack" }, h("div", { class: "stack tight" }, h("h2", {}, "Practice owners"), h("p", { class: "mute" }, "Played by AI, in writing. Their prices are made up, so use them to try your request out.")),
+    h("section", { class: "stack" }, h("div", { class: "stack tight" }, h("h2", {}, "Practice owners"), h("p", { class: "mute" }, "Played by AI. They answer in writing, not by voice, and their prices are made up. Use them to try your request out.")),
       h("ul", { class: "list" }, search.practice.map(p => h("li", {}, h("label", { class: "pick" }, h("input", { type: "checkbox", checked: picked.has(p.id), onchange: e => { e.target.checked ? picked.add(p.id) : picked.delete(p.id); count(); } }),
         h("span", { class: "grow stack tight" }, h("b", {}, p.name), h("span", { class: "small mute" }, `${p.language} · ${p.note}`)), h("span", { class: "tag" }, "AI")))))),
   ];
@@ -367,8 +367,8 @@ function roll() {
 }
 
 // What is happening on a call, in a few words.
-const DOING = { open: "Saying hello", open_practice: "Saying hello", available: "Asking if they can", price: "Asking the price", covers: "Asking what it includes", item: "Asking what it includes", cost: "Asking about extras", charges: "Asking about extras", charge_amount: "Asking about extras", ask: "Asking your questions",
-  reason: "Bargaining", budget: "Asking for your target", best: "Bargaining", waive: "Asking to drop the extra", ease: "Bargaining", confirm: "Reading the price back", confirm_extra: "Reading the price back", again: "Asking them to repeat", ai_reason: "Saying it is an AI", bye: "Saying goodbye", bye_none: "Saying goodbye", bye_stop: "Saying goodbye", bye_ai: "Saying goodbye" };
+const DOING = { open: "Saying hello", open_practice: "Saying hello", available: "Asking if they can", price: "Asking the price", covers: "Asking what it includes", item: "Asking what it includes", cost: "Asking about extras", all_in: "Asking for the full total", charge_amount: "Asking about extras", ask: "Asking your questions",
+  reason: "Bargaining", counter: "Making a first offer", climb: "Going up a little", push: "Asking for less", rival: "Naming another price", budget: "Asking for your target", include: "Asking for something extra", went_up: "Asking why it went up", walk_over: "Leaving it", walk_less: "Leaving it", walk_same: "Leaving it", left: "Saying goodbye", waive: "Asking to drop the extra", ease: "Bargaining", confirm: "Reading the price back", confirm_extra: "Reading the price back", again: "Asking them to repeat", ai_reason: "Saying it is an AI", bye: "Saying goodbye", bye_none: "Saying goodbye", bye_stop: "Saying goodbye", bye_ai: "Saying goodbye" };
 function doing(c) {
   const l = c.lines.findLast(l => l.who === "us");
   return !l ? null : l.rival ? `Mentioning another ${l.rival.amount_text.split(" ")[0]}` : DOING[(l.move || "").split(":")[0]];
@@ -464,7 +464,9 @@ function showCalls(open, round) {
 
 // ---- 5. result ----
 
-const extras = r => !r.amount ? "" : !r.other_charges ? "Didn’t say" : /^none$/i.test(r.other_charges) ? "None" : r.other_charges[0].toUpperCase() + r.other_charges.slice(1);
+const UNSAID = "Not mentioned, confirm before paying";
+const usual = r => [["included", "Included"], ["extra", "Extra"], ["none", "Not offered"], [null, UNSAID]].map(([k, name]) => [name, r.usual.filter(u => (u.state ?? null) === k).map(u => u.label.toLowerCase())]).filter(([, x]) => x.length).map(([name, x]) => `${name}: ${x.join(", ")}`).join(". ");
+const extras = r => !r.amount ? "" : !r.other_charges ? UNSAID : /^none$/i.test(r.other_charges) ? "None" : r.other_charges[0].toUpperCase() + r.other_charges.slice(1);
 function showResult() {
   const s = search, id = s.id, rows = s.results, best = s.best;
   const redraw = e => { if (e.detail.type === "search" && !main.querySelector("form")) showResult(); };
@@ -501,8 +503,8 @@ function showResult() {
     h("div", { class: "row full" }, h("button", { type: "button", class: "main", onclick: () => copy(s.summary, "Summary copied") }, icon("copy"), "Copy summary"), navigator.share && h("button", { type: "button", onclick: () => navigator.share({ title: s.title, text: s.summary }).catch(() => {}) }, icon("share"), "Share"),
       !s.busy && isFinite(cheapest) && status.live !== false && h("button", { type: "button", onclick: bargain }, "Bargain again")), again);
 
-  const cells = r => [covers && good.some(x => x.covers_text) && ["Includes", r.covers_text ? r.covers_text[0].toUpperCase() + r.covers_text.slice(1) : ""], priced && ["Extra charges", extras(r)], ...labels.map(l => [l, r.answers[l] || "Didn’t say"])].filter(Boolean);
-  const cost = r => r.amount ? [r.came_down && h("span", { class: "was" }, r.first_text), r.came_down && h("br"), h("b", { style: "font-weight:600" }, r.amount_text)] : "";
+  const cells = r => [covers && good.some(x => x.covers_text) && ["Includes", r.covers_text ? r.covers_text[0].toUpperCase() + r.covers_text.slice(1) : ""], priced && ["Extra charges", extras(r)], good.some(x => x.usual?.length) && ["Usually in the price", r.usual?.length ? usual(r) : ""], ...labels.map(l => [l, r.answers[l] || (/deposit|advance|charge|fee/i.test(l) ? UNSAID : "Not mentioned")])].filter(Boolean);
+  const cost = r => r.amount ? [r.came_down && h("span", { class: "was" }, r.first_text), r.came_down && h("br"), h("b", { style: "font-weight:600" }, r.amount_text), r.went_up_from && [h("br"), h("span", { class: "small up" }, `Went up from ${r.went_up_from}`)]] : "";
   const table = group => [
     h("div", { class: "card scroll wide" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Place"), priced && h("th", {}, "Price"), priced && h("th", {}, "Promised"), cells(group[0]).map(([l]) => h("th", {}, l)), h("th", {}, ""))),
       h("tbody", {}, group.map(r => h("tr", { class: r === won ? "first" : "" }, h("th", { scope: "row" }, r.place.name), priced && h("td", { class: "n" }, cost(r)), priced && h("td", {}, r.firm ? "Yes" : "No"), cells(r).map(([, v]) => h("td", {}, v)), h("td", {}, h("a", { href: callOf(r) }, "Call"))))))),

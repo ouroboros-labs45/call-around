@@ -10,6 +10,7 @@ from pathlib import Path
 from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
+from .haggle import OFFERS
 from .lines import VOICES
 from .person import PersonLine, save_wav
 from .practice import PracticePlace, PretendPlace
@@ -61,6 +62,7 @@ class PracticeLine:
             pcm = await self.hunt.client.speak_all(reply, place.lang, self.who.voice)
             await opening
             clip = await self._play("them", reply, pcm)
+            self.hung_up = reply.hung_up
             return await self._transcribe(ear, pcm, place), clip
         finally:
             if opening.done() and not opening.cancelled() and not opening.exception():
@@ -128,7 +130,9 @@ class TextLine:
             await asyncio.sleep(min(2.0, 0.5 + len(text) / 80))      # long enough to read
 
     async def hear(self) -> tuple[str, None]:
-        return await self.mind.reply(self._last), None
+        reply = await self.mind.reply(self._last)
+        self.hung_up = reply.hung_up
+        return str(reply), None
 
 
 class Hunt:
@@ -235,9 +239,13 @@ class Hunt:
             if not thinking.done():
                 thinking.cancel()
 
+    def _too_much(self, amount: int) -> bool:
+        """All a call may know about the private limit: yes or no, for one amount."""
+        return bool(self.brief.limit and amount > self.brief.limit)
+
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai)
+        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai, too_much=self._too_much)
         self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
         try:
             self.begun.add(place.id)
@@ -251,7 +259,7 @@ class Hunt:
             n = 0
             while True:
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
-                self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival)
+                self.tell("line", place.id, n=n, who="us", text=say.text, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 if clip := await line.say(say.text):
                     call.history[-1]["clip"] = clip
                 if say.done or call.place_turns >= MAX_TURNS:
@@ -266,8 +274,11 @@ class Hunt:
                     self.tell("gloss", place.id, n=n - 1, en=english)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None
                 now = row(call)
-                self.tell("facts", place.id, firm=latest.firm if latest else None, **{k: now[k] for k in (
-                    "available", "instead", "amount", "amount_text", "first_amount", "first_text", "covers_text", "other_charges", "answers", "to_compare", "charges_clear")})
+                self.tell("facts", place.id, n=n - 1, firm=latest.firm if latest else None, **{k: now[k] for k in (
+                    "available", "instead", "amount", "amount_text", "first_amount", "first_text", "covers_text", "other_charges", "answers", "to_compare", "charges_clear", "went_up_from", "usual")})
+                if getattr(line, "hung_up", False):
+                    call.they_hung_up()
+                    break
         except asyncio.CancelledError:
             if place.id not in self.stopped:
                 raise
