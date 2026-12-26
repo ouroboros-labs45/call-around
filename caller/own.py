@@ -3,6 +3,7 @@ a quote we have, not something another place said on the phone just now. Who gav
 import re
 from datetime import date
 
+from . import group
 from .board import Quote
 
 OWN = "own"             # stands for the place on the board
@@ -58,8 +59,15 @@ def _other_job(brief) -> bool:
     return bool(ours and theirs and not ours & theirs)
 
 
+def _for_one_unsaid(brief) -> bool:
+    """For 2 ACs, a quote is only of use if it says it is for each."""
+    return bool(brief.count) and not group.ONE.search(f"{brief.own_quote.get('what') or ''} {brief.own_quote.get('covers') or ''}")
+
+
 def note(brief) -> str | None:
     """How the calls treat the quote when it is not a plain price for the same things, for the user."""
+    if _for_one_unsaid(brief):
+        return f"It does not say if it is the price for each or for all {brief.count}, so the calls do not mention it. Write “each” with it if it is."
     if _other_job(brief):
         return f"It is for {brief.own_quote['what']}, not for {brief.want}, so the calls do not mention it."
     if _leaves_out(brief):
@@ -71,7 +79,7 @@ def note(brief) -> str | None:
 
 def _usable(brief) -> bool:
     q = brief.own_quote
-    return bool(q and q.get("amount") and brief.ask_price and brief.bargain and not _other_job(brief) and not _leaves_out(brief))
+    return bool(q and q.get("amount") and brief.ask_price and brief.bargain and not _for_one_unsaid(brief) and not _other_job(brief) and not _leaves_out(brief))
 
 
 def as_quote(brief) -> Quote | None:
