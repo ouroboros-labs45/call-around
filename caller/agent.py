@@ -3,6 +3,7 @@
 The model listens: it turns the other person's words into facts. Code checks those
 facts against the words, picks the next move, and says a fixed line.
 """
+import asyncio
 import json
 import re
 from dataclasses import asdict, dataclass, field, replace
@@ -269,7 +270,8 @@ class Call:
         the call is recorded. Only then the opening leaves that out. Asked, it always says so.
         `too_much`: says yes or no to an amount. A call may know that a price is over the private limit, never what the limit is."""
         self.too_much = too_much or (lambda amount: False)
-        self.translate, self.switch, self.switched = translate, Switch(place.lang), False       # the brief in another language, when they speak one
+        self.translate, self.switch, self.switched = translate, Switch(place.lang), False
+        self.getting: asyncio.Future | None = None       # the brief in another language, when they speak one
         self.style = sum(map(ord, place.id)) % 4
         self.usual = usual_for(brief)
         self.offer: int | None = None           # the last amount we named ourselves
@@ -457,6 +459,9 @@ class Call:
         self.switched = False
         if words.strip() and not mixed and self.translate and (new := self.switch.hear(words, *tongue)):
             await self.speak_in(new)
+        elif self.translate and self.switch.leaning and not self.getting:       # likely next time: have the words ready
+            self.getting = asyncio.ensure_future(self.translate(self.brief, self.switch.leaning))
+            self.getting.add_done_callback(lambda done: done.cancelled() or done.exception())
         if not mixed and (TAKES_BACK.search(words) or any(n >= (self.so_far or 0) / 2 for n in numbers(words) - {self.so_far, self.amount})):
             self.board.unsettled.add(self.place.id)      # their price may be changing in these words: nobody else is told the old one meanwhile
         try:
