@@ -15,10 +15,12 @@ import pytest
 from caller.agent import Call, Place
 from caller.board import Board
 from caller.examples import EXAMPLES
-from caller.lines import ASKS_WHO, LANGUAGES, LINES
+from caller.lines import ASKS_WHO, LANGUAGES as ALL, LINES as EVERY, NEW
 from caller.person import PersonLine
 from tests.test_calls import Fake
 
+LANGUAGES = {g: name for g, name in ALL.items() if g not in NEW}       # the newer ones: test_languages.py
+LINES = {g: EVERY[g] for g in LANGUAGES}
 WEB = Path(__file__).parent.parent / "web"
 AI = {"hi-IN": "AI", "te-IN": "AI", "en-IN": "AI"}
 RECORDED = {"hi-IN": "record हो रही", "te-IN": "record అవుతోంది", "en-IN": "recorded"}

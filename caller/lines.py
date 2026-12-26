@@ -6,6 +6,8 @@ The language model never writes these, so it cannot invent a rival quote. What i
 import re
 
 from .money import has_spelled_amount, numbers, rupees
+from .tongues import NAMES, TONGUES
+from .tongues import VOICES as MORE_VOICES
 
 VOICES = {"hi-IN": "simran_enhi_customer", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
 # How a voice speaks, where the usual settings are not the best
@@ -186,6 +188,7 @@ LINES = {
         "left": ["Okay, no problem. Bye.", "Alright, bye."],
     },
 }
+IN_AREA = {"hi-IN": "{0} में ", "te-IN": "{0}లో ", "en-IN": " in {0}"}
 # "Who is this?", "are you a robot?", "is this a real person?": answered by a fixed line, whatever the model made of it.
 ASKS_WHO = re.compile(r"\bwho(?:'s| is| am i| are)? (?:this|that|you|calling|speaking|talking)\b|\bwho(?:'s| is) (?:on the (?:line|phone)|there)\b|\byour name\b|"
                       r"\b(?:are|r) (?:you|u) (?:even |really |actually )?(?:an? |some |the )?(?:real\b|human|person|robot|bot\b|machine|ai\b|computer|recording|chatbot)|\b(?:is (?:this|it)|this is|am i (?:talking|speaking) (?:to|with)) (?:an? |some |the )?(?:real (?:person|human|man|woman)|human|person|robot|bot\b|machine|ai\b|computer|recorded|recording)|\byou(?:'re| are) (?:an? )?(?:robot|bot\b|machine|ai\b|computer)|"
@@ -195,6 +198,13 @@ ASKS_WHO = re.compile(r"\bwho(?:'s| is| am i| are)? (?:this|that|you|calling|spe
 ASKS_RECORDED = re.compile(r"\brecord(?:ed|ing|s)?\b|रिकॉर्ड|रिकार्ड|రికార్డ", re.I)
 FOR_WHOM = re.compile(r"\bwho(?:m|'s| is| are)?\b[^.?!]{0,30}\bfor\b|\bfor who(?:m)?\b|\bkis ?ke (?:liye|lie)\b|किस ?के (?:लिए|लिये)|किसको चाहिए|ఎవరి (?:కోసం|కి)|ఎవరికి", re.I)
 SOMEONE = {"hi-IN": "एक जन", "te-IN": "ఒకరి", "en-IN": "someone"}
+
+for _g, _t in TONGUES.items():
+    LINES[_g], PRICE[_g], HOW_MUCH[_g], CHARGE_PER[_g], CAN_YOU[_g] = (_t[k] for k in ("lines", "price", "how_much", "charge_per", "can_you"))
+    WITH[_g], WITHOUT[_g], AND[_g], SOMEONE[_g], IN_AREA[_g] = (_t[k] for k in ("with_", "without", "and_", "someone", "in_area"))
+VOICES |= MORE_VOICES
+LANGUAGES |= NAMES
+NEW = tuple(TONGUES)                    # nobody who grew up with them has checked the lines yet
 
 # Words that would turn free-written text into a claim about another place, or a promise.
 CLAIMS = re.compile(r"\banother\b|\bother (?:pg|place|shop|quote|offer|people)s?\b|\belsewhere\b|\bcheaper\b|\btold (?:us|me)\b|\bcompetitor|"
@@ -243,7 +253,7 @@ def covers_text(lang: str, inside: list[str], outside: list[str]) -> str:
 
 def in_area(lang: str, area: str, needed: bool = True) -> str:
     """Not said when the thing itself names the place: "a house shift from Gachibowli to Uppal"."""
-    return {"hi-IN": f"{area} में ", "te-IN": f"{area}లో ", "en-IN": f" in {area}"}[lang] if needed else ""
+    return IN_AREA[lang].format(area) if needed else ""
 
 
 def line(lang: str, name: str, pick: int = 0, **blanks) -> str:

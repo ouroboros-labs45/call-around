@@ -45,6 +45,7 @@ class PersonLine:
         self.gone = asyncio.Event()          # not coming back
         self.why_gone = "They hung up"
         self.finals: asyncio.Queue[tuple[str, bool]] = asyncio.Queue()      # what they said, and if our own voice may be in it
+        self.tongue: tuple[str | None, float | None] = (None, None)      # the language of their last sentence, and how sure the transcription is
         self.mixed = False                   # the same for the whole of their last turn
         self.interrupted = asyncio.Event()
         self.speaking = self.over = self.talking = False
@@ -118,7 +119,7 @@ class PersonLine:
                 pass
         hung_up = False
         try:
-            async with self.hunt.client.listen(self.place.lang) as ear:
+            async with self.hunt.client.listen("auto") as ear:
                 self.before, self.talking = self.fed, False
                 self.here.set()
                 self.answered.set()
@@ -196,6 +197,7 @@ class PersonLine:
                 if not tokens(said):
                     continue
                 self.heard_words += words
+                self.tongue = event.get("language"), float(event.get("language_confidence") or 0)
                 self.finals.put_nowait((said, mixed))
 
     async def _back(self) -> None:
