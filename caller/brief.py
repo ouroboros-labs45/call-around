@@ -7,6 +7,7 @@ from dataclasses import replace
 from .agent import Brief, Item, Question
 from .haggle import known_words, usual_for
 from .lines import CAN_YOU, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
+from .lines import A_MONTH_AT_MOST
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
 from .sounds import same_name, spelled_right
@@ -433,6 +434,13 @@ ONE = re.compile(r"\b(?:room|bed|flat|house|hall|cake|car|bike|cab|van|table|ten
 NO_ARTICLE = re.compile(r"(?:an?|the|some|any|their|one)\b|\d+ (?!kg|kilo|litre|bhk|seater)|.*\b(?:repair|cleaning|shift|shifting|rental|wash|painting|service|decoration)\b", re.I)
 
 
+def _expecting(q: Question, per: str) -> Question:
+    """A deposit is asked about as someone who knows what is usual. What they say counts, never what we expected."""
+    if per != "month" or not re.search(r"\bdeposit\b", q.ask["en-IN"], re.I) or not re.match(r"(?:how much|what)\b", q.ask["en-IN"], re.I) or re.search(r"\b(?:when|back|return|refund\w*|month)\b", q.ask["en-IN"], re.I):
+        return q
+    return replace(q, ask={g: f"{text} {A_MONTH_AT_MOST[g]}" for g, text in q.ask.items()})
+
+
 def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new: dict) -> tuple[Brief, list[dict]]:
     want = re.sub(r"\bmy\b", "their", _small(d["want"]), flags=re.I)         # it speaks for someone else
     if 1 not in numbers(want):                # "1 washing machine" for "a washing machine"
@@ -473,7 +481,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         else:
             safe.append(text)
     left_out += removed
-    brief = replace(brief, about=" ".join(safe))
+    brief = replace(brief, about=" ".join(safe), questions=[_expecting(q, brief.per) for q in brief.questions])
     spoken = [brief.want, brief.when, brief.area, brief.who, brief.told, *brief.want_in.values(), *brief.when_in.values(), *brief.area_in.values(), *(s for i in brief.must_include for s in i.say.values()), *(s for q in brief.questions for s in q.ask.values())]
     if any(reveals(text, brief.limit) for text in spoken):       # everything that can be said, in all three languages, once more at the end
         raise NeedMore("Your upper limit came up in what would be said on the calls. Please put the details another way.")

@@ -30,6 +30,8 @@ CHARGE_PER = {
     "te-IN": {"month": "ఒకసారేనా, ప్రతి నెలా", "day": "ఒకసారేనా, ప్రతి రోజూ", "visit": "ఒకసారేనా, ప్రతి విజిట్‌కీ", "piece": "ఒకసారేనా, ఒక్కోదానికీ", "job": "ఒకసారే కదా"},
     "en-IN": {"month": "is it one time or every month", "day": "is it one time or every day", "visit": "is it one time or every visit", "piece": "is it one time or for each one", "job": "is it just one time"},
 }
+# Said after "how much is the deposit?" for something paid by the month. Their answer still has to give the amount
+A_MONTH_AT_MOST = {"hi-IN": "एक महीने से ज़्यादा नहीं ना?", "te-IN": "ఒక నెల కంటే ఎక్కువ కాదు కదా?", "en-IN": "Not more than a month's rent, right?"}
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
