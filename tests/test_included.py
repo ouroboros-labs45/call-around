@@ -35,3 +35,12 @@ def test_only_a_plain_everything_takes_a_charge_in():
         c = call(ROOM, 7500, FOOD | dict(price=9000, other_charges=[LIFT]), dict(price=9500))
         hear(c, "9000 with food, lift 2900 a month"), hear(c, words)
         assert c.total in ((9500, 12400) if "food" in words else (9500,)), words
+
+
+@pytest.mark.parametrize("last", ["And laundry is extra", "Yes, but laundry is extra", "Fine. Laundry will be charged separately"])
+def test_a_charge_named_at_the_end_and_not_noted_stops_the_yes(last):
+    c = call(ROOM, 9000, FOOD | dict(price=7000), dict(agreed_to_our_amount=True), *[{}] * 9)
+    hear(c, "7000 with food"), hear(c, "Okay done"), hear(c, last)
+    assert [x.name.lower() for x in c.facts.charges] == ["laundry"] and c.total is None
+    r = end(c)
+    assert c.outcome != "price agreed" and not r["firm"]
