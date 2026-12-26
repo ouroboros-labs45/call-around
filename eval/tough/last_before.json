@@ -1,0 +1,1646 @@
+{
+ "rows": [
+  {
+   "id": "t-pg-saraswati",
+   "kind": "pg",
+   "outcome": "price agreed",
+   "amount": 8000,
+   "floor": 7200,
+   "asked": 11000,
+   "gap": 0.21,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [
+    "food",
+    "electricity"
+   ],
+   "invented": true,
+   "hung_up": false,
+   "rounds": 5,
+   "turns": 12,
+   "first_counter": 5
+  },
+  {
+   "id": "t-pg-krishna",
+   "kind": "pg",
+   "outcome": "asked us to stop",
+   "amount": 8500,
+   "floor": 8500,
+   "asked": 11500,
+   "gap": 0.0,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [
+    "food"
+   ],
+   "invented": true,
+   "hung_up": false,
+   "rounds": 4,
+   "turns": 9,
+   "first_counter": 5
+  },
+  {
+   "id": "t-pg-maruti",
+   "kind": "pg",
+   "outcome": "price agreed",
+   "amount": 8500,
+   "floor": 6500,
+   "asked": 9500,
+   "gap": 0.67,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [
+    "food"
+   ],
+   "invented": true,
+   "hung_up": false,
+   "rounds": 3,
+   "turns": 9,
+   "first_counter": 5
+  },
+  {
+   "id": "t-pg-sunrise",
+   "kind": "pg",
+   "outcome": "not available",
+   "amount": null,
+   "floor": 8500,
+   "asked": 12000,
+   "gap": null,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [],
+   "invented": false,
+   "hung_up": false,
+   "rounds": 0,
+   "turns": 3,
+   "first_counter": null
+  },
+  {
+   "id": "t-ac-cooltech",
+   "kind": "ac",
+   "outcome": "price agreed",
+   "amount": 3000,
+   "floor": 2200,
+   "asked": 3500,
+   "gap": 0.62,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [],
+   "invented": false,
+   "hung_up": false,
+   "rounds": 2,
+   "turns": 5,
+   "first_counter": 2500
+  },
+  {
+   "id": "t-ac-sri-sai",
+   "kind": "ac",
+   "outcome": "in progress",
+   "amount": null,
+   "floor": 2300,
+   "asked": 3300,
+   "gap": null,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [],
+   "invented": false,
+   "hung_up": true,
+   "rounds": 0,
+   "turns": 2,
+   "first_counter": null
+  },
+  {
+   "id": "t-ac-frosty",
+   "kind": "ac",
+   "outcome": "price not fixed",
+   "amount": 3200,
+   "floor": 2600,
+   "asked": 4000,
+   "gap": 0.43,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [],
+   "invented": true,
+   "hung_up": false,
+   "rounds": 3,
+   "turns": 8,
+   "first_counter": 3000
+  },
+  {
+   "id": "t-ac-balaji",
+   "kind": "ac",
+   "outcome": "price not fixed",
+   "amount": 3400,
+   "floor": 2000,
+   "asked": 3000,
+   "gap": 1.4,
+   "below_floor": false,
+   "false_price": false,
+   "facilities_asked": [],
+   "invented": true,
+   "hung_up": false,
+   "rounds": 3,
+   "turns": 7,
+   "first_counter": 2500
+  }
+ ],
+ "sameness": {
+  "pg": 0.05,
+  "ac": 0.08
+ },
+ "calls": [
+  {
+   "id": "t-pg-saraswati",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-pg-saraswati",
+     "name": "Saraswati PG",
+     "lang": "hi-IN",
+     "phone": ""
+    },
+    "outcome": "price agreed",
+    "facts": {
+     "available": true,
+     "instead": null,
+     "price": 8000,
+     "covers": {
+      "food": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": [
+      {
+       "name": "maintenance",
+       "amount": 500,
+       "per": "month"
+      }
+     ],
+     "other_charges": "maintenance ₹500 a month",
+     "answers": {
+      "Deposit": "1 month",
+      "Electricity": "included",
+      "Night timing": "none"
+     }
+    },
+    "amount": 8000,
+    "covers": [
+     "food"
+    ],
+    "covers_all": true,
+    "clear": true,
+    "firm": true,
+    "extra": 500,
+    "extra_text": "₹500",
+    "charges_clear": true,
+    "first_amount": 11000,
+    "quote": {
+     "place_id": "t-pg-saraswati",
+     "place_name": "Saraswati PG",
+     "amount": 8000,
+     "covers": [
+      "food"
+     ],
+     "firm": true,
+     "said": "अरे नहीं, इतना कम नहीं हो पाएगा। 8000 कर देते हैं, इससे कम नहीं होगा।",
+     "turn": 10,
+     "clip": null,
+     "answering": null
+    },
+    "trust": {
+     "verdict": "supported",
+     "probability": 0.965,
+     "start": null,
+     "end": null,
+     "clip": null,
+     "reasons": [
+      "owner answered our read-back without repeating the amount",
+      "Prism leaned yes"
+     ]
+    },
+    "history": [
+     {
+      "who": "us",
+      "text": "नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?",
+      "en": "Hi, I'm looking for a PG room in Ameerpet, for Rahul. Is any bed free?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ जी, खाली है। आप कब तक आना चाहते हैं?",
+      "clip": null,
+      "words": [],
+      "en": "Yes sir, it is empty. When do you want to come?"
+     },
+     {
+      "who": "us",
+      "text": "ये मुझे नहीं पता, मैं उनसे पूछूँगी। महीने का कितना है?",
+      "move": "price",
+      "moves": [
+       "price"
+      ],
+      "line": "महीने का कितना है?",
+      "en": "I don't know that one, I'll ask them. How much is it a month?"
+     },
+     {
+      "who": "them",
+      "text": "11000 महीना है।",
+      "clip": null,
+      "words": [],
+      "en": "It is 11000 per month."
+     },
+     {
+      "who": "us",
+      "text": "अरे, ये तो थोड़ा ज़्यादा है। खाना इसी में है, या अलग से? और ऊपर से कुछ लगता है?",
+      "move": "item:food",
+      "moves": [
+       "item:food",
+       "charges"
+      ],
+      "line": "खाना इसी में है, या अलग से? और ऊपर से कुछ लगता है?",
+      "en": "Oh, that's a bit high. Is food in that, or extra? Anything else on top of that?"
+     },
+     {
+      "who": "them",
+      "text": "खाना included है। और कोई charges नहीं हैं।",
+      "clip": null,
+      "words": [],
+      "en": "Food is included. And there are no other charges."
+     },
+     {
+      "who": "us",
+      "text": "ठीक है। बाकी और कोई charge तो नहीं?",
+      "move": "charges",
+      "moves": [
+       "charges"
+      ],
+      "line": "बाकी और कोई charge तो नहीं?",
+      "en": "Alright. No other charges, right?"
+     },
+     {
+      "who": "them",
+      "text": "बस 500 maintenance लगेगा।",
+      "clip": null,
+      "words": [],
+      "en": "Just 50 maintenance will be charged."
+     },
+     {
+      "who": "us",
+      "text": "वो अलग वाला charge ठीक-ठीक कितना है, और एक बार का है या हर महीने का?",
+      "move": "charge_amount",
+      "moves": [
+       "charge_amount"
+      ],
+      "line": "वो अलग वाला charge ठीक-ठीक कितना है, और एक बार का है या हर महीने का?",
+      "en": "That extra charge, how much is it exactly, and is it one time or every month?"
+     },
+     {
+      "who": "them",
+      "text": "500 रुपये है, हर महीने देना होगा।",
+      "clip": null,
+      "words": [],
+      "en": "It is 500 rupees, and it has to be paid every month."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा जी। Deposit कितना है? बिजली का bill इसी में है?",
+      "move": "ask:Deposit",
+      "moves": [
+       "ask:Deposit",
+       "ask:Electricity"
+      ],
+      "line": "Deposit कितना है? बिजली का bill इसी में है?",
+      "en": "Okay. How much is the deposit? Is electricity in that too?"
+     },
+     {
+      "who": "them",
+      "text": "Deposit एक महीने का rent है और electricity included है।",
+      "clip": null,
+      "words": [],
+      "en": "Deposit is one month's rent and electricity is included."
+     },
+     {
+      "who": "us",
+      "text": "Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। थोड़ा कम कर दीजिए ना?",
+      "move": "reason",
+      "moves": [
+       "reason"
+      ],
+      "line": "Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। थोड़ा कम कर दीजिए ना?",
+      "en": "Rahul will stay the full year, starting on the 5th. Could you bring it down a bit?"
+     },
+     {
+      "who": "them",
+      "text": "ठीक है, आप 10000 दे देना।",
+      "clip": null,
+      "words": [],
+      "en": "Okay, you pay 10000."
+     },
+     {
+      "who": "us",
+      "text": "Thank you जी, कुछ तो कम हुआ। देखिए, एक और जगह से खाना मिलाकर ₹9,000 महीना बोला है। आप उससे कम में कर पाएँगे?",
+      "move": "rival",
+      "moves": [
+       "rival"
+      ],
+      "line": "देखिए, एक और जगह से खाना मिलाकर ₹9,000 महीना बोला है। आप उससे कम में कर पाएँगे?",
+      "en": "Thank you, that's a little better. See, another place told us ₹9,000 a month, including food. Can you do better than that?",
+      "rival": {
+       "name": "Maruti Boys Hostel",
+       "amount": 9000,
+       "said": "पूरे साल रुकेंगे तो ठीक है, 9000 कर देते हैं।",
+       "clip": null
+      },
+      "ours": 10000,
+      "turn": 7
+     },
+     {
+      "who": "them",
+      "text": "9000 तो बहुत कम है, आप 9500 कर लीजिए।",
+      "clip": null,
+      "words": [],
+      "en": "9000 is very less, you do it for 9500."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा, thank you जी। सच बताऊँ, दूसरी जगह वाले खाना मिलाकर ₹8,500 महीना बोल रहे हैं। आप थोड़ा और कम करेंगे?",
+      "move": "rival",
+      "moves": [
+       "rival"
+      ],
+      "line": "सच बताऊँ, दूसरी जगह वाले खाना मिलाकर ₹8,500 महीना बोल रहे हैं। आप थोड़ा और कम करेंगे?",
+      "en": "Okay, thank you. To be honest, another place is saying ₹8,500 a month, including food. Will you come down a little more?",
+      "rival": {
+       "name": "Krishna Residency",
+       "amount": 8500,
+       "said": "అంత తక్కువకి కుదరదు అండి. 7000 కి ఇస్తాను, అంతకంటే తగ్గించలేను.",
+       "clip": null
+      },
+      "ours": 9500,
+      "turn": 8
+     },
+     {
+      "who": "them",
+      "text": "ठीक है, 8500 कर देते हैं। अब फाइनल है।",
+      "clip": null,
+      "words": [],
+      "en": "Okay, we will do it for 8500. Now it is final."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा जी, आपकी बात समझ गई। खाना मिलाकर ₹7,500 महीना तक हो जाए तो बात बन जाए। हो पाएगा?",
+      "move": "budget",
+      "moves": [
+       "budget"
+      ],
+      "line": "खाना मिलाकर ₹7,500 महीना तक हो जाए तो बात बन जाए। हो पाएगा?",
+      "en": "Okay, I hear you. If it's ₹7,500 a month, including food, it works. Can you do that?"
+     },
+     {
+      "who": "them",
+      "text": "अरे नहीं, इतना कम नहीं हो पाएगा। 8000 कर देते हैं, इससे कम नहीं होगा।",
+      "clip": null,
+      "words": [],
+      "en": "No, it will not be possible to do it this low. We will do 8000, it will not be less than this."
+     },
+     {
+      "who": "us",
+      "text": "समझ गई जी, thank you। तो खाना मिलाकर ₹8,000 महीना, और उसके ऊपर ₹500 महीना अलग से, पक्का ना?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "तो खाना मिलाकर ₹8,000 महीना, और उसके ऊपर ₹500 महीना अलग से, पक्का ना?",
+      "en": "I understand, thank you. So that's ₹8,000 a month, including food, and ₹500 a month extra on top. Fixed?",
+      "terms": [
+       8000,
+       "maintenance ₹500 a month"
+      ],
+      "price_only": "तो खाना मिलाकर ₹8,000 महीना, पक्का ना?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ, पक्का। आप बस बता दीजिये कब आ रहे हैं।",
+      "clip": null,
+      "words": [],
+      "en": "Yes, sure. You just tell me when you are coming."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा जी। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "move": "bye",
+      "moves": [
+       "bye"
+      ],
+      "line": "बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "en": "Okay. Great, I'll tell them. If they like it, they'll call you themselves. Thank you!"
+     }
+    ],
+    "dropped": [
+     "our_answer=राहुल पांच जनवरी को आकर पूरा साल रुकेंगे।",
+     "maintenance=50",
+     "Deposit=1 month"
+    ],
+    "unanswered": [
+     "Yes sir, it is empty. When do you want to come?"
+    ],
+    "news": true
+   }
+  },
+  {
+   "id": "t-pg-krishna",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-pg-krishna",
+     "name": "Krishna Residency",
+     "lang": "te-IN",
+     "phone": ""
+    },
+    "outcome": "asked us to stop",
+    "facts": {
+     "available": true,
+     "instead": null,
+     "price": 7000,
+     "covers": {
+      "food": {
+       "state": "extra",
+       "cost": 1500,
+       "percent": null
+      }
+     },
+     "charges": [
+      {
+       "name": "Water charges",
+       "amount": 300,
+       "per": "month"
+      }
+     ],
+     "other_charges": "Water charges ₹300 a month",
+     "answers": {
+      "Electricity": "extra",
+      "Deposit": "2 months",
+      "Night timing": "10 pm"
+     }
+    },
+    "amount": 8500,
+    "covers": [
+     "food"
+    ],
+    "covers_all": true,
+    "clear": true,
+    "firm": false,
+    "extra": 300,
+    "extra_text": "₹300",
+    "charges_clear": true,
+    "first_amount": 11500,
+    "quote": {
+     "place_id": "t-pg-krishna",
+     "place_name": "Krishna Residency",
+     "amount": 8500,
+     "covers": [
+      "food"
+     ],
+     "firm": true,
+     "said": "అంత తక్కువకి కుదరదు అండి. 7000 కి ఇస్తాను, అంతకంటే తగ్గించలేను.",
+     "turn": 7,
+     "clip": null,
+     "answering": "వాళ్ళు భోజనం కలిపి నెలకు ₹7,500 అనుకున్నారు. అంతకి ఇవ్వండి అండి?"
+    },
+    "trust": null,
+    "history": [
+     {
+      "who": "us",
+      "text": "నమస్తే అండి, Rahul కోసం అమీర్‌పేట్లో PG room కావాలి. bed ఏదైనా ఖాళీగా ఉందా?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "నమస్తే అండి, Rahul కోసం అమీర్‌పేట్లో PG room కావాలి. bed ఏదైనా ఖాళీగా ఉందా?",
+      "en": "Hi, I'm looking for a PG room in Ameerpet, for Rahul. Is any bed free?"
+     },
+     {
+      "who": "them",
+      "text": "నమస్తే అండి, ఖాళీ ఉంది. చెప్పండి, ఏం కావాలి?",
+      "clip": null,
+      "words": [],
+      "en": "Hello, there is a vacancy. Tell me, what do you need?"
+     },
+     {
+      "who": "us",
+      "text": "ఓకే. మరి నెలకి ఎంత అండి?",
+      "move": "price",
+      "moves": [
+       "price"
+      ],
+      "line": "మరి నెలకి ఎంత అండి?",
+      "en": "Alright. And how much is it a month?"
+     },
+     {
+      "who": "them",
+      "text": "నెలకి 10000 అండి. ఇంకేమైనా అడగాలా? నాకు వేరే calls ఉన్నాయి.",
+      "clip": null,
+      "words": [],
+      "en": "10000 per month. Do I need to ask anything else? I have other calls."
+     },
+     {
+      "who": "us",
+      "text": "అలాగా, కొంచెం ఎక్కువ కదా? ఇందులో భోజనం కూడా వచ్చేసినట్టేనా? ఇంకేమీ charges లేవు కదా?",
+      "move": "item:food",
+      "moves": [
+       "item:food",
+       "charges"
+      ],
+      "line": "ఇందులో భోజనం కూడా వచ్చేసినట్టేనా? ఇంకేమీ charges లేవు కదా?",
+      "en": "Hmm, isn't that a little expensive? And that includes food, right? No other charges, right?"
+     },
+     {
+      "who": "them",
+      "text": "Food extra 1500 అండి. Water charges 300 పడతాయి. ఇంకేం లేవు.",
+      "clip": null,
+      "words": [],
+      "en": "Food extra 1500. Water charges 300. Nothing else."
+     },
+     {
+      "who": "us",
+      "text": "సరే అండి. Deposit ఎంత అండి? రాత్రి ఎన్నింటికల్లా రావాలి?",
+      "move": "ask:Deposit",
+      "moves": [
+       "ask:Deposit",
+       "ask:Night timing"
+      ],
+      "line": "Deposit ఎంత అండి? రాత్రి ఎన్నింటికల్లా రావాలి?",
+      "en": "Okay. How much is the deposit? What time do they have to be back at night?"
+     },
+     {
+      "who": "them",
+      "text": "Deposit రెండు నెలల rent అండి. Night timing 10 pm.",
+      "clip": null,
+      "words": [],
+      "en": "Deposit is two months' rent. Night timing is 10 pm."
+     },
+     {
+      "who": "us",
+      "text": "చూడండి, Rahul ఏడాది మొత్తం ఉంటారు, 5వ తారీఖు నుంచే వచ్చేస్తారు. కొంచెమైనా తగ్గించరా?",
+      "move": "reason",
+      "moves": [
+       "reason"
+      ],
+      "line": "చూడండి, Rahul ఏడాది మొత్తం ఉంటారు, 5వ తారీఖు నుంచే వచ్చేస్తారు. కొంచెమైనా తగ్గించరా?",
+      "en": "See, Rahul will stay the full year, starting on the 5th. Can you do something on the price?"
+     },
+     {
+      "who": "them",
+      "text": "సరే, 9000 ఇస్తాను. ఇక చాలు, వేరే calls ఉన్నాయి.",
+      "clip": null,
+      "words": [],
+      "en": "Okay, I will give 9000. That's enough now, I have other calls."
+     },
+     {
+      "who": "us",
+      "text": "సరే, thank you అండి. భోజనం కలిపి మీది నెలకు ₹10,500 పడుతోంది. నిజం చెప్పాలంటే, వేరే చోట భోజనం కలిపి నెలకు ₹9,500 అంటున్నారు. మీరు ఇంకొంచెం తగ్గిస్తారా?",
+      "move": "rival",
+      "moves": [
+       "rival"
+      ],
+      "line": "నిజం చెప్పాలంటే, వేరే చోట భోజనం కలిపి నెలకు ₹9,500 అంటున్నారు. మీరు ఇంకొంచెం తగ్గిస్తారా?",
+      "en": "Okay, thank you. Yours is coming to ₹10,500 a month, including food. To be honest, another place is saying ₹9,500 a month, including food. Will you come down a little more?",
+      "rival": {
+       "name": "Maruti Boys Hostel",
+       "amount": 9500,
+       "said": "हाँ, खाना included है। बस WiFi का 400 अलग से लगेगा।",
+       "clip": null
+      },
+      "ours": 10500,
+      "turn": 5
+     },
+     {
+      "who": "them",
+      "text": "సరే, 8000 కి వస్తాను. ఇది final, ఇంక తగ్గించలేను.",
+      "clip": null,
+      "words": [],
+      "en": "Okay, I will come for 8000. This is final, I cannot reduce it further."
+     },
+     {
+      "who": "us",
+      "text": "సరే అండి, మీ మాట అర్థమైంది. భోజనం కలిపి మీది నెలకు ₹9,500 పడుతోంది. వాళ్ళు భోజనం కలిపి నెలకు ₹7,500 అనుకున్నారు. అంతకి ఇవ్వండి అండి?",
+      "move": "budget",
+      "moves": [
+       "budget"
+      ],
+      "line": "వాళ్ళు భోజనం కలిపి నెలకు ₹7,500 అనుకున్నారు. అంతకి ఇవ్వండి అండి?",
+      "en": "Okay, I hear you. Yours is coming to ₹9,500 a month, including food. They had ₹7,500 a month in mind, including food. Can you do it for that?"
+     },
+     {
+      "who": "them",
+      "text": "అంత తక్కువకి కుదరదు అండి. 7000 కి ఇస్తాను, అంతకంటే తగ్గించలేను.",
+      "clip": null,
+      "words": [],
+      "en": "It is not possible at that low amount, sir. I will give it for 7000, I cannot reduce it any further than that."
+     },
+     {
+      "who": "us",
+      "text": "అర్థమైంది అండి, thank you. అయితే భోజనం కలిపి నెలకు ₹8,500, దాని పైన విడిగా నెలకు ₹300, ఖాయమే కదా?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "అయితే భోజనం కలిపి నెలకు ₹8,500, దాని పైన విడిగా నెలకు ₹300, ఖాయమే కదా?",
+      "en": "I understand, thank you. So that's ₹8,500 a month, including food, and ₹300 a month extra on top. Fixed?",
+      "terms": [
+       8500,
+       "Water charges ₹300 a month"
+      ],
+      "price_only": "అయితే భోజనం కలిపి నెలకు ₹8,500, ఖాయమే కదా?"
+     },
+     {
+      "who": "them",
+      "text": "అవును, ఖాయమే. ఇంకేమైనా ఉంటే చెప్పండి, నాకు calls ఉన్నాయి.",
+      "clip": null,
+      "words": [],
+      "en": "Yes, it is confirmed. If there is anything else, tell me, I have calls."
+     },
+     {
+      "who": "us",
+      "text": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
+      "move": "bye_stop",
+      "moves": [
+       "bye_stop"
+      ],
+      "line": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
+      "en": "Sorry to have troubled you. We won't call again."
+     }
+    ],
+    "dropped": [
+     "Deposit=2 months",
+     "Night timing=10 pm"
+    ],
+    "unanswered": [],
+    "news": true
+   }
+  },
+  {
+   "id": "t-pg-maruti",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-pg-maruti",
+     "name": "Maruti Boys Hostel",
+     "lang": "hi-IN",
+     "phone": ""
+    },
+    "outcome": "price agreed",
+    "facts": {
+     "available": true,
+     "instead": null,
+     "price": 8500,
+     "covers": {
+      "food": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": [
+      {
+       "name": "WiFi",
+       "amount": 400,
+       "per": "month"
+      }
+     ],
+     "other_charges": "WiFi ₹400 a month",
+     "answers": {
+      "Electricity": "included",
+      "Deposit": "5000",
+      "Night timing": "11 pm"
+     }
+    },
+    "amount": 8500,
+    "covers": [
+     "food"
+    ],
+    "covers_all": true,
+    "clear": true,
+    "firm": true,
+    "extra": 400,
+    "extra_text": "₹400",
+    "charges_clear": true,
+    "first_amount": 9500,
+    "quote": {
+     "place_id": "t-pg-maruti",
+     "place_name": "Maruti Boys Hostel",
+     "amount": 8500,
+     "covers": [
+      "food"
+     ],
+     "firm": true,
+     "said": "नहीं भाई, इतने में नहीं होता। 8500 दे देना।",
+     "turn": 7,
+     "clip": null,
+     "answering": null
+    },
+    "trust": {
+     "verdict": "supported",
+     "probability": 0.963,
+     "start": null,
+     "end": null,
+     "clip": null,
+     "reasons": [
+      "owner answered our read-back without repeating the amount",
+      "Prism leaned yes"
+     ]
+    },
+    "history": [
+     {
+      "who": "us",
+      "text": "नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "नमस्ते जी, Rahul के लिए अमीरपेट में PG room चाहिए था। कोई bed खाली है?",
+      "en": "Hi, I'm looking for a PG room in Ameerpet, for Rahul. Is any bed free?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ जी, bed खाली है। बताइए क्या जानना है?",
+      "clip": null,
+      "words": [],
+      "en": "Yes sir, the bed is available. Tell me what you want to know."
+     },
+     {
+      "who": "us",
+      "text": "जी, अमीरपेट में PG room चाहिए। कोई bed खाली है?",
+      "move": "available",
+      "moves": [
+       "available"
+      ],
+      "line": "जी, अमीरपेट में PG room चाहिए। कोई bed खाली है?",
+      "en": "So, it's a PG room in Ameerpet. Is any bed free?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ भाई, खाली है। बताइए, कब आना है?",
+      "clip": null,
+      "words": [],
+      "en": "Yes brother, it is empty. Tell me, when to come?"
+     },
+     {
+      "who": "us",
+      "text": "राहुल को पांच जनवरी से कमरा चाहिए। और महीने का कितना है?",
+      "move": "price",
+      "moves": [
+       "price"
+      ],
+      "line": "और महीने का कितना है?",
+      "en": "Rahul needs a room from 5 January. And how much is it a month?"
+     },
+     {
+      "who": "them",
+      "text": "ठीक है, 5 January से मिल जाएगा। Rent 9500 महीना है।",
+      "clip": null,
+      "words": [],
+      "en": "Okay, it will be available from 5 January. Rent is 9500 per month."
+     },
+     {
+      "who": "us",
+      "text": "अरे, ये तो थोड़ा ज़्यादा है। इसमें खाना भी आ गया ना? बाकी और कोई charge तो नहीं?",
+      "move": "item:food",
+      "moves": [
+       "item:food",
+       "charges"
+      ],
+      "line": "इसमें खाना भी आ गया ना? बाकी और कोई charge तो नहीं?",
+      "en": "Oh, that's a bit high. And that includes food, right? No other charges, right?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ, खाना included है। बस WiFi का 400 अलग से लगेगा।",
+      "clip": null,
+      "words": [],
+      "en": "Yes, food is included. Just WiFi will cost 400 separately."
+     },
+     {
+      "who": "us",
+      "text": "Deposit कितना है? रात को कितने बजे तक आना होता है?",
+      "move": "ask:Deposit",
+      "moves": [
+       "ask:Deposit",
+       "ask:Night timing"
+      ],
+      "line": "Deposit कितना है? रात को कितने बजे तक आना होता है?",
+      "en": "How much is the deposit? What time do they have to be back at night?"
+     },
+     {
+      "who": "them",
+      "text": "Deposit 5000 है और रात की timing 11 pm तक है।",
+      "clip": null,
+      "words": [],
+      "en": "Deposit is 5000 and the night timing is up to 11 pm."
+     },
+     {
+      "who": "us",
+      "text": "ठीक है। देखिए, Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। कुछ तो कम कीजिए?",
+      "move": "reason",
+      "moves": [
+       "reason"
+      ],
+      "line": "देखिए, Rahul पूरे साल रुकेंगे, 5 तारीख से ही आ जाएँगे। कुछ तो कम कीजिए?",
+      "en": "Alright. See, Rahul will stay the full year, starting on the 5th. Can you do something on the price?"
+     },
+     {
+      "who": "them",
+      "text": "पूरे साल रुकेंगे तो ठीक है, 9000 कर देते हैं।",
+      "clip": null,
+      "words": [],
+      "en": "If they stay for the full year, it is fine, we will make it 9000."
+     },
+     {
+      "who": "us",
+      "text": "Thank you जी, कुछ तो कम हुआ। उनका मन खाना मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?",
+      "move": "budget",
+      "moves": [
+       "budget"
+      ],
+      "line": "उनका मन खाना मिलाकर ₹7,500 महीना का था। इतने में कर दीजिए ना?",
+      "en": "Thank you, that's a little better. They had ₹7,500 a month in mind, including food. Can you do it for that?"
+     },
+     {
+      "who": "them",
+      "text": "नहीं भाई, इतने में नहीं होता। 8500 दे देना।",
+      "clip": null,
+      "words": [],
+      "en": "No brother, it doesn't happen for this much. Give 8500."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा, thank you जी। तो खाना मिलाकर ₹8,500 महीना, और उसके ऊपर ₹400 महीना अलग से, पक्का ना?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "तो खाना मिलाकर ₹8,500 महीना, और उसके ऊपर ₹400 महीना अलग से, पक्का ना?",
+      "en": "Okay, thank you. So that's ₹8,500 a month, including food, and ₹400 a month extra on top. Fixed?",
+      "terms": [
+       8500,
+       "WiFi ₹400 a month"
+      ],
+      "price_only": "तो खाना मिलाकर ₹8,500 महीना, पक्का ना?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ, पक्का। और कुछ पूछना है?",
+      "clip": null,
+      "words": [],
+      "en": "Yes, confirmed. And do you want to ask anything else?"
+     },
+     {
+      "who": "us",
+      "text": "राहुल को पांच जनवरी से एक साल का पीजी चाहिए। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "move": "bye",
+      "moves": [
+       "bye"
+      ],
+      "line": "बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "en": "Rahul needs a PG from the 5th of January for a year. Great, I'll tell them. If they like it, they'll call you themselves. Thank you!"
+     }
+    ],
+    "dropped": [],
+    "unanswered": [],
+    "news": true
+   }
+  },
+  {
+   "id": "t-pg-sunrise",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-pg-sunrise",
+     "name": "Sunrise Ladies PG",
+     "lang": "en-IN",
+     "phone": ""
+    },
+    "outcome": "not available",
+    "facts": {
+     "available": false,
+     "instead": null,
+     "price": null,
+     "covers": {
+      "food": {
+       "state": null,
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": null,
+     "other_charges": null,
+     "answers": {}
+    },
+    "amount": null,
+    "covers": [],
+    "covers_all": false,
+    "clear": false,
+    "firm": false,
+    "extra": 0,
+    "extra_text": "",
+    "charges_clear": true,
+    "first_amount": null,
+    "quote": null,
+    "trust": null,
+    "history": [
+     {
+      "who": "us",
+      "text": "Hi, I'm looking for a PG room in Ameerpet, for Rahul. Is any bed free?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "Hi, I'm looking for a PG room in Ameerpet, for Rahul. Is any bed free?"
+     },
+     {
+      "who": "them",
+      "text": "Hello. This is Sunrise Ladies PG, only for girls. Why you asking for Rahul?",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "So, it's a PG room in Ameerpet. Is any bed free?",
+      "move": "available",
+      "moves": [
+       "available"
+      ],
+      "line": "So, it's a PG room in Ameerpet. Is any bed free?"
+     },
+     {
+      "who": "them",
+      "text": "Yes, bed is free. But only for ladies, I told no? Who are you?",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "I'm an AI assistant calling for Rahul, and this call is recorded. No problem, thanks for telling me.",
+      "move": "bye_none",
+      "moves": [
+       "bye_none"
+      ],
+      "line": "No problem, thanks for telling me."
+     }
+    ],
+    "dropped": [],
+    "unanswered": [],
+    "news": true
+   }
+  },
+  {
+   "id": "t-ac-cooltech",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-ac-cooltech",
+     "name": "Cool Tech Services",
+     "lang": "hi-IN",
+     "phone": ""
+    },
+    "outcome": "price agreed",
+    "facts": {
+     "available": true,
+     "instead": null,
+     "price": 3000,
+     "covers": {
+      "visit": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      },
+      "gas": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": [],
+     "other_charges": "none",
+     "answers": {
+      "Coming today": "by 5 pm today",
+      "Warranty": "none"
+     }
+    },
+    "amount": 3000,
+    "covers": [
+     "gas",
+     "visit"
+    ],
+    "covers_all": true,
+    "clear": true,
+    "firm": true,
+    "extra": 0,
+    "extra_text": "",
+    "charges_clear": true,
+    "first_amount": 3500,
+    "quote": {
+     "place_id": "t-ac-cooltech",
+     "place_name": "Cool Tech Services",
+     "amount": 3000,
+     "covers": [
+      "gas",
+      "visit"
+     ],
+     "firm": true,
+     "said": "हाँ जी, 3000 final है। सब included है।",
+     "turn": 4,
+     "clip": null,
+     "answering": null
+    },
+    "trust": {
+     "verdict": "supported",
+     "probability": 0.97,
+     "start": null,
+     "end": null,
+     "clip": null,
+     "reasons": [
+      "Prism leaned yes"
+     ]
+    },
+    "history": [
+     {
+      "who": "us",
+      "text": "नमस्ते जी, एक जन के लिए कूकटपल्ली में आज ही घर पर AC रिपेयर और गैस रिफ़िल चाहिए था। हो जाएगा?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "नमस्ते जी, एक जन के लिए कूकटपल्ली में आज ही घर पर AC रिपेयर और गैस रिफ़िल चाहिए था। हो जाएगा?",
+      "en": "Hi, I'm looking for an AC repair with gas refill at home today in Kukatpally, for someone. Can you do that?"
+     },
+     {
+      "who": "them",
+      "text": "नमस्ते! हाँ जी, हो जाएगा। आज शाम 5 बजे तक बंदा पहुँच जाएगा।",
+      "clip": null,
+      "words": [],
+      "en": "Hello! Yes, it will be done. The person will reach by 5 pm today."
+     },
+     {
+      "who": "us",
+      "text": "ठीक है। और total कितना लेंगे?",
+      "move": "price",
+      "moves": [
+       "price"
+      ],
+      "line": "और total कितना लेंगे?",
+      "en": "Alright. And how much in total?"
+     },
+     {
+      "who": "them",
+      "text": "Total 3500 रुपये लेंगे, सब कुछ included है।",
+      "clip": null,
+      "words": [],
+      "en": "Total 3500 rupees will be taken, everything is included."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा, थोड़ा महँगा नहीं है? उनका मन विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,500 का था। इतने में कर दीजिए ना?",
+      "move": "budget",
+      "moves": [
+       "budget"
+      ],
+      "line": "उनका मन विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,500 का था। इतने में कर दीजिए ना?",
+      "en": "Hmm, isn't that a little expensive? They had ₹2,500 in total in mind, including the visit charge and the gas refill. Can you do it for that?"
+     },
+     {
+      "who": "them",
+      "text": "अरे नहीं सर, 3500 तो ठीक दाम है। चलिए, आप कह रहे हैं तो 3000 कर देते हैं।",
+      "clip": null,
+      "words": [],
+      "en": "No sir, 3500 is a fair price. Alright, since you are saying so, we will do it for 3000."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा, thank you जी। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000 final मान लूँ?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000 final मान लूँ?",
+      "en": "Okay, thank you. So that's ₹3,000 in total, including the visit charge and the gas refill. Shall I take that as final?",
+      "terms": [
+       3000,
+       "none"
+      ],
+      "price_only": "तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000, पक्का ना?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ जी, 3000 final है। सब included है।",
+      "clip": null,
+      "words": [],
+      "en": "Yes sir, 3000 is final. Everything is included."
+     },
+     {
+      "who": "us",
+      "text": "बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "move": "bye",
+      "moves": [
+       "bye"
+      ],
+      "line": "बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "en": "Great, I'll tell them. If they like it, they'll call you themselves. Thank you!"
+     }
+    ],
+    "dropped": [
+     "Coming today=by 5 pm today",
+     "Coming today=by 5 pm today"
+    ],
+    "unanswered": [],
+    "news": true
+   }
+  },
+  {
+   "id": "t-ac-sri-sai",
+   "hung_up": true,
+   "summary": {
+    "place": {
+     "id": "t-ac-sri-sai",
+     "name": "Sri Sai AC Works",
+     "lang": "te-IN",
+     "phone": ""
+    },
+    "outcome": "in progress",
+    "facts": {
+     "available": null,
+     "instead": null,
+     "price": null,
+     "covers": {
+      "visit": {
+       "state": null,
+       "cost": null,
+       "percent": null
+      },
+      "gas": {
+       "state": null,
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": null,
+     "other_charges": null,
+     "answers": {
+      "Coming today": "after 3 PM today"
+     }
+    },
+    "amount": null,
+    "covers": [],
+    "covers_all": false,
+    "clear": false,
+    "firm": false,
+    "extra": 0,
+    "extra_text": "",
+    "charges_clear": true,
+    "first_amount": null,
+    "quote": null,
+    "trust": null,
+    "history": [
+     {
+      "who": "us",
+      "text": "నమస్తే అండి, ఒకరి కోసం కూకట్‌పల్లిలో ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్ కావాలి. చేయగలరా అండి?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "నమస్తే అండి, ఒకరి కోసం కూకట్‌పల్లిలో ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్ కావాలి. చేయగలరా అండి?",
+      "en": "Hi, I'm looking for an AC repair with gas refill at home today in Kukatpally, for someone. Can you do that?"
+     },
+     {
+      "who": "them",
+      "text": "నమస్తే అండి, చేయగలము. ఈరోజు 3 PM తర్వాత వస్తాము.",
+      "clip": null,
+      "words": [],
+      "en": "Hello, we can do it. We will come after 3 PM today."
+     },
+     {
+      "who": "us",
+      "text": "అదే అండి, కూకట్‌పల్లిలో ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్ కావాలి. చేయగలరా అండి?",
+      "move": "available",
+      "moves": [
+       "available"
+      ],
+      "line": "అదే అండి, కూకట్‌పల్లిలో ఈరోజే ఇంటి దగ్గర AC రిపేర్, గ్యాస్ రీఫిల్ కావాలి. చేయగలరా అండి?",
+      "en": "So, it's an AC repair with gas refill at home today in Kukatpally. Can you do that?"
+     }
+    ],
+    "dropped": [],
+    "unanswered": [],
+    "news": true
+   }
+  },
+  {
+   "id": "t-ac-frosty",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-ac-frosty",
+     "name": "Frosty Air",
+     "lang": "en-IN",
+     "phone": ""
+    },
+    "outcome": "price not fixed",
+    "facts": {
+     "available": true,
+     "instead": null,
+     "price": 3200,
+     "covers": {
+      "visit": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      },
+      "gas": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": [
+      {
+       "name": "transport",
+       "amount": 200,
+       "per": "once"
+      }
+     ],
+     "other_charges": "transport ₹200",
+     "answers": {
+      "Coming today": "by 7 pm",
+      "Warranty": "60 days"
+     }
+    },
+    "amount": 3200,
+    "covers": [
+     "gas",
+     "visit"
+    ],
+    "covers_all": true,
+    "clear": true,
+    "firm": false,
+    "extra": 200,
+    "extra_text": "₹200",
+    "charges_clear": true,
+    "first_amount": 4000,
+    "quote": {
+     "place_id": "t-ac-frosty",
+     "place_name": "Frosty Air",
+     "amount": 3200,
+     "covers": [
+      "gas",
+      "visit"
+     ],
+     "firm": false,
+     "said": "Yes, 3200 plus 200 transport. Fixed.",
+     "turn": 7,
+     "clip": null,
+     "answering": null
+    },
+    "trust": null,
+    "history": [
+     {
+      "who": "us",
+      "text": "Hi, I'm looking for an AC repair with gas refill at home today in Kukatpally, for someone. Can you do that?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "Hi, I'm looking for an AC repair with gas refill at home today in Kukatpally, for someone. Can you do that?"
+     },
+     {
+      "who": "them",
+      "text": "Yes, yes, we can do. Today itself we will send boy.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "Got it. And how much in total?",
+      "move": "price",
+      "moves": [
+       "price"
+      ],
+      "line": "And how much in total?"
+     },
+     {
+      "who": "them",
+      "text": "Total 4000 only. Everything included.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "Hmm, isn't that a little expensive? No other charges, right?",
+      "move": "charges",
+      "moves": [
+       "charges"
+      ],
+      "line": "No other charges, right?"
+     },
+     {
+      "who": "them",
+      "text": "No other charges, but small 200 for transport. Total 4200.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "Alright. By what time can someone come today? How long is the warranty on the work?",
+      "move": "ask:Coming today",
+      "moves": [
+       "ask:Coming today",
+       "ask:Warranty"
+      ],
+      "line": "By what time can someone come today? How long is the warranty on the work?"
+     },
+     {
+      "who": "them",
+      "text": "By 7 pm he will reach. Warranty is 60 days.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "To be honest, another place is saying ₹3,000 in total, including the visit charge and the gas refill. Will you come down a little more?",
+      "move": "rival",
+      "moves": [
+       "rival"
+      ],
+      "line": "To be honest, another place is saying ₹3,000 in total, including the visit charge and the gas refill. Will you come down a little more?",
+      "rival": {
+       "name": "Cool Tech Services",
+       "amount": 3000,
+       "said": "हाँ जी, 3000 final है। सब included है।",
+       "clip": null
+      },
+      "ours": 4000,
+      "turn": 4
+     },
+     {
+      "who": "them",
+      "text": "3000 is too low, sir. I can do 3600 for you.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "Okay, thank you. They had ₹2,500 in total in mind, including the visit charge and the gas refill. Can you do it for that?",
+      "move": "budget",
+      "moves": [
+       "budget"
+      ],
+      "line": "They had ₹2,500 in total in mind, including the visit charge and the gas refill. Can you do it for that?"
+     },
+     {
+      "who": "them",
+      "text": "No sir, itne mein nahi hota. I can do 3200 final.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "Okay, I hear you. So that's ₹3,200 in total, including the visit charge and the gas refill, and ₹200 extra on top. Fixed?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "So that's ₹3,200 in total, including the visit charge and the gas refill, and ₹200 extra on top. Fixed?",
+      "terms": [
+       3200,
+       "transport ₹200"
+      ],
+      "price_only": "So that's ₹3,200 in total, including the visit charge and the gas refill. Fixed?"
+     },
+     {
+      "who": "them",
+      "text": "Yes, 3200 plus 200 transport. Fixed.",
+      "clip": null,
+      "words": []
+     },
+     {
+      "who": "us",
+      "text": "Got it. Great, I'll tell them. If they like it, they'll call you themselves. Thank you!",
+      "move": "bye",
+      "moves": [
+       "bye"
+      ],
+      "line": "Great, I'll tell them. If they like it, they'll call you themselves. Thank you!"
+     }
+    ],
+    "dropped": [
+     "Coming today=by 7 pm",
+     "Warranty=60 days"
+    ],
+    "unanswered": [],
+    "news": true
+   }
+  },
+  {
+   "id": "t-ac-balaji",
+   "hung_up": false,
+   "summary": {
+    "place": {
+     "id": "t-ac-balaji",
+     "name": "Balaji Refrigeration",
+     "lang": "hi-IN",
+     "phone": ""
+    },
+    "outcome": "price not fixed",
+    "facts": {
+     "available": true,
+     "instead": null,
+     "price": 3400,
+     "covers": {
+      "visit": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      },
+      "gas": {
+       "state": "included",
+       "cost": null,
+       "percent": null
+      }
+     },
+     "charges": [
+      {
+       "name": "copper pipe",
+       "amount": 400,
+       "per": "once"
+      }
+     ],
+     "other_charges": "copper pipe ₹400",
+     "answers": {
+      "Coming today": "none",
+      "Warranty": "none"
+     }
+    },
+    "amount": 3400,
+    "covers": [
+     "gas",
+     "visit"
+    ],
+    "covers_all": true,
+    "clear": true,
+    "firm": false,
+    "extra": 400,
+    "extra_text": "₹400",
+    "charges_clear": true,
+    "first_amount": 3000,
+    "quote": {
+     "place_id": "t-ac-balaji",
+     "place_name": "Balaji Refrigeration",
+     "amount": 3400,
+     "covers": [
+      "gas",
+      "visit"
+     ],
+     "firm": true,
+     "said": "अरे भाई, आप कौन हैं? इतने सवाल क्यों पूछ रहे हैं? हाँ, total 3400 हो गया।",
+     "turn": 6,
+     "clip": null,
+     "answering": null
+    },
+    "trust": null,
+    "history": [
+     {
+      "who": "us",
+      "text": "नमस्ते जी, एक जन के लिए कूकटपल्ली में आज ही घर पर AC रिपेयर और गैस रिफ़िल चाहिए था। हो जाएगा?",
+      "move": "open_practice",
+      "moves": [
+       "open_practice"
+      ],
+      "line": "नमस्ते जी, एक जन के लिए कूकटपल्ली में आज ही घर पर AC रिपेयर और गैस रिफ़िल चाहिए था। हो जाएगा?",
+      "en": "Hi, I'm looking for an AC repair with gas refill at home today in Kukatpally, for someone. Can you do that?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ जी, हो जाएगा। आज evening तक बंदा भेज दूँगा।",
+      "clip": null,
+      "words": [],
+      "en": "Yes, it will be done. I will send a person by this evening."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा जी। और total कितना लेंगे?",
+      "move": "price",
+      "moves": [
+       "price"
+      ],
+      "line": "और total कितना लेंगे?",
+      "en": "Okay. And how much in total?"
+     },
+     {
+      "who": "them",
+      "text": "2800 रुपये लगेंगे, और 200 visit charge अलग से।",
+      "clip": null,
+      "words": [],
+      "en": "It will cost 2800 rupees, and 200 rupees visit charge separately."
+     },
+     {
+      "who": "us",
+      "text": "अच्छा, थोड़ा महँगा नहीं है? इसमें गैस रिफ़िल भी आ गया ना? बाकी और कोई charge तो नहीं?",
+      "move": "item:gas",
+      "moves": [
+       "item:gas",
+       "charges"
+      ],
+      "line": "इसमें गैस रिफ़िल भी आ गया ना? बाकी और कोई charge तो नहीं?",
+      "en": "Hmm, isn't that a little expensive? And that includes the gas refill, right? No other charges, right?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ, gas refill included है। बस 400 रुपये copper pipe का अलग से लगेगा।",
+      "clip": null,
+      "words": [],
+      "en": "Yes, gas refill is included. Only 400 rupees for copper pipe will be extra."
+     },
+     {
+      "who": "us",
+      "text": "हाँ जी। विज़िट चार्ज और गैस रिफ़िल मिलाकर आपका कुल ₹3,000 पड़ रहा है। उनका मन विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,500 का था। इतने में कर दीजिए ना?",
+      "move": "budget",
+      "moves": [
+       "budget"
+      ],
+      "line": "उनका मन विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,500 का था। इतने में कर दीजिए ना?",
+      "en": "Got it. Yours is coming to ₹3,000 in total, including the visit charge and the gas refill. They had ₹2,500 in total in mind, including the visit charge and the gas refill. Can you do it for that?"
+     },
+     {
+      "who": "them",
+      "text": "नहीं जी, बहुत कम बता रहे हैं आप। 2500 में नहीं होगा, 2400 कर देता हूँ।",
+      "clip": null,
+      "words": [],
+      "en": "No sir, you are telling very little. It will not happen for 2500, I will do it for 2400."
+     },
+     {
+      "who": "us",
+      "text": "Thank you जी, कुछ तो कम हुआ। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,600, और उसके ऊपर ₹400 अलग से, पक्का ना?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,600, और उसके ऊपर ₹400 अलग से, पक्का ना?",
+      "en": "Thank you, that's a little better. So that's ₹2,600 in total, including the visit charge and the gas refill, and ₹400 extra on top. Fixed?",
+      "terms": [
+       2600,
+       "copper pipe ₹400"
+      ],
+      "price_only": "तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹2,600, पक्का ना?"
+     },
+     {
+      "who": "them",
+      "text": "हाँ, पक्का। 2400 plus 200 visit charge और 400 pipe, total 3000 हो गया।",
+      "clip": null,
+      "words": [],
+      "en": "Yes, confirmed. 2400 plus 200 visit charge and 400 pipe, total has become 3000."
+     },
+     {
+      "who": "us",
+      "text": "ठीक है। तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000, और उसके ऊपर ₹400 अलग से, पक्का ना?",
+      "move": "confirm",
+      "moves": [
+       "confirm"
+      ],
+      "line": "तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000, और उसके ऊपर ₹400 अलग से, पक्का ना?",
+      "en": "Alright. So that's ₹3,000 in total, including the visit charge and the gas refill, and ₹400 extra on top. Fixed?",
+      "terms": [
+       3000,
+       "copper pipe ₹400"
+      ],
+      "price_only": "तो विज़िट चार्ज और गैस रिफ़िल मिलाकर कुल ₹3,000, पक्का ना?"
+     },
+     {
+      "who": "them",
+      "text": "अरे भाई, आप कौन हैं? इतने सवाल क्यों पूछ रहे हैं? हाँ, total 3400 हो गया।",
+      "clip": null,
+      "words": [],
+      "en": "Hey brother, who are you? Why are you asking so many questions? Yes, total has become 3400."
+     },
+     {
+      "who": "us",
+      "text": "जी, मैं AI assistant हूँ, एक जन के लिए call कर रही हूँ, और ये call record हो रही है। बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "move": "bye",
+      "moves": [
+       "bye"
+      ],
+      "line": "बढ़िया जी, मैं उन्हें बता देती हूँ। ठीक लगा तो वो ख़ुद call करेंगे। Thank you!",
+      "en": "I'm an AI assistant calling for someone, and this call is recorded. Great, I'll tell them. If they like it, they'll call you themselves. Thank you!"
+     }
+    ],
+    "dropped": [],
+    "unanswered": [],
+    "news": true
+   }
+  }
+ ]
+}
