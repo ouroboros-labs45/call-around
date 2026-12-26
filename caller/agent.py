@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field, replace
 
 from . import trust
 from .board import Board, Quote
-from .charges import BY_USE, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, metered, same_charge, shown_total, spoken, total
+from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_the_meter, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import changed, group
 from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
 from .lines import WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, not_total, price_text, together, unsafe
@@ -130,11 +130,12 @@ class Facts:
     muddled: bool = False                 # an amount they said does not fit what we noted: no total until they say it all together
     folded: list[str] = field(default_factory=list)                 # their price is for everything, also for these, and we do not know how much of it that is
     meter: bool | None = None             # electricity goes by the meter (True), or is a fixed amount (False). None: they have not said
+    own_meter: list[str] = field(default_factory=list)              # water or gas, when they said it goes by a meter too
     raised_from: int | None = None        # what everything came to before they put it up in the same call
 
     def note_charges(self, charges: list[Charge] | None, per: str) -> None:
-        if charges and self.meter:
-            charges = [metered(c) for c in charges]
+        if charges and (self.meter or self.own_meter):
+            charges = [metered(c, self.meter, self.own_meter) for c in charges]
         self.charges, self.other_charges = charges, as_text(charges, per)
 
 
@@ -442,7 +443,7 @@ class Call:
                 out = [x for x in out if x not in same] + [max([c, *same], key=lambda x: (x.clear, x.amount or 0))]
         named += " " + " ".join(c.name for c in out).lower()
         out += [Charge(label) for label in dict.fromkeys(separate) if label.lower() not in named and _key(label) not in [_key(c.name) for c in out]]
-        return [metered(c) for c in out] if f.meter else out
+        return [metered(c, f.meter, f.own_meter) for c in out]
 
     def _charge_in(self, q: Question) -> Charge | None:
         """The charge in an answer to a question of the user's: an amount with what it is for, or only that it is paid apart."""
@@ -1097,7 +1098,7 @@ class Call:
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
             return False                        # "2200 and 300, so 2500"
         told = self._in_answers(heard) & numbers(words)         # "100 extra on Sunday": they answered our question
-        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) and not WAITS.search(p) and not (told and MAYBE.search(p)) and not numbers(p) & {c.amount for c in self.standing if c.amount and (not c.settled or c in self.separate)} for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not self._everything(words):
+        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) and not self._of_a_meter(p) and not WAITS.search(p) and not (told and MAYBE.search(p)) and not numbers(p) & {c.amount for c in self.standing if c.amount and (not c.settled or c in self.separate)} for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not self._everything(words):
             return True                         # "2200, the visit is separate", noted as if there was nothing beside it
         left = amounts - self._placed()
         if line["move"] != "went_up":           # "5600? No way" is about ours. "Who is this? 5600" is theirs
@@ -1283,6 +1284,7 @@ class Call:
             f.meter = meter
             if f.charges:
                 f.note_charges([replace(c, per="unclear") if c.by_use else c for c in f.charges], self.brief.per)
+        self._own_meters(words, moves)
         for i, q in enumerate(self.brief.questions, 1):
             if answer := heard[f"answer_{i}"]:
                 if answer.strip(" .").lower() in NO_ANSWER or q.kind == "amount" and answer.strip(" .").lower() == "yes" and numbers(f.answers.get(q.label, "")):       # "yes" to an amount we have
@@ -1402,6 +1404,24 @@ class Call:
             f.usual["Electricity"] = "extra"
         else:
             f.note_charges([*(f.charges or ()), Charge("electricity")], self.brief.per)
+
+    def _of_a_meter(self, part: str) -> bool:
+        """"Water is separate": that charge stands, so nothing is unexplained."""
+        return any(OWN_METER[k].search(part) for c in self.standing if not c.clear and (k := meter_of(c.name)))
+
+    def _own_meters(self, words: str, moves: list[str]) -> None:
+        """Water by the meter works like electricity: paid beside the price, and named with it."""
+        f = self.facts
+        asked = {meter_of(c.name) for c in self.standing if not c.settled} if moves[0] == "charge_amount" else {meter_of(m[4:]) for m in moves if m.startswith("ask:")}
+        said = own_meters(words, asked.pop() if len(asked) == 1 else None)
+        f.own_meter = [k for k in dict.fromkeys([*f.own_meter, *said]) if said.get(k, True)]
+        if said and f.charges:
+            f.note_charges([replace(c, per="unclear") if c.by_use and said.get(meter_of(c.name)) is False else c for c in f.charges], self.brief.per)
+        for k in (k for k, yes in said.items() if yes and not any(talks_of(x, k) for x in self.brief.must_include)):
+            if usual := next((u.label for u in self.usual if meter_of(u.label) == k), None):
+                f.usual[usual] = "extra"
+            elif not any(meter_of(c.name) == k for c in self.standing):
+                f.note_charges([*(f.charges or ()), Charge(k)], self.brief.per)
 
     def _drop_elsewhere(self, heard: dict, words: str) -> None:
         """"Okay, no maintenance", when it is in the price for everything or only in an answer."""
