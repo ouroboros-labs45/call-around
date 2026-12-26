@@ -139,7 +139,7 @@ def test_included_and_extra_as_answers(before, after, yes):
         assert changed._said("answer:Electricity", (after,), "hi-IN", "month") == "अलग से"
 
 
-@pytest.mark.parametrize("words", ["The first one was wrong", "Not the first one", "The first one? No", "Maybe the first one", "The second one", "The first one, no, the second one", "5000 was wrong", "Not 5000", "पहला वाला गलत था", "మొదటిది తప్పు"])
+@pytest.mark.parametrize("words", ["The first one was wrong", "Not the first one", "The first one? No", "Maybe the first one", "The second one", "The first one, no, the second one", "5000 was wrong", "Not 5000", "Forget the first one", "Leave the first one", "That earlier one was a slip", "I changed the first one", "Ignore the first one", "The first one was before Diwali", "पहला वाला गलत था", "మొదటిది తప్పు"])
 def test_an_answer_that_is_not_plainly_the_first_changes_nothing(words):
     c = call(FIRST, dict(answer_1="8000", english="8000"), dict(answer_1="5000" if "5000" in words else None, english=words), *[dict(english="yes")] * 5)
     hear(c, SAID), hear(c, "The deposit is 8000"), hear(c, words)
@@ -147,14 +147,14 @@ def test_an_answer_that_is_not_plainly_the_first_changes_nothing(words):
 
 
 @pytest.mark.parametrize("words, english, gone", [("No, there is no maintenance", None, True), ("Sorry, no extra maintenance", None, True), ("नहीं, maintenance नहीं है", "No, there is no maintenance", True), ("maintenance లేదు", "There is no maintenance", True), ("The first one", None, True),
-    ("No", None, False), ("No, maintenance is mandatory", None, False), ("No no, maintenance is there", None, False), ("No, maintenance is 1000", None, False)])
+    ("No", None, True), ("We don't take maintenance", None, True), ("I made a mistake, no such charge", None, True), ("Nothing extra", None, True), ("No, maintenance is mandatory", None, False), ("No no, maintenance is there", None, False), ("No, maintenance is 1000", None, False)])
 def test_a_charge_they_take_back_is_gone_and_so_is_the_change(words, english, gone):
     c = call(FIRST, dict(other_charges="maintenance 1000 once", english="x"), dict(other_charges="none", english=english or words), *[dict(english="yes")] * 6)
     hear(c, SAID), hear(c, "There is maintenance, 1000 once"), hear(c, words)
     assert bool(c.facts.charges) != gone and bool(row(c)["changed"]) != gone and row(c)["other_charges"] == ("none" if gone else "maintenance ₹1,000 one time")
 
 
-@pytest.mark.parametrize("words, price", [("The first one", 8000), ("पहले वाला", 8000), ("The first one was wrong", 9000), ("The second one", 9000), ("Now is right", 9000)])
+@pytest.mark.parametrize("words, price", [("The first one", 8000), ("What I said first", 8000), ("The lower one", 8000), ("Forget the first one", 9000), ("पहले वाला", 8000), ("The first one was wrong", 9000), ("The second one", 9000), ("Now is right", 9000)])
 def test_after_a_rise_the_first_one_brings_the_first_price_back(words, price):
     c = call(FIRST, dict(price=9000, english="9000"), *[dict(english=words)], *[dict(english="yes")] * 6)
     hear(c, SAID)

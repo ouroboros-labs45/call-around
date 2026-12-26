@@ -100,8 +100,8 @@ def test_asked_for_the_budget_she_says_her_offer_and_never_the_limit(words, engl
         c.facts.usual = dict.fromkeys(c.facts.usual, "included")
         offer = hear(c, "9000")
         assert offer.move == "item:food"
-        offer = hear(c, words)                              # before we know what the price covers
-        assert offer.move == "counter", offer
+        offer = hear(c, words)                              # before we know what the price covers: it could cost more, so no amount of ours
+        assert offer.move == "item:food" and "₹" not in offer.text, offer
         hear(c, "food included")
         again = hear(c, words)
         assert again.move == "counter" and f"{c.offer:,}" in again.text and LINES[lang]["dont_know"] not in again.text and not c.unanswered

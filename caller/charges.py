@@ -103,6 +103,15 @@ def added(charges: list[Charge] | None, per: str, price: int | None) -> int:
     return sum(c.rupees(price) for c in charges or [] if c.clear and c.per in SAME[per])
 
 
+def in_unit(charge: Charge, per: str, price: int | None) -> int | None:
+    """The charge as rupees for the same thing as the price, or None if that can't be worked out: one payment beside a rent, a visit that may not be the only one."""
+    if not charge.clear:
+        return None
+    if charge.per in SAME[per]:
+        return charge.rupees(price)
+    return 30 * charge.amount if (charge.per, per) == ("day", "month") else None
+
+
 def all_clear(charges: list[Charge] | None) -> bool:
     return all(c.clear or c.by_use for c in charges or [])
 
