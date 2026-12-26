@@ -41,6 +41,23 @@ def test_no_goodbye_thanks_or_says_sorry(lang):
             assert not THANKS.search(text) and ("sorry" not in text.lower() or lang == "te-IN" and name == "bye_stop"), text       # the Telugu one waits for a native reader
 
 
+def test_hindi_second_retry_keeps_the_original_form_of_address():
+    c = call(ROOM, 9000, lang="hi-IN")
+    c.style = 0
+    assert hear(c, "").move == "again"
+    assert hear(c, "").text == "ठीक से सुनाई नहीं दिया। फिर से बताओ?"
+
+
+def test_hindi_stop_and_disclosure_on_the_same_turn():
+    stop = "ठीक है, अब call नहीं आएगा।"
+    c = call(ROOM, 9000, lang="hi-IN")
+    assert say(c, "Stop calling", dict(wants_no_calls=True)).text == stop
+    c = call(ROOM, 9000, lang="hi-IN")
+    reply = say(c, "Who is calling? Stop calling", dict(wants_no_calls=True, asks_who_is_calling=True))
+    assert reply.done and reply.move == "bye_stop"
+    assert reply.text == f"मैं AI assistant हूँ, {c.brief.who} के लिए call कर रही हूँ, और ये call record हो रही है। {stop}"
+
+
 def test_we_say_food_and_they_may_say_it_any_way():
     from caller.agent import Item
     item = Item("food", "food", KNOWN["food"].say, list(heard_as("food")))
