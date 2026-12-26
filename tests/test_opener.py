@@ -152,7 +152,7 @@ def test_asked_who_it_is_for_the_name_comes_first(lang, words, note):
 
 def test_the_practice_opening():
     brief = next(e for e in EXAMPLES if e.id == "pg").brief
-    assert Call(Fake(), brief, Place("x", "X", "hi-IN"), Board(), practice=True).start().text == "नमस्ते जी, अमीरपेट में PG room चाहिए था। कोई bed खाली है?"
+    assert Call(Fake(), brief, Place("x", "X", "hi-IN"), Board(), practice=True).start().text == "हैलो, अमीरपेट में PG room चाहिए था। कोई खाली है?"
     for lang in LANGUAGES:
         for practice in (True, False):
             c = Call(Fake(), brief, Place("x", "X", lang), Board(), practice=practice)

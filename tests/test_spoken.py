@@ -1,0 +1,54 @@
+import re
+
+import pytest
+
+from caller.lines import LINES
+from caller.spoken import HINDI, aloud, in_full
+from test_bargaining import BASE, FIRST, hear, pg
+
+
+@pytest.mark.parametrize("amount, month, job", [
+    (6500, "साढ़े छह", "साढ़े छह हज़ार"), (8000, "आठ", "आठ हज़ार"), (2500, "ढाई हज़ार", "ढाई हज़ार"), (1500, "डेढ़ हज़ार", "डेढ़ हज़ार"),
+    (7200, "सात हज़ार दो सौ", "सात हज़ार दो सौ"), (450, "साढ़े चार सौ", "साढ़े चार सौ"), (350, "साढ़े तीन सौ", "साढ़े तीन सौ"), (12500, "साढ़े बारह", "साढ़े बारह हज़ार"), (100, "सौ", "एक सौ")])
+def test_an_amount_is_spoken_in_words(amount, month, job):
+    assert aloud(f"₹{amount:,} कर दो।", "hi-IN", "month") in (f"{month} कर दो।", f"एक {month} कर दो।")
+    assert aloud(f"₹{amount:,} कर दो।", "hi-IN", "job") in (f"{job} कर दो।", f"{job[3:]} कर दो।")
+
+
+def test_every_amount_has_words_and_the_monthly_price_is_said_in_full():
+    assert len(set(HINDI)) == len(HINDI) == 100
+    said = {aloud(f"₹{n:,}", "hi-IN") for n in range(0, 100_000, 50)}
+    assert len(said) == 2000 and not any(re.search(r"\d", x) for x in said)
+    assert aloud("तो ₹8,000 महीना, खाना मिलाके।", "hi-IN", "month") == "तो आठ हज़ार महीना, खाना मिलाके।"
+    assert aloud("₹8,000 a month", "en-IN", "month") == "₹8,000 a month"
+
+
+@pytest.mark.parametrize("words, amount", [("8 कर दो", 8000), ("साढ़े आठ से कम नहीं", 8500), ("सात दो सौ", 7200), ("8.5 last", 8500), ("eight final", 8000), ("आठ दे देना", 8000), ("ఎనిమిది ఇవ్వండి", 8000)])
+def test_a_price_said_short_is_written_out(words, amount):
+    assert str(amount) in in_full(words, 9000)
+
+
+@pytest.mark.parametrize("words", [
+    "8 बजे तक", "8 लोग हैं", "8 तारीख से", "deposit 8", "maintenance आठ", "8 का deposit", "8000 कर दो", "10 pm", "2 sharing", "8 days", "एक bed है", "2 कर दो", "बिजली अलग 8"])
+def test_other_small_numbers_stay_small(words):
+    assert in_full(words, 9000) == words
+
+
+def test_short_prices_mean_nothing_where_prices_are_small():
+    assert in_full("8 कर दो", 800) == "8 कर दो" and in_full("8 कर दो", None) == "8 कर दो"
+
+
+def test_in_a_call_eight_is_8000_and_is_read_back_in_full():
+    c = pg(BASE, dict(price=8000), dict(), dict(), dict(), dict(), questions=[])
+    hear(c, FIRST)
+    hear(c, "ठीक है, 8 कर दो")
+    assert c.so_far == 8000
+    for _ in range(6):
+        if (say := hear(c, "नहीं, इतना ही")).move.startswith("confirm"):
+            break
+    assert "8,000" in say.text
+
+
+def test_hindi_lines_are_spoken_not_written():
+    text = " ".join(x for v in LINES["hi-IN"].values() for x in (v if isinstance(v, list) else [v]))
+    assert not re.search(r"अच्छा जी|के लिए चाहिए|कृपया|₹|\d", text)

@@ -157,9 +157,9 @@ def test_extra_food_counts_in_the_monthly_price():
 
 def test_agreeing_to_our_offer_sets_the_price():
     c = call(dict(price=9000, item_1="included", **ALL), dict(agreed_to_our_amount=True))
-    assert hear(c, KNOWN).move == "counter" and c.offer == 5600
+    assert hear(c, KNOWN).move == "counter" and c.offer == 5500
     hear(c, "Okay fine")
-    assert c.amount == 5600 and c.board.latest("a").firm
+    assert c.amount == 5500 and c.board.latest("a").firm
 
 
 def test_vague_owner_ends_not_fixed():
@@ -336,7 +336,7 @@ def test_an_answer_after_could_you_repeat_still_counts():
     assert hear(c, "").move == "again"
     hear(c, "Yes okay")
     quote = c.board.latest("a")
-    assert quote.amount == 5600 and "5,600" in quote.answering
+    assert quote.amount == 5500 and "5,500" in quote.answering
 
 
 def test_ranges_phone_numbers_and_plain_words():
@@ -372,6 +372,7 @@ class Ear:
 class Hunting:
     def __init__(self, ear):
         self.client = type("C", (), {"listen": lambda _, lang, silence_ms=600: ear})()
+        self.brief = PG.brief
 
     def tell(self, *_, **__):
         pass
