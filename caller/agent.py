@@ -279,6 +279,8 @@ NOT_A_CHARGE = re.compile(r"\bguests?\b|visitors?\b|\bfriends?\b|\bfamily\b|over
 A_CHARGE = re.compile(r"electric|\bcurrent\b|\bbijli\b|maintenance|\bcharges?\b|\bfees?\b|clean|water|laundry|parking|wi-?fi|internet|\bgst\b|\btax|\blift\b|service|\bfood\b|meals?\b", re.I)
 MAYBE = re.compile(r"\bif\b|\bunless\b|\bwhen\b|\bafter\b|\bon (?:sun|satur)days?\b|\bon (?:weekends?|holidays?)\b|\babove\b|\bbeyond\b", re.I)
 CAP = re.compile(r"\bup ?to\b|\bmax(?:imum)?\b|\bat most\b|\bwithin\b|\blimit\b", re.I)
+IS_EXTRA = re.compile(r"(?:^|[.,;!]\s*|\b(?:and|also|plus|but|only)\s+)(?:the |a |an )?([a-z]+(?: [a-z]+)?) (?:is|are|will be|comes|costs?|charges?(?: (?:is|are))?) (?:charged |paid |billed )?(?:extra|separate(?:ly)?)\b(?=\s*(?:$|[.,;!]|and\b|plus\b))", re.I)
+POINTS = {"it", "that", "this", "they", "which", "what", "everything", "nothing", "all", "anything", "something", "one", "price", "rate", "rent", "quality", "matter", "thing", "else", "not", "no"}
 DEPENDS = re.compile(r"\bdepend|\bafter (?:check|see|look|open)|\bif needed\b|\bwhat(?:ever)? (?:it needs|is needed)|देखने के बाद|देख ?कर|खोलने के बाद|चेक करने|చూశాక|చూసిన తర్వాత|చూస్తే", re.I)
 # "All meals", "both times": all of one thing, not all there is to pay
 ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
@@ -1364,10 +1366,19 @@ class Call:
             self.whose = True                   # nothing is made of it until they say, also when it is the number we had
         self._drop_elsewhere(heard, words)
         self._power_missed(words)
+        if f.price is not None and not self._in_answers(heard) and (missed := self._names_a_charge(heard)):
+            f.note_charges([*(f.charges or ()), *map(Charge, missed)], self.brief.per)
         if had and not power():
             f.meter = None                      # taken back. If it comes up again, we have to ask again
         self.muddled = f.price is not None and (self.muddled or self._unexplained(heard, words, old))
         return self._deal() != old
+
+    def _names_a_charge(self, heard: dict) -> list[str]:
+        """"Laundry is extra": the name, when the notes have nothing about it. Hindi and Telugu are read in the translation."""
+        told = " ".join(t for t in ([self.history[-1]["text"]] if self.place.lang == "en-IN" else []) + [heard["english"] or ""])
+        known = {_key(c.name) for c in self.standing} | {_key(str(x.get("name") or "")) for x in heard["other_charges"] or ()} | {*map(_key, self.facts.folded)}
+        names = [m[1].strip() for m in IS_EXTRA.finditer(told) if not NOT_A_CHARGE.search(m[1]) and not is_electricity(m[1])]
+        return [n for n in dict.fromkeys(names) if _key(n) and not {*_key(n)} & POINTS and _key(n) not in known and not any(talks_of(x, n) for x in (*self.brief.must_include, *self.usual)) and numbers(n) == set()]
 
     def _power_missed(self, words: str) -> None:
         """"Electricity is separate", in plain words and in no note of ours: it stands."""
