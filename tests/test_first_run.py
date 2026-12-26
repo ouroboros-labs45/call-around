@@ -279,7 +279,7 @@ def test_the_deposit_is_asked_with_what_is_usual(ask, per, more):
     from caller.agent import Question
     from caller.brief import _expecting
     q = _expecting(Question("Deposit", "amount", {"en-IN": ask, "hi-IN": "Deposit?"}), per)
-    assert ("Not more than a month" in q.ask["en-IN"]) == ("ज़्यादा नहीं" in q.ask["hi-IN"]) == more and q.ask["en-IN"].startswith(ask)
+    assert ("Not more than a month" in q.ask["en-IN"]) == ("किराए से ज़्यादा" in q.ask["hi-IN"]) == more and q.ask["en-IN"].startswith(ask)
 
 
 @pytest.mark.parametrize("words, note, kept", [("Yes", "1 month", None), ("Yes, right", "not more than 1 month", None), ("Yes, 8500", "8500", "8500"), ("No, 2 months", "2 months", "2 months"), ("One month, yes", "1 month", "1 month")])
