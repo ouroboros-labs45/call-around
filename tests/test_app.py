@@ -538,7 +538,7 @@ def test_words_that_overlap_ours_never_agree_to_a_price_or_change_it(words):
     c.client.notes = [note] * 9
     for _ in range(3):
         say = asyncio.run(c.hear(words, mixed=True))
-        assert say.move == "confirm" and "8,800" in say.text and "Sorry" in say.text and repr(c.facts) == facts and c.outcome == "in progress"
+        assert say.move == "confirm" and "8,800" in say.text and "say that again" in say.text and repr(c.facts) == facts and c.outcome == "in progress"
     assert asyncio.run(c.hear(words, mixed=True)).done and c.outcome == "could not hear them" and not c.summary()["firm"] and not c.board.latest(c.place.id).firm
 
 
