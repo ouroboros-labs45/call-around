@@ -8,7 +8,7 @@ const LIMIT = 90;   // seconds, from her first line; the server keeps the same c
 export function game(show, alive) {
   let id = null, next = 0, over = false, timer = null, tick = null, started = null;
   const clock = h("p", { class: "game-clock", "aria-live": "off", hidden: true }, "1:30");
-  const latest = () => requestAnimationFrame(() => { lines.lastElementChild?.scrollIntoView({ block: "nearest" }); form.scrollIntoView({ block: "end", behavior: "smooth" }); });
+  const latest = () => requestAnimationFrame(() => { lines.lastElementChild?.scrollIntoView({ block: "nearest" }); form.parentNode.scrollIntoView({ block: "end", behavior: "smooth" }); });
   const lines = h("ol", { class: "game-lines", "aria-live": "polite" });
   const box = h("input", { type: "text", maxlength: 300, placeholder: "Say something as the owner", "aria-label": "Your reply", enterkeyhint: "send" });
   const send = async words => {
@@ -24,7 +24,7 @@ export function game(show, alive) {
 
   const words = [h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, h("span", {}, "Don’t let her "), h("span", {}, "bring you down."))];
   const card = h("p", {}, "You own a PG room in Ameerpet with food. She calls for a room. Type what an owner would say. She’s an AI, and nothing here is a real call.");
-  show(words, [h("section", { class: "game" }, card, h("div", { class: "game-top" }, status, clock), lines, quick, form, hang)]);
+  show(words, [h("section", { class: "game" }, card, h("div", { class: "game-top" }, status, clock), lines, h("div", { class: "game-dock" }, quick, form), hang)]);
 
   const startClock = () => {
     if (started) return;
