@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 
 from .agent import Brief, Item, Place, Question
+from .lines import A_MONTH_AT_MOST
 from .practice import PracticePlace
 
 
@@ -118,7 +119,7 @@ PG = Example(
         must_include=[Item("food", "food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"},
                            ["खान", "भोजन", "मेस", "टिफ़िन", "భోజన", "ఫుడ్", "తిండి", "మెస్", "meal", "mess", "tiffin", "फ़ूड", "फूड"])],
         questions=[
-            Question("Deposit", "amount", {"hi-IN": "Deposit कितना है?", "te-IN": "Deposit ఎంత అండి?", "en-IN": "How much is the deposit?"},
+            Question("Deposit", "amount", {g: f"{ask} {A_MONTH_AT_MOST[g]}" for g, ask in {"hi-IN": "Deposit कितना है?", "te-IN": "Deposit ఎంత అండి?", "en-IN": "How much is the deposit?"}.items()},
                      {"hi-IN": "Deposit थोड़ा कम कर दो।", "te-IN": "Deposit కొంచెం తగ్గిస్తారా?", "en-IN": "Can the deposit come down a bit?"}),
             Question("Electricity", "text", {"hi-IN": "बिजली भी इसी में ना?", "te-IN": "Current bill ఇందులోనేనా?", "en-IN": "Is electricity in that too?"}),
             Question("Night timing", "text", {"hi-IN": "रात को कितने बजे तक आ सकते हैं?", "te-IN": "రాత్రి ఎన్నింటికల్లా రావాలి?", "en-IN": "What time does the gate close at night?"}),
