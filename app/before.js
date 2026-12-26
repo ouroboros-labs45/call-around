@@ -79,21 +79,23 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       h("div", { class: "chips", role: "group", "aria-label": "Detail" }, labels.map(l => h("button", { type: "button", "aria-pressed": String(l === label), onclick: () => open(compare, l) }, l))),
       h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v)); })))]; };
 
-  // a month really costs: the price they said, plus your own travel if you type it. Empty is not counted
   // a month really costs: what they said it covers, what is on top, and your own travel if you type it. Nothing guessed, empty is not counted
   const costs = () => { const travel = store(s.id + ":travel"), picks = b.see.map(id => rows[id]), sum = picks.map(() => h("b", { class: "num huge2" }));
     const said = (id, l) => files[id].tea.find(t => cap(t.label) === l);
-    const open_ = r => ["Electricity", "Water", "Other charges"].filter(l => !said(r.place.id, l) || /extra|meter|separate|alag/i.test(said(r.place.id, l).text));
+    const unsaid = r => ["Food", "Electricity", "Water", "Other charges"].filter(l => !said(r.place.id, l));
+    const onTop = r => ["Food", "Electricity", "Water", "Other charges"].filter(l => said(r.place.id, l) && /extra|meter|separate|alag/i.test(said(r.place.id, l).text) && !/₹\s?\d/.test(said(r.place.id, l).text));
+    const open_ = r => [...unsaid(r), ...onTop(r)];
     const draw = () => picks.forEach((r, i) => { const t = +(travel.get(r.place.id) || 0); sum[i].textContent = rupees(price(r) + t) + (open_(r).length ? " +" : ""); });
     const card = (r, i) => { const id = r.place.id, parts = [["Rent they agreed", rupees(price(r)) + (r.count > 1 ? " each" : "")],
-        ...["Food", "Electricity", "Water", "Other charges"].map(l => [l, said(id, l) ? cap(said(id, l).text) : "Didn’t say, ask"])];
+        ...["Food", "Electricity", "Water", "Other charges"].map(l => [l, said(id, l) ? cap(said(id, l).text) : "Didn’t say"])];
       return h("div", { class: "cost-card" }, h("h3", { class: "big2" }, name(id)),
-        h("ul", { class: "parts" }, parts.map(([l, v]) => h("li", { class: "line" }, h("span", {}, l), h("b", { class: /ask$/.test(v) ? "mute" : "" }, v)))),
+        h("ul", { class: "parts" }, parts.map(([l, v]) => h("li", { class: "line" }, h("span", {}, l), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v)))),
         h("label", { class: "line" }, h("span", {}, "Your travel a month"), h("input", { type: "number", inputmode: "numeric", min: 0, placeholder: "₹", value: travel.get(id) || "", oninput: e => { travel.set(id, e.target.value); draw(); } })),
-        sum[i], open_(r).length > 0 && h("p", { class: "small" }, "+ " + open_(r).join(", ").toLowerCase() + ", not settled on the call.")); };
+        sum[i], unsaid(r).length > 0 && h("p", { class: "small" }, "Not in the total: " + unsaid(r).join(", ").toLowerCase() + ". They didn’t say."),
+        onTop(r).length > 0 && h("p", { class: "small" }, "Also not in the total: " + onTop(r).join(", ").toLowerCase() + ", extra, amount not said.")); };
     const cards = picks.map(card); draw();
     return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, h("span", {}, "What a month"), h("span", {}, "really costs.")), cards,
-      h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Empty isn’t counted. Your travel stays on this phone."))]; };
+      h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Anything they didn’t say is left out of the total, not guessed. Your travel stays on this phone."))]; };
 
   open(home); box.scrollIntoView = () => {}; const real = Element.prototype.scrollIntoView; queueMicrotask(() => { box.scrollIntoView = real; });
   return box;
