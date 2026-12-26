@@ -36,6 +36,8 @@ class Fake:
         self.told = self.all_in = self.fits = self.asks = 1.0
 
     async def chat(self, messages, schema, **_):
+        if schema["required"] == ["english"]:           # only the caption, asked for when the notes have none
+            return json.dumps(dict(english=getattr(self, "caption", "")))
         note = dict.fromkeys(schema["required"])
         note.update(self.notes.pop(0) if self.notes else {})
         if "other_charges" in note:
@@ -65,7 +67,8 @@ def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
 
 
 def settled(c):
-    """What the price usually covers is known already. Asking about that has its own tests, in test_bargaining.py."""
+    """What the price usually covers is known already, and the other numbers were read back. Both have their own tests, in test_bargaining.py and test_languages.py."""
+    c.asked["details"] = 1
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     return c
 

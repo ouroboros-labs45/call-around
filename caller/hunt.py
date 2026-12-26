@@ -20,6 +20,7 @@ from .spoken import aloud
 
 RUNS = STATE / "runs" if STATE else Path("runs")
 MAX_TURNS = 25
+NO_ENGLISH = "(could not be translated)"
 STILL_THERE = 5           # seconds after a line was played, in which their page asks for the next one
 
 
@@ -315,8 +316,9 @@ class Hunt:
                 if call.switched:
                     line.place = call.place
                     self.tell("language", place.id, n=n - 1, lang=call.place.lang)
-                if words and (english := next(h for h in reversed(call.history) if h["who"] == "them").get("en")):
-                    self.tell("gloss", place.id, n=n - 1, en=english)
+                theirs = next((h for h in reversed(call.history) if h["who"] == "them"), {}) if words else {}
+                if theirs.get("en") or theirs.get("untranslated"):
+                    self.tell("gloss", place.id, n=n - 1, en=theirs.get("en") or NO_ENGLISH, missing="en" not in theirs)
                 latest = board.latest(place.id) if len(board.quotes) > quotes else None
                 now = row(call)
                 self.tell("facts", place.id, n=n - 1, firm=latest.firm if latest else None, **{k: now[k] for k in (

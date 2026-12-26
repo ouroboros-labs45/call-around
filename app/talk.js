@@ -19,7 +19,7 @@ function said(l, name, fresh, short = x => x) {
   return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") }, l.turned && h("p", { class: "turned" }, h("span", {}, `Switched to ${l.turned}`)),
     h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${short(l.rival.name)}`), l.asked && h("span", { class: "used" }, "You asked for this")),
     h("p", { class: "words", lang: l.code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
-    l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en", lang: "en" }, l.en));
+    l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en" + (l.en === "(could not be translated)" ? " lost" : ""), lang: "en" }, l.en));
 }
 
 let parts, last = "", stick = true;

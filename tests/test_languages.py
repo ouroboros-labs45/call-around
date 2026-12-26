@@ -232,7 +232,7 @@ def test_every_caption_has_what_the_line_has():
         for name, own in LINES[lang].items():
             many = own if isinstance(own, list) else [own]
             for pick, text in enumerate(many):
-                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less")}
+                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less", "details")}
                 said, shown = line(lang, name, pick, **marks), line("en-IN", name, pick, lang, **marks)
                 found = [set(re.findall(r"<(\w+)>", t.lower().replace("<amount>", "<price>"))) for t in (said, shown)]
                 assert found[0] == found[1], (lang, name, said, shown)
@@ -253,3 +253,51 @@ def test_labels_for_questions():
     from caller.brief import _named
     assert _named("Night curfew", "By what time do I have to be back at night?") == "Night curfew"
     assert _named("How late is it?", "By what time back at night?") == _named(None, "By what time back at night?")
+
+
+# ---- numbers other than the price are read back too: they are misheard as easily ----
+
+def details_call(*more):
+    c = pg("en-IN", dict(available="yes", price=7000, item_1="included", answer_1="8500", answer_2="separate", answer_3="10 pm", other_charges="none"), *more)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    return c, hear(c, "Yes. 7000 with food, nothing extra. Deposit 8500, electricity separate, gate closes at 10 pm")
+
+
+def test_the_numbers_they_were_asked_for_are_read_back_before_the_price():
+    c, say = details_call(dict(answer_1="6500"), dict())
+    while say.move != "details" and not say.done:
+        say = hear(c, "7000 is the last price")
+    assert say.move == "details" and "deposit ₹8,500" in say.text and "10 pm" in say.text
+    price = c.facts.price
+    c.client.notes = [dict(answer_1="6500")]
+    say = hear(c, "No, the deposit is 6500")
+    assert say.move == "confirm" and c.facts.answers["Deposit"] == "6500" and c.facts.price == price
+
+
+def test_a_number_is_said_the_way_people_say_it():
+    from caller.lines import detail_text
+    assert detail_text("hi-IN", "Warranty", "60 days on the gas") == "warranty 60 दिन"
+    assert detail_text("en-IN", "Coming today", "by 5:30 pm") == "coming today 5:30 pm"
+    assert detail_text("en-IN", "Deposit", "₹8,500") == "deposit ₹8,500"
+    for answer in ("separate", "7 to 8 days", "depends"):
+        assert detail_text("en-IN", "Warranty", answer) is None
+
+
+@pytest.mark.parametrize("lang", NEW)
+def test_a_firm_owner_with_a_deposit_does_not_break_the_call(lang):
+    """Once broke a Kannada call: the line that asks for a lower deposit exists in three languages only."""
+    note = dict(available="yes", price=8000, item_1="included", answer_1="8500", answer_2="separate", answer_3="10 pm", other_charges="none")
+    c = pg(lang, *[note] * 14)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    for _ in range(14):
+        if (say := hear(c, "8000 final, food included, deposit 8500, electricity separate, 10 pm")).done:
+            break
+    assert say.done
+
+
+def test_our_own_offer_is_not_what_the_food_costs():
+    c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(price=8500, item_1="extra", item_1_cost=5500))
+    settled(c)
+    assert "5,500" in hear(c, "Yes, 9000 with food").text
+    say = hear(c, "For my wife's cooking 5500 is too little, give 8500")
+    assert say.move != "all_in" and c.facts.price == 8500 and c.facts.covers["food"].state == "included"

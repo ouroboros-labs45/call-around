@@ -75,7 +75,40 @@ def test_after_an_annoyed_answer_we_go_up_faster():
     assert annoyed.offer > calm.offer
     stuck = pg(BASE, {})
     hear(stuck, FIRST)
-    assert hear(stuck, "Haha, are you serious?").move == "climb", "the same low number again would only annoy them more"
+    assert hear(stuck, "Haha, are you serious?").move == "push" and stuck.offer == 5500, "never more before they came down"
+
+
+def test_we_never_raise_before_they_come_down():
+    for place in "abcd":                                    # every style
+        for no in ("No.", "Too low.", "Are you joking?", "What will you give?"):
+            c = pg(BASE, *[{}] * 9, place=place, reason={"en-IN": "It's for the full year."}, questions=[])
+            hear(c, FIRST)
+            moves = []
+            while not (say := hear(c, no)).done and len(moves) < 7:
+                moves.append(say.move)
+                assert c.offer == 5500 and say.move != "climb"
+            assert set(moves) - {"counter"}, "it says something else"
+
+
+@pytest.mark.parametrize("first, second", [("8200, that is final", "I said final"), ("8200, last price", "8200"), ("No, 8200", "I told you, 8200"), ("8200, cannot go below that", "It can't be reduced any further"), ("8200, not a rupee less", "8200 is fixed")])
+def test_after_a_second_final_the_price_is_read_back(first, second):
+    c = pg(BASE, dict(price=8200), {}, {}, questions=[], board=Board([quote(6000)]))
+    hear(c, FIRST)
+    c.last_words = 0
+    say = hear(c, first)
+    assert say.move in ("rival", "climb", "push")
+    if c.last_words < 1:                                    # a new price is not "the same again"
+        assert first == "No, 8200"
+        hear(c, second)
+    assert hear(c, second).move == "confirm"
+
+
+def test_an_offer_they_accept_is_never_pushed_again():
+    for note, words in ((dict(agreed_to_our_amount=True), "Okay, done"), (dict(price=5500), "Fine, 5500")):
+        c = pg(BASE, note, questions=[], board=Board([quote(5000)]))
+        assert hear(c, FIRST).move == "counter"
+        say = hear(c, words)
+        assert say.move == "confirm" and "5,500" in say.text
 
 
 def test_we_never_offer_more_than_they_or_another_place_ask():
@@ -93,8 +126,7 @@ def test_we_never_offer_more_than_they_or_another_place_ask():
 def test_it_stops_when_they_say_twice_that_this_is_the_last_price():
     c = pg(BASE, dict(price=8500), dict(price=8200), {}, {}, questions=[])
     hear(c, FIRST), hear(c, "8500, that is my last price")
-    assert hear(c, "8200, final, I told you").move == "include"
-    assert hear(c, "No").move == "confirm"
+    assert hear(c, "8200, final, I told you").move == "confirm"
 
 
 def test_our_offer_is_accepted_only_if_they_do_not_insist_on_their_own():
@@ -197,7 +229,7 @@ def test_the_answer_says_what_was_not_mentioned():
 def test_when_they_give_something_extra_that_is_the_end_of_it():
     c = pg(BASE, {}, {}, {}, too_much=lambda n: n > 8000, questions=[])
     hear(c, FIRST), hear(c, "No, 9000")
-    assert hear(c, "No, 9000").move == "include"
+    assert hear(c, "No").move == "include"
     assert hear(c, "Yes, no problem").move == "confirm"
     assert dict(label="Wi-Fi", state="included", text="Included") in row(c)["usual"]
 
