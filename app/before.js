@@ -6,6 +6,7 @@ import { hear } from "./talk.js";
 
 const TEA = "Tea · Confirmed on the call", LEAF = "Leaves · Check this yourself", NOBODY = "Didn’t say";
 const TICKS = [["yes", "True"], ["no", "Not true"], ["cant", "Can’t tell"]], ASKED = [["yes", "Fine"], ["no", "Not fine"], ["cant", "Can’t tell"]];
+const per = r => (r.amount_text || "").replace(/^[^\d₹]*₹?[\d,]+\s*/, "");      // "a month each": a group price never reads as one person's
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
 function store(id) {
@@ -26,7 +27,10 @@ export function verdictWords(s, short, slot) {
   const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
   const lines = !b.see.length ? [`${n} ${n === 1 ? "place" : "places"}.`, "None is worth the trip yet."]
     : go ? [`${n} places. We know.`, `See ${b.see.length}.`] : [`${n} ${n === 1 ? "shop" : "shops"}. We know.`, `Book ${short(rows[b.see[0]].place.name)}.`];
+  const top = rows[b.see[0]];
   return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, lines[0])), h("p", { class: "verdict" }, lines[1]),
+    top && h("p", { class: "total" }, rupees(top.to_compare ?? top.amount), h("small", {}, per(top))),
+    top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
     h("p", { class: "below" }, "Hate calling? Good. We called."), b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
 }
 
@@ -34,11 +38,11 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
   const b = s.before, rows = Object.fromEntries(s.results.map(r => [r.place.id, r])), files = Object.fromEntries(b.places.map(p => [p.id, p]));
   const name = id => short(rows[id].place.name), price = r => r.to_compare ?? r.amount, ticks = store(s.id), go = b.mode === "go";
   const box = h("div", { class: "byg-flow" });
-  const open = (screen, ...args) => { box.replaceChildren(...screen(...args).filter(Boolean)); box.scrollIntoView({ block: "start" }); };
+  const open = (screen, ...args) => { document.getElementById("say")?.classList.toggle("byg-small", screen !== home); box.replaceChildren(...screen(...args).filter(Boolean)); box.scrollIntoView({ block: "start" }); };
   const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
   const voice = r => r.came_down ? `Said ${rupees(r.first_amount)}, took ${rupees(price(r))}.` : r.firm ? "Their first price, agreed." : "Named, not promised.";
   const placeRow = id => { const r = rows[id]; return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
-    h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, voice(r))), h("span", { class: "num" }, rupees(price(r))), h("span", { "aria-hidden": "true" }, "›")); };
+    h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, voice(r))), h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")), h("span", { "aria-hidden": "true" }, "›")); };
 
   const home = () => [
     b.see.length > 0 && h("section", { class: "byg ink" }, h("p", { class: "kick" }, go ? "Go and see" : "Book"), b.see.map(placeRow)),
@@ -59,16 +63,16 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       draw(); return h("li", {}, h("span", { class: "lv" + (c.level === NOBODY ? " none" : "") }, c.level), h("p", { class: "q" }, cap(c.label)), c.why && h("p", { class: "small" }, c.why),
         (c.lines || []).length > 0 && h("div", { class: "heard" }, c.lines.map((at, i) => { const b = play(s, at); return b && h("span", {}, b, c.lines.length > 1 ? (i ? "Later" : "First") : "Hear it"); })), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
     return [back(),
-      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.amount && h("p", { class: "num huge2" }, rupees(price(r))), r.amount && h("p", { class: "soft" }, voice(r))),
+      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.amount && h("p", { class: "num huge2" }, rupees(price(r))), r.amount && h("p", { class: "soft" }, cap(per(r))), r.amount && h("p", { class: "soft" }, voice(r))),
       tea.length > 0 && h("section", { class: "byg" }, h("p", { class: "kick" }, TEA), h("ul", { class: "tea" }, tea)),
       checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Prove it."), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the phone couldn’t settle.`),
         h("ul", { class: "checks" }, checks.map(check)), h("p", { class: "small" }, "Visit as a normal customer. No recording, no going where you’re not let in, no pretending to be someone else.")),
       mine(s, r), h("button", { type: "button", class: "quiet", onclick: callOf(r) }, "Read the call")]; };
 
   // one detail across every place that gave a price: fits a phone, no wide table
-  const compare = (label = "Price") => { const places = b.places.filter(p => rows[p.id].amount);
+  const compare = (label = "Price") => { const kind = b.practice ? "practice" : "person", places = b.places.filter(p => rows[p.id].amount && rows[p.id].kind === kind);
     const labels = ["Price", ...new Set(places.flatMap(p => p.tea.map(t => cap(t.label))).values())].filter(l => l !== "Visit time");
-    const value = (p, l) => { if (l === "Price") { const r = rows[p.id]; return rupees(price(r)) + (r.firm ? "" : ", not promised"); }
+    const value = (p, l) => { if (l === "Price") { const r = rows[p.id]; return rupees(price(r)) + (r.count > 1 ? " each" : "") + (r.firm ? "" : ", not promised"); }
       const t = p.tea.find(x => cap(x.label) === l); return t ? cap(t.text) : p.leaves.some(x => cap(x.label) === l) ? "Said two things" : "Didn’t say"; };
     return [back(), h("section", { class: "byg" }, h("h2", { class: "big2" }, "Side by side"),
       h("div", { class: "chips", role: "group", "aria-label": "Detail" }, labels.map(l => h("button", { type: "button", "aria-pressed": String(l === label), onclick: () => open(compare, l) }, l))),

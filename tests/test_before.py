@@ -112,3 +112,10 @@ def test_over_the_limit_is_not_recommended_and_the_limit_is_not_said():
 def test_a_no_to_the_main_question_is_skipped():
     p = before.page(brief(), [row("a", suits=False), row("b", to_compare=6600)])
     assert p["see"] == ["b"] and p["skip"] == [dict(id="a", why="Said no to what you asked")]
+
+
+def test_price_not_fixed_leaf_only_on_a_place_worth_the_trip():
+    rows = [row("a", to_compare=6400), row("b", firm=False, moments={"price:6900": dict(value=[], n=7)}, to_compare=6900)]
+    p = before.page(brief(), rows)
+    files = {f["id"]: f for f in p["places"]}
+    assert "b" not in p["see"] and not files["b"]["leaves"]

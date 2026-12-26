@@ -130,4 +130,9 @@ def page(brief: Brief, rows: list[dict]) -> dict:
     skip = [dict(id=r["place"]["id"], why=skip_reason(r, brief.limit) or ("Costs more" if r in group else "Practice call, not compared")) for r in rows if r["place"]["id"] not in see]
     return dict(mode="go" if brief.per in ("month", "day") or brief.place_type in ("pg", "hostel", "room") else "book",
                 see=see, skip=skip, practice=bool(group) and group[0].get("kind") == "practice",
-                places=[place(brief, r, rows) for r in rows])
+                places=[_trim(place(brief, r, rows), r["place"]["id"] in see) for r in rows])
+
+
+def _trim(file: dict, worth: bool) -> dict:
+    """'Price named, no clear yes' only on a place worth the trip: on a skipped one the skip reason already says it."""
+    return file if worth else file | dict(leaves=[l for l in file["leaves"] if l["rule"] != "not_firm"])

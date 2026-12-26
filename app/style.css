@@ -180,3 +180,11 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .chips { display:flex; flex-wrap:wrap; gap:6px } .chips button { min-height:38px; padding:0 14px; font-size:15px } .chips [aria-pressed=true] { background:#1c0a14; color:#fff }
 .across li { display:flex; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); font-size:18px } .across b { text-align:right }
 .heard { display:flex; gap:16px; flex-wrap:wrap } .heard span { display:flex; align-items:center; gap:8px; font-weight:600 } .heard button { width:44px; min-height:44px; padding:0; flex:none }
+#say.byg-small .verdict,#say.byg-small .below,#say.byg-small .slot,#say.byg-small .kick { display:none } #say.byg-small .who h1 { font-size:22px; padding:0 }
+.tea li > span { white-space:nowrap } .tea li > b { text-align:right; min-width:0 }
+.chips button[aria-pressed=true],.chips button[aria-pressed=true]:hover,.chips button[aria-pressed=true]:focus { background:#1c0a14 !important; color:#fff !important }
+.byg { box-sizing:border-box; width:calc(100% + 40px); grid-template-columns:minmax(0,1fr) } .byg > *, .byg .line > *, .byg .pick > * { min-width:0; overflow-wrap:anywhere }
+.byg .tea li { display:grid; grid-template-columns:auto minmax(6em,max-content) minmax(0,1fr); gap:4px 10px; align-items:baseline } .byg .tea li > span { white-space:nowrap }
+#say .total { font-size:clamp(56px,17vw,96px); font-weight:800; font-stretch:75%; line-height:.9; margin:4px 0 } #say .total small { font-size:16px; font-weight:600; margin-left:8px } #say .below s { opacity:.6 }
+#say.byg-small .total { display:none }
+.byg-flow { grid-template-columns:minmax(0,1fr) } .byg-flow > * { min-width:0 }
