@@ -13,6 +13,7 @@ from .board import Board, Quote
 from .brief import in_language
 from .haggle import OFFERS, STYLES
 from .lines import VOICES
+from .own import as_quote
 from .person import PersonLine, save_wav
 from .practice import PracticePlace, PretendPlace
 from .sarvam import RATE, STATE, LostLine, OverBudget, Sarvam
@@ -148,6 +149,9 @@ class Hunt:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.board = Board()                 # what practice places said
         self.people = Board()                # what real people said. Kept apart: a person is never told a practice price
+        if own := as_quote(brief):           # the user's own quote is a real one: both may hear of it
+            self.board.add(own)
+            self.people.add(own)
         self.lines: dict[str, tuple[Place, PracticeLine | PersonLine]] = {}
         self.calls: dict[str, Call] = {}
         self.log: list[dict] = []            # everything so far, so a late page can catch up
