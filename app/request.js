@@ -23,6 +23,7 @@ export function sentence(d, edit) {
       d.when && !has(d.when) && [", ", part("when", d.when, "When")], d.ask_price && must.length > 0 && [", including ", part("must", listed(must), "Must be in the price")],
       d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${whose(d)}`.trim(), "Price")], "."),
     h("p", { class: "also" }, [
+      d.ask_price && d.for_one && h("span", {}, icon("tick"), d.for_one),
       d.ask_price && d.count && h("span", {}, icon("tick"), part("count", `For ${d.count}`, "How many"), d.bargain ? ", so it asks for a lower price each" : ", and it asks the price for each"),
       d.ask_price && d.limit && h("span", {}, icon("lock"), part("price", `Up to ${rupees(d.limit)}${d.count ? " " + whose(d) : ""}`, "Top price"), ", kept private"),
       d.questions.length > 0 && h("span", {}, icon("ask"), "Asks: ", part("questions", d.questions.map(topic).filter((t, i, all) => all.findIndex(x => x.replace(/s$/, "") === t.replace(/s$/, "")) === i).join(", "), "Questions")),

@@ -12,6 +12,7 @@ from . import hunt as hunts
 from .agent import Brief, Cover, Facts, Item, Place, Question
 from .answer import answer, money, rank
 from .board import Quote
+from . import group as group_deals
 from .charges import Charge
 from .brief import NeedMore, plan
 from .lines import LANGUAGES
@@ -103,6 +104,8 @@ class Search:
             raise NeedMore("A name has your private upper limit in it, and the person would see it.")
 
     def _hunt(self, client, brief: Brief, target: int | None) -> hunts.Hunt:
+        if brief.count and not group_deals.ENABLED:
+            raise NeedMore("This search asked for several at once. The calls now ask for one: start a new search.")
         hunt = self.hunt = hunts.Hunt(client, replace(brief, own_quote=self.details.get("own_quote")))
         self.rounds.append(dict(id=hunt.id, target=target, at=time.time(), done=False, calls={}, results=[], facts={}, quotes={}))
         hunt.watcher = self._event

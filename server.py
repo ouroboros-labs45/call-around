@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
 
-from caller import bill, dictate, places
+from caller import bill, dictate, group, places
 from caller.spoken import hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
@@ -334,6 +334,7 @@ class Details(BaseModel):
     limit: int | None = Field(default=None, gt=0, lt=10_000_000)
     per: Literal["job", "month", "day", "visit", "piece"] = "job"
     count: int | None = Field(default=None, ge=2, le=50)       # for so many people or jobs
+    for_one: str = Field(default="", max_length=120)           # said on the page when the request named several and the calls ask for one
     budget_for_all: bool | None = None  # with a count: budget and limit are for all of them together. False: for each. None: still to be asked
     ask_price: bool = True
     bargain: bool = True
@@ -463,7 +464,7 @@ async def status():
         now["closed"] = dict(code=why, detail=SORRY[why], example="/example/") if why else None
     return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
                 public=now,
-                share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW,
+                share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW, groups=group.ENABLED,
                 owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
 
 
