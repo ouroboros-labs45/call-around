@@ -13,7 +13,7 @@ from .board import Board, Quote
 from .charges import BY_USE, PER, SAME, Charge, _key, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
 from .haggle import MOVES, OFFERS, STYLES, first_offer, first_share, next_offer, rounded, sweetener, usual_for
 from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, line, price_text, together, unsafe
-from .own import OWN
+from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
@@ -27,7 +27,7 @@ MAX_UNCLEAR = 3       # times in a row we ask again when both were talking
 DEPOSIT = re.compile(r"\b(?:deposit|advance)\b", re.I)
 THE_DEPOSIT = re.compile(r"\W*(?:(?:refundable )?(?:security )?deposit|advance)\W*", re.I)      # the deposit itself, not a fee for handling it
 HAGGLE = (*MOVES, "confirm")
-RIVALS = ("rival", "why_not", "own_quote", "own_why_not")
+RIVALS = ("rival", "why_not", "own_quote", "own_why_not", "own_price", "own_old")
 NO_AI = "did not want to talk to an AI"
 
 
@@ -328,6 +328,7 @@ class Call:
         self.history: list[dict] = []     # {"who": "us" | "them", "text": ..., "move": ...}
         self.asked: dict[str, int] = {}
         self.bargained: list[str] = []
+        self.mention = to_mention(brief)  # the user's own quote, when it can't be compared
         self.told: set[int] = set()       # other places' prices we have already mentioned here
         self.refused = 0                  # times in a row they did not come down
         self.paired: set[str] = set()     # questions asked two at a time: worth asking again if only one was answered
@@ -1541,7 +1542,9 @@ class Call:
         rival = self.board.rival_below(self.place.id, all_in, self.covers, () if names[1] in lines else (OWN,))
         move = rival and names[rival.place_id == OWN]
         if not rival or move not in lines or (rival.amount in self.told) != again or self.bargained.count(move) >= (1 if again else 2) or not again and all_in - rival.amount < 0.03 * all_in:
-            return None
+            move, rival = self.mention if self.mention and not again else (None, None)
+            if not move or move not in lines or rival.amount in self.told or self.bargained.count(move) or all_in - rival.amount < 0.03 * all_in:
+                return None
         return move, rival.amount, rival
 
     def _why_leave(self) -> str | None:
