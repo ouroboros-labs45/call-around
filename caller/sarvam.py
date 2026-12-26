@@ -24,6 +24,7 @@ DICTATE_PER_SECOND = 0.50 / 60
 PAGE_PRICE = 1.0                    # Document AI, Extract, basic mode: one page
 CHAT_PRICE = {LISTEN_MODEL: (10 / 1e6, 25 / 1e6), PRETEND_MODEL: (35 / 1e6, 90 / 1e6)}
 PRISM_IN = 4 / 1e6
+ROMAN_PER_CHAR = 2 / 1000
 
 
 def setting(name: str, default: str = "") -> str:
@@ -82,7 +83,7 @@ class Sarvam:
         self.spent = 0.0
         self.made: dict[tuple[str, str, str], bytes] = {}       # spoken lines, to play again at once
         # Pay-as-you-go limits: 60 a minute for sarvam-105b, 50 for hosted open models, 120 for Prism
-        self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110)}
+        self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110), "transliterate": Pace(56)}
 
     def _check(self, cost: float = 0) -> None:
         """Called before anything is sent, with what it will cost at most."""
@@ -126,6 +127,21 @@ class Sarvam:
         use = out.get("usage") or {}
         self.spent += (use.get("prompt_tokens") or use.get("input_tokens") or 0) * PRISM_IN
         return out["answers"]
+
+    async def roman(self, text: str, lang: str = "auto") -> str:
+        """Indian script in English letters (Hinglish, Romanised Telugu). Digits stay digits, so prices read the same."""
+        self._check(len(text) * ROMAN_PER_CHAR)
+        self.spent += len(text) * ROMAN_PER_CHAR
+        for attempt in range(4):
+            await self.pace["transliterate"].wait()
+            r = await self.http.post("/transliterate", json=dict(input=text, source_language_code=lang, target_language_code="en-IN", numerals_format="international"))
+            if r.status_code in (429, 500, 503) and attempt < 3:
+                await asyncio.sleep(1.5 * 2**attempt)
+                continue
+            if r.status_code != 200:
+                raise RuntimeError(f"Sarvam /transliterate {r.status_code}: {r.text[:300]}")
+            return r.json()["transliterated_text"]
+        raise AssertionError
 
     async def speak(self, text: str, lang: str, voice: str):
         """Yield PCM as it is made. The same line in the same voice is made, and paid for, once."""

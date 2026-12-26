@@ -7,9 +7,11 @@ import { dictation } from "./dictate.js";
 import { sentence, change, unsure, PER, tap } from "./request.js";
 import { result } from "./result.js";
 import { talk, tag, wire } from "./talk.js";
+import { romanise } from "./roman.js";
 
 const $ = id => document.getElementById(id), app = $("app"), say = $("say"), sheet = $("sheet"), tools = $("tools");
 document.querySelector(".brand .o").innerHTML = CALLER;
+romanise();
 
 /** Everything the page knows. `prep`: whether what will be said on the calls is ready for the details on screen. */
 export const state = { status: { live: true, languages: {}, owners: [] }, search: null, phase: "home", people: [], off: new Set(), prep: null, focus: null, pinned: false };
@@ -102,9 +104,11 @@ function lost(yes) { app.classList.toggle("lost", yes); }
 
 const TRY = [
   ["A PG room", " in Ameerpet with food from 5 January, around ₹7,500 a month. Ask about the deposit and night timing."],
-  ["AC repair", " in Kukatpally today. It runs but does not cool. Around ₹2,500, visit charge included."],
+  ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
+  ["Packers and movers", " for a 1BHK from Kondapur to Miyapur on Saturday, around ₹6,000 with packing."],
   ["Two blouses", " stitched in Kondapur by Friday, with lining, around ₹1,200."],
   ["A 1 kg cake", ", eggless chocolate, in Madhapur for Sunday, around ₹900. Ask if they deliver."],
+  ["A tent for 50 guests", " in Gachibowli next Sunday evening, with chairs and lights, around ₹15,000."],
 ];
 
 async function home(turn, text = "", trouble = "") {

@@ -34,6 +34,34 @@ def _hindi(n: int, top: bool = True) -> str:
     raise ValueError(n)
 
 
+# The same Hindi number words in English letters, made from the number and never from transliteration
+HINDI_ROMAN = ("shoonya ek do teen chaar paanch chhah saat aath nau das gyaarah baarah terah chaudah pandrah solah satrah atthaarah unnees "
+               "bees ikkees baaees teyees chaubees pachchees chhabbees sattaees atthaaees untees tees iktees battees taintees chauntees paintees chhattees "
+               "saintees adtees untaalees chaalees iktaalees bayaalees taintaalees chavaalees paintaalees chhiyaalees saintaalees adtaalees unchaas "
+               "pachaas ikyaavan baavan tirpan chauvan pachpan chhappan sattaavan atthaavan unsath saath iksath baasath tirsath chaunsath painsath "
+               "chhiyaasath sadsath adsath unhattar sattar ikhattar bahattar tihattar chauhattar pachhattar chhihattar sathattar athhattar unaasi "
+               "assi ikyaasi bayaasi tiraasi chauraasi pachaasi chhiyaasi sattaasi atthaasi navaasi nabbe ikyaanve baanve tiraanve chauraanve "
+               "pachaanve chhiyaanve sattaanve atthaanve ninyaanve").split()
+HINDI_ROMAN_WORDS = dict(zip(HINDI.split() if isinstance(HINDI, str) else HINDI, HINDI_ROMAN)) | {
+    "साढ़े": "saadhe", "डेढ़": "dedh", "ढाई": "dhaai", "सवा": "savaa", "पौने": "paune", "सौ": "sau", "हज़ार": "hazaar", "हजार": "hazaar", "लाख": "laakh", "करोड़": "karod"}
+HINDI_ROMAN_WORDS = {unicodedata.normalize("NFC", k): v for k, v in HINDI_ROMAN_WORDS.items()}      # "ढ़" may be one letter or two
+_HINDI_RUN = re.compile(r"(?<![\u0900-\u0963\u0966-\u097f])(?:" + "|".join(sorted(map(re.escape, HINDI_ROMAN_WORDS), key=len, reverse=True)) + r")(?:\s+(?:"
+                        + "|".join(sorted(map(re.escape, HINDI_ROMAN_WORDS), key=len, reverse=True)) + r"))*(?![\u0900-\u0963\u0966-\u097f])")
+
+
+def roman_amount(n: int) -> str:
+    """₹6,500 spoken in Hindi, in English letters: "saadhe chhah hazaar"."""
+    return " ".join(HINDI_ROMAN_WORDS[w] for w in _hindi(n).split())
+
+
+def hindi_number_runs(text: str) -> list[tuple[int, int, str]]:
+    """Spans of Hindi number words in a line, with their English letters, so that transliteration never touches an amount."""
+    text = unicodedata.normalize("NFC", text)
+    plain = {unicodedata.normalize("NFC", w) for w in HINDI.split()} if isinstance(HINDI, str) else {unicodedata.normalize("NFC", w) for w in HINDI}
+    return [(m.start(), m.end(), " ".join(HINDI_ROMAN_WORDS[w] for w in m[0].split())) for m in _HINDI_RUN.finditer(text)
+            if len(m[0].split()) > 1 or m[0] not in plain]          # "कर दो" stays a word for transliteration; "डेढ़" or "छह हज़ार" is an amount
+
+
 # hundreds one to nine: on their own, and with something after them
 HUNDREDS = {
     "ta-IN": ("நூறு இருநூறு முந்நூறு நானூறு ஐநூறு அறுநூறு எழுநூறு எண்ணூறு தொள்ளாயிரம்", "நூற்று இருநூற்று முந்நூற்று நானூற்று ஐநூற்று அறுநூற்று எழுநூற்று எண்ணூற்று தொள்ளாயிரத்து"),

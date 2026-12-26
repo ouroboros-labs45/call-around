@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import time
+import unicodedata
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from http.cookies import CookieError, SimpleCookie
@@ -27,6 +28,7 @@ from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
 
 from caller import bill, dictate, places
+from caller.spoken import hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
 from caller.aloud import aloud, must_haves
@@ -115,7 +117,7 @@ class OnlyHere:
 COOKIE = "__Host-visit"
 CALLS_HOLD, LINK_HOLD = 4.0, 5.0         # rupees held for one search's written calls, and for a voice link on top
 PHOTO = "/api/quote/photo"              # the one address that takes a file
-HOLDS = [(re.compile(f"^{PHOTO}$"), 1, 1.0), (re.compile(r"/speech/"), 0, 0.5), (re.compile(r"/aloud$"), 0, 0.9), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
+HOLDS = [(re.compile(f"^{PHOTO}$"), 1, 1.0), (re.compile(r"/speech/"), 0, 0.5), (re.compile(r"/aloud$"), 0, 0.9), (re.compile(r"^/api/roman"), 0, 0.9), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
 SORRY = {
     "off": "Calls are switched off for now. You can still watch the recorded example.",
     "human": "One moment, checking your browser.",
@@ -376,6 +378,80 @@ class Saved(BaseModel):
 
 class Text(BaseModel):
     text: str = Field(max_length=5000)
+
+
+INDIC = re.compile(r"[\u0900-\u0DFF]")
+
+
+async def roman_line(client, text: str) -> str:
+    """Transliterate the words, but spell each amount ourselves from the number: "साढ़े छह हज़ार" is always "saadhe chhah hazaar"."""
+    runs, parts, at = hindi_number_runs(text), [], 0
+    text = unicodedata.normalize("NFC", text)
+    for start, end, roman in runs:
+        parts += [text[at:start], roman]
+        at = end
+    parts.append(text[at:])
+    if not runs:
+        return await client.roman(text)
+
+    async def piece(p: str, n: int) -> str:
+        if not INDIC.search(p):
+            return p
+        got = (await client.roman(p.strip(), "hi-IN")).strip()        # a short piece is too little to guess its language
+        if n and got[:1].isupper() and not re.search(r"[.?!।]\s*$", parts[n - 2] if n >= 2 else ""):
+            got = got[0].lower() + got[1:]                             # the middle of a sentence
+        return p[:len(p) - len(p.lstrip())] + got + p[len(p.rstrip()):]
+    done = await asyncio.gather(*(piece(p, i) for i, p in enumerate(parts) if i % 2 == 0))
+    joined = [done[i // 2] if i % 2 == 0 else p for i, p in enumerate(parts)]
+    for i in range(1, len(joined), 2):                                 # an amount that begins a sentence
+        if not "".join(joined[:i]).strip() or re.search(r"[.?!।]\s*$", joined[i - 1]):
+            joined[i] = joined[i][:1].upper() + joined[i][1:]
+    return "".join(joined)
+
+
+def same_numbers(native: str, roman: str) -> bool:
+    """A price must read the same in both: if any number changed, show only the English line."""
+    digits = lambda t: sorted(re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", t.translate(DIGITS))))
+    return digits(native) == digits(roman)
+
+
+DIGITS = str.maketrans({chr(zero + i): str(i) for zero in (0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66) for i in range(10)})      # every Indian script's digits
+
+
+LOCAL_ROMANS: dict[str, str] = {}      # only when there are no visitors: your own computer
+
+
+class Native(BaseModel):
+    texts: list[str] = Field(max_length=20)
+    search: str = Field("", max_length=40)
+
+
+def _flat(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+async def _romanise(client, texts: list[str], said: str, cache: dict) -> dict:
+    """Only lines that were really said or shown in this search or call; kept with it, so they go when it goes."""
+    texts = [t[:400] for t in texts]
+    todo = sorted({t for t in texts if INDIC.search(t) and t not in cache and _flat(t) in said})
+    if todo and client:
+        got = await asyncio.gather(*(roman_line(client, t) for t in todo), return_exceptions=True)
+        if len(cache) > 2000:
+            cache.clear()
+        cache.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
+    return dict(roman=[cache.get(t, t if not INDIC.search(t) else None) for t in texts])
+
+
+@app.post("/api/roman")
+async def romanise(body: Native):
+    """Indian script shown in English letters. The words spoken and stored stay in their own script."""
+    if not body.search:
+        if visitors:
+            raise HTTPException(404)
+        return await _romanise(sarvam(), body.texts, _flat(" ".join(body.texts)), LOCAL_ROMANS)      # on your own computer
+    s = find(body.search)
+    said = _flat(json.dumps(dict(view=s.view(), request=s.request, details=s.details), ensure_ascii=False))
+    return await _romanise(sarvam(), body.texts, said, s.__dict__.setdefault("romans", {}))
 
 
 @app.get("/api/status")
@@ -763,6 +839,16 @@ async def call_info(token: str):
     return JSONResponse(dict(who=b.who, want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
 
+@door.post("/c/{token}/roman")
+async def call_roman(token: str, body: Native):
+    """The call page's own lines, paid for by the search that made the link: nothing for anyone without the link."""
+    line = links.get(token)
+    if not line or not live():
+        return dict(roman=[None] * len(body.texts))
+    said = _flat(json.dumps(line.hunt.tape, ensure_ascii=False))
+    return await _romanise(line.hunt.client, body.texts, said, line.__dict__.setdefault("romans", {}))
+
+
 @door.post("/c/{token}/decline")
 async def call_decline(token: str):
     if line := links.get(token):
@@ -796,7 +882,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
 @door.get("/app/{name:path}")
 async def call_part(name: str):
     """Only what the call page itself loads."""
-    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "words.js", "words.json", "style.css", "icon.svg") and not name.startswith("fonts/"):
+    if name not in ("call.js", "ui.js", "mic.js", "faces.js", "roman.js", "words.js", "words.json", "style.css", "icon.svg") and not name.startswith("fonts/"):
         raise HTTPException(404)
     return await part(name)
 

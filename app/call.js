@@ -2,9 +2,11 @@ import { words as message } from "./words.js";
 import { h, icon } from "./ui.js";
 import { openMic, Speaker } from "./mic.js";
 import { CALLER } from "./faces.js";
+import { romanise } from "./roman.js";
 
 const say = document.getElementById("say"), sheet = document.getElementById("sheet"), clock = document.getElementById("time"), base = location.pathname.replace(/\/$/, "");
 const seat = (() => { try { return sessionStorage[base] ||= crypto.randomUUID(); } catch { return crypto.randomUUID?.() || String(Math.random()) + Math.random(); } })();
+romanise(document.body, base + "/roman");      // this call's own lines, through its own link
 let info, mic, speaker, socket, over = false, left = false, ending = false, tries = 0, timer, retry, awake;
 
 document.querySelector(".brand .o").innerHTML = CALLER;
