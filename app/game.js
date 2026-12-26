@@ -18,7 +18,7 @@ export function game(show, alive) {
   const hang = h("button", { type: "button", class: "button quiet", onclick: () => id && !over && api("games/" + id, "POST", { hang_up: true }).catch(() => {}) }, "Hang up");
   const status = h("p", { class: "small", role: "status" }, "Ringing…");
 
-  const words = [h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, h("span", {}, "Don’t let her"), h("span", {}, "bring you down."))];
+  const words = [h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, h("span", {}, "Don’t let her "), h("span", {}, "bring you down."))];
   const card = h("p", {}, "You own a PG room in Ameerpet with food. She calls for a room. Type what an owner would say. She’s an AI, and nothing here is a real call.");
   show(words, [h("section", { class: "game" }, card, status, lines, quick, form, hang)]);
 
