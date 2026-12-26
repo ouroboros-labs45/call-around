@@ -48,6 +48,7 @@ def load_key() -> str:
     raise RuntimeError("Set SARVAM_API_KEY, or put it in .env")
 
 
+LINES_KEPT = 80                     # about 15 MB
 DOC_POLL = 2                        # seconds between asking whether a document has been read
 
 
@@ -79,6 +80,7 @@ class Sarvam:
         self.http = httpx.AsyncClient(base_url=BASE, headers=self._headers, timeout=30)
         self.max_rupees = max_rupees if max_rupees is not None else float(setting("MAX_RUPEES", "20"))
         self.spent = 0.0
+        self.made: dict[tuple[str, str, str], bytes] = {}       # spoken lines, to play again at once
         # Pay-as-you-go limits: 60 a minute for sarvam-105b, 50 for hosted open models, 120 for Prism
         self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110)}
 
@@ -126,7 +128,12 @@ class Sarvam:
         return out["answers"]
 
     async def speak(self, text: str, lang: str, voice: str):
-        """Yield PCM as it is made."""
+        """Yield PCM as it is made. The same line in the same voice is made, and paid for, once."""
+        if made := self.made.get(key := (text, lang, voice)):
+            self.made[key] = self.made.pop(key)      # used last
+            for at in range(0, len(made), RATE // 5):
+                yield made[at:at + RATE // 5]
+            return
         self._check(len(text) * TTS_PER_CHAR)
         self.spent += len(text) * TTS_PER_CHAR
         body = dict(text=text, language_code=lang, model="bulbul:v4-flash", speaker=voice,
@@ -134,13 +141,18 @@ class Sarvam:
         async with self.http.stream("POST", "/text-to-speech/stream", json=body) as r:
             if r.status_code != 200:
                 raise RuntimeError(f"Sarvam speech {r.status_code}: {(await r.aread())[:300]!r}")
-            odd = b""
+            odd, whole = b"", bytearray()
             async for chunk in r.aiter_bytes():
                 chunk = odd + chunk
                 cut = len(chunk) & ~1
                 odd = chunk[cut:]
                 if cut:
+                    whole += chunk[:cut]
                     yield chunk[:cut]
+        if whole:                                    # only a line that came to its end
+            self.made[key] = bytes(whole)
+            while len(self.made) > LINES_KEPT:
+                self.made.pop(next(iter(self.made)))
 
     async def speak_all(self, text: str, lang: str, voice: str) -> bytes:
         return b"".join([c async for c in self.speak(text, lang, voice)])
@@ -184,6 +196,7 @@ class Part(Sarvam):
     def __init__(self, whole: Sarvam, max_rupees: float):
         self.whole, self.max_rupees, self._spent = whole, max_rupees, 0.0
         self._headers, self.http, self.pace = whole._headers, whole.http, whole.pace
+        self.made = whole.made
 
     @property
     def spent(self) -> float:
