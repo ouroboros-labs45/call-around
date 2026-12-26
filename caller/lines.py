@@ -9,7 +9,7 @@ from .money import has_spelled_amount, numbers, rupees
 from .tongues import CAPTIONS, UNITS, NAMES, TONGUES
 from .tongues import VOICES as MORE_VOICES
 
-VOICES = {"hi-IN": "simran_enhi_customer", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
+VOICES = {"hi-IN": "ritu_hi_conversation", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
 # How a voice speaks, where the usual settings are not the best
 STYLE = {"simran_enhi_customer": dict(pace=1.05, temperature=0.7), "ratan_hi_customer_expressive": dict(temperature=0.85, pitch=-0.1)}
 LANGUAGES = {"hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "Indian English"}

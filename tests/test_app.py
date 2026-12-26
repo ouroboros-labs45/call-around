@@ -1141,7 +1141,7 @@ def test_the_page_says_when_our_line_has_been_played():
 
 def test_the_call_address_gives_only_what_the_call_page_loads():
     outside = TestClient(server.door)
-    page = outside.get("/c/none").text + "".join((server.APP / f).read_text() for f in ("call.js", "mic.js", "ui.js", "faces.js", "style.css"))
+    page = outside.get("/c/none").text + "".join((server.APP / f).read_text() for f in ("call.js", "mic.js", "ui.js", "faces.js", "roman.js", "style.css"))
     wanted = set(re.findall(r"/app/([\w./-]+)", page)) | {f for f in re.findall(r"""from "\./([\w.]+)\"""", page)} | {f"fonts/{f}" for f in re.findall(r"fonts/([\w.-]+)", page)}
     assert len(wanted) >= 5 and all(outside.get(f"/app/{f}").status_code == 200 for f in wanted), wanted
     assert all(outside.get(f"/app/{f}").status_code == 404 for f in ("app.js", "index.html", "fonts/../app.js", "fonts/%2e%2e/app.js", "fonts/%2e%2e/%2e%2e/server.py", "../server.py"))
@@ -1167,3 +1167,26 @@ def test_a_question_in_the_wrong_script_is_asked_for_again():
     assert len(brief.questions) == 1 and not left_out and "Devanagari" in client.seen[-1]
     brief, left_out = finish_with(client=Pretend(wrong, wrong, wrong))
     assert not brief.questions and left_out[0]["why"] == "It was not in the right language."
+
+
+def test_shown_in_english_letters_only_when_the_numbers_still_match():
+    assert server.same_numbers("खाने के साथ 6,500 में करो", "khane ke saath 6,500 mein karo")
+    assert server.same_numbers("₹९,५०० देना", "Rs. 9500 dena")
+    assert not server.same_numbers("7500 फाइनल", "7000 final")
+    assert not server.same_numbers("7500 फाइनल", "final")
+
+
+def test_romanised_lines_are_paid_for_once(monkeypatch):
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            calls.append(text)
+            return {"नमस्ते 500": "namaste 500", "बस 700": "bas 800"}[text]
+    monkeypatch.setattr(server, "sarvam", lambda: Fake())
+    server.romans.clear()
+    body = server.Native(texts=["नमस्ते 500", "plain words", "बस 700", "नमस्ते 500"])
+    got = asyncio.run(server.romanise(body))["roman"]
+    assert got == ["namaste 500", "plain words", None, "namaste 500"]
+    asyncio.run(server.romanise(body))
+    assert sorted(calls) == ["नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
