@@ -151,3 +151,6 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 @keyframes squash { 0% { transform:none } 25% { transform:scale(1.14,.84) } 55% { transform:scale(.94,1.08) } 100% { transform:none } } @keyframes hit { 30% { transform:translateY(8px) rotate(-7deg) } 60% { transform:translateY(-3px) rotate(4deg) } }
 @keyframes off { 0% { opacity:0; transform:translate(-50%,10px) scale(.5) } 14% { opacity:1; transform:translate(-50%,-40px) scale(1.12) } 24%,75% { opacity:1; transform:translate(-50%,-36px) } 100% { opacity:0; transform:translate(-50%,-58px) } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important } .off { animation:none !important; transform:translate(-50%,-22px) } }
+/* price tags, not faces */
+.face .tag { stroke:#210a15; stroke-width:3 } .face .ring { transform-box:fill-box; transform-origin:50% 50% } [data-talk=them] .face .ring,[data-mood=ringing] .face .ring { animation:buzz .28s ease-in-out infinite alternate } [data-mood=happy] .face .tag,.chosen .face .tag { fill:#ffc42e } .noroman { display:none }
+@keyframes buzz { from { rotate:-9deg } to { rotate:9deg } }
