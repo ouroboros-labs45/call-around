@@ -375,7 +375,7 @@ def test_a_question_that_repeats_a_must_have_is_left_out():
         async def chat(self, *_, **__):
             return json.dumps(DRAFT | dict(want="a PG room", kind="thing", place_type="PG", area="Ameerpet", must=["food"], questions=["Do you provide meals?", "What time does the gate close?"], basics=[], per="month", budget=None))
     got = asyncio.run(draft(Model(), "PG room in Ameerpet with food"))
-    assert got["must"] == ["food"] and got["questions"] == ["What time does the gate close?"]
+    assert got["must"] == ["food"] and got["questions"] == ["What time does the gate close?", "When can someone come and see it?"]
 
 
 # ---- one current total, for the board, the read-back, the check for a rise and the result ----

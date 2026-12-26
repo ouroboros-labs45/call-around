@@ -32,6 +32,8 @@ CHARGE_PER = {
 }
 # Said after "how much is the deposit?" for something paid by the month. Their answer still has to give the amount
 A_MONTH_AT_MOST = {"hi-IN": "एक महीने से ज़्यादा नहीं ना?", "te-IN": "ఒక నెల కంటే ఎక్కువ కాదు కదా?", "en-IN": "Not more than a month's rent, right?"}
+# For something rented by the month: nobody takes it unseen. Last on the list, and the user can take it out
+COME_AND_SEE = {"hi-IN": "और देखने के लिए कब आ सकते हैं?", "te-IN": "చూడటానికి ఎప్పుడు రావచ్చు అండి?", "en-IN": "When can someone come and see it?"}
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
