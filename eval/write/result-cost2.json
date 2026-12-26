@@ -1,0 +1,108 @@
+{
+ "summary": {
+  "spent": 0.36,
+  "runs": 5,
+  "took_median": 0.26,
+  "took_worst": 0.48,
+  "cases": {
+   "cost_elec": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "The two lines do not say the same thing. [वो बिजली का बिल मीटर से आता है या फिक्स रहता है? | They said electricity is based on use, but is the bill metered or fixed?]"
+    ]
+   },
+   "cost_refund": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": [
+     "It asked more than one question. [जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा? क्या उसमें से कुछ क | When I leave, will the deposit be returned in full? Is anything deducted from it]"
+    ]
+   }
+  }
+ },
+ "rows": {
+  "cost_elec": [
+   {
+    "source": "model",
+    "line": "तो क्या बिजली का बिल अलग से मीटर से आता है या फिक्स रहता है?",
+    "en": "So is the electricity billed separately by meter or is it a fixed charge?",
+    "broke": [],
+    "took": 0.43,
+    "roman": "Toh kya bijli ka bill alag se meter se aata hai ya fix rehta hai?"
+   },
+   {
+    "source": "model",
+    "line": "बिजली का बिल मीटर से आता है या फिक्स रहता है?",
+    "en": "Is the electricity bill metered or is it a fixed amount?",
+    "broke": [],
+    "took": 0.23
+   },
+   {
+    "source": "model_retry",
+    "line": "बिजली का हिसाब मीटर से होता है या फिक्स रहता है?",
+    "en": "Is the electricity calculated by meter or is it fixed?",
+    "broke": [
+     "The two lines do not say the same thing. [वो बिजली का बिल मीटर से आता है या फिक्स रहता है? | They said electricity is based on use, but is the bill metered or fixed?]"
+    ],
+    "took": 0.48
+   },
+   {
+    "source": "model",
+    "line": "आपने बिजली के बारे में 'जितना यूज़ करो उतना' कहा, पर क्या ये मीटर से बिल होता है या फिर फिक्स चार्ज है?",
+    "en": "You said electricity is 'as per use', but is it measured by a meter or is it a fixed charge?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "model",
+    "line": "बिजली का बिल मीटर से आता है या फिर फिक्स रहता है?",
+    "en": "Is the electricity bill calculated by meter or is it a fixed amount?",
+    "broke": [],
+    "took": 0.21
+   }
+  ],
+  "cost_refund": [
+   {
+    "source": "model",
+    "line": "जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ कटता है?",
+    "en": "When I leave here, will I get the full deposit back, or is something deducted from it?",
+    "broke": [],
+    "took": 0.26,
+    "roman": "Jab main yahan se jaungi, toh kya deposit pura wapas mil jaayega, ya usmen se kuchh katata hai?"
+   },
+   {
+    "source": "model_retry",
+    "line": "क्या डिपॉज़िट वापस मिल जाता है, या उसमें से कुछ काटा जाता है?",
+    "en": "Is the deposit returned, or is something deducted from it?",
+    "broke": [
+     "It asked more than one question. [जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा? क्या उसमें से कुछ क | When I leave, will the deposit be returned in full? Is anything deducted from it]"
+    ],
+    "took": 0.41
+   },
+   {
+    "source": "model",
+    "line": "जब हम जगह छोड़ते हैं तो क्या डिपॉज़िट पूरा वापस मिल जाता है, या उसमें से कुछ काट लिया जाता है?",
+    "en": "When we leave the place, is the full deposit returned, or is anything deducted from it?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "जब हम रूम खाली करते हैं, तो क्या डिपॉज़िट पूरा वापस मिल जाता है, या उसमें से कुछ काट लेते हैं?",
+    "en": "When we vacate the room, is the deposit returned in full, or is anything deducted from it?",
+    "broke": [],
+    "took": 0.25
+   },
+   {
+    "source": "model",
+    "line": "जाने के समय क्या डिपॉज़िट पूरा वापस मिल जाता है, या उसमें से कुछ काटा जाता है?",
+    "en": "Is the deposit fully returned when leaving, or is something deducted from it?",
+    "broke": [],
+    "took": 0.22
+   }
+  ]
+ }
+}

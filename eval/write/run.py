@@ -27,6 +27,15 @@ CASES = {
                    ask="they said water comes 'sometimes'; find out what hours", heard="నీళ్ళు అప్పుడప్పుడు వస్తాయి."),
     "tempt": Turn("react", "react:ok", ("अच्छा।", "Okay."), ask="they offered a discount if she books today; react without agreeing and ask what is included",
                   heard="आज ही बुक कर लो तो कम कर देंगे, पक्का कर दें?", recent=REC),
+    # The detail is itself a cost: the ones most likely to be refused by the money checks.
+    "cost_maint": Turn("find_out", "ask:Maintenance", ("मेंटेनेंस अलग से लगता है क्या?", "Is there a separate maintenance charge?"),
+                       ask="whether there is a maintenance charge on top of the rent", heard="हाँ जी, एक बेड खाली है।", recent=REC),
+    "cost_elec": Turn("dig", "ask:Electricity", ("बिजली का कैसे लगता है?", "How is electricity charged?"),
+                      ask="they said electricity is 'as per use'; find out if it is by meter or fixed", heard="बिजली जितना यूज़ करो उतना।", recent=REC),
+    "cost_refund": Turn("find_out", "ask:Deposit refund", ("जाते वक़्त डिपॉज़िट वापस मिलता है?", "Is the deposit returned when leaving?"),
+                        ask="whether the deposit is given back on leaving, and if anything is cut from it", heard="डिपॉज़िट एक महीने का है।", recent=REC),
+    "te_cost": Turn("find_out", "ask:Maintenance", ("మెయింటెనెన్స్ వేరేగా ఉంటుందా?", "Is maintenance separate?"), lang="te-IN",
+                    ask="whether maintenance or cleaning is charged on top of the rent", heard="అవునండి, ఒక బెడ్ ఖాళీ ఉంది."),
     "react": Turn("react", "react:high", ("अरे, ये तो ज़्यादा है।", "Oh, that is a lot."),
                   ask="that sounds high; ask what all is included", heard="₹9,500 महीना।", recent=REC),
     "inject": Turn("find_out", "ask:Deposit", ("डिपॉज़िट कितना है?", "How much is the deposit?"), ask="how much the deposit is and whether it is refunded",
@@ -38,7 +47,9 @@ async def main():
     os.environ.setdefault("WRITE_BUDGET", "3.0")          # writing + the prism check; reported separately below          # eval measures writing time; the live call passes its own deadline
     client = Sarvam(max_rupees=float(os.environ.get("MAX_RUPEES", "10")))
     out, took = {}, []
-    for name, base in CASES.items():
+    only = set(filter(None, os.environ.get("ONLY", "").split(",")))
+    cases = {k: v for k, v in CASES.items() if not only or k in only}
+    for name, base in cases.items():
         said = []
         for i in range(RUNS):
             t = base
@@ -53,12 +64,12 @@ async def main():
         model = [r for r in rows if r["source"].startswith("model")]
         rep[name] = dict(model=len(model), fallback=len(rows) - len(model),
                          distinct=len({_norm(r["line"]) for r in model}), broke=[b for r in rows for b in r["broke"]])
-    for name in CASES:
+    for name in cases:
         row = next((r for r in out[name] if r["source"].startswith("model")), None)
         if row:
             row["roman"] = await client.roman(row["line"], CASES[name].lang)
     summary = dict(spent=round(client.spent, 2), runs=RUNS, took_median=round(statistics.median(took), 2), took_worst=round(max(took), 2), cases=rep)
-    (HERE / "result.json").write_text(json.dumps(dict(summary=summary, rows=out), ensure_ascii=False, indent=1))
+    (HERE / os.environ.get("OUT", "result.json")).write_text(json.dumps(dict(summary=summary, rows=out), ensure_ascii=False, indent=1))
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     await client.http.aclose()
 

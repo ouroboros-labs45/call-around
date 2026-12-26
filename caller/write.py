@@ -34,17 +34,19 @@ SCRIPT = {"hi-IN": re.compile(r"[\u0900-\u097F]"), "te-IN": re.compile(r"[\u0C00
 LANG_NAME = {"hi-IN": "Hindi in Devanagari script (everyday spoken Hindi; write any English word like PG or deposit in Devanagari letters, never Latin letters)",
              "te-IN": "Telugu in Telugu script (everyday spoken Telugu; any English word in Telugu letters, never Latin letters)", "en-IN": "simple Indian English"}
 RUPEES = re.compile(r"(?:₹|\brs\.?|\brupees?\b|रुपये|रुपए|रुपया|రూపాయ)\s*(\d[\d,]*)|(\d[\d,]*)\s*(?:₹|/-|\brs\b|\brupees?\b|रुपये|रुपए|రూపాయ)", re.I)
-PRETEND = re.compile(r"\b(?:my|our) (?:son|daughter|brother|sister|husband|wife|mother|father|friend|cousin|uncle|aunt|family)\b|\breview(?:er)?\b|\bbudget\b|\b(?:my|our|price|spending) limit\b|"
+PRETEND = re.compile(r"\bwhen (?:I|we) (?:leave|vacate|move|stay|come to live)|\bwill (?:I|we) get\b|\bI(?:'ll| will) (?:be )?(?:leav|vacat|stay|liv)|"
+                     r"मैं (?:यहाँ से |वहाँ से )?(?:जाऊँगी|जाऊंगी|रहूँगी|रहूंगी)|हम (?:यहाँ से )?(?:जाएँगे|जाएंगे|रहेंगे)|(?:हम|मैं) (?:जगह |कमरा |रूम )?खाली करेंगे|मुझे (?:पूरा )?(?:वापस )?मिलेगा|"
+                     r"\b(?:my|our) (?:son|daughter|brother|sister|husband|wife|mother|father|friend|cousin|uncle|aunt|family)\b|\breview(?:er)?\b|\bbudget\b|\b(?:my|our|price|spending) limit\b|"
                      r"मेरा बेटा|मेरी बेटी|मेरे पति|मेरा भाई|बजट|నా కొడుకు|నా కూతురు|బడ్జెట్|"
                      r"\b(?:mom|mum|mummy|mother|papa|dad|sister|brother|son|daughter|husband|wife|friend)\b|"
                      r"मम्मी|माँ|मां|पापा|बहन|भाई|बेटा|बेटी|पति|दोस्त|"
                      r"(?:మా|నా) (?:అమ్మ|నాన్న|అక్క|చెల్లి|అన్న|తమ్ముడు|ఫ్రెండ్|కొడుకు|కూతురు)|అమ్మ కోసం|నాన్న కోసం|ఫ్రెండ్|"
                      r"\bI(?:'ll| will| am|'m) (?:be )?(?:living|staying|moving)\b|\bmyself\b|मैं (?:खुद|ख़ुद)|मैं ही रहूँगी|నేనే ఉంటా", re.I)
 # Agreeing, promising to come, taking it: never in a written line.
-COMMIT = re.compile(r"\b(?:I(?:'ll| will)? take it|that works|works for me|(?:is|sounds) (?:fine|good|okay|ok)|deal\b|done\b|fixed\b|"
+COMMIT = re.compile(r"\b(?:I(?:'ll| will)? take it|that works|works for me|(?:is|sounds) (?:fine|good|okay|ok)|deal\b|done\b|(?:it'?s|that'?s|then) fixed\b|fix it\b|"
                     r"I(?:'m| am| will be|'ll be) coming|I(?:'ll| will) come|(?:see|visit) you (?:tomorrow|today)|let'?s finali[sz]e|book|confirm|pay)|"
                     r"ले लूँगी|ले लेंगे|पक्का|फ़ाइनल|फाइनल|डन|आ रही हूँ|आऊँगी|आ जाऊँगी|आती हूँ|बुक|ठीक है, (?:ले|कर)|"
-                    r"తీసుకుంటా|ఫిక్స్|ఫైనల్|వస్తాను|వస్తా(?![\u0C00-\u0C7F])|బుక్", re.I)
+                    r"తీసుకుంటా|ఫిక్స్ చే|ఫైనల్|వస్తాను|వస్తా(?![\u0C00-\u0C7F])|బుక్", re.I)
 # Talk about other places, even without a number.
 ELSEWHERE = re.compile(r"\b(?:every ?where|elsewhere|other (?:places?|pgs?|hostels?)|another (?:place|pg|hostel)|they all|less (?:everywhere|outside))\b|"
                        r"कहीं और|दूसरी जगह|और जगह|बाकी जगह|सब जगह|हर जगह|बाहर कम|వేరే చోట|ఇంకో చోట|అన్ని చోట్ల|బయట", re.I)

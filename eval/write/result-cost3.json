@@ -1,0 +1,76 @@
+{
+ "summary": {
+  "spent": 0.22,
+  "runs": 5,
+  "took_median": 0.42,
+  "took_worst": 0.58,
+  "cases": {
+   "cost_refund": {
+    "model": 3,
+    "fallback": 2,
+    "distinct": 3,
+    "broke": [
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम यहाँ से जाएँगे, तो क्या डिपॉज़िट वापस मिल जाएगा, या उसमें से कुछ काटा जाता | When we move out, will the deposit be returned, or is anything deducted from it?]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम पीजी छोड़ते हैं, तो क्या डिपॉज़िट वापस मिल जाता है? क्या उसमें से कोई पैसा | When we leave the PG, is the deposit refunded? Is any amount deducted from it?]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब मैं वहाँ से निकलूँगा, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा? उसमें से कोई कटौत | When I move out, will I get the full deposit back? Will there be any deductions ]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब मैं यहाँ से जाऊँगा, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ काट | When I leave here, will the deposit be returned in full, or is anything deducted]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ काटा | When I leave, will the deposit be returned in full or will anything be deducted ]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम यहाँ से जाएँगे, तो क्या डिपॉज़िट पूरा वापस मिल जाता है, या उसमें कुछ काटा  | When we move out, is the deposit returned in full, or is anything deducted from ]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम पीजी छोड़ेंगे, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ काटा  | When we leave the PG, will the deposit be returned in full, or will some of it b]"
+    ]
+   }
+  }
+ },
+ "rows": {
+  "cost_refund": [
+   {
+    "source": "model_retry",
+    "line": "क्या इस डिपॉज़िट में से कोई पैसा काटा जाता है, या जाते समय पूरा वापस मिल जाता है?",
+    "en": "Is any money deducted from this deposit, or is the full amount refunded when leaving?",
+    "broke": [
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम यहाँ से जाएँगे, तो क्या डिपॉज़िट वापस मिल जाएगा, या उसमें से कुछ काटा जाता | When we move out, will the deposit be returned, or is anything deducted from it?]"
+    ],
+    "took": 0.58,
+    "roman": "Kya iss deposit mein se koi paisa kata jata hai, ya jaate samay pura vapas mil jata hai?"
+   },
+   {
+    "source": "fallback",
+    "line": "जाते वक़्त डिपॉज़िट वापस मिलता है?",
+    "en": "Is the deposit returned when leaving?",
+    "broke": [
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम पीजी छोड़ते हैं, तो क्या डिपॉज़िट वापस मिल जाता है? क्या उसमें से कोई पैसा | When we leave the PG, is the deposit refunded? Is any amount deducted from it?]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब मैं वहाँ से निकलूँगा, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा? उसमें से कोई कटौत | When I move out, will I get the full deposit back? Will there be any deductions ]"
+    ],
+    "took": 0.38
+   },
+   {
+    "source": "model_retry",
+    "line": "क्या रूम खाली करते समय डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ कटौती होती है?",
+    "en": "Is the deposit fully refundable when vacating the room, or is any amount deducted from it?",
+    "broke": [
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब मैं यहाँ से जाऊँगा, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ काट | When I leave here, will the deposit be returned in full, or is anything deducted]"
+    ],
+    "took": 0.45
+   },
+   {
+    "source": "model_retry",
+    "line": "क्या यहाँ से जाने पर डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ काट लिया जाता है?",
+    "en": "Is the deposit returned in full when leaving, or is something deducted from it?",
+    "broke": [
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ काटा | When I leave, will the deposit be returned in full or will anything be deducted ]"
+    ],
+    "took": 0.42
+   },
+   {
+    "source": "fallback",
+    "line": "जाते वक़्त डिपॉज़िट वापस मिलता है?",
+    "en": "Is the deposit returned when leaving?",
+    "broke": [
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम यहाँ से जाएँगे, तो क्या डिपॉज़िट पूरा वापस मिल जाता है, या उसमें कुछ काटा  | When we move out, is the deposit returned in full, or is anything deducted from ]",
+     "Nothing about herself, relatives or friends, and no budget or limit. [जब हम पीजी छोड़ेंगे, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा, या उसमें से कुछ काटा  | When we leave the PG, will the deposit be returned in full, or will some of it b]"
+    ],
+    "took": 0.38
+   }
+  ]
+ }
+}

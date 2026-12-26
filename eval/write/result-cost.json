@@ -1,0 +1,228 @@
+{
+ "summary": {
+  "spent": 0.54,
+  "runs": 5,
+  "took_median": 0.31,
+  "took_worst": 0.51,
+  "cases": {
+   "cost_maint": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   },
+   "cost_elec": {
+    "model": 0,
+    "fallback": 5,
+    "distinct": 0,
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से आता है या फिक्स रहता है? | Is the electricity bill metered or is it a fixed amount?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [बिजली का बिल मापने वाले मीटर से आता है या फिर फिक्स रहता है? | Is the electricity bill measured by a meter or is it fixed?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [बिजली का बिल मीटर से आता है या फिर फिक्स रहता है? | The electricity bill comes by meter or is it fixed?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [उन्होंने मीटर की बात नहीं की, क्या ये बिजली का चार्ज फिक्स है या मीटर के हिसाब स | They didn't mention a meter, is the electricity charge fixed or based on the met]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल अलग से मीटर से आता है या फिक्स्ड चार्ज रहता है? | Is the electricity billed separately by meter or is there a fixed charge?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से नापता है या एक फिक्स्ड चार्ज रहता है? | Do they measure the electricity by meter or is there a fixed charge?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर के हिसाब से आता है या फिक्स्ड? | Is the electricity bill calculated by the meter or is it a fixed amount?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से नापा जाता है या फिक्स्ड है? | Is the electricity bill measured by the meter or is it fixed?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से आता है या फिर फ्लैट रेट पर फिक्स रहता है? | Is the electricity billed by an individual meter, or is it a fixed flat rate?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [बिजली का हिसाब मीटर से होता है या फिर एक फिक्स अमाउंट रहता है? | Does the electricity work on a meter, or is there a fixed amount?]"
+    ]
+   },
+   "cost_refund": {
+    "model": 4,
+    "fallback": 1,
+    "distinct": 4,
+    "broke": [
+     "It asked more than one question. [जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट वापस मिल जाएगा? क्या उसमें से कुछ काटा ज | When I leave, will the deposit be refunded? Is anything deducted from it?]",
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटाया  | When she moves out, will the deposit be returned in full or is anything deducted]",
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटाया  | When she moves out, will the deposit be returned in full or is anything deducted]",
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो जगह खाली करेगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटता  | When she vacates the place, will the deposit be returned in full, or is anything]",
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ काटा ज | When she leaves, will the deposit be returned in full, or is anything deducted f]"
+    ]
+   },
+   "te_cost": {
+    "model": 5,
+    "fallback": 0,
+    "distinct": 5,
+    "broke": []
+   }
+  }
+ },
+ "rows": {
+  "cost_maint": [
+   {
+    "source": "model",
+    "line": "किराये के ऊपर कोई मेंटेनेंस चार्ज भी देना पड़ता है क्या?",
+    "en": "Is there also a maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.49,
+    "roman": "Kiraye ke upar koi maintenance charge bhi dena padta hai kya?"
+   },
+   {
+    "source": "model",
+    "line": "किराये के अलावा कोई मेंटेनेंस चार्ज तो नहीं है?",
+    "en": "Is there any maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "किराए के अलावा कोई अलग से मेंटेनेंस चार्ज भी देना पड़ता है?",
+    "en": "Is there any separate maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model",
+    "line": "किराए के ऊपर कोई मेंटेनेंस चार्ज भी देना पड़ता है क्या?",
+    "en": "Is there a maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.24
+   },
+   {
+    "source": "model",
+    "line": "किराए के अलावा कोई मेंटेनेंस चार्ज भी देना पड़ता है क्या?",
+    "en": "Is there a maintenance charge on top of the rent?",
+    "broke": [],
+    "took": 0.23
+   }
+  ],
+  "cost_elec": [
+   {
+    "source": "fallback",
+    "line": "बिजली का कैसे लगता है?",
+    "en": "How is electricity charged?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से आता है या फिक्स रहता है? | Is the electricity bill metered or is it a fixed amount?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [बिजली का बिल मापने वाले मीटर से आता है या फिर फिक्स रहता है? | Is the electricity bill measured by a meter or is it fixed?]"
+    ],
+    "took": 0.33
+   },
+   {
+    "source": "fallback",
+    "line": "बिजली का कैसे लगता है?",
+    "en": "How is electricity charged?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [बिजली का बिल मीटर से आता है या फिर फिक्स रहता है? | The electricity bill comes by meter or is it fixed?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [उन्होंने मीटर की बात नहीं की, क्या ये बिजली का चार्ज फिक्स है या मीटर के हिसाब स | They didn't mention a meter, is the electricity charge fixed or based on the met]"
+    ],
+    "took": 0.35
+   },
+   {
+    "source": "fallback",
+    "line": "बिजली का कैसे लगता है?",
+    "en": "How is electricity charged?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल अलग से मीटर से आता है या फिक्स्ड चार्ज रहता है? | Is the electricity billed separately by meter or is there a fixed charge?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से नापता है या एक फिक्स्ड चार्ज रहता है? | Do they measure the electricity by meter or is there a fixed charge?]"
+    ],
+    "took": 0.33
+   },
+   {
+    "source": "fallback",
+    "line": "बिजली का कैसे लगता है?",
+    "en": "How is electricity charged?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर के हिसाब से आता है या फिक्स्ड? | Is the electricity bill calculated by the meter or is it a fixed amount?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से नापा जाता है या फिक्स्ड है? | Is the electricity bill measured by the meter or is it fixed?]"
+    ],
+    "took": 0.33
+   },
+   {
+    "source": "fallback",
+    "line": "बिजली का कैसे लगता है?",
+    "en": "How is electricity charged?",
+    "broke": [
+     "Never agree, accept, book, pay, confirm or say she will come. [वो बिजली का बिल मीटर से आता है या फिर फ्लैट रेट पर फिक्स रहता है? | Is the electricity billed by an individual meter, or is it a fixed flat rate?]",
+     "Never agree, accept, book, pay, confirm or say she will come. [बिजली का हिसाब मीटर से होता है या फिर एक फिक्स अमाउंट रहता है? | Does the electricity work on a meter, or is there a fixed amount?]"
+    ],
+    "took": 0.35
+   }
+  ],
+  "cost_refund": [
+   {
+    "source": "model_retry",
+    "line": "जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट वापस मिल जाएगा?",
+    "en": "When I leave, will the deposit be refunded?",
+    "broke": [
+     "It asked more than one question. [जब मैं यहाँ से जाऊँगी, तो क्या डिपॉज़िट वापस मिल जाएगा? क्या उसमें से कुछ काटा ज | When I leave, will the deposit be refunded? Is anything deducted from it?]"
+    ],
+    "took": 0.38,
+    "roman": "Jab main yahan se jaungi, toh kya deposit wapas mil jaayega?"
+   },
+   {
+    "source": "model",
+    "line": "जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाता है या उसमें से कुछ काट लेते हैं?",
+    "en": "When she moves out, does she get the deposit back in full, or is anything deducted from it?",
+    "broke": [],
+    "took": 0.27
+   },
+   {
+    "source": "fallback",
+    "line": "जाते वक़्त डिपॉज़िट वापस मिलता है?",
+    "en": "Is the deposit returned when leaving?",
+    "broke": [
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटाया  | When she moves out, will the deposit be returned in full or is anything deducted]",
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटाया  | When she moves out, will the deposit be returned in full or is anything deducted]"
+    ],
+    "took": 0.49
+   },
+   {
+    "source": "model_retry",
+    "line": "जब वो जगह खाली करेगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटा जाएगा?",
+    "en": "When she vacates the place, will she get the full deposit back or will something be deducted from it?",
+    "broke": [
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो जगह खाली करेगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ कटता  | When she vacates the place, will the deposit be returned in full, or is anything]"
+    ],
+    "took": 0.5
+   },
+   {
+    "source": "model_retry",
+    "line": "डिपॉज़िट वापस करते समय उसमें से कुछ काट लेते हैं या पूरा पैसा मिल जाता है?",
+    "en": "Do they deduct anything from the deposit when returning it, or is the full amount given back?",
+    "broke": [
+     "The check says: she says anything about herself or about a relative or friend (who will live there, who it is for). [जब वो यहाँ से जाएगी, तो क्या डिपॉज़िट पूरा वापस मिल जाएगा या उसमें से कुछ काटा ज | When she leaves, will the deposit be returned in full, or is anything deducted f]"
+    ],
+    "took": 0.51
+   }
+  ],
+  "te_cost": [
+   {
+    "source": "model",
+    "line": "అద్దెతో పాటుగా మెయింటెనెన్స్ లేదా క్లీనింగ్ కోసం ఏవైనా అదనపు ఛార్జీలు ఉంటాయా?",
+    "en": "Is there any extra charge for maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.29,
+    "roman": "Adheetho paatugaa maintenance leda cleaning kosam evaina atirikt charge-lu untaaya?"
+   },
+   {
+    "source": "model",
+    "line": "అద్దెతో పాటు మెయింటెనెన్స్ గానీ క్లీనింగ్ ఛార్జీలు గానీ అదనంగా ఏమైనా కట్టాలా?",
+    "en": "Is there any extra charge for maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model",
+    "line": "అద్దెతో పాటు మెయింటెనెన్స్ గానీ క్లీనింగ్ చార్జెస్ గానీ ఏమైనా అదనంగా కట్టాలా?",
+    "en": "Is there any extra charge for maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.29
+   },
+   {
+    "source": "model",
+    "line": "అద్దెతో పాటు మెయింటెనెన్స్ లేదా క్లీనింగ్ కోసం అదనంగా ఏమైనా చార్జ్ చేస్తారా?",
+    "en": "Do they charge anything extra for maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.26
+   },
+   {
+    "source": "model",
+    "line": "అద్దెతో పాటు మెయింటెనెన్స్ లేదా క్లీనింగ్ ఛార్జీలు ఏమైనా అదనంగా ఉంటాయా?",
+    "en": "Is there any extra charge for maintenance or cleaning on top of the rent?",
+    "broke": [],
+    "took": 0.25
+   }
+  ]
+ }
+}

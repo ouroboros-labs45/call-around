@@ -173,3 +173,19 @@ def test_two_plain_lines_are_read():
 def test_off_by_default(monkeypatch):
     monkeypatch.delenv("WRITE_TURNS", raising=False)
     assert write.on() is False
+
+
+def test_asking_if_a_charge_is_fixed_is_not_agreeing():
+    t = turn(goal="dig")
+    assert check(t, "बिजली का बिल मीटर से आता है या फिक्स रहता है?", "Is the electricity bill by meter or fixed?") is None
+    assert check(turn(goal="dig", lang="te-IN"), "ఫిక్స్డ్ ఛార్జా లేక మీటరా?", "Is it a fixed charge or by meter?") is None
+    assert check(t, "ठीक है, फिक्स कर दो।", "Okay, then it's fixed.")
+
+
+@pytest.mark.parametrize("line,en", [
+    ("जब मैं यहाँ से जाऊँगी, तो डिपॉज़िट वापस मिलेगा?", "When I leave here, will I get the deposit back?"),
+    ("जब हम कमरा खाली करेंगे, तो कुछ कटता है?", "When we vacate the room, is anything cut?"),
+])
+def test_she_never_talks_as_if_she_will_live_there(line, en):
+    assert check(turn(), line, en)
+    assert check(turn(), "जाते वक़्त डिपॉज़िट पूरा वापस मिलता है?", "Is the full deposit returned on leaving?") is None
