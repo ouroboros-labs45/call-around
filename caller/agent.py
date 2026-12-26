@@ -276,6 +276,11 @@ NOT_MONEY = re.compile(r"(?!\d[\d,]{2,}\s*(?:month|महीन|నెల|day\b|
 ON_TOP = re.compile(r"\bplus\b|\+|\bextra\b|\bseparate(?:ly)?\b|\bon top\b|प्लस|ऊपर से|अलग|एक्स्ट्रा|ప్లస్|అదనం|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా", re.I)
 # Questions whose answer is no standing charge, whatever amount is in it. And the ones that are about one
 NOT_A_CHARGE = re.compile(r"\bguests?\b|visitors?\b|\bfriends?\b|\bfamily\b|overnight|stay over|\blate\b|\bfines?\b|penalt|cancel|\b(?:last|previous|earlier|other) (?:tenant|person|customer|time)|\bpaid before\b|\bparts?\b|spare|warranty|\bsundays?\b|weekend|holiday|notice|damage", re.I)
+LATER_OR_NEW = re.compile(r"\b(?:rent|price|yearly|annual) (?:rise|increase|hike)|\b(?:increase|hike)\b|^(?:a )?(?:brand )?(?:new|replacement)\b(?!.*\b(?:charge|fee|connection|install|fit|deliver))", re.I)       # what it costs next year, or to buy another one
+# "300, adjusted in the bill": they take it off again, so it is in the price
+TAKEN_OFF = re.compile(r"\b(?:adjust(?:ed|able)?|deduct(?:ed|ible)?|waived?|credited|subtracted|taken off)\b[^.;]{0,30}\b(?:bill|total|price|amount|repair|work|job|charge|it)\b|\b(?:adjusted|deducted|waived)\b|"
+                       r"(?:बिल|टोटल|total|bill) में (?:से )?(?:adjust|एडजस्ट|कम|काट|घट|माइनस|minus)|एडजस्ट हो|బిల్లులో (?:adjust|అడ్జస్ట్|తగ్గ|కలిపే)|అడ్జస్ట్ (?:చేస్తా|అవుతుంది)", re.I)
+NOT_OFF = re.compile(r"\b(?:not|never|won't be|isn't|cannot be|can't be)\b[^.,;]{0,12}\b(?:adjust|deduct|waive|credit|subtract|taken)|(?:एडजस्ट|adjust|कम|माइनस|काट)\S* (?:नहीं|नही)|(?:అడ్జస్ట్|adjust)[^.,;]{0,12}(?:లేదు|చేయ[మం]|కాదు)", re.I)
 A_CHARGE = re.compile(r"electric|\bcurrent\b|\bbijli\b|maintenance|\bcharges?\b|\bfees?\b|clean|water|laundry|parking|wi-?fi|internet|\bgst\b|\btax|\blift\b|service|\bfood\b|meals?\b", re.I)
 MAYBE = re.compile(r"\bif\b|\bunless\b|\bwhen\b|\bafter\b|\bon (?:sun|satur)days?\b|\bon (?:weekends?|holidays?)\b|\babove\b|\bbeyond\b", re.I)
 CAP = re.compile(r"\bup ?to\b|\bmax(?:imum)?\b|\bat most\b|\bwithin\b|\blimit\b", re.I)
@@ -446,14 +451,14 @@ class Call:
             return None
         name = "Electricity" if re.search(r"electricity|\bcurrent\b|\bbijli\b|light bill|power bill", q.label, re.I) else q.label
         about = f"{q.label} {q.ask['en-IN']}"
-        if NOT_A_CHARGE.search(about):
+        if NOT_A_CHARGE.search(about) or LATER_OR_NEW.search(q.label) or TAKEN_OFF.search(answer) and not NOT_OFF.search(answer):
             return None
         found = [n for n in numbers(NOT_MONEY.sub(" ", answer)) - percents(answer) if n >= 20]
         # "included, up to 500 a month" and "300 if a guest stays" are told as they were said. They are not on top of the price
         beside = [p for p in re.split(r"[;!?।]+|[.,](?!\d)|\b(?:but|and)\b", answer) if numbers(p) & {*found} and not MAYBE.search(p) and (NOT_IN_IT.search(p) or ON_TOP.search(p) or not INCLUDED.search(re.sub(r"\bnot includ\w*", " ", answer, flags=re.I)) and (A_CHARGE.search(about) or MONEY.search(p) and not CAP.search(p)))]
         per = [k for k, x in UNITS.items() if re.search(x, answer, re.I)]
-        if len(found) == 1 and beside and not CAP.search(beside[0]) and (per or q.kind == "amount" or MONEY.search(answer)):
-            return Charge(name, found[0], per[0] if len(per) == 1 else "unclear")
+        if len(found) == 1 and beside and not CAP.search(beside[0]) and (per or q.kind == "amount" or MONEY.search(answer) or re.fullmatch(r"\W*\d[\d,]*\W*", answer) and re.search(r"\b(?:charges?|fees?|costs?|extra)\b", about, re.I)):
+            return Charge(name, found[0], per[0] if len(per) == 1 else "once" if not per and self.brief.per == "job" else "unclear")
         return Charge(name) if changed.is_extra(answer) or beside and BY_USE.search(q.label) else None
 
     def reckon(self, price: int | None = None) -> Total:
@@ -1238,12 +1243,17 @@ class Call:
                 self.muddled = False
                 return
         gone = [c for c in f.charges or () if c not in apart and not c.power and c.per != "if" and not THE_DEPOSIT.fullmatch(c.name) and not (c.clear and in_unit(c, b.per, whole) is None)]
-        f.folded = [] if included else [*dict.fromkeys([*f.folded, *(c.name for c in gone), *(q.label for q in b.questions if (c := self._charge_in(q)) and c.amount and in_unit(c, b.per, whole) is not None), *(x.label for x in b.must_include if f.covers[x.id].state == "extra"), *(["extra charge"] if self.muddled and f.price and not apart and not gone else [])])]
+        answered = self._in_an_answer(whole)
+        f.folded = answered if included else [*dict.fromkeys([*f.folded, *(c.name for c in gone), *answered, *(x.label for x in b.must_include if f.covers[x.id].state == "extra"), *(["extra charge"] if self.muddled and f.price and not apart and not gone else [])])]
         f.price, self.muddled = whole, False
         for x in b.must_include:
             if f.covers[x.id].state != "none":
                 f.covers[x.id] = Cover("included")
         f.note_charges(merged([c for c in f.charges or () if c not in gone], list(apart)), b.per)
+
+    def _in_an_answer(self, price: int) -> list[str]:
+        """The questions of the user's that were answered with a charge for the same thing as the price."""
+        return [q.label for q in self.brief.questions if (c := self._charge_in(q)) and c.amount and in_unit(c, self.brief.per, price) is not None]
 
     @staticmethod
     def _comes_before(price: int, extras: set[int], words: str) -> bool:
@@ -1426,7 +1436,7 @@ class Call:
             price = None                        # "AC is 1000 extra"
         if price and f.price and price != f.price and not again and any(price == x.get("amount") for x in heard["other_charges"] or ()):
             price = None
-        if f.price and any(not c.power for c in f.charges or ()) and not ON_TOP.search(words) and not {x.get("amount") for x in heard["other_charges"] or () if x.get("amount")} & spoken - {price, total} and (self._everything(words) or ALL_TOLD.search(words)) and (whole := next((n for n in (total, price, *(spoken if len(spoken) == 1 else ())) if n and n in spoken and n >= (f.price or 0) / 2), None)) and len({n for n in spoken if n >= whole / 2}) == 1:
+        if f.price and (any(not c.power for c in f.charges or ()) or self._in_an_answer(f.price)) and not ON_TOP.search(words) and not {x.get("amount") for x in heard["other_charges"] or () if x.get("amount")} & spoken - {price, total} and (self._everything(words) or ALL_TOLD.search(words)) and (whole := next((n for n in (total, price, *(spoken if len(spoken) == 1 else ())) if n and n in spoken and n >= (f.price or 0) / 2), None)) and len({n for n in spoken if n >= whole / 2}) == 1:
             # one number for everything: the charges we know of are inside it
             self._take_whole(whole, words)
             heard["other_charges"] = [x for x in heard["other_charges"] or () if x.get("amount") and _key(str(x.get("name") or "")) not in charges and _key(str(x.get("name") or "")) not in [_key(c.name) for c in f.charges or ()]] or None
