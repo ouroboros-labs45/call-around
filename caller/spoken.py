@@ -107,7 +107,7 @@ HALVES = {"साढ़े": 0.5, "साढे": 0.5, "saadhe": 0.5, "sadhe": 0
 _SMALL = "|".join(sorted(map(re.escape, NUMBER), key=len, reverse=True))
 # what makes a small number something else: a time, a date, a count, or a thousand said in full
 NOT_SHORT = (r"(?!\s*(?:%|per ?cent|बजे|तारी|दिन|महीन|साल|घंट|मिनट|मंज़िल|लोग|किलो|जन|बार|नंबर|हज़ार|हजार|सौ|लाख|k\b|am\b|pm\b|o'clock|days?\b|months?\b|years?\b|hours?\b|minutes?\b|th\b|st\b|nd\b|rd\b|people|persons?\b|box(?:es)?\b|trips?\b|pieces?\b|sharing|times?\b|km\b|floors?\b|beds?\b|rooms?\b|thousand|hundred|"
-             r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|జనవరి|january|february|जनवरी|फरवरी|[:/]\d))")
+             r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|జనవరి|january|february|जनवरी|फरवरी|[:/]\d|तारख|वाज|दिवस|वर्ष|तास|मिनिट|माणस|[\u0980-\u0bff\u0c80-\u0d7f]))")      # in the newer languages a word after it could be any of these: then it stays as it is
 SHORT = re.compile(rf"(?<![\w.:/₹])(?:(?P<part>{'|'.join(HALVES)})\s+)?(?:(?P<digits>\d{{1,2}}(?:\.5)?)|(?P<word>{_SMALL}))(?![\w.:/]|\.\d)(?:\s*(?P<half>and a half|న్నర))?(?:\s+(?P<tail>\d00|[1-9]\s*(?:सौ|hundred|వందల?)|(?P<tw>{_SMALL})\s+(?:सौ|hundred|వందల?)))?{NOT_SHORT}", re.I)
 
 # a small number next to one of these is that charge, not the rent

@@ -16,6 +16,9 @@ NAMES = {
 NAMED = {g: re.compile(rf"(?<!\w)(?:{names})", re.I) for g, names in NAMES.items()}
 TALK = re.compile(r"\b(?:speak|talk|say|tell|know|bol\w*|baat|bata\w*|aat[ai]|pes\w*|matlad\w*|maatad\w*)\b|बोल|बात|बता|आत[ाी]|सांग|మాట్లాడ|చెప్ప|వచ్చా|వస్తుంది|பேச|பேசு|சொல்ல|தெரியு|ಮಾತ|ಹೇಳ|ಬರುತ್ತ|സംസാരി|പറയ|അറിയ|বল|কথা|বোল|બોલ|વાત|કહ|ਬੋਲ|ਗੱਲ|ਦੱਸ|କୁହ|କଥା|କହ", re.I)
 NOT = re.compile(r"\b(?:no|not|don't|dont|do not|can't|cannot|nahi+n?)\b|नहीं|नही|नाही|రాదు|తెలియదు|தெரியாது|வராது|ಬರಲ್ಲ|ಗೊತ್ತಿಲ್ಲ|അറിയില്ല|না|નથી|નહીં|ਨਹੀਂ|ନାହିଁ|ନାଇଁ", re.I)
+ENGLISH = re.compile(r"\b(?:the|is|are|we|you|it|yes|for|have|can|will|this|that|what|and|not|do|don't|i|my|your|in|of|to|how|a)\b", re.I)
+MARATHI = re.compile(r"(?<!\w)(?:आहे\w*|आणि|नाही\w*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल\w*|लागतील|असेल|चालेल)(?!\w)")
+HINDI = re.compile(r"(?<!\w)(?:है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक)(?!\w)")
 SURE = 0.8               # how sure the transcription has to be about one long sentence
 LONG = 4                 # words
 
@@ -29,9 +32,12 @@ def language_of(text: str, hint: str | None, now: str) -> str | None:
     """From the letters it was written in, and for Hindi and Marathi, which share theirs, from the transcription's own idea."""
     count = {g: len(re.findall(f"[{letters}]", text)) for g, letters in SCRIPTS.items()}
     best = max(count, key=count.get)
-    if not count[best]:
-        return "en-IN" if re.search(r"[A-Za-z]{2}", text) else None
+    if not count[best]:             # "Aama, oru bed iruku" is not English
+        return "en-IN" if len(ENGLISH.findall(text)) >= 2 or hint == "en-IN" and ENGLISH.search(text) else None
     if best == "hi-IN":
+        marathi, hindi = len(MARATHI.findall(text)), len(HINDI.findall(text))
+        if max(marathi, hindi) > 1 and marathi != hindi:
+            return "mr-IN" if marathi > hindi else "hi-IN"
         return hint if hint in SAME_LETTERS else now if now in SAME_LETTERS else "hi-IN"
     return best
 
