@@ -159,5 +159,7 @@ NEEDS_ANSWER = [
     "answer.py: keep every answer's text as said; school_file() reads amounts and per-term/per-month from it. Today shown_answers() only formats bare digits.",
     "answer.py changes(): a fee said two ways must come through `changed` with what=<the item label>, so the page can show 'first said, later said'.",
     "search.py results(): call inquiry.school_page() instead of before.page() when the brief came from a FindOut (needs a mode flag on Brief, which lives in agent.py).",
+    "app/result.js: nothing to change if s.before.mode is 'find_out' (before.js handles both the words and the page), but check its 'best' and ring buttons, which assume a price.",
+    "practice.py: practice_places() builds owners from the brief; for a FindOut, use inquiry.SCHOOLS instead (or a one-line switch there).",
     "brief.py draft(): let the model write a FindOut (up to 8 items) from a request like 'school fees near Kukatpally'. Today questions are capped at 3 and fee-like questions are dropped.",
 ]
