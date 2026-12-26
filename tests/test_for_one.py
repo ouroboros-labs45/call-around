@@ -12,11 +12,6 @@ from tests import test_app
 from tests.test_app import Pretend
 
 
-@pytest.fixture(autouse=True)
-def groups_on(monkeypatch):
-    monkeypatch.setattr(group, "ENABLED", False)
-
-
 def test_it_is_off_unless_it_is_switched_on():
     env = {k: v for k, v in os.environ.items() if k != "GROUP_DEALS"}
     ask = lambda **more: subprocess.run([sys.executable, "-c", "from caller import group; print(group.ENABLED)"], env=env | more, capture_output=True, text=True).stdout.strip()

@@ -24,11 +24,11 @@ from caller.private import about_money, odd_amount
 from caller.search import Search, links
 from tests.test_calls import Fake, hear
 
-DRAFT = dict(refuse="no", want="stitching of 2 blouses", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
+DRAFT = dict(refuse="no", want="stitching of a blouse", kind="service", place_type="tailor", area="Kondapur", when="by Friday", who="", budget=1200, limit=None, per="job",
              ask_price=True, bargain=True, about="", must=["lining"], to_ask=[], questions=["Is there a trial fitting?"], basics=[dict(label="Fabric", ask="Do you have the cloth already?")])
-WORDS = dict(want_in=dict(hi="2 blouse की सिलाई", te="2 blouse కుట్టడం"), when_in=dict(hi="शुक्रवार तक", te="శుక్రవారం లోపు"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
+WORDS = dict(want_in=dict(hi="blouse की सिलाई", te="blouse కుట్టడం"), when_in=dict(hi="शुक्रवार तक", te="శుక్రవారం లోపు"), area_in=dict(hi="कोंडापुर", te="కొండాపూర్"),
              must=[dict(words=[], hi="lining", te="lining", en="lining")], questions=[dict(kind="yes_no", hi="क्या trial fitting होगी?", te="Trial fitting ఉంటుందా?", en="Is there a trial fitting?")])
-ASKED = "I need 2 blouses stitched by Friday in Kondapur, around 1200"
+ASKED = "I need a blouse stitched by Friday in Kondapur, around 1200"
 
 
 class Pretend:
@@ -170,25 +170,27 @@ async def with_people(client, *phones, practice=()):
 def test_a_request_becomes_details_and_basics_are_told_to_places():
     async def go():
         d = await draft(Pretend(), ASKED)
-        assert (d["want"], d["area"], d["when"], d["budget"], d["must"]) == ("Stitching of 2 blouses", "Kondapur", "by Friday", 1200, ["lining"])
+        assert (d["want"], d["area"], d["when"], d["budget"], d["must"]) == ("Stitching of a blouse", "Kondapur", "by Friday", 1200, ["lining"])
         d["basics"][0]["answer"] = "two metres of cotton"
         return await finish(Pretend(), d)
     brief, left_out = asyncio.run(go())
-    assert "Fabric: two metres of cotton." in brief.about and not left_out and (brief.want_in["en-IN"], brief.when_in["en-IN"]) == ("stitching of 2 blouses", "by Friday")
+    assert "Fabric: two metres of cotton." in brief.about and not left_out and (brief.want_in["en-IN"], brief.when_in["en-IN"]) == ("stitching of a blouse", "by Friday")
 
 
 @pytest.mark.parametrize("want_in", [
     dict(hi="शनिवार को 2 BHK shifting", te="శనివారం 2 BHK shifting"),             # another request altogether
-    dict(hi="शुक्रवार तक 3 blouse की सिलाई", te="శుక్రవారం లోపు 3 blouse కుట్టడం"),         # another number
-    dict(hi="शुक्रवार तक blouse की सिलाई", te="శుక్రవారం లోపు blouse కుట్టడం"),             # the number is gone
-    dict(hi="5 जनवरी से 2 blouse की सिलाई", te="5 జనవరి నుంచి 2 blouse కుట్టడం"),       # the day has its own place
+    dict(hi="शुक्रवार तक 3 जेब वाले कुर्ते की सिलाई", te="శుక్రవారం లోపు 3 జేబుల కుర్తా కుట్టడం"),         # another number
+    dict(hi="शुक्रवार तक कुर्ते की सिलाई", te="శుక్రవారం లోపు కుర్తా కుట్టడం"),             # the number is gone
+    dict(hi="5 जनवरी से 2 जेब वाले कुर्ते की सिलाई", te="5 జనవరి నుంచి 2 జేబుల కుర్తా కుట్టడం"),       # the day has its own place
 ])
-def test_a_translation_that_changes_the_request_is_never_spoken(want_in):
+def test_a_translation_that_changes_the_request_is_never_spoken(want_in, monkeypatch):
+    monkeypatch.setitem(DRAFT, "want", "stitching of a kurta with 2 pockets")
+    monkeypatch.setitem(WORDS, "want_in", dict(hi="2 जेब वाले कुर्ते की सिलाई", te="2 జేబుల కుర్తా కుట్టడం"))
     wrong = WORDS | dict(want_in=want_in)
 
     async def go(client):
         return await finish(client, await draft(client, ASKED) | dict(count=None))
-    assert "2 blouse" in asyncio.run(go(Pretend(wrong)))[0].want_in["hi-IN"], "a second try may be right"
+    assert "2 जेब" in asyncio.run(go(Pretend(wrong)))[0].want_in["hi-IN"], "a second try may be right"
     with pytest.raises(NeedMore, match="Hindi and Telugu"):
         asyncio.run(go(Pretend(wrong, wrong, wrong)))
 
@@ -635,7 +637,7 @@ def test_money_in_words_nobody_listed_is_left_to_a_model():
 
 @pytest.mark.parametrize("way", [w for w in WAYS if w not in ("15", "fifteen", "1.5", "15 or so", "1k5", "a grand and a half", "1400 plus 100", "three times five hundred", "derh hazaar")])
 def test_the_limit_in_any_other_detail_stops_before_any_call(way):
-    for change in (dict(want=f"Stitching of 2 blouses for {way}"), dict(questions=[f"Is {way} fine?"]), dict(when=f"Friday, {way}"), dict(must=[f"lining {way}"])):
+    for change in (dict(want=f"Stitching of a blouse for {way}"), dict(questions=[f"Is {way} fine?"]), dict(when=f"Friday, {way}"), dict(must=[f"lining {way}"])):
         with pytest.raises(NeedMore, match="private"):
             finish_with(**change)
 
@@ -771,7 +773,7 @@ def test_a_known_charge_said_again():
 
 @pytest.mark.parametrize("token", ["1k5", "15oo", "l500", "15C", "Rs15h", "1K5", "1k6"])
 def test_an_odd_word_that_could_be_the_limit_is_asked_about(token):
-    for change in (dict(want=f"Stitching of 2 blouses {token}"), dict(questions=[f"Is {token} fine?"]), dict(when=f"Friday, {token}"), dict(must=[f"lining {token}"])):
+    for change in (dict(want=f"Stitching of a blouse {token}"), dict(questions=[f"Is {token} fine?"]), dict(when=f"Friday, {token}"), dict(must=[f"lining {token}"])):
         with pytest.raises(NeedMore) as error:
             finish_with(**change)
         assert token in str(error.value)
@@ -909,7 +911,7 @@ def test_nothing_runs_without_the_switch(monkeypatch):
 
 def test_from_request_to_calls_over_http(web):
     s = web.post("/api/searches", json=dict(request=ASKED)).json()
-    assert s["step"] == "details" and s["details"]["want"] == "Stitching of 2 blouses"
+    assert s["step"] == "details" and s["details"]["want"] == "Stitching of a blouse"
     url = f"/api/searches/{s['id']}"
     assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 409, "details first"
     s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None)).json()
@@ -921,7 +923,7 @@ def test_from_request_to_calls_over_http(web):
     assert len(token) >= 32
     with TestClient(server.door) as door:
         info = door.get(f"/c/{token}/info")
-        assert info.json()["want"] == "stitching of 2 blouses" and "1500" not in info.text and "1200" not in info.text
+        assert info.json()["want"] == "stitching of a blouse" and "1500" not in info.text and "1200" not in info.text
     assert web.delete(url).json() == dict(ok=True) and web.get(url).status_code == 404
 
 
