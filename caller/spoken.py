@@ -84,12 +84,12 @@ RUPEE = re.compile(r"₹(\d[\d,]*)")
 
 
 def aloud(text: str, lang: str, per: str = "job") -> str:
-    """Our line, as it is said. An amount on its own, in a month's rent, loses its "thousand", the way people bargain. With "a month" next to it, it is said in full."""
+    """Our line, as it is said. An amount on its own, in a month's rent, loses its "thousand" when the sentence goes on, the way people bargain: "छह कर दो". With "a month" next to it, or at the end of a clause, it is said in full."""
     if not (words := WORDS.get(lang)):
         return text
 
     def say(m: re.Match) -> str:
-        n, full = int(m[1].replace(",", "")), lang != "hi-IN" or text[m.end():].lstrip().startswith(MONTH[lang])
+        n, full = int(m[1].replace(",", "")), lang != "hi-IN" or text[m.end():].lstrip().startswith(MONTH[lang]) or not re.match(r"\s+[\u0900-\u0963]", text[m.end():])
         said = words(n)
         return re.sub(r" हज़ार$", "", said) if per == "month" and not full and 3000 <= n < 100_000 and n % 500 == 0 else said
     text = RUPEE.sub(say, text)

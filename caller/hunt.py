@@ -20,6 +20,7 @@ from .spoken import aloud
 
 RUNS = STATE / "runs" if STATE else Path("runs")
 MAX_TURNS = 25
+STILL_THERE = 5           # seconds after a line was played, in which their page asks for the next one
 
 
 class PracticeLine:
@@ -154,6 +155,7 @@ class Hunt:
         self.watcher = None                  # called with every event
         self.task: asyncio.Task | None = None
         self.tongues: dict[str, asyncio.Future] = {}        # the brief in other languages
+        self.listening: dict[str, tuple[int, float]] = {}   # calls someone is listening to: the last line they asked for, and when it has been played
         self.running: dict[str, asyncio.Task] = {}
         self.stopped: set[str] = set()
         self.begun: set[str] = set()
@@ -185,6 +187,18 @@ class Hunt:
                 self.stopped.add(key)
                 if key in self.begun:        # one that has not begun sees it when it does
                     task.cancel()
+
+    def listened(self, place_id: str, n: int, seconds: float) -> None:
+        """Someone is playing line `n` of this written call, and it lasts that long."""
+        before, until = self.listening.get(place_id, (n, 0))
+        self.listening[place_id] = max(n, before), max(until, time.monotonic()) + seconds
+
+    async def _keep_pace(self, place_id: str, n: int) -> None:
+        """A written call runs faster than speech. While someone listens, wait until they have heard line `n`. If they stopped listening, go on."""
+        while (heard := self.listening.get(place_id)) and (now := time.monotonic()) < heard[1] + STILL_THERE:
+            if heard[0] >= n and now >= heard[1]:
+                break
+            await asyncio.sleep(0.1)
 
     def going(self, place_id: str | None = None) -> list[str]:
         """The calls that have not ended."""
@@ -282,6 +296,8 @@ class Hunt:
             say = call.start_again(self.known[place.id], self.brief.budget) if place.id in self.known else call.start()
             n = 0
             while True:
+                if isinstance(line, TextLine):
+                    await self._keep_pace(place.id, n - 1)
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=money(self.brief, say.rival.amount), clip=self.clip(say.rival.clip))
                 self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 if clip := await line.say(say.text):
@@ -290,6 +306,8 @@ class Hunt:
                     break
                 words, clip = await line.hear()
                 n += 2
+                if isinstance(line, TextLine):
+                    await self._keep_pace(place.id, n - 2)
                 if words:
                     self.tell("line", place.id, n=n - 1, who="them", text=words, clip=self.clip(clip))
                 quotes = len(board.quotes)
