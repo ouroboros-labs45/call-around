@@ -7,7 +7,7 @@ from dataclasses import replace
 from .agent import Brief, Item, Question
 from .haggle import known_words, usual_for
 from . import group
-from .lines import CAN_YOU, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
+from .lines import CAN_YOU, COME_AND_SEE, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .lines import A_MONTH_AT_MOST
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
@@ -352,11 +352,14 @@ async def draft(client, request: str) -> dict:
         for key in ("must", "questions"):
             got[key] = [x for x in got[key] if not reveals(x, limit)]
     count = group.counted(request) if got["ask_price"] else None
+    questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)]
+    if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(re.search(r"\b(?:visit(?!ors?|ing)|see|seen|look at|tour|show)\b", q, re.I) for q in questions):
+        questions.append(COME_AND_SEE["en-IN"])
     return dict(
         count=count, budget_for_all=bool(count) and group.means_all(request, got["per"], count), want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
         ask_price=got["ask_price"], bargain=got["ask_price"] and got["bargain"], about=about[:200],
-        must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=[q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)],
+        must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=questions,
         basics=[dict(label=_label(b["label"]), ask=b["ask"].strip()[:200], answer="") for b in got["basics"] if b["ask"].strip() and not ADDRESS.search(b["ask"] + " " + b["label"]) and new(b["ask"], said_)])
 
 
@@ -476,6 +479,9 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         strange = {w for w in _telling(" ".join(re.findall(r"(?<![\dA-Za-z])[A-Za-z]+", text))) if not any(w[:4] == o[:4] for o in ours)}
         if not text or strange or not numbers(text) <= numbers(own) or not numbers(own) <= said(text):
             raise NeedMore("I could not put that into Hindi and Telugu correctly. Please say it more simply.")
+    for q, own in zip(new["questions"], d["questions"]):
+        if own == COME_AND_SEE["en-IN"]:
+            q |= dict(kind="text", label="Visit time", hi=COME_AND_SEE["hi-IN"], te=COME_AND_SEE["te-IN"])
     if len(new["must"]) != len(d["must"]) or len(new["questions"]) != len(d["questions"]):
         raise NeedMore("I could not put all of that into Hindi and Telugu. Please make the must-haves and questions simpler.")
     got = new | dict(
