@@ -69,7 +69,7 @@ def row(call: Call) -> dict:
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], separate=[x | dict(text=shown_charges(x["text"])) for x in s["separate"]] if clear else [],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
-                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), went_up_from=told(f["raised_from"]) if clear and f["raised_from"] else None)
+                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), moments=f.get("moments") or {}, went_up_from=told(f["raised_from"]) if clear and f["raised_from"] else None)
 
 
 def changes(call: Call) -> list[dict]:
