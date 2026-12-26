@@ -158,3 +158,44 @@ def test_the_brief_in_another_language_keeps_every_number():
     assert good.questions[0].ask["ta-IN"] == own["ask"][0] and good.want_in["hi-IN"] == BRIEFS["ac"].want_in["hi-IN"]
     odd = asyncio.run(in_language(Model(question_1="2500 ரூபாய்க்கு வர முடியுமா?"), BRIEFS["ac"], "ta-IN"))
     assert odd.questions[0].ask["ta-IN"] == BRIEFS["ac"].questions[0].ask["en-IN"], "an amount nobody gave is not asked about"
+
+
+# ---- found in practice calls in the newer languages ----
+
+def test_nobody_can_come_for_so_little_is_about_the_price():
+    c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(available="no"))
+    settled(c)
+    hear(c, "Yes, 9000 with food")
+    say = hear(c, "5500? What a joke. No one can come here for so little, go away!")
+    assert not say.done and c.facts.available is True
+
+
+def test_a_joke_about_robots_is_no_refusal():
+    c = pg("en-IN", dict(refuses_ai=True), dict(available="yes", refuses_ai=True))
+    check = c.client.decide
+
+    async def decide(state, questions):
+        return {"refuses": {"probabilities": {"refuses": 0.1}}} if "refuses" in questions else await check(state, questions)
+    c.client.decide = decide
+    assert hear(c, "Are you a machine?").move == "ai_reason"
+    assert not hear(c, "Yes, one bed is free. But is Rahul a real person, or a robot like that?").done
+
+
+def test_record_it_is_not_a_question_about_recording():
+    c = pg("en-IN", dict(refuses_ai=True), dict(available="yes"))
+    hear(c, "An AI? Put a person on")
+    assert "assistant" not in hear(c, "Okay okay, record it, no problem. Yes, a bed is free.").text
+
+
+def test_a_date_or_a_time_is_no_short_price():
+    from caller.spoken import in_full
+    for words in ("5 तारखेपासून मिळेल", "રાત્રે 10 વાગ્યે ગેટ બંધ", "ರಾತ್ರಿ 9 ಗಂಟೆ", "रात्री 10 वाजता"):
+        assert in_full(words, 8500) == words
+    assert "8000" in in_full("8 कर दो", 8500)
+
+
+def test_marathi_is_known_from_its_words_and_tamil_in_english_letters_is_not_english():
+    assert language_of("हो, एक bed free आहे. पण तुम्ही कोण बोलताय?", None, "hi-IN") == "mr-IN"
+    assert language_of("हाँ, एक bed खाली है और खाना भी है", None, "mr-IN") == "hi-IN"
+    assert language_of("Aama, oru bed empty-ah iruku", None, "hi-IN") is None
+    assert language_of("Yes, one bed is free for you", None, "hi-IN") == "en-IN"

@@ -226,7 +226,7 @@ TOO_LOW = re.compile(r"\b(?:too|very|so) (?:low|less|little)\b|(?:बहुत|�
 DENIES = re.compile(r"\b(?:no|not|none|only)\b|n't\b|नहीं|नही|मत|सिर्फ|सिर्फ़|లేదు|లేవు|లేం|కుదరదు|కాదు|మాత్రమే|చేయము|చేయం(?!డ)|చేయట్లే|రాము", re.I)
 # "What will you give?"
 ASKS_OFFER = re.compile(r"\b(?:your|the) budget\b|how much (?:can|will|would|do) (?:you|they|he|she) (?:pay|give|want)|what (?:can|will) you (?:pay|give)|(?:आप|वो) (?:ही )?(?:कितना|कितने) (?:में )?(?:देंगे|दोगे|दे सक|चाह|सोच)|(?:कितना|कितने) (?:देंगे|दोगे|दे सकते)|बजट|budget (?:क्या|कितना)|మీ (?:budget|బడ్జెట్)|ఎంత (?:ఇస్తారు|ఇవ్వగల|అనుకుంట)|బడ్జెట్", re.I)
-MORE = re.compile(r"(?:और|aur) (?:कुछ|kuch) ?(?:पूछ|जान|चाहिए|बताइ|puch|\?|$)|\banything else\b|ఇంకేమైనా|ఇంకా ఏమైనా", re.I)       # "anything else?" wants no answer about the user
+MORE = re.compile(r"(?:और|aur) (?:कुछ|kuch) ?(?:पूछ|जान|चाहिए|बताइ|puch|\?|$)|\banything else\b|ఇంకేమైనా|ఇంకా ఏమైనా|\bneed to know anything|any (?:other |more )?(?:doubts?|questions?)\b|\bis (?:it|that) (?:ok|okay|fine|all ?right)\?", re.I)       # "anything else?" wants no answer about the user
 # They leave a charge out in words that sound like a no
 WILL_NOT_TAKE = re.compile(r"\b(?:won't|will not|not going to|no need to) (?:charge|take|pay)\b|\bno (?:extra |other |more )?(?:charge|fee)s? for\b|नहीं (?:लूँगा|लूंगा|लेंगे|लगेगा|लगेंगे)|मत (?:दो|दीजिए|देना)|తీసుకో(?:ను|ము|ం)|వద్దులే|ఇవ్వక్కర్లే", re.I)
 KEEPS = re.compile(r"\bmandatory\b|\bcompulsory\b|\bmust\b|\b(?:can't|cannot|can not|won't|will not|not|nobody|never|no \w+) (?:be |get |gets |is |are )?(?:waive|waived|remove|removed|drop|dropped|free|leave|left)\b|"
@@ -556,11 +556,12 @@ class Call:
             self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
             return self._say("bye_stop", done=True)
         if heard["refuses_ai"]:
-            if self.asked.get("ai_reason"):
+            if self.asked.get("ai_reason") and await self._really_refuses(words):
                 self.outcome = NO_AI
                 self.board.withdraw(self.place.id)
                 return self._say("bye_ai", done=True)
-            return self._say("ai_reason")          # one honest try, then we leave them alone
+            if not self.asked.get("ai_reason"):
+                return self._say("ai_reason")      # one honest try, then we leave them alone
         if before["move"] in HAGGLE:
             self.refused = 0 if was and self.so_far and self.so_far < was else self.refused + 1
         if before["move"].partition(":")[0] in ("include", "ease", "waive") and (SAYS_YES.search(words) or CAN_DO.search(words)) and not DENIES.search(NO_PROBLEM.sub("", words)):
@@ -650,11 +651,22 @@ class Call:
                 "who": {"type": "choice", "instructions": "In what they said, do they ask who or what is calling them, or whether the call is recorded?",
                         "criteria": {"asks": "They ask who is speaking, if it is a person or a machine, where the call is from, or if it is recorded",
                                      "other": "They ask something else, such as about the job or the customer, or ask nothing"}}})
-            just_said = self._fixed("am_ai")[0] in self._open_line()["text"]
+            just_said = self._just_told()
             asks = got["who"]["probabilities"]["asks"] > (0.8 if just_said else 0.3)         # when in doubt, say it, but not twice in a row
         except (KeyError, RuntimeError):
             asks = True
         return dict(asks_who_is_calling=True) if asks else flags
+
+    async def _really_refuses(self, words: str) -> bool:
+        """"Is Rahul a real person, or a robot like you?" is a joke, not a no. Asked before we hang up on them for it."""
+        try:
+            got = await self.client.decide({"the caller, an AI, said": self._open_line()["text"], "they said": words}, {
+                "refuses": {"type": "choice", "instructions": "Will they go on talking with this AI caller?",
+                            "criteria": {"refuses": "They will not talk to an AI: they ask for a person instead, or say the customer should call",
+                                         "goes_on": "They answer, ask something, joke or wonder about it, and go on talking"}}})
+            return got["refuses"]["probabilities"]["refuses"] > 0.4
+        except (KeyError, RuntimeError):
+            return True
 
     async def _answer_holds(self, heard: dict, words: str) -> bool:
         """Every sentence, in their language and in English, has to be in the facts by itself, and one has to answer them."""
@@ -700,7 +712,7 @@ class Call:
             f.available = True if heard["main_job"] else None      # "we can come, but we don't do gas refills": noted, and we go on. If it is not clear, ask once
         elif heard["available"] == "no":
             haggling = move in HAGGLE         # "can't do that" is about the price here
-            if asked or f.available is None or GONE.search(words) or CANNOT_COME.search(words) or other_day:
+            if asked or f.available is None or GONE.search(words) or CANNOT_COME.search(words) and not (haggling and TOO_LOW.search(words)) or other_day:       # "nobody can come for so little" is about the price
                 f.available = False
             elif CANNOT.search(words) and (not haggling or self.brief.for_today and TODAY.search(words)) and self.asked.get("available", 0) < MAX_ASKS:
                 f.available = None              # not sure what they cannot do: ask again
@@ -1102,7 +1114,15 @@ class Call:
 
     def _asked_what_we_are(self, heard: dict, words: str) -> bool:
         """Who or what is calling, or is it recorded? If the notes or the words say so, the one line with both answers is said."""
-        return bool(heard["asks_who_is_calling"] or heard["asks_about_recording"] or ASKS_WHO.search(words) or ASKS_RECORDED.search(words))
+        return bool(heard["asks_who_is_calling"] or heard["asks_about_recording"] or ASKS_WHO.search(words) or self._asks_recorded(words))
+
+    def _just_told(self) -> bool:
+        last = self._open_line()
+        return last["move"] == "ai_reason" or self._fixed("am_ai")[0] in last["text"]
+
+    def _asks_recorded(self, words: str) -> bool:
+        """"Fine, record it. What else?" right after we said so is no question about it."""
+        return any(ASKS_RECORDED.search(part) and ("?" in part or not self._just_told()) for part in re.split(r"(?<=[.?!।])\s", words))
 
     def _who_we_are(self, heard: dict, words: str) -> tuple[str, str]:
         """Said before anything else in the next line. To "who is this for?" the name is the first part of the answer."""

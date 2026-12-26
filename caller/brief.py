@@ -249,7 +249,7 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
         except WrongScript as error:
             if temperature == 0.6:                               # say what was left out rather than stop
                 return error.result
-            again = "\n\nYour last answer had a question in the wrong script. hi: Hindi, only in Devanagari letters. te: Telugu, only in Telugu letters."
+            again = "\n\nYour last answer had a line in the wrong language or letters, or with a changed number. " + ("Write every one in the language asked for, as a question where it is one." if part else "hi: Hindi, only in Devanagari letters. te: Telugu, only in Telugu letters.")
             continue
         except NeedMore as error:
             trouble = str(error)
@@ -436,12 +436,15 @@ async def in_language(client, brief: Brief, lang: str) -> Brief:
         if not spoken_mix({lang: got["want"], "en-IN": ask["want"]}) or re.search(r"[.?!।]", got["want"]) or not numbers(ask["want"]) <= said(got["want"]) or not numbers(got["want"]) <= allowed:
             raise NeedMore("not usable")
         told = {k: got[k].strip() for k in ("first_question", "reason") if k in ask and fits(got[k], ask[k], k != "reason")}
-        return replace(
+        done = replace(
             brief, want_in=brief.want_in | {lang: got["want"].strip()}, area_in=brief.area_in | {lang: got["area"].strip() if in_script(lang, got["area"]) and len(got["area"]) < 60 else brief.area},
             first_ask=brief.first_ask | ({lang: told["first_question"]} if "first_question" in told else {}), reason=brief.reason | ({lang: told["reason"]} if "reason" in told else {}),
             must_include=[replace(i, say=i.say | {lang: re.sub("^the ", "", new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}) and not unsafe(new, allowed) else i.say["en-IN"])})
                           for n, i in enumerate(brief.must_include, 1) for new in [got[f"thing_{n}"]]],
             questions=[replace(q, ask=q.ask | {lang: new.strip() if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}) for n, q in enumerate(brief.questions, 1) for new in [got[f"question_{n}"]]])
+        if any(q.ask[lang] == q.ask["en-IN"] for q in done.questions) or len(told) < sum(k in ask for k in ("first_question", "reason")):
+            raise WrongScript(done)
+        return done
     return await _form(client, IN_ANOTHER.replace("{language}", LANGUAGES[lang]), json.dumps(ask, ensure_ascii=False) + "\n\nFill in every field, down to the last: " + ", ".join(ask), form, f"The details could not be put into {LANGUAGES[lang]}.", use, 700, True)
 
 
