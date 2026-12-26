@@ -52,3 +52,18 @@ def test_in_a_call_eight_is_8000_and_is_read_back_in_full():
 def test_hindi_lines_are_spoken_not_written():
     text = " ".join(x for v in LINES["hi-IN"].values() for x in (v if isinstance(v, list) else [v]))
     assert not re.search(r"अच्छा जी|के लिए चाहिए|कृपया|₹|\d", text)
+
+
+def test_the_first_reaction_names_their_price_even_before_we_know_what_it_covers():
+    c = pg(dict(available="yes", price=11000), questions=[])
+    say = hear(c, "11000 महीना है")
+    assert "11,000" in say.text and "₹0" not in say.text
+
+
+def test_we_do_not_ask_for_more_and_settle_in_one_breath():
+    c = pg(BASE, dict(price=8500), questions=[])
+    hear(c, FIRST)
+    c.stopped_haggling = True
+    c.reacted_at = 0
+    say = hear(c, "Okay, 8500")
+    assert say.move == "confirm" and "bit more" not in say.text and "No, no" not in say.text
