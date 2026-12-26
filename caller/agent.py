@@ -821,6 +821,9 @@ class Call:
         if move == "all_in" and self.muddled:
             self._note_all_in(heard, words)
             return self._deal() != old
+        for i, _ in enumerate(self.brief.must_include, 1):
+            if move in HAGGLE and self.last_amount and heard[f"item_{i}_cost"] == self.last_amount:       # "for my wife's cooking 6500 is too little": that is our offer, not what the food costs
+                heard[f"item_{i}"] = heard[f"item_{i}_cost"] = None
         items = {x.id: (heard[f"item_{i}"], heard[f"item_{i}_cost"]) for i, x in enumerate(self.brief.must_include, 1)}
         price, total = heard["price"], heard["total"]
         if move.startswith(("ease:", "ask:", "details")):
@@ -1386,7 +1389,7 @@ class Call:
                 if "push" not in done:
                     return "push", None, None
         if (self.refused or self.last_words > 1) and not {"include", "waive", "ease"} & {m.partition(":")[0] for m in done}:
-            eased = next((q for q in b.questions if q.less and numbers(self.facts.answers.get(q.label, ""))), None)
+            eased = next((q for q in b.questions if self.place.lang in q.less and numbers(self.facts.answers.get(q.label, ""))), None)
             if any(c.clear and not THE_DEPOSIT.fullmatch(c.name) for c in self.facts.charges or ()):       # a deposit comes back, nobody drops it
                 return "waive", None, None
             if eased:
