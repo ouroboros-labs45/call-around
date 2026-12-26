@@ -367,7 +367,7 @@ function roll() {
 }
 
 // What is happening on a call, in a few words.
-const DOING = { open: "Saying hello", open_practice: "Saying hello", available: "Asking if they can", price: "Asking the price", covers: "Asking what it includes", item: "Asking what it includes", cost: "Asking about extras", charge_amount: "Asking about extras", ask: "Asking your questions",
+const DOING = { open: "Saying hello", open_practice: "Saying hello", available: "Asking if they can", price: "Asking the price", covers: "Asking what it includes", item: "Asking what it includes", cost: "Asking about extras", all_in: "Asking for the full total", charge_amount: "Asking about extras", ask: "Asking your questions",
   reason: "Bargaining", counter: "Making a first offer", climb: "Going up a little", push: "Asking for less", rival: "Naming another price", budget: "Asking for your target", include: "Asking for something extra", went_up: "Asking why it went up", walk_over: "Leaving it", walk_less: "Leaving it", walk_same: "Leaving it", left: "Saying goodbye", waive: "Asking to drop the extra", ease: "Bargaining", confirm: "Reading the price back", confirm_extra: "Reading the price back", again: "Asking them to repeat", ai_reason: "Saying it is an AI", bye: "Saying goodbye", bye_none: "Saying goodbye", bye_stop: "Saying goodbye", bye_ai: "Saying goodbye" };
 function doing(c) {
   const l = c.lines.findLast(l => l.who === "us");
