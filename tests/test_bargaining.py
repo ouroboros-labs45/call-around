@@ -638,3 +638,22 @@ def test_no_silly_offer_when_the_charges_leave_no_room():
     c = pg(BASE | dict(other_charges="maintenance 7500"), questions=[], budget=7500, too_much=lambda n: n > 7200)
     say = hear(c, "9000 with food, maintenance 7500")
     assert say.move == "waive" and "₹1 " not in say.text
+
+
+def test_a_price_with_something_separate_is_never_taken_for_the_whole():
+    c = ac(dict(available="yes", price=3300, item_1="included", item_2="included"), dict(price=2200), dict(price=2500), dict(total=2500), dict(total=2500), questions=[])
+    hear(c, "3300 with the visit and the gas")
+    assert hear(c, "2200 కి ఫిక్స్ చేయండి. విజిటింగ్ చార్జీలు విడిగా ఉంటాయి").move == "all_in" and c.total is None
+    assert hear(c, "2500 అవుతుంది").move != "went_up" and c.total == 2500
+    assert hear(c, "2200 కి రిపేర్, విజిటింగ్ 300 విడిగా. మొత్తం 2500").move not in ("all_in", "went_up") and c.total == 2500
+
+
+def test_a_rise_is_not_asked_about_again_after_a_muddle():
+    c = pg(BASE, dict(price=9500), {}, dict(price=9500), questions=[])
+    assert [hear(c, w).move for w in (FIRST, "9500", "Plus 700 for something", "9500")][1:] == ["went_up", "all_in", "include"] or c.asked["went_up"] == 1
+
+
+def test_a_rise_shows_even_if_another_charge_is_unclear():
+    c = pg(BASE | dict(price=7100), dict(price=8600, other_charges="maintenance"), questions=[], bargain=False)
+    hear(c, "7100 with food"), hear(c, "8600, and maintenance by the meter")
+    assert c.total is None and row(c)["went_up_from"] == "₹7,100 a month"

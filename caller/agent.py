@@ -167,7 +167,7 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 - refuses_ai: true if they will not talk to an AI or a machine: they ask for a human instead, or say the customer should call them directly.
 - wants_booking_or_advance: true if they ask for an advance, a payment or a booking now.
 - asked_us_something: true if they ask the assistant any other question, for example who it is for, or for an address. False if they only invite more questions, such as "what else?", "tell me", "anything else?" or "do you want to ask anything more?", or make a joke.
-- our_answer: if asked_us_something, the answer in {language} in one polite sentence of at most 8 words, using ONLY the facts in "the user". Give only the one fact they asked for, such as the day when they ask when, or what the user does when they ask that. Add nothing else about the job. Speak about the user by name or as "they", never as "I" or "we". Do not read out field names. Write numbers and dates in digits. null if that does not contain the answer. Never mention prices, other places, booking or promises.
+- our_answer: if asked_us_something, the answer in {language} in one polite sentence of at most 8 words, using ONLY the facts in "the user". Give only the one fact they asked for, such as the day when they ask when, or what the user does when they ask that. Add nothing else about the job. Leave the person out, the way people do on the phone: "from 5 January", "only one person", "a student". No name, no "they", and never "I" or "we". Do not read out field names. Write numbers and dates in digits. null if that does not contain the answer. Never mention prices, other places, booking or promises.
 - our_answer_in_english: exactly what our_answer says, in English.
 - english: a full, exact English translation of their latest words, with amounts in digits. Always fill this in, unless they spoke only English."""
 
@@ -218,7 +218,7 @@ CAN_DO = re.compile(r"\b(?:we|i) (?:can|will) (?:do|come|send|manage)\b|\b(?:is|
                     r"చేయగల|చేస్తా|వస్తా|పంపిస్తా|పంపుతా|(?:ఖాళీ|ఖాళీగా|available|అందుబాటులో) (?:ఉంది|ఉన్నాయి)|అవుతుంది", re.I)
 ANNOYED = re.compile(r"\bjok(?:e|ing)\b|\bserious\b|\bha ?ha\b|time ?(?:waste|pass)|wast(?:e|ing) (?:my|our) time|मज़ाक|मजाक|हा ?हा|टाइम (?:ख़राब|खराब|वेस्ट|पास)|फ़ालतू|फालतू|दिमाग|क्या बात कर|జోక్|ఆటలా|టైమ్ వేస్ట్|నవ్వు", re.I)
 TOO_LOW = re.compile(r"\b(?:too|very|so) (?:low|less|little)\b|(?:बहुत|इतना|इतने|ज़्यादा|काफ़ी|काफी) (?:ही )?कम|(?:చాలా|అంత|ఇంత) తక్కువ", re.I)
-DENIES = re.compile(r"\b(?:no|not|none|only)\b|n't\b|नहीं|नही|मत|सिर्फ|सिर्फ़|లేదు|లేవు|లేం|కుదరదు|కాదు|మాత్రమే|చేయము|చేయం|చేయట్లే|రాము", re.I)
+DENIES = re.compile(r"\b(?:no|not|none|only)\b|n't\b|नहीं|नही|मत|सिर्फ|सिर्फ़|లేదు|లేవు|లేం|కుదరదు|కాదు|మాత్రమే|చేయము|చేయం(?!డ)|చేయట్లే|రాము", re.I)
 # "What will you give?"
 ASKS_OFFER = re.compile(r"\b(?:your|the) budget\b|how much (?:can|will|would|do) (?:you|they|he|she) (?:pay|give|want)|what (?:can|will) you (?:pay|give)|(?:आप|वो) (?:ही )?(?:कितना|कितने) (?:में )?(?:देंगे|दोगे|दे सक|चाह|सोच)|(?:कितना|कितने) (?:देंगे|दोगे|दे सकते)|बजट|budget (?:क्या|कितना)|మీ (?:budget|బడ్జెట్)|ఎంత (?:ఇస్తారు|ఇవ్వగల|అనుకుంట)|బడ్జెట్", re.I)
 MORE = re.compile(r"(?:और|aur) (?:कुछ|kuch) ?(?:पूछ|जान|चाहिए|बताइ|puch|\?|$)|\banything else\b|ఇంకేమైనా|ఇంకా ఏమైనా", re.I)       # "anything else?" wants no answer about the user
@@ -278,6 +278,7 @@ class Call:
         self.last_words = 0                     # times they said this is as low as they go, or that they have no time: after the second we stop
         self.heard_us = False                   # they did not ask what we want: no need to say it all again
         self.raise_to: int | None = None        # they put the total up and we have not asked about it yet
+        self.last_total: int | None = None      # the last one we knew, also after a turn we could not make sense of
         self.first_total: int | None = None     # the first full total, to show what came off it
         self.lowest: dict[tuple, int] = {}      # the lowest total so far, for each set of things it covered
         self.disclosed: set[tuple] = set()      # charges first named when we asked what else there is to pay
@@ -433,7 +434,7 @@ class Call:
         self.facts.usual = {u.label: facts.usual.get(u.label) for u in self.usual}
         self.facts.raised_from = None
         if self.total:
-            self.first_total = self.total
+            self.first_total = self.last_total = self.total
             self.lowest[self.covers] = self.total
         self.bargained.append("budget")
         return self._say("budget", amount=target, covers=tuple(sorted(i.id for i in self.brief.must_include)), prefix=self._fixed("hello_again_practice" if self.practice else "hello_again"))
@@ -482,7 +483,7 @@ class Call:
             self.history[-1]["en"] = heard["english"]
         self.heard_us = _content(words) != set() and not _is_question(words) and not (self.brief.for_today and OTHER_DAY.search(words))
         price_changed = self._note(heard, words)
-        self._notice_a_raise(before["moves"], was, known)
+        self._notice_a_raise(before["moves"], known)
         self.news |= price_changed or before["move"] == "confirm" or self.facts.available is False or TAKES_BACK.search(words) is not None
 
         mood = None
@@ -583,7 +584,7 @@ class Call:
         """They asked something and the notes left the answer empty: look once more, at nothing but the question and the facts."""
         schema = {"type": "object", "properties": {"our_answer": _null("string"), "our_answer_in_english": _null("string")}, "required": ["our_answer", "our_answer_in_english"], "additionalProperties": False}
         ask = (f"On a phone call someone asked about the customer: {words}\nWhat we may tell them: {self.brief.told}\n"
-               f"our_answer: one polite spoken sentence of at most 8 words in {LANGUAGES[self.place.lang]} with only the one fact that answers them, speaking about the customer as {self.brief.who or 'they'}. null if none of it does. "
+               f"our_answer: one polite spoken sentence of at most 8 words in {LANGUAGES[self.place.lang]} with only the one fact that answers them. Leave the person out, like 'from 5 January' or 'a student': no name, no 'they', no 'I'. null if none of it does. "
                "Never add anything. Write every number and date in digits, like 5 January. our_answer_in_english: exactly the same in English.")
         try:
             got = json.loads(await self.client.chat([dict(role="user", content=ask)], schema=schema, temperature=0, max_tokens=200))
@@ -688,6 +689,10 @@ class Call:
             return True                         # noted as the price, and yet it is not
         if not amounts or DEPOSIT.search(words) or line["move"].startswith("ask:") and not ON_TOP.search(words) or is_range(words):
             return False
+        if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
+            return False                        # "2200 and 300, so 2500"
+        if self.facts.price != old[1] and self.so_far == self.facts.price and ON_TOP.search(words) and not DENIES.search(words) and not EVERYTHING.search(words):
+            return True                         # "2200, the visit is separate", noted as if there was nothing beside it
         left = amounts - self._placed()
         if line["move"] != "went_up" and ("?" in words or DENIES.search(words)):
             left -= numbers(line["text"])       # "5600? No way"
@@ -892,7 +897,7 @@ class Call:
         told = [h["text"] for h in self.history if h["who"] == "them" and extra and talks_of(extra, h["text"])]
         return any(not (NOT_IN_IT.search(t) or DENIES.search(NO_PROBLEM.sub("", t))) for t in told)
 
-    def _notice_a_raise(self, moves: list[str], was: int | None, known: dict[tuple, int]) -> None:
+    def _notice_a_raise(self, moves: list[str], known: dict[tuple, int]) -> None:
         """A total above the lowest they ever said, for the same things or more, is never accepted without asking about it, and is shown to the user.
         A charge they name because we asked what else there is to pay completes the price they gave. It is not a rise."""
         charges = self._charge_keys()
@@ -900,13 +905,15 @@ class Call:
             self.disclosed |= charges.keys() - known.keys()
         new = sum(charges[k] for k in self.disclosed & charges.keys() if charges[k] and not known.get(k))
         self.disclosed -= {k for k in charges if charges[k]}
-        now, f = self.total, self.facts
+        now, f = self.so_far, self.facts        # with an unclear charge it is at least this much
+        was = self.last_total
         if new:
             self.lowest = {k: n + new for k, n in self.lowest.items()}
             self.first_total = self.first_total and self.first_total + new
             was = was and was + new
-        if now is None:
+        if now is None or self.total is None and now <= min(self.lowest.values(), default=now):
             return
+        self.last_total = now
         self.first_ask = self.first_ask or now
         self.first_total = self.first_total or now
         low = min((n for covers, n in self.lowest.items() if set(covers) >= set(self.covers)), default=None)
