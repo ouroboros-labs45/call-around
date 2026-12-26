@@ -24,8 +24,8 @@ async def one(client, p, board, max_turns=22):
     say, hung_up = call.start(), False
     while not say.done and call.place_turns < max_turns:
         heard = await owner.reply(say.text)
-        if HANG_UP in heard:
-            hung_up, heard = True, heard.replace(HANG_UP, "").strip()
+        if getattr(heard, "hung_up", False) or HANG_UP in heard:     # .hung_up once PretendPlace has it; the marker before
+            hung_up, heard = True, str(heard).replace(HANG_UP, "").strip()
         say = await call.hear(heard or "...")
         if hung_up:
             break
