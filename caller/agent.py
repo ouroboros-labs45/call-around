@@ -290,6 +290,11 @@ def is_english(text: str | None) -> bool:
     return bool(text) and not re.search(r"[\u0900-\u0d7f]", text)
 
 
+def _early(ask: dict) -> str:
+    """Two questions are the same if every word in them is."""
+    return json.dumps(ask, ensure_ascii=False, sort_keys=True)
+
+
 class Call:
     def __init__(self, client, brief: Brief, place: Place, board: Board, practice: bool = False, too_much=None, translate=None):
         """`practice`: the other side is an AI, or a person who has just read on their screen that an AI is calling and that
@@ -328,6 +333,9 @@ class Call:
         self.history: list[dict] = []     # {"who": "us" | "them", "text": ..., "move": ...}
         self.asked: dict[str, int] = {}
         self.bargained: list[str] = []
+        self.early: dict[str, asyncio.Future] = {}       # answers of a model that were asked for before we were sure of the question
+        self.unused: set[asyncio.Future] = set()         # the same, not answered yet
+        self.guesses = 0                  # how many of those this turn: they are paid for
         self.mention = to_mention(brief)  # the user's own quote, when it can't be compared
         self.told: set[int] = set()       # other places' prices we have already mentioned here
         self.refused = 0                  # times in a row they did not come down
@@ -505,6 +513,42 @@ class Call:
             return await self._hear(words, clip, timing, mixed)
         finally:
             self.board.unsettled.discard(self.place.id)
+            self.early.clear()
+
+    # ---- asking the model early, to answer sooner ----
+
+    def guess(self, words: str) -> None:
+        """They may have finished with these words: have the notes made while we wait to be sure. The answer is used only if
+        nothing in the question has changed by then, so at worst it was made for nothing."""
+        words = words.strip().replace("’", "'")
+        if not words or self.guesses >= 2 or self.switch.leaning or self.outcome != "in progress":
+            return
+        spoke = language_of(words, self.switch.now, self.place.lang) or self.place.lang
+        words = in_digits(words, spoke) if spoke in TONGUES else words
+        words = in_full(words, self.so_far or self.amount or self.offer or self.brief.budget) if self.brief.ask_price and self.brief.per == "month" else words
+        if _early(ask := self._form(words, [*self.history, dict(who="them", text=words)])) not in self.early:
+            self.guesses += 1
+            self._soon(ask, self.client.chat)
+
+    def _soon(self, ask: dict, send) -> None:
+        if (key := _early(ask)) not in self.early:
+            task = self.early[key] = asyncio.ensure_future(send(**ask))
+            self.unused.add(task)
+            task.add_done_callback(lambda done: (self.unused.discard(done), done.cancelled() or done.exception()))
+
+    async def _ask(self, ask: dict, send):
+        """The answer that is already on its way, or a new one."""
+        if task := self.early.pop(_early(ask), None):
+            try:
+                return await task
+            except (RuntimeError, ConnectionError, OSError):
+                pass                            # it is asked again as if nothing had been
+        return await send(**ask)
+
+    async def settle(self) -> None:
+        """At the end of the call: what is still on its way is paid for, so it has to be counted."""
+        if self.unused:
+            await asyncio.wait(self.unused, timeout=5)
 
     async def _which_language(self, words: str) -> str | None:
         """"Irukku, maasam 9000": the transcription writes a language in English letters until it has heard a longer sentence in it."""
@@ -546,6 +590,7 @@ class Call:
         self.unclear = 0
         spoke = language_of(words, self.switch.now, self.place.lang) or self.place.lang
         words = in_digits(words, spoke) if spoke in TONGUES else words
+        self.guesses = 0
         before, was, known = self._open_line(), self.so_far, dict.fromkeys(self._charge_keys(), 0) | self._charge_keys()
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
@@ -553,6 +598,8 @@ class Call:
         new_numbers = numbers(words) - self.heard_numbers - numbers(before["text"])
         self.earlier = set(self.heard_numbers)
         self.heard_numbers |= numbers(words)
+        if self.price_is_clear:
+            self._soon(self._mood_question(before["line"], words), self.client.decide)       # asked now, used only if the price is still the same afterwards
         heard = await self._listen(words)
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := in_full(words, heard["price"])):
             words = short                       # their first price: "आठ" was noted as 8000
@@ -679,24 +726,29 @@ class Call:
         return self._say("again")
 
     async def _listen(self, words: str) -> dict:
-        known = {k: v for k, v in asdict(self.facts).items() if v not in (None, {})}
-        known["covers"] = {i.label: self.facts.covers[i.id].state for i in self.brief.must_include if self.facts.covers[i.id].state}
-        state = {
-            "the user": self.brief.told,
-            "Known so far": known,
-            "Earlier": [f"{h['who']}: {h['text']}" for h in self.history[-6:-2]],
-            "Assistant's last line": self._open_line()["text"],
-            "Their latest words": words,
-        }
-        messages = [dict(role="system", content=self.prompt), dict(role="user", content=json.dumps(state, ensure_ascii=False))]
+        ask = self._form(words, self.history)
         for temperature in (0, 0.3):
-            raw = await self.client.chat(messages, schema=self.schema, temperature=temperature, max_tokens=600)
+            raw = await self._ask(ask | dict(temperature=temperature), self.client.chat)
             try:
                 heard = json.loads(raw)
                 return {k: heard.get(k) for k in self.schema["required"]}
             except (json.JSONDecodeError, AttributeError):
                 continue
         return dict.fromkeys(self.schema["required"])
+
+    def _form(self, words: str, history: list[dict]) -> dict:
+        """What the model is asked about their words. `history` ends with them."""
+        known = {k: v for k, v in asdict(self.facts).items() if v not in (None, {})}
+        known["covers"] = {i.label: self.facts.covers[i.id].state for i in self.brief.must_include if self.facts.covers[i.id].state}
+        state = {
+            "the user": self.brief.told,
+            "Known so far": known,
+            "Earlier": [f"{h['who']}: {h['text']}" for h in history[-6:-2]],
+            "Assistant's last line": self._open_line()["text"],
+            "Their latest words": words.rstrip(" .।"),        # a full stop comes only with the final transcript
+        }
+        messages = [dict(role="system", content=self.prompt), dict(role="user", content=json.dumps(state, ensure_ascii=False))]
+        return dict(messages=messages, schema=self.schema, temperature=0, max_tokens=600)
 
     async def _in_english(self, words: str) -> str | None:
         """Only the caption, when the notes came without one."""
@@ -1153,10 +1205,9 @@ class Call:
         # we said "2100 with everything in it" and they said "2200": theirs is with everything too. The read-back says so again
         return price > f.price or self._open_line()["move"] in (*OFFERS, *RIVALS) and self.last_amount is not None
 
-    async def _price_mood(self, our_line: str, words: str) -> str:
-        answers = await self.client.decide(
-            {"caller asked": our_line, "they replied": words, "price in question": self.amount},
-            {"price": {
+    def _mood_question(self, our_line: str, words: str) -> dict:
+        return dict(state={"caller asked": our_line, "they replied": words, "price in question": self.amount}, questions={
+            "price": {
                 "type": "choice",
                 "instructions": "How did the person treat their price in this reply?",
                 "criteria": {
@@ -1167,6 +1218,9 @@ class Call:
                     "unrelated": "Talks about something else and says nothing new about the price",
                 },
             }})
+
+    async def _price_mood(self, our_line: str, words: str) -> str:
+        answers = await self._ask(self._mood_question(our_line, words), self.client.decide)
         chances = answers["price"]["probabilities"]
         top = max(chances, key=chances.get)
         return "unsure" if top == "firm" and chances["firm"] < FIRM_ENOUGH else top
