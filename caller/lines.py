@@ -37,6 +37,8 @@ COME_AND_SEE = {"hi-IN": "और देखने के लिए कब आ स
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ కలిపి {0}", "en-IN": "{0} with everything"}
+# Electricity by the meter is never in an amount: said with every amount that leaves it out
+METERED = {"hi-IN": "बिजली अलग, {0}", "te-IN": "కరెంట్ విడిగా, {0}", "en-IN": "{0}, electricity separate"}
 AND = {"hi-IN": " और ", "te-IN": ", ", "en-IN": " and "}
 CAN_YOU = {
     "hi-IN": {"thing": "मिल जाएगा?", "service": "हो जाएगा?"},
@@ -59,6 +61,7 @@ LINES = {
         "item": ["{item} इसी में है, या अलग से?", "{item} भी इसी में ना?"],
         "cost": ["{item} का अलग से कितना?", "और {item} का कितना?"],
         "all_in": ["सब मिलाके कितना पड़ेगा?", "मतलब कुल मिलाके, सब जोड़के कितना?"],
+        "meter": "बिजली meter से है, या हर महीने का fixed?",
         "charge_amount": "वो अलग वाला कितना है, और {charge_per}?",
         "reason": ["{reason} थोड़ा कम करो।", "{reason} थोड़ा कम हो जाएगा?", "{reason} इस पर कुछ कम होगा?", "{reason} तो थोड़ा कम कर दो।"],
         "rival": ["नहीं, {amount} में हो जाता है, हमको मालूम है। दूसरी जगह {covers} यही बोला है।", "एक और जगह {covers} {amount} बोला है। उससे कम हो जाएगा?", "अभी एक जगह बात हुई, {covers} {amount} बोल रहे हैं। आपका कितना होगा?", "दूसरी जगह {amount} चल रहा है, {covers}। थोड़ा नीचे आओ ना।", "दूसरी जगह {amount} बोल रहे हैं, {covers}। उससे कम करो।"],
@@ -117,6 +120,7 @@ LINES = {
         "item": ["{item} ఇందులోనేనా, లేక విడిగానా?", "ఇందులో {item} కూడా వచ్చేసినట్టేనా?"],
         "all_in": ["అన్నీ కలిపి ఎంత అవుతుంది?", "అంటే మొత్తం కలిపి ఎంత అండి?"],
         "cost": ["{item} విడిగా ఎంత అండి?", "మరి {item} కి ఎంత తీసుకుంటారు?"],
+        "meter": "కరెంట్ meter ప్రకారమా, లేక నెలకి fixed ఆ అండి?",
         "charge_amount": "ఆ విడి charge సరిగ్గా ఎంత అండి, {charge_per}?",
         "reason": ["{reason} కొంచెం తగ్గించండి.", "{reason} కొంచెం తగ్గుతుందా అండి?", "{reason} దీని మీద ఏమైనా తగ్గుతుందా?", "{reason} కాబట్టి కొంచెం తగ్గించండి."],
         "rival": ["లేదండి, {price} కి అవుతుంది, మాకు తెలుసు. ఇంకో చోట {covers} అదే చెప్పారు.", "చూడండి, ఇంకో చోట {covers} {price} చెప్పారు. మీరు అంతకంటే తక్కువకి ఇవ్వగలరా?", "ఇంకో చోట మాట్లాడాను, {covers} {price} అంటున్నారు. మీరు ఎంతకి చేయగలరు?", "వేరే చోట {covers} {price}. మీరు తగ్గిస్తారా?", "వేరే చోట {covers} {price} చెప్పారు. మీరు అంతకంటే తగ్గించండి."],
@@ -175,6 +179,7 @@ LINES = {
         "item": ["Is {item} in that, or extra?", "And that includes {item}, right?"],
         "all_in": ["All together, how much will it come to?", "So with everything added up, how much is it?"],
         "cost": ["How much more is {item}?", "And how much do you take for {item}?"],
+        "meter": "Is electricity by the meter, or a fixed amount a month?",
         "charge_amount": "That extra charge, how much is it exactly, and {charge_per}?",
         "reason": ["{reason} Bring it down a little.", "{reason} Could you bring it down a bit?", "{reason} Can something come off for that?", "{reason} So bring it down a little."],
         "rival": ["No, it can be done for {price}, we know that. Another place said exactly that, {covers}.", "See, another place told us {price}, {covers}. Can you do better than that?", "I spoke to another place, they're saying {price}, {covers}. What can you do?", "Another place is at {price}, {covers}. Will you come down?", "Another place said {price}, {covers}. Go below that."],

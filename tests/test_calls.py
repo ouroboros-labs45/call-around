@@ -108,7 +108,7 @@ def test_the_ways_people_say_amounts():
 
 
 def test_every_language_has_every_line():
-    assert all(lines.keys() | {"why_not", "own_quote", "own_why_not", "own_price", "own_old", "group", "for_one", "changed"} == LINES["en-IN"].keys() for lines in LINES.values())       # the caller goes without those where they are missing
+    assert all(lines.keys() | {"why_not", "own_quote", "own_why_not", "own_price", "own_old", "group", "for_one", "changed", "meter"} == LINES["en-IN"].keys() for lines in LINES.values())       # the caller goes without those where they are missing
 
 
 def test_says_it_is_an_ai_and_recorded_first():
@@ -450,7 +450,7 @@ def test_word_times_count_from_the_start_of_the_clip(tmp_path):
 
 def test_a_charge_they_name_stays_out_of_the_price():
     c = call(dict(price=7000, item_1="included", answer_1="5000", answer_2="separate"), dict(price=1000, other_charges="AC 1000 a month"), bargain=False)
-    assert hear(c, "7000 with food, deposit 5000, electricity separate").move == "ask:Night timing"
+    assert hear(c, "7000 with food, deposit 5000, electricity separate by meter").move == "ask:Night timing"
     assert "AC" not in hear(c, "AC is 1000 extra").text.split("extra on top")[0] and c.asked.get("charges") is None
     assert c.amount == 7000 and c.facts.other_charges == "AC ₹1,000 a month"
 

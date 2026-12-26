@@ -13,6 +13,7 @@ class Quote:
     turn: int                 # which of their turns, so we can play the recording
     clip: str | None = None
     answering: str | None = None   # our line, when they only said "yes" to it
+    apart: str = ""           # what is not in the amount: "meter" for electricity by the meter, "open" for a charge without an amount for it
 
 
 @dataclass
@@ -35,22 +36,23 @@ class Board:
     def latest(self, place_id: str) -> Quote | None:
         return next((q for q in reversed(self.quotes) if q.place_id == place_id), None)
 
-    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = ()) -> Quote | None:
+    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = (), metered: bool = False) -> Quote | None:
         """The cheapest price we may truthfully mention to this place.
 
         It has to be another place's current price, firmly given, covering
-        exactly the same things, and lower than what this place asks.
+        exactly the same things, and lower than what this place asks. One that
+        leaves out electricity is only for a place that does so too (`metered`).
         """
         current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.unsettled - {place_id, *besides}]
-        usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount]
+        usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount and q.apart in ("", "meter" * metered)]
         return min(usable, key=lambda q: q.amount, default=None)
 
-    def as_good(self, place_id: str, amount: int, covers: tuple[str, ...]) -> Quote | None:
+    def as_good(self, place_id: str, amount: int, covers: tuple[str, ...], metered: bool = False) -> Quote | None:
         """Another place that firmly gives exactly the same for this much or less, and that we have not left."""
         if place_id in self.relied_on:
             return None
         current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.leaving - self.unsettled - {place_id}]
-        return min((q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount <= amount), key=lambda q: q.amount, default=None)
+        return min((q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount <= amount and q.apart in ("", "meter" * metered)), key=lambda q: q.amount, default=None)
 
     def as_dicts(self) -> list[dict]:
         return [asdict(q) for q in self.quotes]

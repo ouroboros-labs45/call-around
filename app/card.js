@@ -8,7 +8,7 @@ const load = svg => new Promise((ok, no) => { const i = new Image(); i.onload = 
 const picture = (markup, cls) => load(markup.replace(/<svg ([^>]*)>/, (_, a) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" class="${cls}" ${a.replace('aria-hidden="true"', "")}>${STYLE}`));
 
 /** `rows`: [{ id, kind, name, price }], cheapest first; the first is the answer. */
-export async function draw({ title, rows, per, off, first, practice }) {
+export async function draw({ title, rows, per, off, first, practice, apart }) {
   await document.fonts.load("700 80px Anek"); const W = 1080, H = 1350, c = document.createElement("canvas"), g = c.getContext("2d"); c.width = W; c.height = H;
   g.fillStyle = "#d3005e"; g.fillRect(0, 0, W, H); g.fillStyle = "#fff"; g.textBaseline = "alphabetic";
   const text = (t, x, y, size, weight = 700, stretch = "condensed", max = W - 2 * 72) => { g.fontStretch = stretch; g.font = `${weight} ${size}px Anek, "Anek Indic", sans-serif`; while (size > 24 && g.measureText(t).width > max) g.font = `${weight} ${size -= 4}px Anek, "Anek Indic", sans-serif`; g.fillText(t, x, y); return g.measureText(t).width; };
@@ -28,7 +28,7 @@ export async function draw({ title, rows, per, off, first, practice }) {
   }
   const best = rows[0], bottom = 1010;
   text(best.name, 72, bottom - 18, 70); const w = text(rupees(best.price), 64, bottom + 180, 250, 700, "condensed", W - 340); text(per, 64 + w + 24, bottom + 180, 48, 500, "normal", 260);
-  text(off ? `${rupees(off)} less than their first ${rupees(first)}` : "", 72, bottom + 256, 44, 500, "normal");
+  text([off ? `${rupees(off)} less than their first ${rupees(first)}` : "", apart].filter(Boolean).join(". "), 72, bottom + 256, 44, 500, "normal");
   if (practice) { g.fillStyle = "#210a15"; g.fillRect(0, H - 60, W, 60); g.fillStyle = "#fff"; text("Practice run. The places are AI and the prices are made up.", 72, H - 20, 32, 500, "normal"); }
   return new Promise(ok => c.toBlob(ok, "image/png"));
 }

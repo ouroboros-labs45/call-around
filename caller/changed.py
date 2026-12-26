@@ -55,7 +55,7 @@ def told(facts, brief) -> dict[str, tuple]:
     out |= {f"usual:{label}": (state, None, None) for label, state in facts.usual.items() if state}
     out |= {f"answer:{q.label}": (facts.answers[q.label],) for q in brief.questions if facts.answers.get(q.label)}
     if facts.charges is not None:
-        out["charges"] = tuple((c.name, c.amount, c.per) for c in facts.charges if not c.by_use)
+        out["charges"] = tuple((c.name, c.amount, c.per) for c in facts.charges if not c.power)
     return out
 
 
