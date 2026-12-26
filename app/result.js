@@ -1,5 +1,5 @@
 // One answer first. Everything else comes after it.
-import { h, icon, api, panel, copy, rupees, topic } from "./ui.js";
+import { h, icon, api, panel, copy, rupees } from "./ui.js";
 import { face } from "./faces.js";
 import { realPlaces } from "./places.js";
 import { sharing } from "./card.js";
@@ -16,9 +16,9 @@ function facts(s, r) {
   if (outside) other.push([cap(outside[1]), "Not in this price"]);
   for (const u of r.usual || []) u.state === "included" ? yes.push(u.label + " included") : u.state === "extra" ? other.push([u.label, "Extra"]) : u.state === "none" ? other.push([u.label, "Not offered"]) : silent.push(u.label.toLowerCase());
   if (r.amount) none(r.other_charges) ? yes.push("They said nothing is extra") : r.other_charges ? other.push(["Extra", cap(r.other_charges)]) : silent.push("other charges");
-  for (const a of s.plan.asks.filter(a => a.optional)) r.answers[a.label] ? other.push([topic(a.label), cap(r.answers[a.label])]) : silent.push(topic(a.label).toLowerCase());
+  for (const a of s.plan.asks.filter(a => a.optional)) r.answers[a.label] ? other.push([a.label, cap(r.answers[a.label])]) : silent.push(a.label.toLowerCase());
   const planned = new Set(s.plan.asks.map(a => a.label));                          // and what you added during the call
-  for (const n of s.rounds[r.round]?.calls.find(c => c.id === r.place.id)?.nudges || []) if (n.kind === "ask" && !planned.has(n.label)) { planned.add(n.label); if (r.answers[n.label]) other.push([topic(n.label), cap(r.answers[n.label])]); else if (n.state !== "left_out") silent.push(topic(n.label).toLowerCase()); }
+  for (const n of s.rounds[r.round]?.calls.find(c => c.id === r.place.id)?.nudges || []) if (n.kind === "ask" && !planned.has(n.label)) { planned.add(n.label); if (r.answers[n.label]) other.push([n.label, cap(r.answers[n.label])]); else if (n.state !== "left_out") silent.push(n.label.toLowerCase()); }
   return { yes, other, silent };
 }
 const factList = f => [f.yes.length > 0 && h("ul", { class: "ticks" }, f.yes.map(t => h("li", {}, icon("tick"), t))), f.other.length > 0 && h("dl", { class: "facts" }, f.other.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
@@ -44,7 +44,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
   const why = !priced && (rows.length ? best?.detail : "The calls ended before anyone answered.");
   const rest = rows.filter(r => r !== won), offers = rest.filter(r => r.available && (r.amount || !s.details.ask_price)), no = rest.filter(r => !offers.includes(r));
   const groups = [["Real people", "person"], ["Practice owners", "practice"]].map(([t, k]) => [t, offers.filter(r => r.kind === k)]).filter(g => g[1].length);
-  const asked = rows.flatMap(r => (r.asked_you || []).map(q => [short(r.place.name), q]));
+  const asked = rows.map(r => [short(r.place.name), [...new Set((r.asked_you || []).map(q => (q.match(/[^.!?]*\?/g) || [q]).join(" ").trim()))]]).filter(a => a[1].length);      // only the question, not all they said
   const reply = won?.reply;
 
   const offer = r => h("li", {}, h("details", {}, h("summary", {}, face(r.place.id, r.kind, r.place.name), h("span", { class: "grow" }, h("b", {}, short(r.place.name)), h("small", {}, r.amount ? r.firm ? "Agreed" : "Not promised" : "Said yes")), r.amount && h("span", { class: "cost" }, r.came_down && h("s", {}, rupees(r.first_amount)), h("b", {}, rupees(total(r))))),
@@ -61,7 +61,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
     (offers.length > 0 || no.length > 0) && h("details", { class: "rest", open: !won || matchMedia("(min-width:900px)").matches }, h("summary", {}, h("span", {}, won ? `The other ${rest.length === 1 ? "place" : rest.length + " places"}` : "What each one said"), icon("next")),
       groups.map(([t, g]) => [groups.length > 1 && h("h3", {}, t), h("ul", { class: "offers" }, g.map(offer))]),
       no.length > 0 && h("ul", { class: "offers no" }, no.map(r => h("li", {}, h("button", { type: "button", onclick: callOf(r) }, face(r.place.id, r.kind, r.place.name), h("span", { class: "grow" }, h("b", {}, short(r.place.name)), h("small", {}, r.available === false && r.instead ? `Can’t, but offered ${r.instead}` : wire.ended(r.outcome)))))))),
-    asked.length > 0 && h("section", { class: "stack" }, h("h3", {}, "They asked, and it didn’t know"), h("ul", { class: "plainlist" }, asked.map(([n, q]) => h("li", {}, h("b", {}, n), " ", q)))),
+    asked.length > 0 && h("section", { class: "stack" }, h("h3", {}, "They asked, and it didn’t know"), h("ul", { class: "plainlist" }, asked.map(([n, all]) => h("li", {}, h("b", {}, n), all.map(q => h("div", { class: "mute" }, q)))))),
     h("button", { type: "button", class: "whom", onclick: () => realPlaces(s, onSaved) }, h("span", {}, h("b", {}, "Ring real places yourself"), h("small", {}, "Numbers near you, in Hyderabad")), icon("next")),
   ];
   return { words, body, slot, win: won?.place.id, happy: won?.firm };

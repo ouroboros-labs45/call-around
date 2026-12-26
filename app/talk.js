@@ -1,6 +1,6 @@
 // The conversation of the call being watched, as it is spoken: the newest line is large, the ones before it step back.
 import { words as message } from "./words.js";
-import { h, icon, toast, panel, topic, tongue, spoken, nameOf, fresh as isNew } from "./ui.js";
+import { h, icon, toast, panel, code, spoken, fresh as isNew } from "./ui.js";
 import { play } from "./sound.js";
 
 export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "Practice"));
@@ -16,7 +16,7 @@ export const wire = {
 /** One line. `fresh`: its words arrive one after the other, as if spoken. */
 function said(l, name, fresh, short = x => x) {
   const words = l.text.split(/(\s+)/), pace = Math.min(90, 1500 / words.length);
-  return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") }, l.turned && h("p", { class: "turned" }, h("span", {}, `Switched to ${nameOf(l.turned)}`)),
+  return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") }, l.turned && h("p", { class: "turned" }, h("span", {}, `Switched to ${l.turned}`)),
     h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${short(l.rival.name)}`), l.asked && h("span", { class: "used" }, "You asked for this")),
     h("p", { class: "words", lang: l.code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
     l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en", lang: "en" }, l.en));
@@ -46,7 +46,7 @@ export const talk = {
         c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));
 
     const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = spoken(upto, c.lang).map(l => ({ ...l, asked: l.who === "us" && (c.nudges || []).some(n => l.move === `ask:${n.label}`) }));
-    if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial", code: tongue(c.partial, c.lang) });
+    if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial", code: code(c.lang) });
     const key = `${c.id}/${rows.at(-1)?.n}`, fresh = key !== last && last.startsWith(c.id + "/") && rows.at(-1)?.n !== "partial" && !last.endsWith("/partial");
     const same = key === last && parts.shown === rows.map(l => l.text.length + (l.en || "").length).join();
     parts.shown = rows.map(l => l.text.length + (l.en || "").length).join();
@@ -62,7 +62,7 @@ export const talk = {
 
     // the box is only built again when it has to be, so that typing is never lost
     const foot = `${live}|${pinned}|${talk.everyone}|${talk.why}|${listening ? behind : ""}`;
-    const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, topic(n.label || n.text)), h("small", {}, { waiting: "Waiting for the next turn", asked: "Asked", said: "Said", answered: n.answer ? n.answer[0].toUpperCase() + n.answer.slice(1) : "Answered", left_out: n.why || "Not said" }[n.state])));
+    const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, n.label || n.text), h("small", {}, { waiting: "Waiting for the next turn", asked: "Asked", said: "Said", answered: n.answer ? n.answer[0].toUpperCase() + n.answer.slice(1) : "Answered", left_out: n.why || "Not said" }[n.state])));
     if (talk.foot !== foot) {
       talk.foot = foot;
       const typed = parts.foot.querySelector("input")?.value || "", had = parts.foot.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
