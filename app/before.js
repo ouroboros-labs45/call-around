@@ -57,7 +57,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       const draw = () => { const v = ticks.get(k); ticksBox.replaceChildren(...(c.level === NOBODY ? ASKED : TICKS).map(([val, t]) => h("button", { type: "button", "aria-pressed": String(v === val), onclick: () => { ticks.set(k, v === val ? null : val); draw(); } }, t)));
         note.textContent = c.level === LEAF && v === "yes" ? "You checked. Now it’s tea." : c.level === LEAF && v === "no" ? "You checked. We were wrong about this one." : ""; };
       draw(); return h("li", {}, h("span", { class: "lv" + (c.level === NOBODY ? " none" : "") }, c.level), h("p", { class: "q" }, cap(c.label)), c.why && h("p", { class: "small" }, c.why),
-        (c.lines || []).map(at => play(s, at)), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
+        (c.lines || []).length > 0 && h("div", { class: "heard" }, c.lines.map((at, i) => { const b = play(s, at); return b && h("span", {}, b, c.lines.length > 1 ? (i ? "Later" : "First") : "Hear it"); })), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
     return [back(),
       h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.amount && h("p", { class: "num huge2" }, rupees(price(r))), r.amount && h("p", { class: "soft" }, voice(r))),
       tea.length > 0 && h("section", { class: "byg" }, h("p", { class: "kick" }, TEA), h("ul", { class: "tea" }, tea)),
