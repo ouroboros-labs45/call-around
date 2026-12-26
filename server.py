@@ -152,6 +152,10 @@ def hold(rupees: float, **counts) -> tuple[str, Part]:
     return run, Part(app.state.sarvam, rupees)
 
 
+SECURE = [(b"strict-transport-security", b"max-age=31536000"), (b"x-content-type-options", b"nosniff")]
+MAX_BODY = 100_000
+
+
 class Private:
     """Knows the visitor by a cookie, and settles what each request spent. Someone who only looks gets the cookie but is not stored."""
 
@@ -167,19 +171,30 @@ class Private:
         except CookieError:
             cookie = None
         visitor, new = visitors.session(cookie and cookie.value)
-        came = head.get(setting("IP_HEADER", "x-forwarded-for").lower(), "").split(",")[-1] or (scope.get("client") or ("",))[0]       # the last one is from our own web server
+        trusted = setting("IP_HEADER").lower()          # set only if everything that reaches us comes through a proxy that writes it
+        came = trusted and head.get(trusted, "").split(",")[-1] or (scope.get("client") or ("",))[0]       # the last one is from that proxy
         now = Visit(visitor, visitors.network(came), scope["path"])
         visit.set(now)
 
         async def kept(message):
             if message["type"] == "http.response.start":
-                more = [(b"cache-control", b"no-store")] if scope["path"].startswith(("/api/", "/clips/")) else []
+                more = [*SECURE]
+                more += [(b"cache-control", b"no-store")] if scope["path"].startswith(("/api/", "/clips/")) else []
                 if new and scope["path"] == "/":            # only with the page itself, so that requests side by side share one session
                     more.append((b"set-cookie", f"{COOKIE}={new}; Path=/; Max-Age={int(visitors.keep)}; Secure; HttpOnly; SameSite=Lax".encode()))
                 message["headers"] = [*message.get("headers", []), *more]
             await send(message)
+        size = 0
+
+        async def small():
+            """Nothing anyone types here is longer than this."""
+            nonlocal size
+            message = await receive()
+            if message["type"] == "http.request" and (size := size + len(message.get("body", b""))) > MAX_BODY:
+                raise HTTPException(413, "That is too long.")
+            return message
         try:
-            await self.app(scope, receive, kept)
+            await self.app(scope, small, kept)
         finally:
             if now.run:
                 visitors.finished(now.run[0], now.run[1].spent)
@@ -198,13 +213,13 @@ async def tidy() -> None:
             if not visitors.enabled():
                 for s in open_searches.values():
                     s.stop()
-            if n % 60 == 0:
+            if n % 300 == 0:
                 old = time.time() - visitors.keep
                 await remove([*visitors.sweep(), *(s.id for s in open_searches.values() if s.created <= old)])
         except Exception as error:                  # must never end
             print("tidying:", repr(error)[:200], flush=True)
         n += 1
-        await asyncio.sleep(10)
+        await asyncio.sleep(2)
 
 
 app.add_middleware(Private)
@@ -667,8 +682,10 @@ async def main() -> None:
     host = os.environ.get("HOST", "127.0.0.1")
     port, call_port = int(setting("PORT", "8000")), int(setting("CALL_PORT", "8001"))
     if PUBLIC:
-        print(f"Call Around is running for https://{PUBLIC}", flush=True)
-        return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=100_000)).serve()
+        print(f"Call Around is running for https://{PUBLIC}" + ("" if live() else "  (calls are off: LIVE=1 and SARVAM_API_KEY are needed)"), flush=True)
+        if not setting("IP_HEADER"):
+            print("IP_HEADER is not set: behind a proxy, all visitors count as one network and share its daily searches.", flush=True)
+        return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=MAX_BODY, proxy_headers=False)).serve()
     servers = [uvicorn.Server(uvicorn.Config(a, host=host, port=p, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10)) for a, p in ((app, port), (door, call_port))]
     print(f"Call Around is running at http://localhost:{port}" + ("" if live() else "  (calls are off: add SARVAM_API_KEY and set LIVE=1)"), flush=True)
     await asyncio.gather(*(s.serve() for s in servers))
