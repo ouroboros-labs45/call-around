@@ -31,7 +31,7 @@ def asked_covers(words, lang="en-IN", **note):
 
 @pytest.mark.parametrize("words, lang", [
     ("Yes, all included.", "en-IN"), ("Yes, everything is included, no extra charges.", "en-IN"), ("Yes, yes, all included. Nothing extra.", "en-IN"), ("Yes.", "en-IN"),
-    ("Yes, food is included. No other charges.", "en-IN"), ("Yes, all in that, there's no separate charge.", "en-IN"), ("Yes, food, electricity, water, cleaning, all included", "en-IN"),
+    ("Yes, food is included. No other charges.", "en-IN"), ("Oh yes, everything is there! Shall I send a separate bill now?", "en-IN"), ("अरे हाँ भाई, सब कुछ है! अब क्या अलग से बिल भेजूँ?", "hi-IN"), ("Yes, all in that, there's no separate charge.", "en-IN"), ("Yes, food, electricity, water, cleaning, all included", "en-IN"),
     ("हाँ जी, सब इसी में है, अलग से कुछ नहीं।", "hi-IN"), ("हाँ, सब included है, और कोई charge नहीं", "hi-IN"), ("అవునండి, అన్నీ ఇందులోనే, వేరే ఛార్జీలు ఏమీ లేవు.", "te-IN")])
 def test_a_clear_yes_covers_every_thing_we_named(words, lang):
     assert asked_covers(words, lang) == {"Electricity": "included", "Water": "included", "Cleaning": "included"}
@@ -244,3 +244,19 @@ def test_low_enough_and_final_is_taken():
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     assert hear(c, "9000 with food").move == "counter"
     assert hear(c, "Okay, 7200, for the last time").move == "confirm"
+
+
+@pytest.mark.parametrize("words", ["January 5 నుంచి ఖాళీగానే ఉంది", "जनवरी 5 से खाली है", "It is free from January 5", "5 मार्च से", "from the 5 December", "జనవరి 5 నుంచి"])
+def test_a_date_is_never_a_price(words):
+    from caller.spoken import in_full
+    assert in_full(words, 7500) == words
+
+
+def test_our_own_amount_or_another_quality_beside_a_new_price():
+    c = pg(dict(available="yes", price=9600, item_1="included", english="x"), dict(price=9000, english="For 5500 you get tea and snacks these days. Give 9000."), dict(price=8800, english="My quality is different. 8800."), lang="hi-IN")
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    assert hear(c, "9600, खाना included").move == "counter"
+    say = hear(c, "5500 में तो आजकल चाय-नाश्ता आता है। 9000 दे दो।")
+    assert c.amount == 9000 and say.move != "all_in"
+    say = hear(c, "मेरी quality अलग है। चलो, 8800 दे देना।")
+    assert c.amount == 8800 and say.move != "all_in"

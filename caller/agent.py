@@ -182,7 +182,7 @@ def listen_prompt(brief: Brief, lang: str) -> str:
     items = "".join(f'- item_{i}: about "{x.label}": "included" if the price already covers it or there is no charge for it, "extra" if it costs more on top, "none" if they do not offer it at all. '
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
     items += "".join(f'- usual_{i}: about "{x.label}": "included", "extra" or "none" in the same way, only if they say so. An amount for it goes in other_charges.\n' for i, x in enumerate(usual_for(brief), 1))
-    kinds = {"yes_no": "yes or no, with any condition", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
+    kinds = {"yes_no": "yes or no, with any number or condition they add, like \"yes, 30 days\"", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
     return (LISTEN.replace("{without}", f", leaving aside {together('en-IN', [x.label for x in brief.must_include])}" if brief.must_include else "").replace("{place_type}", brief.place_type).replace("{want}", brief.need)
             .replace("{per}", {"month": " per month", "day": " per day", "visit": " per visit", "piece": " for one"}.get(brief.per, ""))
@@ -229,6 +229,7 @@ NO_EXTRA = re.compile(r"\b(?:there(?:'s| is| are) )?(?:no|nothing|without any)\s
 WITH_IT = re.compile(r"\b(?:with|includ\w*|along with|in it|in this|in that)\b|के साथ|इसी में|मिला ?(?:के|कर)|समेत|शामिल|కలిపి|తో (?:సహా|కలిపి|పాటు)|ఇందులో", re.I)
 ALL_TOLD = re.compile(r"\b(?:in )?total\b|कुल|टोटल|పూర్తిగా|టోటల్", re.I)
 PENALTY = re.compile(r"\blate (?:fees?|fines?|entry|coming|charges?|night)\b|penalt|\bfines?\b|damage|cancel", re.I)
+OTHERWISE = re.compile(r"(?:quality|क्वालिटी|बात|मामला|चीज़|విషయం|క్వాలిటీ) ?(?:तो |ही |एकदम )?(?:अलग|వేరే)|\bis (?:something )?(?:different|separate) (?:thing|quality|matter)", re.I)      # "my quality is another thing" is no charge
 CLAUSES = re.compile(r"[.,;!?।\n]+|\s(?=(?:but|only|except|just)\b)|\s(?=(?:लेकिन|मगर|पर|सिर्फ़|सिर्फ|बस|కానీ|కాని)(?:\s|$))", re.I)
 EXCEPT = re.compile(r"\b(?:except|excluding|apart from|other than|besides)\b|के अलावा|के सिवा|తప్ప", re.I)
 HEDGES = re.compile(r"\b(?:maybe|perhaps|depends|probably|mostly|almost|let me check|will see)\b|शायद|देखना पड़ेगा|బహుశా", re.I)
@@ -812,7 +813,10 @@ class Call:
 
     def _unexplained(self, heard: dict, words: str, old: tuple) -> bool:
         """Did they say an amount that is in none of the things we noted? Then the total is not known."""
+        words = OTHERWISE.sub(" ", words)
         amounts, line = self._amounts(words), self._open_line()
+        if line["move"] in HAGGLE and self.last_amount and self.facts.price in amounts and self.facts.price != old[1]:
+            amounts -= {self.last_amount}       # "for 5500 you get tea and snacks. Give 9000"
         if EVERYTHING.search(words) and not amounts and self.extra and line["move"] in HAGGLE and not (KEEPS.search(words) or DENIES.search(words) or CANNOT.search(words)):
             return self._charge_keys() == {k: v for k, v in self._charge_keys().items() if v}       # "all included", with a charge still standing
         if {heard["price"], heard["total"]} & amounts - self._placed():
@@ -1032,6 +1036,8 @@ class Call:
         """Is this a yes to all the things we just named? "Yes, all included, nothing extra" is. "All, only electricity is separate" is one to the others.
         Also the parts of it that plainly say yes."""
         things = [*self.brief.must_include, *self.usual]
+        asides = [s for s in re.split(r"(?<=[.?!।])\s+", words) if not s.endswith("?")]
+        words = " ".join(asides) if any(EVERYTHING.search(s) for s in asides) else words      # "it is all in there! Shall I send a separate bill?"
         parts = [p for p in CLAUSES.split(NO_PROBLEM.sub("", NO_EXTRA.sub(" ", words))) if p and p.strip()]
         against = [p for p in parts if DENIES.search(p) or NOT_IN_IT.search(p) or EXCEPT.search(p) or HEDGES.search(p)]
         plainly = [p for p in parts if p not in against and (EVERYTHING.search(p) or SAYS_YES.search(p))]
@@ -1204,6 +1210,9 @@ class Call:
         if self.may_say(answer) and self.may_say(english):
             if self.brief.when_in.get(self.place.lang) and answer.lower().strip(" .।") == self.brief.when.lower():
                 answer = self.brief.when_in[self.place.lang]
+            when, stems = self.brief.when, lambda text: {w[:3] for w in _content(text)}
+            if when and stems(when) and stems(when) <= stems(english) and stems(english) <= stems(f"{when} {self.brief.want}"):
+                answer, english = self.brief.when_in.get(self.place.lang) or answer, when     # "AC repair today" says more than they asked
             new = _content(english) - self.told_about
             if not new and not _is_question(words):
                 return "", ""                   # they have heard this, and did not ask for it
@@ -1214,6 +1223,8 @@ class Call:
         self.dropped.append(f"our_answer={answer}")
         if words and not _is_question(words) and "?" not in (heard["english"] or "") and not ASKS_TO_TELL.search(f"{words} {heard['english'] or ''}"):
             return "", ""                       # "come and talk first" asks nothing
+        if words and self._open_line()["move"] == "covers" and self._yes_to_all(words)[0]:
+            return "", ""                       # nor does a joke after the yes
         self.unanswered.append(next((h.get("en") or h["text"] for h in reversed(self.history) if h["who"] == "them"), ""))
         return self._fixed("dont_know")
 
