@@ -1,11 +1,17 @@
 # Call Around
 
-Tell it what you need (by typing or voice dictation). It asks several places at the same time across **10 Indian languages plus English** — **Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, and English**, switching language mid-call if the other side replies in another — asks each one the same questions, bargains, and tells you which gave the best price.
+**Say what you need once. Call Around asks several places at the same time in their language, bargains using only real verified quotes, and brings back one honest answer.**
+
+[Live Demo (Interactive Replay)](https://ouroboros-labs45.github.io/call-around/) · [15s Demo Video (YouTube)](https://youtu.be/mE9EygWyiDQ) · [How It Works](#how-it-works) · [Run Locally](#run-it) · [Evaluation Results](#results)
+
+---
+
+Tell it what you need—by typing or voice dictation. It calls several places in parallel across **10 Indian languages plus English** (**Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, and English**), switching language mid-call automatically if the other side replies in another. It asks every place the same questions, bargains strictly with confirmed quotes from sibling calls, and compares the final offers side by side.
 
 It is an app you run on your own computer. Two kinds of owner can answer:
 
 - **Practice owners**, played by an AI, in writing. Their prices are made up. They are for trying your request out.
-- **Real people, by link.** Someone opens a link in a browser and takes the call by voice, as the owner.
+- **Real people, by link.** Someone opens a one-time link in a browser and takes the call by voice, as the owner.
 
 It is not connected to a phone line, and it does not book or pay. You can also look up real places near you and save them, to ring yourself.
 
@@ -16,6 +22,22 @@ It is not connected to a phone line, and it does not book or pay. You can also l
 The English translations in the recording were corrected by hand. The voices and the original words are unchanged.
 
 ![The answer page: the best price, and how a price from one call was used to lower another](docs/answer.png)
+
+## How it works
+
+Sarvam powers the entire conversation loop—dictation, briefing, live streaming speech-to-text, mid-call language detection, structured note-taking, firm-commitment verification, and streaming speech synthesis—while deterministic code governs every bargaining move so the agent can never invent a price.
+
+| Step | Sarvam product / model | Code |
+|---|---|---|
+| Dictate your request by voice | `saaras:v4` (real-time streaming STT / Dictate) | `server.py` (`/ws/dictate/{lang}`), `caller/sarvam.py` |
+| Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
+| Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
+| Keep a search, its rounds and its result | none | `caller/search.py` |
+| Take structured notes | `sarvam-105b-conversations` | `caller/agent.py` |
+| Judge whether a price was promised | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
+| Play practice owners (separate model) | `gemma4` (Sarvam Token Factory) | `caller/practice.py`, `caller/sarvam.py` |
+| Choose what to say next | none, deterministic rules only | `caller/agent.py`, `caller/board.py` |
+| Speak in 11 languages | `bulbul:v4-flash` (streaming TTS) | `caller/lines.py`, `caller/tongues.py` |
 
 ## Run it
 
@@ -34,9 +56,9 @@ cp .env.example .env                   # put your key in .env, and set LIVE=1
 .venv/bin/python server.py             # the app at http://localhost:8000
 ```
 
-1. Type or say what you need, and check the details it understood.
+1. Type or dictate what you need, and check the details it understood.
 2. Tick practice owners, or add a call link for each real person.
-3. Watch the calls. You can stop one or all of them.
+3. Watch the calls live, send mid-call nudges, or stop one or all of them.
 4. Compare the offers, copy a summary, or bargain again with a new target.
 
 In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it).
@@ -80,20 +102,6 @@ These are rules in code, with tests:
 
 Models still decide what a sentence means, so a misheard or misread answer can get through. That is why the recordings are there to check.
 
-## How it works
-
-| Step | Sarvam product / model | Code |
-|---|---|---|
-| Dictate your request by voice | `saaras:v4` (real-time streaming STT / Dictate) | `server.py` (`/ws/dictate/{lang}`), `caller/sarvam.py` |
-| Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
-| Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
-| Keep a search, its rounds and its result | none | `caller/search.py` |
-| Take structured notes | `sarvam-105b-conversations` | `caller/agent.py` |
-| Judge whether a price was promised | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
-| Play practice owners (separate model) | `gemma4` (Sarvam Token Factory) | `caller/practice.py`, `caller/sarvam.py` |
-| Choose what to say next | none, rules only | `caller/agent.py`, `caller/board.py` |
-| Speak in 11 languages | `bulbul:v4-flash` (streaming TTS) | `caller/lines.py`, `caller/tongues.py` |
-
 ## Results
 
 Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. On 25 December 2026 we ran 24 text calls for each example, with random places. In each set two places could not help, which leaves 22 calls with prices. Eight earlier calls for each example were used to find and fix mistakes, and are not counted.
@@ -111,8 +119,20 @@ It mentioned another place's price 27 times. Each time, the amount matched a fir
 The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
 
 ```bash
-.venv/bin/python -m pytest                          # no key needed
+.venv/bin/python -m pytest                          # 1,953 tests, no key needed
 PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
+```
+
+## Project layout
+
+```text
+server.py        Local app server (:8000) and isolated call-link server (:8001)
+caller/          Core engine: Sarvam client, call state machine, bargaining, 11 languages, trust checks
+app/             Web UI for live searches, dictation, call links, and comparisons
+web/             Static interactive replay published on GitHub Pages
+eval/            Automated scoring harnesses and tough-owner benchmarks
+tests/           Offline unit and property tests (pytest)
+deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 ```
 
 ## Limits
