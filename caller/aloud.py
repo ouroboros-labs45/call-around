@@ -1,4 +1,5 @@
 """The answer, said aloud: fixed sentences with blanks, filled only from the result that is on the page. No model writes any of it."""
+from .group import price_for_one
 from .haggle import usual_for
 from .lines import price_text, together
 
@@ -55,7 +56,7 @@ def aloud(brief, best: dict | None, row: dict | None, facts: dict | None, lang: 
 
     if row and row["amount"]:
         counted = row["to_compare"] > row["amount"]
-        add("best" if row["firm"] else "loose", name=row["place"]["name"], price=price_text(lang, row["to_compare"], brief.per))
+        add("best" if row["firm"] else "loose", name=row["place"]["name"], price=price_for_one(lang, brief, price_text(lang, row["to_compare"], brief.per)))
     elif row:
         add("said_yes", name=row["place"]["name"])
     else:

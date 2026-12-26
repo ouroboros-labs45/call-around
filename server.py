@@ -331,6 +331,8 @@ class Details(BaseModel):
     budget: int | None = Field(default=None, gt=0, lt=10_000_000)
     limit: int | None = Field(default=None, gt=0, lt=10_000_000)
     per: Literal["job", "month", "day", "visit", "piece"] = "job"
+    count: int | None = Field(default=None, ge=2, le=50)       # for so many people or jobs
+    budget_for_all: bool = False         # with a count: budget and limit are for all of them together. False: for each
     ask_price: bool = True
     bargain: bool = True
     about: str = Field(default="", max_length=200)
@@ -758,7 +760,7 @@ async def call_info(token: str):
     if not line or line.over or line.gone.is_set():
         raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
-    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
 
 @door.post("/c/{token}/decline")

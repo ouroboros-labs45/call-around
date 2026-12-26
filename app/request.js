@@ -2,6 +2,8 @@
 import { h, icon, api, busy, panel, rupees } from "./ui.js";
 import { state } from "./app.js";
 
+/** With a number of people or jobs, a price is for each of them or for all together, and always says which. */
+const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/.test(per) ? PER[per] + " " : ""}${d.budget_for_all ? `for all ${d.count}` : "each"}`;
 export const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
 /** A piece of running text that works like a button. A real button cannot break across lines. */
@@ -17,9 +19,10 @@ export function sentence(d, edit) {
   return [
     h("h1", { class: "sentence" }, part("want", d.want, "What"), !inWant && [" in ", d.area ? part("area", d.area, "Area") : tap("which area?", "Set the area", () => document.getElementById("where")?.focus())],
       d.when && !has(d.when) && [", ", part("when", d.when, "When")], d.ask_price && must.length > 0 && [", including ", part("must", listed(must), "Must be in the price")],
-      d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${PER[d.per]}`, "Price")], "."),
+      d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${whose(d)}`, "Price")], "."),
     h("p", { class: "also" }, [
-      d.ask_price && d.limit && h("span", {}, icon("lock"), part("price", `Up to ${rupees(d.limit)}`, "Top price"), ", kept private"),
+      d.ask_price && d.count && h("span", {}, icon("tick"), part("count", `For ${d.count}`, "How many"), d.bargain ? ", so it asks for a lower price each" : ", and it asks the price for each"),
+      d.ask_price && d.limit && h("span", {}, icon("lock"), part("price", `Up to ${rupees(d.limit)}${d.count ? " " + whose(d) : ""}`, "Top price"), ", kept private"),
       d.questions.length > 0 && h("span", {}, icon("ask"), "Asks: ", part("questions", d.questions.map(topic).filter((t, i, all) => all.findIndex(x => x.replace(/s$/, "") === t.replace(/s$/, "")) === i).join(", "), "Questions")),
       (d.about || d.who || d.basics.some(b => b.answer)) && h("span", {}, icon("tick"), "Tells them: ", part("about", [d.who && `for ${d.who}`, d.about.replace(/\.$/, ""), ...d.basics.map(b => b.answer && `${b.label.toLowerCase()}: ${b.answer}`)].filter(Boolean).join(", "), "About you")),
       d.ask_price && !d.bargain && h("span", {}, part("price", "Will not bargain", "Bargaining")),
@@ -97,6 +100,7 @@ export function change(key, d, save) {
     area: ["Which area?", () => { const a = text(d.area, { maxLength: 80, required: true, "aria-label": "Area" }); return [a, () => ({ area: a.value.trim() })]; }],
     when: ["When?", () => { const a = text(d.when, { maxLength: 120, placeholder: "By Friday", "aria-label": "When" }); return [[a, h("div", { class: "row" }, ["today", "tomorrow", "this week", "this weekend"].map(x => h("button", { type: "button", class: "chip", onclick: () => { a.value = x; a.form.requestSubmit(); } }, x[0].toUpperCase() + x.slice(1))))], () => ({ when: a.value.trim() })]; }],
     must: ["What must the price include?", () => { const a = several(d.must, 3, "For example delivery"); return [[h("p", { class: "mute" }, "Some places charge extra for these, so each one is asked."), a.el], () => ({ must: a.values() })]; }],
+    count: ["For how many?", () => { const a = number(d.count, { min: 2, max: 50, placeholder: "3", "aria-label": "How many people or jobs" }); return [[h("p", { class: "mute" }, "For example 3 people or 2 ACs. It asks for a lower price each. Leave it empty for one."), a], () => ({ count: +a.value > 1 ? Math.round(+a.value) : null, budget_for_all: +a.value > 1 && d.budget_for_all })]; }],
     questions: ["What else should it ask?", () => { const a = several(d.questions, 6, "Is there a warranty?"); return [[h("p", { class: "mute" }, d.ask_price ? "The price and any extra charges are always asked." : "Every place is asked these."), a.el], () => ({ questions: a.values() })]; }],
     about: ["What may it tell them?", () => {
       const a = text(d.who, { maxLength: 20 }), b = text(d.about, { maxLength: 200 }), rest = d.basics.map(x => text(x.answer, { maxLength: 160 }));
@@ -105,9 +109,10 @@ export function change(key, d, save) {
     }],
     price: ["Price", () => {
       const a = number(d.budget), b = number(d.limit), num = x => x.value ? Math.round(+x.value) : null, bargain = h("input", { type: "checkbox", class: "switch", checked: d.bargain });
-      let per = d.per; const pers = h("div", { class: "row" }, Object.entries(PER).map(([k, v]) => h("button", { type: "button", class: "chip", "aria-pressed": String(k === per), onclick: e => { per = k; [...pers.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, v)));
-      return [[h("div", { class: "sums" }, money("Aim for", a, "It may say this while bargaining."), money("Never above", b, "Private. No place is ever told.")), pers, h("label", { class: "row apart" }, "Bargain for less", bargain)],
-        () => ({ budget: num(a), limit: num(b), per, bargain: bargain.checked }), () => num(b) && !num(a) ? "Give a price to aim for too." : num(b) && num(b) <= num(a) ? "The top price has to be more than the one you aim for." : ""];
+      let per = d.per; const pers = h("div", { class: "row" }, Object.entries(PER).filter(([k]) => !d.count || k !== "piece" || per === k).map(([k, v]) => h("button", { type: "button", class: "chip", "aria-pressed": String(k === per), onclick: e => { per = k; [...pers.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, d.count && k === "job" ? "one time" : v)));
+      let all = !!d.budget_for_all; const both = d.count && h("div", { class: "row" }, [[false, "For each"], [true, `For all ${d.count}`]].map(([v, name]) => h("button", { type: "button", class: "chip", "aria-pressed": String(v === all), onclick: e => { all = v; [...both.children].forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); } }, name)));
+      return [[h("div", { class: "sums" }, money("Aim for", a, "It may say this while bargaining."), money("Never above", b, "Private. No place is ever told.")), both, pers, h("label", { class: "row apart" }, "Bargain for less", bargain)],
+        () => ({ budget: num(a), limit: num(b), per, budget_for_all: !!d.count && all, bargain: bargain.checked }), () => num(b) && !num(a) ? "Give a price to aim for too." : num(b) && num(b) <= num(a) ? "The top price has to be more than the one you aim for." : ""];
     }],
   };
   const [title, make] = EDIT[key], [body, read, bad] = make();
