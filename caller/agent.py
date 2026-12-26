@@ -1092,7 +1092,7 @@ class Call:
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
             return False                        # "2200 and 300, so 2500"
         told = self._in_answers(heard) & numbers(words)         # "100 extra on Sunday": they answered our question
-        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) and not WAITS.search(p) and not (told and MAYBE.search(p)) and not numbers(p) & {c.amount for c in self.separate if c.amount} for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not self._everything(words):
+        if self.facts.price != old[1] and self.so_far == self.facts.price and any(ON_TOP.search(p) and not BY_USE.search(p) and not WAITS.search(p) and not (told and MAYBE.search(p)) and not numbers(p) & {c.amount for c in self.standing if c.amount and (not c.settled or c in self.separate)} for p in CLAUSES.split(words) if p) and not DENIES.search(words) and not self._everything(words):
             return True                         # "2200, the visit is separate", noted as if there was nothing beside it
         left = amounts - self._placed()
         if line["move"] != "went_up":           # "5600? No way" is about ours. "Who is this? 5600" is theirs
@@ -1193,7 +1193,7 @@ class Call:
         apart = (on_top if everything else amounts - inside) - {whole} if whole and sum(amounts) != 2 * whole else set()        # named beside the price: it is not in it
         if amounts == {f.price} and not everything and any(WITH_IT.search(p) and food(p) for p in self._parts(words)):
             return                              # "9000 with food" once more: and the rest?
-        stands = merged([c for c in f.charges or () if c.amount in apart], heard_charges([x for x in form if x.get("amount") in apart], words)[0])
+        stands = merged([c for c in f.charges or () if c.amount in apart], heard_charges([x for x in form if x.get("amount") in apart], words, None, heard["english"], self.brief.per == "month")[0])
         if len(amounts) == 1:
             whole = min(amounts)
         elif whole and ON_TOP.search(words) and whole + sum(noted) not in amounts and not heard["total"]:
@@ -1503,7 +1503,7 @@ class Call:
             if f.charges is None and (NOTHING_ELSE.search(words) or asked and not any(n >= 20 for n in numbers(words))):
                 f.note_charges([], self.brief.per)
             return
-        found, dropped = heard_charges(form, words, f.charges)
+        found, dropped = heard_charges(form, words, f.charges, heard["english"], self.brief.per == "month")
         self.dropped += dropped
         prices = {n for n in (f.price, self.amount) if n}      # the price again is not a charge on top of it
         found = [replace(c, amount=None, per="unclear") if c.amount in prices and c.per != "percent" and not any(_key(k.name) == _key(c.name) and k.amount == c.amount for k in f.charges or ()) and not self._by_name(c, words) else c for c in found if not any(talks_of(x, c.name) for x in self.brief.must_include)]

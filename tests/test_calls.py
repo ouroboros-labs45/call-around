@@ -583,7 +583,7 @@ def test_nobody_is_asked_to_drop_a_deposit():
 def test_a_fee_for_handling_the_deposit_stays_a_charge():
     c = call(dict(available="yes", price=7000, item_1="included"), dict(other_charges="deposit 4500; deposit processing fee 300 once", answer_1="4500"), bargain=False, questions=PLAIN.questions[:1])
     hear(c, "Yes, 7000 with food")
-    say = hear(c, "4500 deposit plus 300 deposit processing fee")
+    say = hear(c, "4500 deposit plus 300 deposit processing fee, one time")
     assert [(x.name, x.amount) for x in c.facts.charges] == [("deposit processing fee", 300)] and "300" in say.text and "4,500" not in say.text
 
 

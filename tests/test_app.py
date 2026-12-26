@@ -732,7 +732,7 @@ def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words)
 @pytest.mark.parametrize("price_per", ["job", "month", "day", "visit", "piece"])
 @pytest.mark.parametrize("per", ["once", "month", "day", "visit", "piece"])
 def test_only_charges_for_the_same_thing_are_added_and_all_are_read_back(price_per, per):
-    c, r = finished(*START[:2], dict(other_charges=[note("setup", 500, per), note("bag", 20, "once" if price_per == "job" else price_per)]), dict(agreed_to_our_amount=True), words=[*SAID[:2], "setup 500 and bag 20", "Yes, fixed"], per=price_per, want="a thing")
+    c, r = finished(*START[:2], dict(other_charges=[note("setup", 500, per), note("bag", 20, "once" if price_per == "job" else price_per)]), dict(agreed_to_our_amount=True), words=[*SAID[:2], f"setup 500 {'one time ' * (per == 'once')}and bag 20", "Yes, fixed"], per=price_per, want="a thing")
     times = 1 if per == price_per or (per, price_per) in (("once", "job"), ("visit", "job")) else 30 if (per, price_per) == ("day", "month") else 0
     apart = (per, price_per) == ("once", "month")         # one payment beside a rent is named as separate
     assert r["to_compare"] == 8820 + 500 * times and r["firm"] == (c.outcome == "price agreed") == bool(times or apart), "agreed only when the total is known"
