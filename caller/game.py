@@ -59,7 +59,7 @@ def verdict(first: int | None, got: int | None, agreed: bool, timed_out: bool = 
     if not agreed or not first or not got:
         return dict(first=first, got=None, off=0, agreed=False, line="No deal. She’ll find another place.")
     off = max(0, first - got)
-    line = "Told you." if off >= 0.15 * first else "Keep going." if off else "You held. Most don’t."
+    line = "Told you." if off >= 0.15 * first else "Keep going." if off else "You held. The total even went up." if got > first else "You held. Most don’t."
     return dict(first=first, got=got, off=off, agreed=True, line=line)
 
 
@@ -97,8 +97,10 @@ class Game:
         finally:
             call = self.hunt.calls.get(YOU.id)
             r = row(call) if call else {}
-            self.end = verdict(r.get("first_amount"), r.get("amount"), r.get("outcome") == "price agreed", self.line.timed_out) | dict(limit=LIMIT, outcome=r.get("outcome"))
-            self.end |= dict(caught=caught(r), extra=r.get("extra_text") or "", walked=bool(call and call.amount and call.too_high and not self.line.hung_up))
+            # Scored on the full monthly total: "8,800 plus 1,500 for food" after "9,500 with food" is nothing off, not 700.
+            total = r.get("to_compare") or r.get("amount")
+            self.end = verdict(r.get("first_amount"), total, r.get("outcome") == "price agreed", self.line.timed_out) | dict(limit=LIMIT, outcome=r.get("outcome"))
+            self.end |= dict(caught=caught(r), price=r.get("amount"), extra=r.get("extra_text") or "", not_counted=r.get("not_counted") or [], walked=bool(call and call.amount and call.too_high and not self.line.hung_up))
             if self.end["walked"] and not self.end["agreed"]:
                 self.end["line"] = "No deal. Still too much for her, so she walked."
             self.events.append(dict(type="end", **self.end))
