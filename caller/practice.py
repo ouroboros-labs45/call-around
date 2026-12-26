@@ -91,6 +91,24 @@ OWNERS = [
 ]
 
 
+# What a practice owner's place is called, so that it fits the trade. Made up, like everything else about them
+TRADE_NAMES = [
+    (re.compile(r"\bpg\b|paying guest|hostel", re.I), ("Residency", "PG", "Hostel", "Rooms", "Guest House")),
+    (re.compile(r"\bac\b|air ?condition|fridge|cooling", re.I), ("Cooling", "Cool Care", "Electricals", "Appliances", "Refrigeration")),
+    (re.compile(r"tailor|stitch|blouse", re.I), ("Tailors", "Stitching", "Tailoring", "Fashions", "Boutique")),
+    (re.compile(r"baker|cake", re.I), ("Bakery", "Cakes", "Bakers", "Bake House", "Cake Shop")),
+    (re.compile(r"mover|packer|shifting", re.I), ("Movers", "Shifting", "Transport", "Packers", "Carriers")),
+    (re.compile(r"plumb", re.I), ("Plumbing", "Plumbers", "Pipe Works", "Sanitary", "Plumbing Care")),
+    (re.compile(r"clean", re.I), ("Cleaners", "Cleaning", "Home Care", "Shine", "House Care")),
+    (re.compile(r"tuition|tutor|coaching", re.I), ("Tuitions", "Classes", "Coaching", "Study Point", "Tutorials")),
+]
+
+
+def trade_name(name: str, n: int, brief: Brief) -> str:
+    words = next((w for trade, w in TRADE_NAMES if trade.search(f"{brief.place_type} {brief.want}")), None)
+    return f"{name} {words[n % len(words)] if words else brief.place_type}"
+
+
 async def invent_places(client, brief: Brief, seed: int | None = None, owners: list[tuple] | None = None) -> list[PracticePlace]:
     """Pretend places for a task nobody prepared. The model suggests what is normal; code draws the hidden numbers."""
     owners = owners or [(*slot, manner, "") for slot, manner in zip(SLOTS, MANNERS)]
@@ -117,6 +135,6 @@ async def invent_places(client, brief: Brief, seed: int | None = None, owners: l
         if n == 2 and covers:
             covers[next(iter(covers))] = near(0.1, 0.15)
         truth = {q.label: got[f"q{i}"][n] for i, q in enumerate(brief.questions, 1)}
-        places.append(PracticePlace(Place(pid, f"{name} {brief.place_type}", lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
+        places.append(PracticePlace(Place(pid, trade_name(name, n, brief), lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
                                     min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, manner, item_names=item_names))
     return places
