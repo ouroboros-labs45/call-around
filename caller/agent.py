@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field, replace
 from . import trust
 from .board import Board, Quote
 from .charges import PER, SAME, Charge, _key, added, all_clear, as_text, heard_charges, merged, shown_total, spoken
-from .haggle import MOVES, OFFERS, STYLES, first_offer, next_offer, sweetener, usual_for
+from .haggle import MOVES, OFFERS, STYLES, first_offer, next_offer, rounded, sweetener, usual_for
 from .lines import ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .private import sentences
 from .sounds import not_ours
@@ -158,7 +158,7 @@ All amounts are plain integers in rupees: "साढ़े सात हज़�
 - price: their price for the job or thing{per}, without items they charge separately. If they now give a lower price, record the new one. If they say they will reduce by some amount, subtract it from the known price. An inspection, checking or visiting fee is not the price. If they say the price is only known after inspection, use null.
 - total: only if they give one number and say it is for everything together.
 {items}- other_charges: a list of everything else that would have to be paid and is not covered above, one entry for each. [] if they say there is nothing else. Never put these amounts in price.
-  name: what it is for, in 1 to 3 English words. For a charge that is already known, use exactly the same name. amount: rupees in digits, exactly as they said it, or null if they gave no amount or it depends on something. 0 if they say they will drop that charge. A count, a floor or a distance is not an amount.
+  name: what it is for, in 1 to 3 English words. For a charge that is already known, use exactly the same name. amount: rupees in digits, exactly as they said it, or null if they gave no amount or it depends on something. 0 if they say they will drop that charge, or agree when asked to leave it out. A count, a floor or a distance is not an amount.
   per: {charge_per} "month", "day", "visit" or "piece" if it is for each of those. "percent" if it is a rate, such as 18% GST: then amount is the rate. "unclear" if they did not make clear what it is for, or it is for something else, such as each kilometre.
 {questions}- agreed_to_our_amount: true only if the assistant's last line named an amount and they clearly accept that amount. "We'll see" is false.
 - wants_no_calls: true if they want the call to stop or are angry about being called. Being too busy to talk counts, but not if they still answer and only mention that they have other calls.
@@ -222,12 +222,12 @@ DENIES = re.compile(r"\b(?:no|not|none|only)\b|n't\b|नहीं|नही|म�
 # "What will you give?"
 ASKS_OFFER = re.compile(r"\b(?:your|the) budget\b|how much (?:can|will|would|do) (?:you|they|he|she) (?:pay|give|want)|what (?:can|will) you (?:pay|give)|(?:आप|वो) (?:ही )?(?:कितना|कितने) (?:में )?(?:देंगे|दोगे|दे सक|चाह|सोच)|(?:कितना|कितने) (?:देंगे|दोगे|दे सकते)|बजट|budget (?:क्या|कितना)|మీ (?:budget|బడ్జెట్)|ఎంత (?:ఇస్తారు|ఇవ్వగల|అనుకుంట)|బడ్జెట్", re.I)
 MORE = re.compile(r"(?:और|aur) (?:कुछ|kuch) ?(?:पूछ|जान|चाहिए|बताइ|puch|\?|$)|\banything else\b|ఇంకేమైనా|ఇంకా ఏమైనా", re.I)       # "anything else?" wants no answer about the user
-# The charge goes: "we'll leave it", "free", "won't take it". Anything less clear and it stays
-DROPS = re.compile(r"\b(?:waive[ds]?|free|remove[ds]?|leave (?:it|that) out|drop(?:ped)?|(?:won't|will not|not going to|no need to) (?:charge|take|pay)|no (?:extra |other |more )?(?:charge|fee)s? for)\b|माफ|माफ़|फ्री|फ़्री|हटा (?:द|दू)|नहीं (?:लूँगा|लूंगा|लेंगे|लगेगा|लगेंगे)|मत (?:दो|दीजिए|देना)|"
-                   r"ఉచిత|ఫ్రీ|మాఫీ|తీసేస|తీసుకో(?:ను|ము|ం)|వద్దులే|ఇవ్వక్కర్లే", re.I)
+# They leave a charge out in words that sound like a no
+WILL_NOT_TAKE = re.compile(r"\b(?:won't|will not|not going to|no need to) (?:charge|take|pay)\b|\bno (?:extra |other |more )?(?:charge|fee)s? for\b|नहीं (?:लूँगा|लूंगा|लेंगे|लगेगा|लगेंगे)|मत (?:दो|दीजिए|देना)|తీసుకో(?:ను|ము|ం)|వద్దులే|ఇవ్వక్కర్లే", re.I)
 KEEPS = re.compile(r"\bmandatory\b|\bcompulsory\b|\bmust\b|\b(?:can't|cannot|can not|won't|will not|not|nobody|never|no \w+) (?:be |get |gets |is |are )?(?:waive|waived|remove|removed|drop|dropped|free|leave|left)\b|"
                    r"फ्री (?:में )?नहीं|माफ (?:नहीं)|(?:देना|लगता|लगेगा) (?:ही|तो)|ज़रूरी|जरूरी|पड़ेगा|తప్పనిసరి|తప్పదు|కట్టాలి|ఇవ్వాలి|ఉచితం కాదు", re.I)
-OKAY = re.compile(r"(?<!\w)(?:ok|okay|fine|alright|done|ठीक है|चलिए|चलो|सही है|సరే|సరేనండి)(?!\w)", re.I)
+# Numbers that are not money: a time, a size, a count
+NOT_MONEY = re.compile(r"\d[\d,.]*\s*(?:%|percent|(?:st|nd|rd|th)\b|:\d|am\b|pm\b|o'clock|बजे|గంట|days?\b|दिन|రోజు|months?\b|महीने|నెలలు|years?\b|साल|సంవత్స|hours?\b|घंट|minutes?\b|मिनट|నిమిష|km\b|sq|feet\b|ft\b|watts?\b|tons?\b|टन|litres?\b|people\b|लोग|floors?\b|मंज़िल|units?\b|यूनिट)", re.I)
 # "2200 plus 200 visit": the 2200 is without it
 ON_TOP = re.compile(r"\bplus\b|\+|\bextra\b|\bseparate(?:ly)?\b|\bon top\b|प्लस|ऊपर से|अलग|एक्स्ट्रा|ప్లస్|అదనం|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
@@ -297,10 +297,11 @@ class Call:
         self.last_amount: int | None = None
         self.offered_at: int | None = None      # what they asked when we last bargained
         self.heard_numbers: set[int] = set()
+        self.earlier: set[int] = set()          # the same, before their last words
         self.dropped: list[str] = []      # things the model noted that the words did not support
         self.asked_for_booking = False
         self.told_about: set[str] = set()       # words of what we have said about the user: nothing is told twice
-        self.unplaced: set[int] = set()         # amounts in their last words that we could not place
+        self.muddled = False                    # an amount they said does not fit what we noted: no total until they say it all together
         self.unanswered: list[str] = []         # what they wanted to know about the user and we could not say
         self.price_after_looking = False
         self.said_other_day = False
@@ -362,7 +363,7 @@ class Call:
     @property
     def price_is_clear(self) -> bool:
         """We know the price and exactly what it covers, so the number means something."""
-        return self.facts.price is not None and all(
+        return self.facts.price is not None and not self.muddled and all(
             c.state in ("included", "none") or (c.state == "extra" and (c.cost is not None or c.percent is not None)) for c in self.facts.covers.values())
 
     # ---- speaking -----------------------------------------------------
@@ -427,7 +428,8 @@ class Call:
 
     def start_again(self, facts: Facts, target: int) -> Say:
         """Ring back a place we have already spoken to, to ask for a better price. What they told us still stands."""
-        self.facts, self.offered_at, self.news, self.offer = facts, None, False, target
+        self.facts, self.offered_at, self.news = facts, None, False
+        self.offer = target = self._allowed_offer(target) or target
         self.facts.usual = {u.label: facts.usual.get(u.label) for u in self.usual}
         self.facts.raised_from = None
         if self.total:
@@ -448,7 +450,7 @@ class Call:
             self.board.unsettled.discard(self.place.id)
 
     async def _hear(self, words: str, clip: str | None, timing: list[dict] | None, mixed: bool) -> Say:
-        words = words.strip()
+        words = words.strip().replace("’", "'")
         if not words:
             if self.asked.get("again", 0) >= MAX_ASKS:
                 self.outcome = "could not hear them"
@@ -463,6 +465,7 @@ class Call:
         self.history.append(dict(who="them", text=words, clip=clip, words=timing or []))
         self.place_turns += 1
         new_numbers = numbers(words) - self.heard_numbers - numbers(before["text"])
+        self.earlier = set(self.heard_numbers)
         self.heard_numbers |= numbers(words)
         heard = await self._listen(words)
         if heard["asked_us_something"] and (ASKS_OFFER.search(words) or MORE.search(words)):
@@ -495,7 +498,7 @@ class Call:
                 if before["move"] == "confirm":              # "yes, and 40 for delivery": an amount the notes did not place anywhere
                     unsure = unsure or any(n >= 10 for n in new_numbers - self._placed())
                 self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
-            elif mood in ("vague", "withdrawn") or TAKES_BACK.search(words) or self.unplaced:
+            elif mood in ("vague", "withdrawn") or TAKES_BACK.search(words):
                 self.board.withdraw(self.place.id)
 
         self.truth = self._who_we_are(heard, words)
@@ -671,6 +674,45 @@ class Call:
     def _deal(self) -> tuple:
         return self.so_far, self.amount, self.covers, self.price_is_clear, all_clear(self.facts.charges)
 
+    def _amounts(self, words: str) -> set[int]:
+        """Numbers in their words that could be about the price."""
+        size = self.amount or 0
+        return {n for n in numbers(NOT_MONEY.sub(" ", words)) - numbers(f"{self.brief.want} {self.brief.area} {self.brief.about}") - percents(words) if max(20, size * 0.015) <= n <= max(size, 1000) * 20}
+
+    def _unexplained(self, heard: dict, words: str, old: tuple) -> bool:
+        """Did they say an amount that is in none of the things we noted? Then the total is not known."""
+        amounts, line = self._amounts(words), self._open_line()
+        if EVERYTHING.search(words) and not amounts and self.extra and line["move"] in HAGGLE and not (KEEPS.search(words) or DENIES.search(words) or CANNOT.search(words)):
+            return self._charge_keys() == {k: v for k, v in self._charge_keys().items() if v}       # "all included", with a charge still standing
+        if {heard["price"], heard["total"]} & amounts - self._placed():
+            return True                         # noted as the price, and yet it is not
+        if not amounts or DEPOSIT.search(words) or line["move"].startswith("ask:") and not ON_TOP.search(words) or is_range(words):
+            return False
+        left = amounts - self._placed()
+        if line["move"] != "went_up" and ("?" in words or DENIES.search(words)):
+            left -= numbers(line["text"])       # "5600? No way"
+        if {self.facts.price, self.amount, self.so_far} & amounts and not ON_TOP.search(words):
+            left -= {n for n in self.earlier if n >= (self.amount or 0) / 2}        # "I said 9000, now 8500"
+        added_up = self.so_far if self.so_far != self.facts.price else None          # "9700 plus 700", when 9000 and 700 also make 9700
+        return bool(left) or added_up in amounts and self.facts.price not in amounts and self._comes_before(added_up, {c.amount for c in self.facts.charges or ()} | {c.cost for c in self.facts.covers.values()}, words) and len(amounts) > 1
+
+    def _note_all_in(self, heard: dict, words: str) -> None:
+        """Their answer to "how much is it all together?" is the total, with everything in it."""
+        f, amounts, form = self.facts, self._amounts(words), heard["other_charges"] or []
+        noted = [x["amount"] for x in form if x.get("amount") in amounts] + [heard[f"item_{i}_cost"] for i, _ in enumerate(self.brief.must_include, 1) if heard[f"item_{i}_cost"] in amounts]
+        whole = next((n for n in (heard["total"], heard["price"]) if n in amounts), None)
+        if len(amounts) == 1:
+            whole = min(amounts)
+        elif whole and ON_TOP.search(words) and whole + sum(noted) not in amounts and not heard["total"]:
+            whole = whole + sum(noted) if amounts <= {whole, *noted} else None
+        if not whole or whole < (f.price or 0) / 2:
+            return                              # still not clear
+        f.price, self.muddled = whole, False
+        for x in self.brief.must_include:
+            if f.covers[x.id].state != "none":
+                f.covers[x.id] = Cover("included")
+        f.note_charges([c for c in f.charges or () if c.clear and c.per not in SAME[self.brief.per]], self.brief.per)
+
     @staticmethod
     def _comes_before(price: int, extras: set[int], words: str) -> bool:
         """"2200 plus 200 visit" and not "visit 200 extra, so 2200"."""
@@ -695,13 +737,15 @@ class Call:
                 else:
                     self.dropped.append(f"{q.label}={answer}")
 
+        if move == "all_in" and self.muddled:
+            self._note_all_in(heard, words)
+            return self._deal() != old
         items = {x.id: (heard[f"item_{i}"], heard[f"item_{i}_cost"]) for i, x in enumerate(self.brief.must_include, 1)}
         price, total = heard["price"], heard["total"]
         if move.startswith(("ease:", "ask:")):
             other = set().union(*(numbers(f.answers.get(q.label, "")) for q in self.brief.questions if q.kind == "amount"))
             price, total = (None if n in other and n != f.price else n for n in (price, total))      # a deposit is not the price
         self.guessed_all_in = False
-        named = {n for n in (price, total) if n and n in numbers(words)}
         price, total, items = self._sort_out(price, total, items, heard, words)
         if move == "covers":                    # "food is included" says nothing about the visit charge we asked about with it
             spoken_of = [x for x in [*self.brief.must_include, *self.usual] if talks_of(x, words)]
@@ -710,14 +754,14 @@ class Call:
         self._note_usual(heard, words)
         if ("charges" in moves or move == "covers") and self.price_is_clear:
             # smaller amounts here are extras, not a new price. "All included, 9400" after 9000 is one
-            price, total = (n if n and n > self.amount and n in numbers(words) and not DEPOSIT.search(words) else None for n in (price, total))
+            whole = EVERYTHING.search(words) is not None and not ON_TOP.search(words)
+            price, total = (n if n and n in numbers(words) and not DEPOSIT.search(words) and (n > self.amount or whole and n >= self.amount * 0.6) else None for n in (price, total))
             items = {x.id: items[x.id] if talks_of(x, words) else (None, None) for x in self.brief.must_include}
         if self.brief.kind == "service" and AFTER_LOOKING.search(words):
             self.price_after_looking = price is None and total is None
             if not self.price_after_looking:
                 self.dropped.append(f"price={price} (only after a look)")
             price = total = None
-            named = set()
         elif price is not None and self._is_all_in(price, items, words):
             total, price = price, None
             self.guessed_all_in = not (EVERYTHING.search(words) or any(talks_of(x, words) for x in self.brief.must_include))
@@ -751,8 +795,7 @@ class Call:
         if f.price is not None and f.available is None and not self.said_other_day:
             f.available = True
         self._note_charges(heard, words)
-        base = self.amount or 0
-        self.unplaced = {n for n in named if n >= base / 2 and n not in self._placed()}       # an amount they named as the price, that we could not use
+        self.muddled = f.price is not None and (self.muddled or self._unexplained(heard, words, old))
         return self._deal() != old
 
     def _sort_out(self, price: int | None, total: int | None, items: dict, heard: dict, words: str) -> tuple:
@@ -765,12 +808,19 @@ class Call:
                     items[x.id] = "extra", c.cost
         charges = {_key(str(x.get("name") or "")): x["amount"] for x in heard["other_charges"] or () if x.get("amount") and x["amount"] in spoken and x.get("per") in SAME[self.brief.per] and x.get("per") != "percent"
                    and not any(talks_of(i, str(x.get("name") or "")) for i in self.brief.must_include)}
+        if ON_TOP.search(words):                # "9500 plus 500 maintenance", when we know of the 500: it still comes on top
+            charges |= {_key(c.name): c.amount for c in f.charges or () if c.clear and c.per in SAME[self.brief.per] and c.per != "percent" and c.amount in spoken and c.amount not in (price, total)}
         costs = {k: cost for k, (state, cost) in items.items() if state == "extra" and cost and cost in spoken}
         beside = sum(charges.values()) + sum(costs.values())
         if price and price in {*charges.values(), *costs.values()} and price != f.price and len(spoken) > 1 and f.price:
             price = None                        # "AC is 1000 extra"
         if price and f.price and price != f.price and any(price == x.get("amount") for x in heard["other_charges"] or ()):
             price = None
+        if self.extra and not ON_TOP.search(words) and EVERYTHING.search(words) and (whole := next((n for n in (total, price) if n and n in spoken and n >= (f.price or 0) / 2), None)) and len({n for n in spoken if n >= whole / 2}) == 1:
+            # one number for everything: the charges we know of are inside it
+            f.note_charges([c for c in f.charges if not (c.clear and c.per in SAME[self.brief.per])], self.brief.per)
+            heard["other_charges"] = [x for x in heard["other_charges"] or () if _key(str(x.get("name") or "")) not in charges] or None
+            return None, whole, items
         if beside:
             for whole in (total, price):
                 if whole and whole - beside in spoken:              # "9500 in all: 9000, and 500 maintenance"
@@ -791,8 +841,6 @@ class Call:
             known = {self.so_far} | ({self.amount} if self.amount != f.price else set())
             if self.so_far != f.price and known & {price, total} and not (price == f.price and total is None):
                 price = total = None            # they added up what we know: nothing new
-        if total and self.extra and total in spoken and EVERYTHING.search(words):          # one number for everything: the known charges are inside it
-            f.note_charges([c for c in f.charges if not (c.clear and c.per in SAME[self.brief.per])], self.brief.per)
         return price, total, items
 
     def _note_charges(self, heard: dict, words: str) -> None:
@@ -810,13 +858,10 @@ class Call:
                     f.note_charges([], self.brief.per)
                 return
             form = rest
-        dropped_it = not KEEPS.search(words) and (DROPS.search(words) or line["move"] == "waive" and (SAYS_YES.search(words) or OKAY.search(words)) and not DENIES.search(NO_PROBLEM.sub("", words)))
-        if line["move"] == "waive" and dropped_it and not any(x.get("amount") for x in form or ()):
-            f.note_charges([c for c in f.charges or () if THE_DEPOSIT.fullmatch(c.name)], self.brief.per)        # what we asked them to leave out
-            return
+        refuses = KEEPS.search(words) or (CANNOT.search(words) or DENIES.search(NO_PROBLEM.sub("", words))) and not WILL_NOT_TAKE.search(words)
         if form is None:
             return
-        if not dropped_it:                      # a charge stands until they clearly drop it
+        if refuses:                             # a charge goes only if the notes say it was dropped and the words are no refusal
             form = [x for x in form if x.get("amount") != 0]
         if not form:                            # silence about charges is not "none", nor is an answer with an amount in it
             if f.charges is None and (NOTHING_ELSE.search(words) or asked and not any(n >= 20 for n in numbers(words))):
@@ -1075,8 +1120,10 @@ class Call:
             self.outcome = "not available" if f.available is False else "would not say"
             self.board.withdraw(self.place.id)
             return self._say("bye_none", prefix=prefix, done=True)
-        if b.ask_price and (first := self._price_question()):
+        if b.ask_price and not self.muddled and (first := self._price_question()):
             return self._say(first, prefix=prefix)
+        if b.ask_price and self.muddled and self.asked.get("all_in", 0) < 2 * MAX_ASKS and [h["move"] for h in self.history if h["who"] == "us"][-MAX_ASKS:] != ["all_in"] * MAX_ASKS:
+            return self._say("all_in", prefix=prefix)
         haggle = b.ask_price and b.bargain and self.price_is_clear
         if self.raise_to:
             say = self._say("went_up", amount=self.raise_to, prefix=("", "") if self.reaction else prefix)
@@ -1156,6 +1203,27 @@ class Call:
         return say
 
     def _next_push(self) -> tuple[str | None, int | None, Quote | None]:
+        move, amount, rival = self._pick_push()
+        if move not in OFFERS:
+            return move, amount, rival
+        if amount := self._allowed_offer(amount):
+            return move, amount, rival
+        if any(c.clear and not THE_DEPOSIT.fullmatch(c.name) for c in self.facts.charges or ()) and "waive" not in self.bargained:
+            return "waive", None, None
+        return ("push", None, None) if self.bargained.count("push") < 2 and self.refused < 2 else (None, None, None)
+
+    def _allowed_offer(self, amount: int) -> int | None:
+        """Every amount of ours goes through here as it is spoken: with the charges that stand it is never over the target or the limit.
+        None if only a silly amount is left."""
+        beside, target = self.extra, self.brief.budget
+        if target and amount + beside > target:
+            amount = rounded(max(1, target - beside))
+        while amount > 1 and self.too_much(amount + beside):
+            amount = rounded(amount * 0.8)
+        ok = not self.too_much(amount + beside) and amount + beside <= (target or self.so_far or amount)
+        return amount if ok and amount >= (self.amount or 0) / 3 else None
+
+    def _pick_push(self) -> tuple[str | None, int | None, Quote | None]:
         """Prices are compared in full, with every charge that still stands. An amount we offer is for the price beside those charges."""
         done, style, all_in, beside = self.bargained, STYLES[self.style], self.so_far, self.extra
         b = replace(self.brief, budget=max(1, self.brief.budget - beside)) if self.brief.budget else self.brief

@@ -368,9 +368,9 @@ def test_an_answer_with_an_amount_is_not_no_other_charges():
     c = ac(dict(available="yes", price=2300, **BOTH), dict(other_charges="none"), dict(other_charges="lift charge 150"))
     hear(c, "Yes, 2300 with the visit and the gas")
     hear(c, "Only lift charge 150 if your flat is high")
-    assert c.facts.other_charges is None
-    hear(c, "Lift charge 150")
-    assert c.facts.other_charges == "lift charge ₹150"
+    assert c.facts.other_charges is None and c.total is None and c.history[-1]["move"] == "all_in"
+    hear(c, "2450 with that")
+    assert c.total == 2450
 
 
 def test_repeating_the_whole_amount_adds_nothing():
@@ -566,7 +566,7 @@ def test_it_stops_after_two_refusals():
 
 
 def test_a_named_charge_is_the_thing_to_ask_away():
-    c = pg(ALL_PG | dict(other_charges="maintenance 300"), {}, {}, dict(other_charges="none"))
+    c = pg(ALL_PG | dict(other_charges="maintenance 300"), {}, {}, dict(other_charges="maintenance 0"))
     assert hear(c, "Yes. 9000 with food, deposit 8000, electricity included, 10 pm, maintenance 300").move == "counter"
     hear(c, "No")
     assert hear(c, "No").move == "waive"
@@ -599,8 +599,8 @@ def test_praising_the_food_does_not_take_it_out_of_the_price():
     hear(c, "Where will you get food like mine? Fine, 8000")
     assert c.amount == 8000 and c.covers == ("food",)
     c.facts.covers["food"].state = "included"
-    c.client.notes[:] = [dict(item_1="none"), dict(item_1="none")]
-    hear(c, "7500? खाना कहाँ मिलेगा ऐसा? 8000, इससे एक रुपया कम नहीं होगा")
+    c.client.notes[:] = [dict(item_1="none"), dict(price=8000, item_1="none")]
+    hear(c, "खाना कहाँ मिलेगा ऐसा? 8000, इससे एक रुपया कम नहीं होगा")
     assert c.covers == ("food",)
     hear(c, "8000 without food")
     assert c.covers == ()

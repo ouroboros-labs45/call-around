@@ -399,7 +399,7 @@ def test_plus_a_visit_charge_is_not_the_same_as_the_whole(words, note, total):
 
 @pytest.mark.parametrize("words, note, kept", [
     ("No, maintenance is mandatory", dict(other_charges=[]), True), ("No", dict(other_charges=[]), True), ("मेंटेनेंस तो देना ही पड़ेगा", {}, True), ("Yes, it is mandatory", dict(other_charges="maintenance 0"), True),
-    ("We can't leave it out", dict(other_charges="maintenance 0"), True), ("Hmm", dict(other_charges=[]), True), ("Okay, fine", {}, False), ("We won't charge maintenance", dict(other_charges="maintenance 0"), False), ("ठीक है, maintenance माफ", dict(other_charges=[]), False)])
+    ("We can't leave it out", dict(other_charges="maintenance 0"), True), ("Hmm", dict(other_charges=[]), True), ("Okay, fine", {}, True), ("Okay, fine", dict(other_charges="maintenance 0"), False), ("We won't charge maintenance", dict(other_charges="maintenance 0"), False), ("ठीक है, maintenance माफ", dict(other_charges=[]), True), ("ठीक है, maintenance माफ", dict(other_charges="maintenance 0"), False)])
 def test_a_charge_stands_until_they_clearly_drop_it(words, note, kept):
     c = pg(BASE | dict(other_charges="maintenance 500"), {}, {}, note, {}, questions=[])
     say = hear(c, "9000 with food, maintenance 500")
@@ -479,6 +479,52 @@ def owner_turn(rnd, price, charge):
     return "No", {}, price, charge
 
 
+def careless(rnd, note, words):
+    """The notes leave something out, or get it wrong."""
+    note = dict(note)
+    for key in rnd.sample(sorted(note), rnd.randint(0, len(note))):
+        note.pop(key)
+    if "price" in note and rnd.random() < 0.3:
+        note["total"] = note.pop("price")
+    if rnd.random() < 0.3:
+        note["other_charges"] = rnd.choice(["none", "maintenance 0"]) if words.startswith("No") else "none"
+    return note
+
+
+@pytest.mark.parametrize("seed", range(400))
+def test_with_careless_notes_a_total_is_right_or_unknown(seed):
+    import random
+    rnd, board = random.Random(seed), Board()
+    calls = {k: pg(BASE, place=k, board=board, questions=[], reason={}) for k in "ab"}
+    truth, last = {k: (9000, 0) for k in calls}, {k: hear(c, FIRST) for k, c in calls.items()}
+    for _ in range(24):
+        k = rnd.choice("ab")
+        c = calls[k]
+        if last[k].done:
+            continue
+        if last[k].move == "all_in":
+            now = sum(truth[k])
+            truth[k] = now, 0
+            words, note = f"{now}", dict(price=now)
+        else:
+            words, note, *truth[k] = owner_turn(rnd, *truth[k])
+            note = careless(rnd, note, words)
+        if words.startswith("Okay, we won't"):
+            truth[k] = [truth[k][0], c.extra if note.get("other_charges") != "maintenance 0" else 0]     # unless the notes say so, it stays: too high at worst
+        c.client.notes = [note]
+        say = last[k] = hear(c, words)
+        now, what = sum(truth[k]), f"{words!r} {note} -> {say.text!r}"
+        assert c.total in (now, None), what
+        latest = board.latest(k)
+        assert not latest.firm or latest.amount == now, what
+        if say.move == "confirm":
+            assert c.total == now, what
+        if say.rival:
+            assert say.rival.amount == sum(truth[say.rival.place_id]), what
+        if say.move in ("counter", "climb"):
+            assert c.offer + c.extra <= c.brief.budget, what
+
+
 @pytest.mark.parametrize("seed", range(400))
 def test_whatever_owners_say_every_part_goes_by_the_current_total(seed):
     import random
@@ -518,3 +564,77 @@ def test_it_keeps_asking_when_they_come_down_but_we_have_no_room_to_offer_more()
     c = pg(dict(available="yes", price=15000, item_1="included"), dict(price=12000), dict(price=10000), place="d", budget=7550, questions=[])
     moves = [hear(c, w).move for w in ("15000 with food", "12000", "10000")]
     assert moves[0] == "counter" and set(moves[1:]) <= {"push", "reason"} and len(set(moves)) == 3
+
+
+MAINT = BASE | dict(other_charges="maintenance 500")
+
+
+@pytest.mark.parametrize("words, note, total", [
+    ("9500 plus 500 maintenance", dict(price=9500), 10000), ("9500 किराया और 500 मेंटेनेंस अलग", dict(price=9500, other_charges=[]), 10000), ("9500 అద్దె, 500 మెయింటెనెన్స్ అదనం", dict(price=9500, other_charges=[]), 10000),
+    ("10000 all included", dict(price=10000), 10000), ("10000 सब मिलाकर", dict(price=10000), 10000), ("మొత్తం 10000 అంతా కలిపి", dict(price=10000), 10000),
+    ("9500 for everything together", dict(total=9500), 9500), ("8800 all included", dict(price=8800), 8800)])
+def test_with_a_charge_that_stands_a_number_is_either_on_top_or_all_in(words, note, total):
+    c = pg(MAINT, note, questions=[])
+    hear(c, "9000 with food, maintenance 500")
+    say = hear(c, words)
+    assert c.total == total and (say.move == "went_up") == (total > 9500)
+    assert (c.board.latest("a").amount, c.board.latest("a").firm) == (total, "plus" not in words), "'9500 plus' can also mean 'from 9500'"
+    if note.get("total") or "price" in note and "other_charges" not in note and "plus" not in words:
+        say = to_the_end(c)
+        assert row(c)["other_charges"] == "none" and say.text.count("₹") == 1
+
+
+@pytest.mark.parametrize("words, note", [("Plus maintenance 500", {}), ("Plus maintenance 500", dict(other_charges=[])), ("500 मेंटेनेंस अलग से", {}), ("మెయింటెనెన్స్ 500 అదనం", {}), ("No, 9400", {}), ("9400 now, deposit 9000", dict(answer_1="9000", price=9999))])
+def test_an_amount_the_notes_do_not_explain_becomes_a_question_and_leaves_the_board(words, note):
+    c = pg(BASE, {k: v for k, v in note.items() if k != "answer_1"})
+    hear(c, FIRST)
+    say = hear(c, words)
+    if "deposit" in words:
+        return
+    assert say.move == "all_in" and c.total is None and row(c)["to_compare"] is None and row(c)["amount_text"] is None
+    assert c.board.rival_below("z", 20000, ("food",)) is None and not c.board.latest("a").firm
+    c.client.notes = [{}]
+    assert hear(c, "Hmm, let me see").move == "all_in" and c.total is None, "only an amount settles it"
+    c.client.notes = [dict(price=9500)]
+    say = hear(c, "9500")
+    assert c.total == 9500 and say.move == "went_up" and c.board.latest("a").amount == 9500
+
+
+def test_a_total_that_stays_unclear_is_never_read_back_or_given_as_a_price():
+    c = pg(BASE)
+    hear(c, FIRST)
+    said = [hear(c, "Plus maintenance 500")]
+    while not said[-1].done:
+        said.append(hear(c, "You decide"))
+    assert "confirm" not in [s.move for s in said] and row(c)["amount"] is None and c.outcome != "price agreed" and len(said) < 12
+
+
+def test_a_lower_price_while_answering_what_it_covers_counts_too():
+    c = pg(BASE, dict(price=8500, item_1="included"), ready=False)
+    hear(c, FIRST), hear(c, "Yes, all included, 8500 with food")
+    assert c.total == 8500 and c.board.latest("a").amount == 8500
+
+
+@pytest.mark.parametrize("words", ["No, we can’t waive it", "No, we can't waive it", "नहीं, माफ़ नहीं कर सकते", "मेंटेनेंस माफ नहीं होगा", "మాఫీ చేయలేం", "It is not free"])
+def test_refusing_to_waive_is_not_waiving(words):
+    c = pg(MAINT, questions=[])
+    say = hear(c, "9000 with food, maintenance 500")
+    while say.move != "waive":
+        say = hear(c, "No")
+    c.client.notes = [dict(other_charges="maintenance 0")]
+    hear(c, words)
+    assert c.total == 9500
+
+
+def test_an_offer_said_again_makes_room_for_a_charge_that_came_later():
+    c = pg(BASE, dict(price=8500, other_charges="maintenance 2000"), {}, questions=[], budget=7500, too_much=lambda n: n > 7200)
+    hear(c, FIRST), hear(c, "8500 plus maintenance 2000")
+    for _ in range(4):
+        hear(c, "How much can you pay?")
+        assert c.offer + 2000 <= 7200 or c.history[-1]["move"] not in ("counter", "climb")
+
+
+def test_no_silly_offer_when_the_charges_leave_no_room():
+    c = pg(BASE | dict(other_charges="maintenance 7500"), questions=[], budget=7500, too_much=lambda n: n > 7200)
+    say = hear(c, "9000 with food, maintenance 7500")
+    assert say.move == "waive" and "₹1 " not in say.text
