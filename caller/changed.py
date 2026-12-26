@@ -43,7 +43,7 @@ def taken_back(words: str, name: str) -> bool:
     return re.search(rf"\b(?:no|without|not any|isn't any|aren't any)\s+(?:(?:extra|other|separate|such|monthly|more|any)\s+)*{names}\b(?!\s+(?:is|are) (?:optional|negotiable))|(?<!\w){names}(?!\w)(?:\s+(?:charges?|fees?|चार्ज|ఛార్జ్\S*|भी|तो|का|की|कोई|ఏమీ|అంటూ))*\s+(?:(?:नहीं|मत)(?: (?:है|लगता|लगेगा|लगती|लगेगी|लेते|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी|देना|दीजिए|चाहिए|रहेगा|होगा))?(?=\s*(?:$|[.,!?।]))|లేదు|ఉండదు|వద్దు|అక్కర్లేదు|తీసుకో(?:ను|ము|ం)|(?:is|are) not there|isn't there)", words, re.I) is not None
 
 
-IN_IT = {"hi-IN": {"included": "इसी में", "extra": "अलग से", "none": "नहीं मिलेगा"}, "te-IN": {"included": "ఇందులోనే", "extra": "విడిగా", "none": "ఉండదు"}, "en-IN": {"included": "included", "extra": "extra", "none": "not included"}}
+IN_IT = {"hi-IN": {"included": "included", "extra": "extra", "none": "नहीं मिलेगा"}, "te-IN": {"included": "ఇందులోనే", "extra": "విడిగా", "none": "ఉండదు"}, "en-IN": {"included": "included", "extra": "extra", "none": "not included"}}
 YES_NO = {"hi-IN": ("हाँ", "नहीं"), "te-IN": ("ఉంది", "లేదు"), "en-IN": ("yes", "no")}
 NOTHING = {"hi-IN": "कुछ नहीं", "te-IN": "ఏమీ లేదు", "en-IN": "none"}
 CHARGE = {"hi-IN": "extra charge", "te-IN": "extra charge", "en-IN": "extra charges"}
