@@ -196,3 +196,19 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .byg-flow > .back { margin:0 -20px; padding:8px 20px; width:calc(100% + 40px); box-sizing:border-box; background:var(--pink); color:#fff; border-radius:0; text-align:left; justify-content:flex-start }
 .across li { flex-wrap:wrap } .across small { flex-basis:100%; margin-top:-8px; font-size:15px; opacity:.75 }
 .byg .pick:hover,.byg .pick:active { background:#ffffff14 } .byg button.line:hover,.byg button.line:active { background:#0000000f }
+/* the shopkeeper game */
+.game { display:grid; gap:14px } .game-lines { display:grid; gap:10px; padding:0; list-style:none }
+.game-lines li { display:grid; gap:2px; padding:10px 14px; border-radius:16px; max-width:88% } .game-lines .who { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; opacity:.7 }
+.game-lines .her { background:var(--tint, #f6e6ee) } .game-lines .you { background:var(--ink, #1c0a14); color:#fff; justify-self:end }
+.game .chips { display:flex; flex-wrap:wrap; gap:8px } .game-say { display:flex; gap:8px } .game-say input { flex:1; min-width:0; min-height:48px; font-size:17px; padding:0 14px; border-radius:14px }
+.game-end { display:grid; gap:6px } .game-end s { opacity:.6 }
+/* game: no price tags over the headline, a clock, a result big enough to share */
+[data-phase=game] #stage .spots, [data-phase=game] #stage .wire, [data-phase=game] #stage .aim, [data-phase=game] #stage .carry { display:none }
+.game-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; position:sticky; top:0; background:var(--paper); z-index:2; padding:6px 0 }
+.game-clock { font:800 28px/1 var(--display, inherit); font-variant-numeric:tabular-nums; margin:0 } .game-clock.late { color:var(--pink) }
+.game-end { text-align:left } .game-off { font-weight:800; font-size:clamp(64px,19vw,120px); line-height:.95; margin:4px 0 8px; letter-spacing:-.02em } .game-off span { font-size:.45em }
+.game-from { font-size:clamp(28px,8vw,44px); font-weight:700; display:flex; flex-wrap:wrap; gap:.4em; align-items:baseline; margin:0 0 10px } .game-from s { opacity:.55; font-weight:600 } .game-from span { font-size:.55em; font-weight:500 }
+.game-not { font-weight:700; background:var(--sun, #ffd23f); color:var(--ink, #1c0a14); display:inline-block; padding:4px 10px; border-radius:6px }
+.game-say { position:sticky; bottom:0; background:var(--paper); padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper); z-index:2 } .game-lines { padding-bottom:8px; scroll-margin-bottom:96px } .game-lines li { scroll-margin-bottom:96px }
+.game-dock { position:sticky; bottom:0; z-index:2; background:var(--paper); display:grid; gap:8px; padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper) }
+.game-dock .game-say { position:static; padding:0; box-shadow:none } .game-dock .chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none } .game-dock .chip { flex:none }
