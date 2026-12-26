@@ -1,6 +1,6 @@
 // The conversation of the call being watched, as it is spoken: the newest line is large, the ones before it step back.
 import { words as message } from "./words.js";
-import { h, icon, toast, panel, topic } from "./ui.js";
+import { h, icon, toast, panel, topic, tongue, spoken, nameOf, fresh as isNew } from "./ui.js";
 import { play } from "./sound.js";
 
 export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "Practice"));
@@ -12,14 +12,13 @@ export const wire = {
   ended: text => ENDED[text] || text && text[0].toUpperCase() + text.slice(1) || "Ended",
   state: c => c.state === "ended" ? wire.ended(c.outcome) : STATE[c.state],
 };
-const LANG = { Hindi: "hi", Telugu: "te" };
 
 /** One line. `fresh`: its words arrive one after the other, as if spoken. */
-function said(l, name, code, fresh, short = x => x) {
+function said(l, name, fresh, short = x => x) {
   const words = l.text.split(/(\s+)/), pace = Math.min(90, 1500 / words.length);
-  return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") },
+  return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") }, l.turned && h("p", { class: "turned" }, h("span", {}, `Switched to ${nameOf(l.turned)}`)),
     h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${short(l.rival.name)}`), l.asked && h("span", { class: "used" }, "You asked for this")),
-    h("p", { class: "words", lang: code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
+    h("p", { class: "words", lang: l.code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
     l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en", lang: "en" }, l.en));
 }
 
@@ -42,19 +41,19 @@ export const talk = {
     };
     if (!parts) return;
     const live = c.state === "live";
-    parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} · ${wire.state(c)}`)),
+    parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} `, isNew(c.lang), !(live && isNew(c.lang)) && ` · ${wire.state(c)}`)),
       ...[live && (c.kind === "practice" || listening || c.lines.some(l => l.clip)) && h("button", { type: "button", class: "listen", "aria-pressed": String(!!listening), onclick: talk.on.onListen }, icon(listening ? "mute" : "sound"), listening ? "Mute" : "Listen"),
         c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));
 
-    const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = upto.map(l => ({ ...l, asked: l.who === "us" && (c.nudges || []).some(n => l.move === `ask:${n.label}`) }));
-    if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial" });
+    const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = spoken(upto, c.lang).map(l => ({ ...l, asked: l.who === "us" && (c.nudges || []).some(n => l.move === `ask:${n.label}`) }));
+    if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial", code: tongue(c.partial, c.lang) });
     const key = `${c.id}/${rows.at(-1)?.n}`, fresh = key !== last && last.startsWith(c.id + "/") && rows.at(-1)?.n !== "partial" && !last.endsWith("/partial");
     const same = key === last && parts.shown === rows.map(l => l.text.length + (l.en || "").length).join();
     parts.shown = rows.map(l => l.text.length + (l.en || "").length).join();
     if (!same) {
       const still = key === last;                // only the English arrived: do not say the words again
-      if (still && parts.list.lastChild?.classList.contains("fresh") && rows.at(-1).en && !parts.list.lastChild.querySelector(".en")) parts.list.lastChild.append(...said(rows.at(-1), name, LANG[c.language]).querySelectorAll(".en"));
-      else parts.list.replaceChildren(...(rows.length ? rows.map((l, i) => said(l, name, LANG[c.language], fresh && i === rows.length - 1, short)) : [h("li", { class: "quietly" }, c.state === "ended" ? "Nothing was said." : c.link || c.state === "waiting" ? "" : "Ringing…")]));
+      if (still && parts.list.lastChild?.classList.contains("fresh") && rows.at(-1).en && !parts.list.lastChild.querySelector(".en")) parts.list.lastChild.append(...said(rows.at(-1), name).querySelectorAll(".en"));
+      else parts.list.replaceChildren(...(rows.length ? rows.map((l, i) => said(l, name, fresh && i === rows.length - 1, short)) : [h("li", { class: "quietly" }, c.state === "ended" ? "Nothing was said." : c.link || c.state === "waiting" ? "" : "Ringing…")]));
     }
     last = key;
 
@@ -95,8 +94,8 @@ function invite(c, name, minutes) {
 
 /** A finished call, to read or to hear. */
 export function readCall(search, number, call, name) {
-  panel(name, () => h("div", { class: "stack" }, h("p", { class: "mute" }, tag(call.kind), ` ${call.language.replace("Indian ", "")} · ${wire.state(call)}`),
-    h("ol", { class: "lines all" }, call.lines.map(l => { const row = said(l, name, LANG[call.language]); if (l.clip) row.append(hear(async () => l.clip)); return row; })), !call.lines.length && h("p", { class: "mute" }, "Nothing was said.")));
+  panel(name, () => h("div", { class: "stack" }, h("p", { class: "mute" }, tag(call.kind), ` ${call.language.replace("Indian ", "")} `, isNew(call.lang), ` · ${wire.state(call)}`),
+    h("ol", { class: "lines all" }, spoken(call.lines, call.lang).map(l => { const row = said(l, name); if (l.clip) row.append(hear(async () => l.clip)); return row; })), !call.lines.length && h("p", { class: "mute" }, "Nothing was said.")));
 }
 
 export function hear(get, label = "Play") {

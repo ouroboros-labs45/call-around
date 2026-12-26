@@ -92,3 +92,24 @@ export function ago(seconds) {
 
 /** The heading over an answer. Some are made from the first words of a question and read oddly. */
 export const topic = label => /\bback\b.*\bnight\b|\bnight\b.*\bback\b|\bcurfew\b|\bgate\b.*\bclos/i.test(label) ? "Night timing" : label;
+
+const LETTERS = [["te", /[\u0c00-\u0c7f]/], ["ta", /[\u0b80-\u0bff]/], ["kn", /[\u0c80-\u0cff]/], ["ml", /[\u0d00-\u0d7f]/], ["bn", /[\u0980-\u09ff]/], ["gu", /[\u0a80-\u0aff]/], ["pa", /[\u0a00-\u0a7f]/], ["or", /[\u0b00-\u0b7f]/]];
+/** The language a line is written in, for a screen reader and to see when a call changes language. Hindi and Marathi share their letters: `known` decides. */
+export const tongue = (text, known = "") => LETTERS.find(([, some]) => some.test(text))?.[0] || (/[\u0900-\u0963]/.test(text) ? known.startsWith("mr") ? "mr" : "hi" : "en");
+
+/** What the server knows about languages: their names, and the ones nobody who grew up with them has checked yet. */
+export const languages = { names: {}, unchecked: [] };
+export const know = status => { languages.names = status.languages; languages.unchecked = status.new || []; };
+const code = lang => lang === "od-IN" ? "or" : lang.slice(0, 2);
+export const nameOf = short => Object.entries(languages.names).find(([k]) => code(k) === short)?.[1] || "another language";
+export const unchecked = lang => languages.unchecked.includes(lang);
+export const fresh = lang => unchecked(lang) && h("span", { class: "tag new", title: "Nobody who grew up speaking it has checked it yet" }, "New");
+/** The language of each line, and `turned`: the caller goes on in a new one here. */
+export function spoken(lines, known) {
+  let now = "";
+  return lines.map(l => {
+    const own = l.lang ? code(l.lang) : tongue(l.text, known), sure = l.lang || own !== "en" || l.text.split(/\s+/).length > 3, turned = l.who === "us" && sure && now && own !== now ? own : "";
+    if (l.who === "us" && sure) now = own;
+    return { ...l, code: own, turned };
+  });
+}

@@ -108,12 +108,17 @@ export class Stage {
   }
 
   /** The big moment: how much just came off. */
-  async drop(id, by) {
+  drop(id, by) { return this.flag(id, `−${rupees(by)}`, "fell"); }
+
+  /** A word over a face, such as the language the call has just changed to. */
+  note(id, text) { return this.flag(id, text, "hit"); }
+
+  async flag(id, text, move) {
     const s = this.spots.get(id); if (!s?.at) return;
     const half = Math.min(50, s.col * .48); if (!await this.room(s.at.x - half, s.at.x + half, 1900) || this.spots.get(id) !== s) return;
-    const tag = h("span", { class: "off" }, `−${rupees(by)}`); s.el.append(tag);
+    const tag = h("span", { class: "off" }, text); s.el.append(tag);
     tag.style.left = `${Math.max(0, tag.offsetWidth / 2 + 6 - s.at.x)}px`;      // never cut off by the edge
-    s.el.classList.remove("fell"); void s.el.offsetWidth; s.el.classList.add("fell");
+    s.el.classList.remove("fell", "hit"); void s.el.offsetWidth; s.el.classList.add(move);
     setTimeout(() => tag.remove(), 2200);
   }
 

@@ -24,15 +24,16 @@ from caller import places
 from caller import search as searches
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
-from caller.lines import LANGUAGES, VOICES
+from caller.lines import LANGUAGES, NEW, VOICES
 from caller.person import save_wav
 from caller.practice import OWNERS, invent_places
-from caller.sarvam import OverBudget, Sarvam, setting
+from caller.sarvam import RATE, OverBudget, Sarvam, setting
 from caller.search import Search, links
+from caller.switch import language_of
 
 HERE = Path(__file__).parent
 APP, WEB = HERE / "app", HERE / "web"
-LANGS = ("hi-IN", "te-IN", "en-IN")
+LANGS = tuple(LANGUAGES)
 MAX_AT_ONCE = 2                         # searches calling at the same time, on top of the spending limit
 PUBLIC = setting("PUBLIC_HOST")          # set only on a server that is open to everyone
 WORDS = {k: w if isinstance(w, str) else w[bool(PUBLIC)] for k, w in json.loads((Path(__file__).parent / "app" / "words.json").read_text()).items()}      # what is said when something is wrong: [on your own computer, open to everyone]
@@ -160,7 +161,7 @@ class Details(BaseModel):
 
 class Person(BaseModel):
     name: str = Field(min_length=1, max_length=40)
-    lang: Literal["hi-IN", "te-IN", "en-IN"]
+    lang: Literal[LANGS]
 
 
 class Start(BaseModel):
@@ -197,7 +198,7 @@ class Text(BaseModel):
 async def status():
     client = app.state.sarvam
     return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
-                share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS},
+                share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW,
                 owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
 
 
@@ -345,8 +346,13 @@ async def speech(search_id: str, number: int, place: str, n: int):
     s, client = find(search_id), sarvam()
     if not 0 <= number < len(s.rounds) or not (call := s.rounds[number]["calls"].get(place)) or not (line := next((x for x in call["lines"] if x["n"] == n), None)):
         raise HTTPException(404, WORDS["no_line"])
+    def heard(clip: str) -> dict:
+        """The call waits until it has been played."""
+        path = RUNS / clip.removeprefix("/clips/")
+        s.listened(number, place, n, max(0, path.stat().st_size - 44) / 2 / RATE if path.exists() else 0)
+        return dict(clip=clip)
     if line.get("clip"):
-        return dict(clip=line["clip"])
+        return heard(line["clip"])
     owner = next((p for p in s.practice if p.place.id == place), None)
     if not owner:                                # a real person's words are only ever played from the recording
         raise HTTPException(404, WORDS["no_recording"])
@@ -354,13 +360,14 @@ async def speech(search_id: str, number: int, place: str, n: int):
     name = f"{place}-{n:03d}-said.wav"
     async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
         if not (folder / name).exists():
-            pcm = await asking(client.speak_all(line["text"], call["lang"], VOICES[call["lang"]] if line["who"] == "us" else owner.voice))
+            lang = line.get("lang") or language_of(line["text"], None, call["lang"]) or call["lang"]         # the call may have changed language since
+            pcm = await asking(client.speak_all(line["text"], lang, VOICES[lang] if line["who"] == "us" else owner.voice))
             if s.deleted:
                 raise HTTPException(404, WORDS["search_gone"])
             folder.mkdir(parents=True, exist_ok=True)
             save_wav(folder / name, pcm)
     speaking.pop(f"{folder}/{name}", None)
-    return dict(clip=f"/clips/{folder.name}/{name}")
+    return heard(f"/clips/{folder.name}/{name}")
 
 
 def shown(s: Search) -> dict:
@@ -489,7 +496,7 @@ async def call_info(token: str):
     if not line or line.over or line.gone.is_set():
         raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
-    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
 
 @door.post("/c/{token}/decline")

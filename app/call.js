@@ -1,11 +1,10 @@
 import { words as message } from "./words.js";
-import { h, icon } from "./ui.js";
+import { h, icon, tongue } from "./ui.js";
 import { openMic, Speaker } from "./mic.js";
 import { CALLER } from "./faces.js";
 
 const say = document.getElementById("say"), sheet = document.getElementById("sheet"), clock = document.getElementById("time"), base = location.pathname.replace(/\/$/, "");
 const seat = (() => { try { return sessionStorage[base] ||= crypto.randomUUID(); } catch { return crypto.randomUUID?.() || String(Math.random()) + Math.random(); } })();
-const LANGS = { "hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "English" };
 let info, mic, speaker, socket, over = false, left = false, ending = false, tries = 0, timer, retry, awake;
 
 document.querySelector(".brand .o").innerHTML = CALLER;
@@ -36,7 +35,7 @@ function before(trouble) {
   const what = [info.want, info.area && "in " + info.area, info.when].filter(Boolean).join(", ");
   page([asker, h("h1", {}, info.again ? "A second call for " : "A call for ", info.place), h("p", {}, info.again ? "They want a better price on " : "Someone needs ", h("b", {}, what), ".")],
     h("div", { class: "notice" }, h("b", {}, "The caller is an AI, and the call is recorded."), h("p", {}, message("where_voice_goes"))),
-    h("p", {}, `You answer as ${info.place}, in ${LANGS[info.lang] || info.lang}, for about two minutes. Have a price in mind, and keep the lowest you would take to yourself.`),
+    h("p", {}, `You answer as ${info.place}, in ${info.language}, for about two minutes. Have a price in mind, and keep the lowest you would take to yourself.`),
     h("p", {}, h("b", {}, "Please use earphones."), " On a loudspeaker the caller hears its own voice and has to ask again."),
     wrong, h("div", { class: "pair" }, no, join), h("p", { class: "small mute" }, "Your browser will ask to use the microphone."));
 }
@@ -62,7 +61,7 @@ function connect() {
   mine.onmessage = event => {
     if (typeof event.data !== "string") return speaker.push(event.data);
     const m = JSON.parse(event.data);
-    if (m.type === "say") { speaker.hush(); words.replaceChildren(h("p", { lang: info.lang }, m.text)); }
+    if (m.type === "say") { speaker.hush(); words.replaceChildren(h("p", { lang: tongue(m.text, info.lang) }, m.text)); }
     if (m.type === "hush") speaker.hush();
     if (m.type === "ended") { ending = true; setTimeout(() => end("Call over", "Thank you. You can close this page."), Math.max(0, (speaker.at - mic.ctx.currentTime) * 1000)); }
   };
