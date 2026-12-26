@@ -18,8 +18,9 @@ from .lines import LANGUAGES
 from .money import reveals
 from .person import LONGEST, PICK_UP, PersonLine
 from .practice import OWNERS, PracticePlace
+from .sarvam import STATE
 
-FOLDER = Path(__file__).parent.parent / "data" / "searches"
+FOLDER = (STATE or Path(__file__).parent.parent / "data") / "searches"
 ID = re.compile(r"[\w-]{6,24}")
 NOTES = {o[0]: o[5] for o in OWNERS}
 links: dict[str, PersonLine] = {}        # the secret part of a call link: the call it opens
