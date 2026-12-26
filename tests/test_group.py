@@ -1,0 +1,150 @@
+"""One price for several people or jobs: only with a number the user gave, and never a price where it is not clear whether it is for one or for all."""
+import asyncio
+from dataclasses import replace
+
+import pytest
+
+from caller import group
+from caller.agent import Call, Place
+from caller.answer import answer, row
+from caller.board import Board
+from caller.brief import NeedMore, draft, finish, plan
+from caller.examples import AC, PG
+from caller.lines import LINES
+from caller.own import as_quote, note, to_mention
+from caller.practice import PracticePlace
+from tests.test_app import ASKED, Pretend
+from tests.test_calls import Fake, hear, settled
+
+THREE = replace(PG.brief, count=3, questions=[], reason={})
+TWO = replace(AC.brief, count=2, per="piece", questions=[], reason={}, budget=1500)
+FIRST = dict(available="yes", price=8000, item_1="included", other_charges="none", english="x", usual_1="included", usual_2="included", usual_3="included")
+
+
+def call(b, *notes, lang="en-IN", place="d"):
+    c = Call(Fake(*notes), b, Place(place, "A Place", lang), Board(), practice=True)
+    c.opening = c.start()
+    return settled(c)
+
+
+@pytest.mark.parametrize("request_, n", [
+    ("PG in Ameerpet for 3 of us, 8000 a month", 3), ("AC repair, 2 ACs", 2), ("service of two split ACs", 2), ("hum 3 log hain, PG chahiye", 3), ("हम तीन लोग हैं, PG चाहिए", 3), ("మేము ముగ్గురం", None),
+    ("stitching of 2 blouses", 2), ("three friends need a PG", 3), ("me and 2 friends need a PG", None), ("2 BHK house shift", None), ("a hotel room for 2", None), ("cab for 4 people", None), ("3 days a week tuition", None),
+    ("2 ACs and 3 fans", None), ("PG for a few friends", None), ("1 AC", None), ("a 1 kg cake", None), ("AC repair for my friends", None)])
+def test_only_a_number_the_user_gave(request_, n):
+    assert group.counted(request_) == n
+
+
+@pytest.mark.parametrize("words, known, asked, out, unclear", [
+    ("तीनों का 24000 लगेगा", None, True, {8000}, False), ("8000", None, True, {8000}, False), ("8000", None, False, {8000}, True), ("total 24000", None, True, {24000}, True), ("24 हज़ार लगेगा, 3 का", None, True, {24000}, False),
+    ("ek ka 8000, teeno ka 24000", None, True, {8000}, False), ("All three for 21000", 8000, False, {7000}, False), ("All three for 7500", 8000, False, {7500}, True), ("Okay, 21000", 8000, False, {21000}, True),
+    ("Yes, 24000", 8000, False, {8000}, False), ("7500 each, for all three", 8000, False, {7500}, False), ("7500", 8000, False, {7500}, False), ("8500 total with food", 8000, False, {8500}, False),
+    ("ముగ్గురికి 21000", 8000, False, {7000}, False), ("తలకి 7500", None, False, {7500}, False), ("सबका 21000", 8000, False, {7000}, False), ("सबका 7500", 8000, False, {7500}, False), ("for 3 months 8000", None, True, {8000}, False)])
+def test_what_they_say_for_all_becomes_the_price_for_one(words, known, asked, out, unclear):
+    from caller.money import numbers
+    said, either = group.for_one(group.mark(words, 3), 3, known, asked)
+    assert {n for n in numbers(said) if n > 50} == out and either == unclear
+
+
+@pytest.mark.parametrize("lang, opening, price", [("hi-IN", "3 लोगों के लिए", "एक जन का महीने का"), ("te-IN", "3 మందికి", "ఒక్కరికి నెలకి"), ("en-IN", "for 3 people", "a month for one person?")])
+def test_they_hear_the_number_first_and_the_price_is_asked_for_one(lang, opening, price):
+    c = call(THREE, dict(available="yes", english="yes"), lang=lang)
+    assert opening in c.opening.text and price in hear(c, "Yes, yes").text
+    assert plan(THREE)["opening"][lang].count(opening) == 1 and price in plan(THREE)["asks"][0]["text"][lang]
+    assert "3" not in call(PG.brief, lang=lang).opening.text
+
+
+@pytest.mark.parametrize("lang", ["hi-IN", "te-IN", "en-IN"])
+def test_it_asks_for_less_each_because_of_the_number(lang):
+    c = call(THREE, FIRST, *[dict(english="no")] * 9, lang=lang)
+    say = hear(c, "8000 each, all included")
+    assert say.move == "group" and "3" in say.text and c.offer is None
+    assert [hear(c, "No").move for _ in range(2)][0] == "counter" and c.bargained.count("group") == 1
+    assert "group" not in [h.get("move") for h in call(replace(THREE, count=None), FIRST).history]
+
+
+def test_a_price_for_all_is_kept_for_one_and_read_back_both_ways():
+    c = call(THREE, FIRST, dict(price=7000, english="x"), *[dict(english="yes")] * 9)
+    hear(c, "8000 each, all included")
+    say = hear(c, "Okay, 21000 for all three, last price")
+    assert c.facts.price == 7000 and c.board.latest("d").amount == 7000 and "21000" in c.board.latest("d").said
+    while say.move != "confirm":
+        say = hear(c, "No")
+    assert "₹7,000 a month each" in say.text and "₹21,000 for all 3" in say.text
+    hear(c, "Yes, fixed, 21000")
+    r = row(c)
+    assert r["firm"] and r["amount"] == 7000 and r["amount_text"] == "₹7,000 a month each" and r["for_all_text"] == "₹21,000 a month for all 3" and r["count"] == 3
+    top = answer(c.brief, [r])
+    assert "₹7,000 a month each" in top["title"] and "₹21,000 a month for all 3" in top["detail"]
+
+
+@pytest.mark.parametrize("lang, reply, price", [("en-IN", "For all three", 8000), ("en-IN", "That's each", 24000), ("hi-IN", "तीनों का", 8000), ("hi-IN", "एक का", 24000), ("te-IN", "ముగ్గురికి", 8000), ("te-IN", "ఒక్కరికి", 24000), ("en-IN", "All three together, 24000", 8000)])
+def test_when_it_could_be_either_it_asks_and_makes_nothing_of_it(lang, reply, price):
+    c = call(THREE, FIRST | dict(price=24000), dict(english="x"), lang=lang)
+    say = hear(c, "Total 24000, all included")
+    assert say.move == "for_one" and "24,000" in say.text and c.board.latest("d") is None and c.so_far is None
+    hear(c, reply)
+    assert c.facts.price == price and c.price_is_clear and c.board.latest("d").amount == price and c.facts.raised_from is None
+
+
+def test_and_no_price_at_all_if_they_never_say():
+    c = call(THREE, FIRST | dict(price=24000), *[dict(english="hmm")] * 4)
+    hear(c, "Total 24000, all included")
+    last = [hear(c, "Hmm") for _ in range(2)][-1]
+    assert last.done and c.outcome == "would not say if it is for one or for all" and row(c)["amount"] is None and row(c)["for_all_text"] is None
+
+
+def test_a_new_language_asks_in_english():
+    c = call(replace(THREE, must_include=[], bargain=False), {k: v for k, v in FIRST.items() if k != "item_1"} | dict(price=24000), dict(english="For all three"), lang="ta-IN")
+    say = hear(c, "24000")
+    assert say.move == "for_one" and "for all 3" in say.text
+    hear(c, "ஆமா மூணு பேருக்கும்")
+    assert c.facts.price == 8000
+
+
+def test_jobs():
+    c = call(TWO, dict(available="yes", price=1800, item_1="included", item_2="included", other_charges="none", english="x"))
+    assert "2" in c.opening.text
+    say = hear(c, "3600 for both, everything included")
+    assert c.facts.price == 1800 and say.move == "group" and "2" in say.text
+    assert row(c)["for_all_text"] == "₹3,600 for all 2" and row(c)["amount_text"] == "₹1,800 each"
+
+
+@pytest.mark.parametrize("request_, per, for_all", [("2 ACs repair under 3000", "job", True), ("2 ACs repair, 1500 each", "job", False), ("PG for 3 of us, 8000 a month", "month", False), ("PG for 3 of us, 8000 per month", "month", False),
+    ("PG for 3 of us, 24000 total", "month", True)])
+def test_whose_price_the_users_own_is(request_, per, for_all):
+    assert group.means_all(request_, per, group.counted(request_)) == for_all
+
+
+def test_the_users_own_price_is_turned_into_one_for_each():
+    got = asyncio.run(draft(Pretend(), ASKED))
+    assert (got["count"], got["budget"], got["budget_for_all"]) == (2, 1200, True), "shown as they typed it"
+    b, _ = asyncio.run(finish(Pretend(), got | dict(limit=1500)))
+    assert (b.count, b.budget, b.limit, b.per) == (2, 600, 750, "piece") and plan(b)["budget_text"] == "₹600 each" and "each" in plan(b)["bargain_text"]
+    b, _ = asyncio.run(finish(Pretend(), {k: v for k, v in got.items() if k not in ("count", "budget_for_all")}))
+    assert (b.count, b.budget, b.per) == (None, 1200, "job"), "as before, without a count"
+
+
+@pytest.mark.parametrize("about", ["They can go to 750", "They can go to 1500"])
+def test_the_private_limit_stays_private_for_one_and_for_all(about):
+    got = asyncio.run(draft(Pretend(), ASKED)) | dict(limit=1500, about=about)
+    b, left_out = asyncio.run(finish(Pretend(), got))
+    assert not b.about and left_out
+    with pytest.raises(NeedMore):
+        asyncio.run(finish(Pretend(), got | dict(about="", questions=["Is " + about.split()[-1] + " fine?"])))
+
+
+def test_an_own_quote_must_say_it_is_for_each():
+    mine = dict(amount=1200, what="AC repair", covers="visit and gas refill included", date="")
+    b = replace(TWO, own_quote=mine)
+    assert as_quote(b) is None and to_mention(b) is None and "for all 2" in note(b)
+    assert as_quote(replace(b, own_quote=mine | dict(covers="visit and gas refill included, each"))).amount == 1200
+
+
+def test_the_practice_owner_knows_the_amounts_are_for_one():
+    p = PracticePlace(Place("p1", "A", "en-IN"), "v", "a PG", 8000, 7000, "month", count=3).prompt()
+    assert "8000 a month for one" in p and "for 3" in p and "for one" not in PracticePlace(Place("p1", "A", "en-IN"), "v", "a PG", 8000, 7000, "month").prompt()
+
+
+def test_lines_exist_where_the_words_are_known():
+    assert {g for g in LINES if "group" in LINES[g]} == {g for g in LINES if "for_one" in LINES[g]} == set(group.EACH) == {"hi-IN", "te-IN", "en-IN"}

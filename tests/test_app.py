@@ -145,7 +145,7 @@ def web(monkeypatch):
 
 
 async def ready(client) -> Search:
-    s = Search(ASKED, await draft(client, ASKED))
+    s = Search(ASKED, await draft(client, ASKED) | dict(count=None))         # as one job. Prices for each have their own tests, in test_group.py
     s.brief, s.left_out = await finish(client, s.details)
     s.practice = await server.invent_places(client, s.brief, owners=server.OWNERS)
     return s
@@ -592,7 +592,7 @@ SAYING = ["They have {} set aside.", "They can do {}.", "They can go to {} if ne
 def finish_with(limit=1500, client=None, **change):
     async def go():
         c = client or Pretend()
-        return await finish(c, (await draft(c, ASKED)) | dict(limit=limit) | change)
+        return await finish(c, (await draft(c, ASKED)) | dict(limit=limit, count=None) | change)
     return asyncio.run(go())
 
 
@@ -910,7 +910,7 @@ def test_from_request_to_calls_over_http(web):
     assert s["step"] == "details" and s["details"]["want"] == "Stitching of 2 blouses"
     url = f"/api/searches/{s['id']}"
     assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 409, "details first"
-    s = web.put(url + "/details", json=s["details"] | dict(limit=1500)).json()
+    s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None)).json()
     assert s["step"] == "who" and len(s["practice"]) == 5 and "1,500" in s["plan"]["limit_text"]
     assert web.post(url + "/calls", json={}).status_code == 422
     s = web.post(url + "/calls", json=dict(practice=["p5"], people=[dict(name="Meena", lang="te-IN")])).json()

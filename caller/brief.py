@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from .agent import Brief, Item, Question
 from .haggle import known_words, usual_for
+from . import group
 from .lines import CAN_YOU, HOW_MUCH, LANGUAGES, SOMEONE, covers_text, in_area, line, price_text, together, unsafe
 from .lines import A_MONTH_AT_MOST
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
@@ -203,7 +204,8 @@ def _bargain_text(brief: Brief, budget: str) -> str:
     if not brief.bargain:
         return "It will not bargain."
     most = f", never past your target of {budget}" if budget else ""
-    return (f"It first offers well under their price and goes up a little when they come down{most}. It may mention another place's price, only if that place really said it on one of these calls. "
+    several = f"It asks for a lower price each, because there are {brief.count}. " if brief.count else ""
+    return several + (f"It first offers well under their price and goes up a little when they come down{most}. It may mention another place's price, only if that place really said it on one of these calls. "
             "If the price will not move, it asks for something extra, or leaves politely.")
 
 
@@ -218,16 +220,17 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
     want, area = ({g: d.get(g) or plain for g in langs} for d, plain in ((brief.want_in, brief.want), (brief.area_in, brief.area)))
     asks = []
     if brief.ask_price:
-        asks.append(dict(label="Price", text=fixed("price", how_much={g: HOW_MUCH[g][brief.per] for g in langs}), optional=False))
+        asks.append(dict(label="Price", text=fixed("price", how_much={g: group.asking(g, brief, HOW_MUCH[g][brief.per]) for g in langs}), optional=False))
         inside = [*brief.must_include, *usual_for(brief)]
         if inside:
             names = [i.label for i in inside]
             asks.append(dict(label=_heading(together("en-IN", names)), text=fixed("covers", item={g: together(g, [i.say[g] for i in inside]) for g in langs}), optional=False))
     asks += [dict(label=q.label, text=q.ask, optional=True) for q in brief.questions]
-    budget = price_text("en-IN", brief.budget, brief.per) if brief.budget else ""
-    return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open_practice", want=want, in_area={g: in_area(g, area[g], brief.area.lower() not in brief.want.lower()) for g in langs}, can_you=can_you, who={g: brief.who or SOMEONE[g] for g in langs}, when={g: f", {brief.when_in[g]}" if brief.when_in.get(g) else "" for g in langs}),
-                asks=asks, shares=brief.shared, budget_text=budget, limit_text=price_text("en-IN", brief.limit, brief.per) if brief.limit else "", bargains=brief.bargain, left_out=list(left_out), place_type=brief.place_type,
-                bargain_text=_bargain_text(brief, budget), covers_text=covers_text("en-IN", [i.say["en-IN"] for i in brief.must_include], []))
+    price = lambda amount: group.price_for_one("en-IN", brief, price_text("en-IN", amount, brief.per))
+    budget = price(brief.budget) if brief.budget else ""
+    return dict(title=_heading(brief.want) + ("" if brief.area.lower() in brief.want.lower() else f" in {brief.area}"), opening=fixed("open_practice", want=want, in_area={g: in_area(g, area[g], brief.area.lower() not in brief.want.lower()) for g in langs}, can_you=can_you, who={g: brief.who or SOMEONE[g] for g in langs}, when={g: "".join(f", {x}" for x in (group.how_many(g, brief), brief.when_in.get(g)) if x) for g in langs}),
+                asks=asks, shares=brief.shared, budget_text=budget, limit_text=price(brief.limit) if brief.limit else "", bargains=brief.bargain, left_out=list(left_out), place_type=brief.place_type,
+                bargain_text=_bargain_text(brief, budget), covers_text=covers_text("en-IN", [i.say["en-IN"] for i in brief.must_include], []), count=brief.count, budget=brief.budget, limit=brief.limit)       # with a count these two are for one, like every price in the results
 
 
 # ---- the same in two steps, so the user can change anything in between ----
@@ -348,8 +351,9 @@ async def draft(client, request: str) -> dict:
     if limit and budget and limit > budget:                     # never suggest a detail that gives the private limit away
         for key in ("must", "questions"):
             got[key] = [x for x in got[key] if not reveals(x, limit)]
+    count = group.counted(request) if got["ask_price"] else None
     return dict(
-        want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
+        count=count, budget_for_all=bool(count) and group.means_all(request, got["per"], count), want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
         ask_price=got["ask_price"], bargain=got["ask_price"] and got["bargain"], about=about[:200],
         must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=[q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)],
@@ -370,11 +374,19 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
         raise NeedMore("Give a target price too, below your upper limit.")
     if d["limit"] and d["limit"] <= d["budget"]:
         raise NeedMore("Your upper limit has to be more than your target price.")
+    limits = [d["limit"]] if d["limit"] else []                 # every way the private one could be written
+    if count := d.get("count") if d["ask_price"] else None:
+        if not 2 <= count <= group.MOST:
+            raise NeedMore(f"It can ask for 2 to {group.MOST} at a time.")
+        if d.get("budget_for_all"):                               # on the calls every amount is for one
+            d |= {k: d[k] and max(1, d[k] // count) for k in ("budget", "limit")}
+            d["limit"] = d["limit"] if d["limit"] and d["limit"] > d["budget"] else None
+        limits += [n for n in (d["limit"], (d["limit"] or 0) * count) if n and n not in limits]
     told, removed = await _sayable(client, d, basics)
     texts = [d["want"], d["place_type"], d["when"], *d["must"], *d["questions"], *told]
-    if where := next((t for t in (*texts, d["area"], d["who"], *(b["label"] for b in basics)) if d["limit"] and (reveals(t, d["limit"]) or tells_money(t) or AFFORD.search(t) and t in (d["want"], d["when"]))), None):
+    if where := next((t for t in (*texts, d["area"], d["who"], *(b["label"] for b in basics)) if limits and (any(reveals(t, n) for n in limits) or tells_money(t) or AFFORD.search(t) and t in (d["want"], d["when"]))), None):
         raise NeedMore(f"Your upper limit is private, but it is written in “{where[:60]}”. Take it out there first.")
-    if token := next((x for t in (*texts, d["area"], *(b["label"] for b in basics)) if (x := odd_amount(t, d["limit"]))), None):
+    if token := next((x for t in (*texts, d["area"], *(b["label"] for b in basics)) for n in limits or [None] if (x := odd_amount(t, n))), None):
         raise NeedMore(f"“{token}” could be read as an amount near your private upper limit. Please write it another way.")
     ask = dict(want=_small(d["want"])) | {k: d[k] for k in ("when", "area", "must", "questions")}
     return await _form(client, PHRASE, json.dumps(ask, ensure_ascii=False), PHRASES, "I could not put that into Hindi and Telugu. Please say it more simply.", lambda new: _brief(d, told, removed, texts, new))
@@ -473,6 +485,8 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         questions=[dict(q, label=_named(q.get("label"), own), en=own if own.endswith("?") else own + "?") for q, own in zip(new["questions"], d["questions"])])
     request = " . ".join([*texts, d["area"], d["who"], str(d["budget"] or ""), str(d["limit"] or "")])
     brief, left_out = from_model(got, request)
+    if d.get("count") and brief.ask_price:
+        brief = replace(brief, count=d["count"], per="piece" if brief.per == "job" else brief.per)
     safe = []
     for text in told:
         why = unsafe(text, numbers(request) - {d["budget"], d["limit"]})
