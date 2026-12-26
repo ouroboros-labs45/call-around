@@ -15,7 +15,7 @@ QUESTIONS = dict(questions=[VISIT, PG.brief.questions[0]])
 
 @pytest.mark.parametrize("words", [
     "When do you want to come?", "When do you want to come", "So, what time will you come?", "Do you want to see it today?", "Yes, but when will you come?", "Which day",
-    "आप कब आना चाहते हैं?", "कब आओगे", "जी, कितने बजे आना है", "किसके लिए चाहिए?", "మీరు ఎప్పుడు వస్తారు?", "ఎప్పుడు రావాలి అనుకుంటున్నారు", "ఏ రోజు వస్తారు",
+    "आप कब आना चाहते हैं?", "कब आओगे", "जी, कितने बजे आना है", "किसके लिए चाहिए?", "మీరు ఎప్పుడు వస్తారు?", "ఎప్పుడు రావాలి అనుకుంటున్నారు", "ఏ రోజు వస్తారు", "You will come tomorrow, no?", "आप कब आओगे ना?", "आप आओगे ना?", "మీరు వస్తారు కదా?",
 ])
 def test_only_a_question(words):
     assert only_asks(words)
@@ -23,7 +23,7 @@ def test_only_a_question(words):
 
 @pytest.mark.parametrize("words", [
     "Any day after 5", "Come tomorrow, okay?", "5 pm, okay?", "Is 5 pm fine?", "Whenever you like", "When you want", "Come when you are free", "Anytime. When do you want to come?",
-    "Deposit? 5000.", "कभी भी आ जाओ", "जब चाहो आ जाओ", "कल आ जाओ, ठीक है?", "कितने बजे भी आओ", "ఎప్పుడైనా రావచ్చు", "ఎప్పుడు కావాలంటే అప్పుడు రండి", "సాయంత్రం రండి", "ఎన్ని గంటలకైనా రండి", "Yes", "",
+    "Deposit? 5000.", "कभी भी आ जाओ", "जब चाहो आ जाओ", "कल आ जाओ, ठीक है?", "कितने बजे भी आओ", "ఎప్పుడైనా రావచ్చు", "ఎప్పుడు కావాలంటే అప్పుడు రండి", "సాయంత్రం రండి", "ఎన్ని గంటలకైనా రండి", "Yes", "", "हाँ, सब शामिल है ना?", "Sab included hai na?", "అన్నీ కలిపే కదా?", "Any day is fine, right?", "शाम को ठीक है ना?", "సాయంత్రం కదా?",
 ])
 def test_an_answer_stays_an_answer(words):
     assert not only_asks(words)
@@ -95,3 +95,10 @@ def test_their_wish_for_an_offer_comes_first():
     c = pg(dict(available="yes", price=9000, item_1="included"), {}, ready=False, **EVERYDAY)
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     assert hear(c, "9000 with food. How much will you give?").move in ("counter", "climb")
+
+
+@pytest.mark.parametrize("words", ["9000 with food. Quickly, I have other calls", "9000 with food, I am busy"])
+def test_an_owner_in_a_hurry_hears_the_offer_first(words):
+    c = pg(dict(available="yes", price=9000, item_1="included"), {}, ready=False, **EVERYDAY)
+    c.facts.usual = dict.fromkeys(c.facts.usual, "included")
+    assert hear(c, words).move == "counter"

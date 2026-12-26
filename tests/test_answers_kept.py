@@ -96,3 +96,19 @@ def test_meals_that_are_in_it_stay_in_it(words):
     c = pg(dict(available="yes", price=7400), dict(item_1="included"), ready=False, questions=[])
     hear(c, "7400"), hear(c, words)
     assert c.facts.covers["food"].state == "included" and set(c.facts.usual.values()) == {"included"}
+
+
+@pytest.mark.parametrize("noted", [{}, dict(item_1="included")])
+@pytest.mark.parametrize("lang, words", [("en-IN", "Thali we don't give. The rest is included."), ("en-IN", "Curd rice is separate. The rest is included."), ("hi-IN", "थाली नहीं मिलती, बाकी सब शामिल है।"), ("te-IN", "పెరుగు ఇవ్వము. మిగతావి అన్నీ కలిపే.")])
+def test_something_we_do_not_know_is_left_out(lang, words, noted):
+    c = pg(dict(available="yes", price=7400, english="7400"), noted, {}, ready=False, lang=lang, questions=[])
+    hear(c, "7400")
+    assert hear(c, words).move == "item:food" and c.facts.covers["food"].state is None
+
+
+@pytest.mark.parametrize("lang, words", [("hi-IN", "हाँ, सब शामिल है ना?"), ("en-IN", "Sab included hai na?"), ("te-IN", "అన్నీ కలిపే కదా?"), ("en-IN", "It is all included, right?"), ("hi-IN", "खाना अलग है। बाकी सब शामिल है ना?")])
+def test_a_yes_with_a_tag_is_a_yes(lang, words):
+    apart = "अलग" in words
+    c = pg(dict(available="yes", price=7400, english="7400"), dict(usual_1="included", usual_2="included", usual_3="included", item_1="extra" if apart else "included", english=None), ready=False, lang=lang, questions=[])
+    hear(c, "7400"), hear(c, words)
+    assert set(c.facts.usual.values()) == {"included"} and c.facts.covers["food"].state == ("extra" if apart else "included")

@@ -89,3 +89,26 @@ def test_their_own_price_back_is_a_yes_to_all_the_parts(words, note, outcome, to
     assert hear(c, "8800, food 1500 extra").move == "confirm"
     hear(c, words)
     assert (c.outcome, c.total) == (outcome, total)
+
+
+@pytest.mark.parametrize("words", ["Maybe 8800", "8800?", "8800, food may be more", "Around 8800", "8800, let me check", "शायद 8800", "8800 అనుకుంటా"])
+def test_a_reply_that_is_not_sure_is_no_yes_to_the_parts(words):
+    c = call(ROOM, 20000, dict(available="yes", price=8800, item_1="extra", item_1_cost=1500), dict(price=8800), dict(price=8800), *[{}] * 5)
+    c.stopped_haggling = True
+    hear(c, "8800, food 1500 extra")
+    say = hear(c, words)
+    assert say.move == "confirm" and "₹10,300" in say.text and not c._firm_now(), "read back once more, with the total"
+    hear(c, words)
+    assert c.outcome == "price not fixed"
+
+
+def test_the_last_check_is_about_the_whole_total():
+    seen, c = [], call(ROOM, 20000, dict(available="yes", price=8800, item_1="extra", item_1_cost=1500), dict(price=8800), *[{}] * 5)
+    c.stopped_haggling, real = True, c.client.decide
+
+    async def decide(state, questions):
+        seen.extend([str(state), str(questions)] if "said" in questions else [])
+        return await real(state, questions)
+    c.client.decide = decide
+    hear(c, "8800, food 1500 extra"), hear(c, "Yes, 8800")
+    assert c.outcome == "price agreed" and "10,300" in seen[0] and "10300 rupees in all" in seen[1]

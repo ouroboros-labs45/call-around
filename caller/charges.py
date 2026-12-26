@@ -34,9 +34,13 @@ class Charge:
     amount: int | None = None       # rupees, or a rate if per is "percent"
     per: str = "unclear"            # or "meter": electricity by the meter. "if": only if something is needed, like parts in a repair
 
+    def __post_init__(self):
+        if self.per == "meter" and self.amount is not None:
+            object.__setattr__(self, "amount", None)        # nobody can name that amount beforehand, wherever it came from
+
     @property
     def clear(self) -> bool:
-        return self.amount is not None and self.per not in ("unclear", "if", "meter")
+        return self.amount is not None and self.per not in ("unclear", "if")
 
     @property
     def settled(self) -> bool:

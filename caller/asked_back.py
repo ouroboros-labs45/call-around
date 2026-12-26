@@ -10,17 +10,31 @@ ANY_TIME = re.compile(r"^when(?:ever)?(?: (?:is|it is|it's))? ?(?:you(?:'re| are
 YES_OR_NO = re.compile(r"^(?:do|does|did|are|is|will|would|can|could|shall|should|have|has) (?:you|he|she|they|it|this|that|we|i|your|the)\b", re.I)
 HINDI_TELUGU = re.compile(r"कौन|कब|कहाँ|कहां|कितन|किस|कैस|क्यों|(?<!\w)क्या(?!\w)|ఎవరు|ఎప్పుడు|ఎక్కడ|ఎంత|ఏమి|ఏం(?!\w)|ఏ (?:రోజు|టైమ్|సమయ)|ఎలా|ఎన్ని|ఎందుకు", re.I)
 ANY = re.compile(r"(?:कब|कितन\S*|किस|कैस\S*)(?: \S+)? भी|ఎప్పుడు కావాల|ఎప్పుడైనా|(?:ఎన్ని|ఎంత|ఎలా|ఎప్పుడు|ఎప్పుడ|ఏ) ?\S*(?:ైనా|కైనా|యినా|అయినా)|ఎలా కావాల", re.I)
+# "All included, no?" says it and only wants a nod. "You will come, no?" still asks
+TAG = re.compile(r"(?:\bna|\bno|\bright|\bcorrect|\bok(?:ay)?|\bisn't it|(?<!\w)(?:ना|न|है न|ठीक है|सही है)|కదా|కదండి|కదా అండి|కద)\W*$", re.I)
+ABOUT_US = re.compile(r"\byou(?:'ll| will|'re| are| want| need)\b|(?:आप|तुम).*(?:ओगे|ओगी|एँगे|एंगे|येंगे|चाहिए|चाहते|चाहती|रहे हो|रहे हैं)|మీరు.*(?:వస్తారు|వస్తున్నారు|కావాల|ఉంటారు)", re.I)
 REPORTS = re.compile(r"^(?:(?:the )?(?:owner|they|he|she) )?(?:asks?|asked|asking|wants? to know|wanted to know)\b", re.I)
 SMALL = set("a an the is are was be do does did will would can you your we us i it to of in on at for and or so he she they them come want".split())
 
 
+def only_a_tag(piece: str) -> bool:
+    """A statement with "right?" at its end."""
+    said = TAG.sub("", piece.strip())
+    return said != piece.strip() and re.search(r"\w", said) is not None and not ABOUT_US.search(said)
+
+
 def _pieces(text: str) -> tuple[list[str], list[str]]:
     """What they ask, and what they say."""
-    asks, says, tag = [], [], False
-    for piece in (p for p in ENDS.split(text) if re.search(r"\w", p)):
+    asks, says, pieces = [], [], []
+    for p in (p for p in ENDS.split(text) if re.search(r"\w", p)):
+        if pieces and p.rstrip().endswith("?") and not re.search(r"\w", TAG.sub("", p)):
+            pieces[-1] += f" {p}"               # "tomorrow, okay?"
+        else:
+            pieces.append(p)
+    for piece in pieces:
         plain = START.sub("", piece).strip()
         asking = bool(plain) and not ANY_TIME.search(plain) and (
-            OPEN.search(plain) or YES_OR_NO.search(plain) or HINDI_TELUGU.search(plain) and not ANY.search(plain) or piece.rstrip().endswith("?"))
+            OPEN.search(plain) or YES_OR_NO.search(plain) or HINDI_TELUGU.search(plain) and not ANY.search(plain) or piece.rstrip().endswith("?") and not only_a_tag(piece))
         (asks if asking or not plain and piece.rstrip().endswith("?") else says if plain else []).append(piece)
     return asks, says
 

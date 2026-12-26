@@ -40,3 +40,15 @@ def test_no_reply_about_a_metered_charge_breaks_the_call(name, first, amount, th
     hear(c, first.format(name)), hear(c, then.format(name))
     r = end(c, "Yes, by the meter")
     assert c.outcome != "in progress" and (not r["firm"] or r["to_compare"] in (9000, 9300))
+
+
+@pytest.mark.parametrize("words, note, then, next_note", [
+    ("7000 with food, gas by meter, around 900", dict(amount=900, per="unclear"), "Yes", None), ("7000 with food, gas by meter, around 900", dict(amount=900, per="once"), "Yes", None), ("7000 with food, gas as per use, 900", dict(amount=900, per="unclear"), "Yes", None),
+    ("7000 with food, gas by the meter", dict(amount=None, per="unclear"), "Gas is around 600", dict(amount=600, per="unclear"))])
+def test_a_meter_charge_never_keeps_an_amount(words, note, then, next_note):
+    told = lambda n: dict(other_charges=[dict(name="gas") | n]) if n else {}
+    c = call(ROOM, 9900, FOOD | dict(price=7000) | told(note), told(next_note), *[{}] * 12)
+    hear(c, words), hear(c, then)
+    end(c, "Yes, by the meter")
+    assert c.outcome != "in progress" and not any(x.per == "meter" and x.amount for x in c.standing)
+    assert Charge("gas", 900, "meter").amount is None
