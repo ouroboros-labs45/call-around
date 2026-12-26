@@ -20,6 +20,8 @@ PRETEND_MODEL = "gemma4"            # plays the practice owners, so we are not t
 # Rupees, from docs.sarvam.ai/api/pricing (December 2026)
 TTS_PER_CHAR = 2 / 1000
 STT_PER_SECOND = 0.49 / 60
+DICTATE_PER_SECOND = 0.50 / 60
+PAGE_PRICE = 1.0                    # Document AI, Extract, basic mode: one page
 CHAT_PRICE = {LISTEN_MODEL: (10 / 1e6, 25 / 1e6), PRETEND_MODEL: (35 / 1e6, 90 / 1e6)}
 PRISM_IN = 4 / 1e6
 ROMAN_PER_CHAR = 2 / 1000
@@ -45,6 +47,10 @@ def load_key() -> str:
     if key := setting("SARVAM_API_KEY"):
         return key
     raise RuntimeError("Set SARVAM_API_KEY, or put it in .env")
+
+
+LINES_KEPT = 80                     # about 15 MB
+DOC_POLL = 2                        # seconds between asking whether a document has been read
 
 
 class Pace:
@@ -75,6 +81,7 @@ class Sarvam:
         self.http = httpx.AsyncClient(base_url=BASE, headers=self._headers, timeout=30)
         self.max_rupees = max_rupees if max_rupees is not None else float(setting("MAX_RUPEES", "20"))
         self.spent = 0.0
+        self.made: dict[tuple[str, str, str], bytes] = {}       # spoken lines, to play again at once
         # Pay-as-you-go limits: 60 a minute for sarvam-105b, 50 for hosted open models, 120 for Prism
         self.pace = {LISTEN_MODEL: Pace(56), PRETEND_MODEL: Pace(46), "sarvam-prism": Pace(110), "transliterate": Pace(56)}
 
@@ -137,7 +144,12 @@ class Sarvam:
         raise AssertionError
 
     async def speak(self, text: str, lang: str, voice: str):
-        """Yield PCM as it is made."""
+        """Yield PCM as it is made. The same line in the same voice is made, and paid for, once."""
+        if made := self.made.get(key := (text, lang, voice)):
+            self.made[key] = self.made.pop(key)      # used last
+            for at in range(0, len(made), RATE // 5):
+                yield made[at:at + RATE // 5]
+            return
         self._check(len(text) * TTS_PER_CHAR)
         self.spent += len(text) * TTS_PER_CHAR
         body = dict(text=text, language_code=lang, model="bulbul:v4-flash", speaker=voice,
@@ -145,20 +157,53 @@ class Sarvam:
         async with self.http.stream("POST", "/text-to-speech/stream", json=body) as r:
             if r.status_code != 200:
                 raise RuntimeError(f"Sarvam speech {r.status_code}: {(await r.aread())[:300]!r}")
-            odd = b""
+            odd, whole = b"", bytearray()
             async for chunk in r.aiter_bytes():
                 chunk = odd + chunk
                 cut = len(chunk) & ~1
                 odd = chunk[cut:]
                 if cut:
+                    whole += chunk[:cut]
                     yield chunk[:cut]
+        if whole:                                    # only a line that came to its end
+            self.made[key] = bytes(whole)
+            while len(self.made) > LINES_KEPT:
+                self.made.pop(next(iter(self.made)))
 
     async def speak_all(self, text: str, lang: str, voice: str) -> bytes:
         return b"".join([c async for c in self.speak(text, lang, voice)])
 
-    def listen(self, lang: str, silence_ms: int = 600) -> "Listener":
+    def listen(self, lang: str, silence_ms: int = 600, mode: str = "codemix") -> "Listener":
         self._check()
-        return Listener(self, lang, silence_ms)
+        return Listener(self, lang, silence_ms, mode)
+
+    def dictation(self, lang: str) -> "Dictation":
+        self._check()
+        return Dictation(self, lang)
+
+    async def extract(self, name: str, kind: str, data: bytes, schema: dict) -> dict | None:
+        """The fields of a one-page document, or None if it could not be read. The file is sent on and not kept here."""
+        self._check(PAGE_PRICE)
+        self.spent += PAGE_PRICE                    # before it is sent. A job that fails later stays counted, to be safe
+        r = await self.http.post("/doc-ai/v1/job/extract", files=dict(file=(name, data, kind)), data=dict(schema=json.dumps(schema), mode="basic"))
+        if r.status_code not in (200, 201, 202):
+            self.spent -= PAGE_PRICE                # it was not taken, so nothing is billed
+            raise RuntimeError(f"Sarvam document {r.status_code}: {r.text[:300]}")
+        job = f"/doc-ai/v1/job/{r.json()['job_id']}"
+        async with asyncio.timeout(90):
+            while (status := await self._get(f"{job}/status"))["status"] not in ("completed", "partially_completed", "failed", "rejected"):
+                await asyncio.sleep(DOC_POLL)
+        return (await self._get(f"{job}/results"))["result"] if status["status"] == "completed" else None
+
+    async def _get(self, path: str) -> dict:
+        for attempt in range(4):
+            r = await self.http.get(path)
+            if r.status_code not in (429, 500, 503) or attempt == 3:
+                break
+            await asyncio.sleep(1.5 * 2**attempt)
+        if r.status_code != 200:
+            raise RuntimeError(f"Sarvam document {r.status_code}: {r.text[:300]}")
+        return r.json()
 
 
 class Part(Sarvam):
@@ -167,6 +212,7 @@ class Part(Sarvam):
     def __init__(self, whole: Sarvam, max_rupees: float):
         self.whole, self.max_rupees, self._spent = whole, max_rupees, 0.0
         self._headers, self.http, self.pace = whole._headers, whole.http, whole.pace
+        self.made = whole.made
 
     @property
     def spent(self) -> float:
@@ -182,13 +228,20 @@ class Part(Sarvam):
         self.whole._check(cost)
 
 
+def heard_as(lang: str) -> str:
+    """Live listening calls Odia or-IN."""
+    return "or-IN" if lang == "od-IN" else lang
+
+
 class Listener:
     """Live transcription for one call. Feed PCM, read events. With "auto", each finished sentence says which language it was in."""
 
-    def __init__(self, client: Sarvam, lang: str, silence_ms: int = 600):
+    FINAL, tail = "transcript.final", 0.9          # the event with the words to keep, and how long to wait for the last one
+
+    def __init__(self, client: Sarvam, lang: str, silence_ms: int = 600, mode: str = "codemix"):
         self.client = client
         query = urllib.parse.urlencode(dict(
-            language_code="or-IN" if lang == "od-IN" else lang, model="saaras:v4", stream_type="fast", mode="codemix",
+            language_code=heard_as(lang), model="saaras:v4", stream_type="fast", mode=mode,
             silence_duration_ms=silence_ms, timestamp_granularity="word"))
         self.url = f"wss://api.sarvam.ai/speech-to-text-realtime/ws?{query}"
 
@@ -205,6 +258,9 @@ class Listener:
         self.client.spent += cost
         await self.ws.send(json.dumps(dict(event="audio_input", audio=base64.b64encode(pcm).decode())))
 
+    async def end(self) -> None:
+        """Nothing to say: a pause ends the turn."""
+
     async def events(self):
         try:
             async for raw in self.ws:
@@ -214,3 +270,49 @@ class Listener:
                 yield event
         except websockets.ConnectionClosedError as error:
             raise LostLine("Sarvam transcription disconnected") from error
+
+
+class Dictation:
+    """Sarvam Dictate, live: what the person meant to write, without "um" and corrected words, in Latin letters."""
+
+    FINAL, tail = "dictation.final", 6
+
+    def __init__(self, client: Sarvam, lang: str):
+        self.client = client
+        query = urllib.parse.urlencode(dict(language_code=heard_as(lang), model="dictate-v1", mode="translit", encoding="linear16", sample_rate=RATE))
+        self.url = f"wss://api.sarvam.ai/v2/dictate/ws?{query}"
+
+    async def __aenter__(self):
+        async with asyncio.timeout(6):
+            self.ws = await websockets.connect(self.url, additional_headers=self.client._headers)
+            try:
+                if json.loads(await self.ws.recv()).get("event") != "session.begin":
+                    raise LostLine("Sarvam dictation did not start")
+            except BaseException:
+                await self.ws.close()
+                raise
+        return self
+
+    async def __aexit__(self, *_):
+        await self.ws.close()
+
+    async def feed(self, pcm: bytes) -> None:
+        cost = len(pcm) / 2 / RATE * DICTATE_PER_SECOND
+        self.client._check(cost)
+        self.client.spent += cost
+        await self.ws.send(json.dumps(dict(event="audio_input", audio=base64.b64encode(pcm).decode())))
+
+    async def end(self) -> None:
+        await self.ws.send(json.dumps(dict(event="end")))
+
+    async def events(self):
+        try:
+            async for raw in self.ws:
+                event = json.loads(raw)
+                if event.get("event") == "session.end":
+                    return
+                if event.get("event") == "error" and event.get("is_fatal"):
+                    raise LostLine(f"Sarvam dictation: {str(event)[:200]}")
+                yield event
+        except websockets.ConnectionClosedError as error:
+            raise LostLine("Sarvam dictation disconnected") from error

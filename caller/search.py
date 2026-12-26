@@ -17,6 +17,7 @@ from .brief import NeedMore, plan
 from .lines import LANGUAGES
 from .nudge import MOST, understood
 from .money import reveals
+from .own import note
 from .person import LONGEST, PICK_UP, PersonLine
 from .practice import OWNERS, PracticePlace
 from .sarvam import STATE
@@ -102,7 +103,7 @@ class Search:
             raise NeedMore("A name has your private upper limit in it, and the person would see it.")
 
     def _hunt(self, client, brief: Brief, target: int | None) -> hunts.Hunt:
-        hunt = self.hunt = hunts.Hunt(client, brief)
+        hunt = self.hunt = hunts.Hunt(client, replace(brief, own_quote=self.details.get("own_quote")))
         self.rounds.append(dict(id=hunt.id, target=target, at=time.time(), done=False, calls={}, results=[], facts={}, quotes={}))
         hunt.watcher = self._event
         return hunt
@@ -232,7 +233,7 @@ class Search:
         elif e["type"] == "state":
             card |= dict(state=e["state"], outcome=e.get("outcome"), partial="")
             if e["state"] == "live":
-                card["since"] = time.time()
+                card |= dict(since=time.time(), style=e.get("style"))
             if e["state"] == "ended":
                 self._note(key)
         self._nudged(key, card, over=card["state"] == "ended")
@@ -242,6 +243,11 @@ class Search:
         """Keep what one finished call gave."""
         now, hunt = self.rounds[-1], self.hunt
         call, line = hunt.calls[key], hunt.lines[key][1]
+        number = len(self.rounds) - 1
+        for m in call.facts.moments.values():
+            m.setdefault("round", number)
+        for c in call.facts.changed:
+            c |= {k: number if c[k] is None else c[k] for k in ("r_before", "r_after")}
         now["facts"][key] = asdict(call.facts)
         latest = hunt.board_for(key).latest(key)
         now["quotes"][key] = asdict(latest) if latest else None
@@ -280,7 +286,7 @@ class Search:
             return None
         people, practice = ([r for r in rows if r["kind"] == k] for k in ("person", "practice"))
         group = people if any(r["available"] for r in people) or not practice else practice
-        return answer(self.brief, group) | dict(kind=group[0]["kind"], mixed=len({r["kind"] for r in rows}) > 1)
+        return answer(replace(self.brief, own_quote=self.details.get("own_quote")), group) | dict(kind=group[0]["kind"], mixed=len({r["kind"] for r in rows}) > 1)
 
     def title(self) -> str:
         d = self.details
@@ -290,8 +296,8 @@ class Search:
         return "details" if not self.brief else "who" if not self.rounds else "calls" if self.busy else "result"
 
     def view(self) -> dict:
-        shown = self.brief and plan(self.brief, self.left_out)
-        return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown,
+        shown, own = self.brief and plan(self.brief, self.left_out), self.brief and self.details.get("own_quote")
+        return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown, own_quote_note=own and note(replace(self.brief, own_quote=own)),
                     practice=[dict(id=p.place.id, name=p.place.name, language=LANGUAGES[p.place.lang], note=NOTES.get(p.place.id, "")) for p in self.practice],
                     saved=self.saved, rounds=[{k: r[k] for k in ("id", "target", "at", "done")} | dict(calls=list(r["calls"].values())) for r in self.rounds],
                     results=self.results(), best=self.best(), summary=self.summary() if self.rounds else "", minutes=[PICK_UP // 60, LONGEST // 60])

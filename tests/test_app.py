@@ -145,7 +145,7 @@ def web(monkeypatch):
 
 
 async def ready(client) -> Search:
-    s = Search(ASKED, await draft(client, ASKED))
+    s = Search(ASKED, await draft(client, ASKED) | dict(count=None))         # as one job. Prices for each have their own tests, in test_group.py
     s.brief, s.left_out = await finish(client, s.details)
     s.practice = await server.invent_places(client, s.brief, owners=server.OWNERS)
     return s
@@ -592,7 +592,7 @@ SAYING = ["They have {} set aside.", "They can do {}.", "They can go to {} if ne
 def finish_with(limit=1500, client=None, **change):
     async def go():
         c = client or Pretend()
-        return await finish(c, (await draft(c, ASKED)) | dict(limit=limit) | change)
+        return await finish(c, (await draft(c, ASKED)) | dict(limit=limit, count=None) | change)
     return asyncio.run(go())
 
 
@@ -721,7 +721,7 @@ def test_an_amount_that_was_not_heard_is_not_taken(words):
 def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words):
     c, r = finished(*START[:2], dict(other_charges=[charge]), dict(), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "it depends", "Yes, fixed"])
     moves = [h.get("move") for h in c.history]
-    assert moves.count("charge_amount") == 1 and "one more charge" in c.history[-3]["text"]
+    assert moves.count("charge_amount") == 1 and f"and {charge['name']} extra on top" in c.history[-3]["text"]
     assert c.outcome == "price not fixed" and not r["firm"] and "extra charge, amount unclear" in r["other_charges"] and r["to_compare"] == 8800
     c, r = finished(*START[:2], dict(other_charges=[charge]), dict(other_charges=[note(charge["name"], 60, "month")]), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "60 every month", "Yes, fixed"])
     assert r["firm"] and r["to_compare"] == 8860 and charge["name"] in r["other_charges"]
@@ -910,7 +910,7 @@ def test_from_request_to_calls_over_http(web):
     assert s["step"] == "details" and s["details"]["want"] == "Stitching of 2 blouses"
     url = f"/api/searches/{s['id']}"
     assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 409, "details first"
-    s = web.put(url + "/details", json=s["details"] | dict(limit=1500)).json()
+    s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None)).json()
     assert s["step"] == "who" and len(s["practice"]) == 5 and "1,500" in s["plan"]["limit_text"]
     assert web.post(url + "/calls", json={}).status_code == 422
     s = web.post(url + "/calls", json=dict(practice=["p5"], people=[dict(name="Meena", lang="te-IN")])).json()

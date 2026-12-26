@@ -11,14 +11,14 @@ import pytest
 from caller.agent import Call, Place
 from caller.board import Board
 from caller.brief import in_language
-from caller.examples import EXAMPLES
+from caller.examples import AC, PG
 from caller.lines import LANGUAGES, LINES, NEW, VOICES
 from caller.spoken import aloud, in_digits
 from caller.switch import SCRIPTS, Switch, language_of, likely
 from tests.test_calls import Fake, settled
 
 SAVED = json.loads((Path(__file__).parent / "languages.json").read_text())       # what the model wrote once, for both examples
-BRIEFS = {e.id: e.brief for e in EXAMPLES}
+BRIEFS = {e.id: e.brief for e in (PG, AC)}
 
 
 def in_(brief_id: str, lang: str, brief=None):
@@ -232,7 +232,7 @@ def test_every_caption_has_what_the_line_has():
         for name, own in LINES[lang].items():
             many = own if isinstance(own, list) else [own]
             for pick, text in enumerate(many):
-                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less", "details")}
+                marks = {k: f"<{k}>" for k in ("want", "in_area", "can_you", "who", "how_much", "item", "charge_per", "reason", "price", "covers", "amount", "extra", "before", "theirs", "less", "details", "many", "each", "count", "thing", "after")}
                 said, shown = line(lang, name, pick, **marks), line("en-IN", name, pick, lang, **marks)
                 found = [set(re.findall(r"<(\w+)>", t.lower().replace("<amount>", "<price>"))) for t in (said, shown)]
                 assert found[0] == found[1], (lang, name, said, shown)

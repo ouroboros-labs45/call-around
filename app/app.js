@@ -200,7 +200,7 @@ function check() {
       h("p", {}, "They may ask: ", h("b", {}, open.ask)), h("div", { class: "line" }, answer, h("button", { class: "quiet", type: "submit" }, "Add"), h("button", { type: "button", class: "quiet mute", onclick: () => { skipped.add(s.id + at); check(); } }, "Skip")));
   const where = question && question.querySelector("#where");
 
-  const adds = [!d.when && ["when", "a day"], d.ask_price && !d.budget && ["price", "a price"], d.ask_price && d.budget && !d.limit && ["price", "a top price"], d.ask_price && !d.must.length && ["must", "a must-have"], ["questions", "a question"], ["about", d.about || d.who ? null : "about you"]].filter(x => x && x[1]);
+  const adds = [!d.when && ["when", "a day"], d.ask_price && !d.budget && ["price", "a price"], d.ask_price && d.budget && !d.limit && ["price", "a top price"], d.ask_price && !d.must.length && ["must", "a must-have"], d.ask_price && !d.count && ["count", "how many"], ["questions", "a question"], ["about", d.about || d.who ? null : "about you"]].filter(x => x && x[1]);
   show("check", {
     bar: [historyTool()], words: sentence(d, edit),
     body: [question, h("div", { class: "adds" }, h("span", { class: "mute" }, "Add"), adds.map(([key, text]) => h("button", { type: "button", class: "add", onclick: () => edit(key) }, text))),
@@ -260,7 +260,7 @@ function live() {
   const stop = h("button", { type: "button", class: "tool", onclick: async () => { if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all")) api(`searches/${state.search.id}/stop`, "POST", {}).catch(e => toast(e.message)); } }, "Stop all");
   show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: talk.shell() });
   talk.open({ onListen: listen, onNudge: nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
-  cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.details.budget : null); stage.setMode("board");
+  cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.plan?.budget ?? state.search.details.budget : null); stage.setMode("board");
   const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); }
     if (over && performance.now() - over.at > 3500 && !(ear.id === over.id && ear.now) && round().calls.some(c => c.state === "live")) { over = null; state.pinned = false; ear.stop(); look(round().calls.find(c => c.state === "live").id, false, 9); drawLive(); } }, 300);
   leave = () => clearInterval(tick);

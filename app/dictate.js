@@ -15,12 +15,13 @@ export function dictation({ box, languages, onText, onTrouble }) {
   button.onclick = async () => {
     if (end) return end();
     onTrouble(""); button.disabled = true;
-    let mic, ear, over = false, said = box.value.trim(), frame;
-    end = () => { if (over) return; over = true; cancelAnimationFrame(frame); mic?.stop(); end = null; setTimeout(() => ear?.close(), 900); idle(); box.focus(); };        // the last words are still on their way
+    let mic, ear, over = false, frame, shown = box.value;
+    const before = box.value.trim();
+    end = () => { if (over) return; over = true; cancelAnimationFrame(frame); mic?.stop(); end = null; if (ear?.readyState === 1) { ear.send("end"); setTimeout(() => ear.close(), 7000); } else ear?.close(); idle(); box.focus(); };        // the last words are still on their way, and the server closes when they are here
     const fail = text => { end?.(); onTrouble(text); };
     try {
       ear = new WebSocket(new URL("ws/dictate/" + pick.value, location.href.split("#")[0]).href.replace(/^http/, "ws"));
-      ear.onmessage = e => { const m = JSON.parse(e.data), text = [said, m.text].filter(Boolean).join(" "); box.value = text; if (m.final) said = text; onText(); };
+      ear.onmessage = e => { if (box.value !== shown) return; box.value = shown = [before, JSON.parse(e.data).text].filter(Boolean).join(" "); onText(); };      // once it has been edited by hand, it is left alone
       ear.onclose = e => { if (!over) fail(e.code === 4402 ? message("limit_speaking") : message("listening_stopped")); };
       const opened = await openMic(pcm => ear.readyState === 1 && ear.send(pcm));
       if (over) return opened.stop();                // they left while the permission question was open

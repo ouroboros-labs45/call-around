@@ -26,9 +26,10 @@ class PracticePlace:
     available: bool = True
     other_charges: str = "none"
     item_names: dict = field(default_factory=dict)   # {"visit": "the visit charge"}
+    count: int | None = None               # the caller asks for so many. The amounts are for one
 
     def prompt(self) -> str:
-        each = PER[self.per]
+        each = PER[self.per] + (" for one" if self.count and self.per != "piece" else "")
         covers = " ".join(f"{self.item_names.get(k, k).capitalize()}: " + ("included in the price." if v == "included" else "you do not offer it." if v is None else f"extra, {v}{each}.")
                           for k, v in self.covers.items())
         truth = " ".join(f"{k}: {v}." for k, v in self.truth.items())
@@ -40,6 +41,8 @@ class PracticePlace:
             secret = (f"\nSecret: the lowest price you accept is {self.lowest}. Never say this is your lowest or that it is secret. Never offer less than {self.lowest}. Start at {self.asks}. "
                       f"If the caller names a cheaper offer or a budget, come down, but only as far as {self.lowest}; if what they ask is below {self.lowest}, do not agree to it. Make them work for it: come down in two or three small steps, never to your lowest at the first push."
                       + (" The extras above are never reduced and are always on top of these amounts; if you name one final amount for everything, add them." if any(isinstance(v, int) for v in self.covers.values()) else ""))
+        if self.count and self.asks:
+            secret += f" They need this for {self.count}. All these amounts are for one. You may say your price for one or for all {self.count} together, but say which."
         return f"""You play a person at {self.place.name}, {self.what}, in India, answering a phone call. Speak only {LANGUAGES[self.place.lang]}, the way people really talk on the phone. One or two short sentences, with the small words people really use, and react to what the caller just said. Write amounts as digits, and English words in English letters.
 {'You can do what the caller needs.' if self.available else 'You can NOT do what the caller needs, not the way they need it.'} {price}{covers} {truth} Other charges: {self.other_charges}.{secret}
 Answer only what is asked. Do not volunteer everything at once. {self.manner}
@@ -94,6 +97,7 @@ OWNERS = [
 # What a practice owner's place is called, so that it fits the trade. Made up, like everything else about them
 TRADE_NAMES = [
     (re.compile(r"\bpg\b|paying guest|hostel", re.I), ("Residency", "PG", "Hostel", "Rooms", "Guest House")),
+    (re.compile(r"geyser|water heater|washing machine|appliance|\bro\b|purifier", re.I), ("Electricals", "Appliances", "Home Service", "Repairs", "Service Centre")),
     (re.compile(r"\bac\b|air ?condition|fridge|cooling", re.I), ("Cooling", "Cool Care", "Electricals", "Appliances", "Refrigeration")),
     (re.compile(r"tailor|stitch|blouse", re.I), ("Tailors", "Stitching", "Tailoring", "Fashions", "Boutique")),
     (re.compile(r"baker|cake", re.I), ("Bakery", "Cakes", "Bakers", "Bake House", "Cake Shop")),
@@ -117,7 +121,7 @@ async def invent_places(client, brief: Brief, seed: int | None = None, owners: l
     fields = {"usual_price": {"type": "integer"}, **answers}
     schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     asks = "\n".join(f"q{i}: {count} different realistic short answers, in English, to: {q.ask['en-IN']}" for i, q in enumerate(brief.questions, 1))
-    raw = await client.chat([dict(role="user", content=f"For a practice exercise about phoning a {brief.place_type} in India for {brief.want}.\nusual_price: a normal price in rupees{PER[brief.per]}.\n{asks}")],
+    raw = await client.chat([dict(role="user", content=f"For a practice exercise about phoning a {brief.place_type} in India for {brief.want}.\nusual_price: a normal price in rupees{PER[brief.per]}{' for one' if brief.count and brief.per != 'piece' else ''}.\n{asks}")],
                             schema=schema, temperature=0.4, max_tokens=500)
     got, rng = json.loads(raw), random.Random(seed)
     usual = max(20, got["usual_price"])
@@ -136,5 +140,5 @@ async def invent_places(client, brief: Brief, seed: int | None = None, owners: l
             covers[next(iter(covers))] = near(0.1, 0.15)
         truth = {q.label: got[f"q{i}"][n] for i, q in enumerate(brief.questions, 1)}
         places.append(PracticePlace(Place(pid, trade_name(name, n, brief), lang), voice, f"a {brief.place_type}", asks_ if brief.ask_price else None,
-                                    min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, manner, item_names=item_names))
+                                    min(asks_, near(0.8, 0.92)) if brief.ask_price else None, brief.per, covers, truth, manner, item_names=item_names, count=brief.count))
     return places
