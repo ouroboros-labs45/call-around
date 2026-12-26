@@ -41,6 +41,6 @@ def test_not_for_other_things_and_not_twice(more):
     assert COME_AND_SEE["en-IN"] not in drafted(**more)[1]["questions"]
 
 
-@pytest.mark.parametrize("question", ["Can I see photos of the room?", "Can you show me the menu?"])
+@pytest.mark.parametrize("question", ["Can I see photos of the room?", "Can you show me the menu?", "Can I see the kitchen?", "Can I see the rules?", "Can I see the owner's ID?", "Is there a TV to see movies?", "Can you show me the WiFi speed?"])
 def test_a_question_about_photos_does_not_replace_it(question):
     assert drafted(questions=[question])[1]["questions"] == [question, COME_AND_SEE["en-IN"]]

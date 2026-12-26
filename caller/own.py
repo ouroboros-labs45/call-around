@@ -55,7 +55,7 @@ def is_old(brief, today: date | None = None) -> bool:
 
 
 # What is done, whatever it is done to. "AC installation" is no price for an AC repair
-DONE = {"repair": r"repair\w*|fix\w*|not (?:cooling|working|heating)", "install": r"(?<!un)install\w*|fitting|mounting", "uninstall": r"uninstall\w*|removal|dismantl\w*", "clean": r"clean\w*|wash(?:ing)?(?! machine)|servic\w*",
+DONE = {"repair": r"repair\w*|fix\w*|not (?:cooling|working|heating)", "install": r"(?<!un)install\w*|fitting|mounting", "uninstall": r"uninstall\w*|remov\w*|dismantl\w*|demount\w*", "replace": r"replac\w*|exchang\w*|upgrad\w*", "clean": r"clean\w*|wash(?:ing)?(?! machine)|servic\w*",
         "gas": r"gas(?: refill\w*| fill\w*| top\w*)?|refill\w*", "move": r"shift\w*|mov(?:e|ing)|relocat\w*|packers", "paint": r"paint\w*|polish\w*", "stitch": r"stitch\w*|tailor\w*|alter\w*", "rent": r"rent\w*|hire", "buy": r"(?:new|buy\w*|purchase|second ?hand|used)", "parts": r"(?:spare )?parts?|compressor|pcb|motor"}
 KIND = [("single", "double", "triple", "twin"), ("split", "window"), ("front", "top"), ("male", "female"), ("boys", "girls"), ("small", "medium", "large")]
 SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(bhk|kg|ton|tons|seater|sharing|litres?|ltr|sq ?ft)\b", re.I)
@@ -80,6 +80,8 @@ def _other_job(brief) -> bool:
         return False
     if theirs and not ours & theirs or _done(what) - _done(need) or _done(what) and _done(brief.want) - {"gas", "parts"} - _done(what):
         return True
+    if _done(brief.want) and not _done(what) and (theirs - ours or acts) or re.search(r"\b(?:deposit|advance|token)\b", what, re.I):
+        return True                             # a word for a job we do not know, like any other job
     for kinds in KIND:
         a, b = ({k for k in kinds if re.search(rf"\b{k}\b", t, re.I)} for t in (need, what))
         if a and b and a != b:

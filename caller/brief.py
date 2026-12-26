@@ -315,7 +315,7 @@ def _again(question: str, before: list[str]) -> bool:
     return bool(words) and any(len(words & w) > 0.6 * max(len(words), len(w)) for w in map(_telling, before) if w)
 
 
-TO_SEE_IT = re.compile(r"\b(?:visit(?!ors?|ing)|see|seen|look at|tour|show)\b", re.I)
+TO_SEE_IT = re.compile(r"\b(?:visit(?!ors?|ing)|tour)\b|\b(?:see|look at|show)\s+(?:(?:me|us|them|the|a|your|this|my|around|actual)\s+)*(?:room|place|pg|it|property|flat|house|bed|hostel|space)\b(?!'s)|\b(?:room|place|pg|it|flat|house|bed)\s+be\s+(?:seen|shown)\b", re.I)
 NOT_THE_PLACE = re.compile(r"\b(?:photos?|pics?|pictures?|images?|videos?|menu|bills?|agreement|papers|documents?|receipts?|location|map|visit charges?)\b", re.I)
 
 

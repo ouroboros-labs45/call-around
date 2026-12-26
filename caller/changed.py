@@ -6,7 +6,7 @@ from .haggle import known_words, usual_for
 from .lines import together
 from .money import numbers, rupees
 
-FIRST_ONE = re.compile(r"\b(?:first|earlier|before|previous|old) (?:one|price|amount)\b|\bthe first\b|\bpehle ?wala\b|पहले ?वाल|पहला|మొదటి|ముందు (?:చెప్పిం|అన్న|ద)", re.I)
+FIRST_ONE = re.compile(r"\b(?:first|earlier|before|previous|old) (?:one|price|amount)\b|\bthe first\b|\bpehle ?wala\b|\bwhat (?:i|we) said (?:first|before|earlier)\b|पहले ?वाल|पहला|మొదటి|ముందు (?:చెప్పిం|అన్న|ద)", re.I)
 LATER_ONE = re.compile(r"\b(?:second|later|latest|last|new|now|current|other) (?:one|price|amount)\b|\bthe (?:second|latter|new one)\b|\bnow is right\b|दूसरा|दूसरी|दूसरे|बाद ?वाल|अभी ?वाल|నాకు రెండో|రెండో|రెండవ|తర్వాత|ఇప్పుడు (?:చెప్పిం|అన్న)", re.I)
 WRONG = re.compile(r"\b(?:wrong|mistake\w*|incorrect|old|not|isn't|wasn't|never)\b|n't\b|ग़लत|गलत|नहीं (?:है|था|थी)|ఇది కాదు|తప్పు|కాదు|పొరపాటు", re.I)
 OPEN = re.compile(r"\?|\b(?:maybe|perhaps|think|not sure|don't know|either)\b|शायद|पता नहीं|తెలియదు|బహుశా", re.I)
@@ -15,17 +15,32 @@ OPEN = re.compile(r"\?|\b(?:maybe|perhaps|think|not sure|don't know|either)\b|�
 def picked(words: str) -> str | None:
     """After "which one is right?": "first", "later", or None if the words do not plainly say so. "The first one was wrong" is no "first"."""
     a, b = FIRST_ONE.search(words), LATER_ONE.search(words)
-    if bool(a) == bool(b) or OPEN.search(words):
+    if bool(a) == bool(b) or not plain((FIRST_ONE if a else LATER_ONE).sub(" ", words)):
         return None
-    if WRONG.search(words):
-        return "later" if a else None
     return "first" if a else "later"
+
+
+# All that may stand beside "the first one" or the number itself. With any other word the answer is not plain, and what they said last stays
+BESIDE = re.compile(r"\b(?:yes|yeah|no|sorry|okay|ok|it|it's|its|is|was|the|that|that's|this|one|right|correct|fine|only|stands?|holds?|please|sir|madam|i|said|what|told|you|price|amount|rate|deposit|a|and|then|so|just|rupees|rs|wala|sahi|hai|haan|ji|nahi|earlier|included?)\b|"
+                    r"सही|ठीक|हाँ|हां|जी|है|था|थी|नहीं|वाला|वाली|वाले|ही|वही|बोला|बताया|वो|रुपये|रुपए|డిపాజిట్|డిపాజిట్|ది|దే|చెప్పిందే|చెప్పింది|అన్నదే|కరెక్ట్|సరైనది|సరే|అండి|అవును|కాదు|లేదు|రూపాయలు|[\W_]+", re.I)
+LOWER_ONE = re.compile(r"(?:\W|\b(?:yes|no|sorry|okay|it's|the|is|right)\b)*\b(?:lower|lesser|smaller|cheaper) (?:one|price|amount)\b(?:\W|\b(?:is|right|correct|fine|please)\b)*", re.I)
+
+
+def plain(rest: str) -> bool:
+    if OPEN.search(rest) or re.search(r"\b(?:wasn't|isn't|not)\b|n't\b", rest, re.I):
+        return False
+    return not BESIDE.sub("", re.sub(r"[\u200c\u200d\u093c]", "", rest)).strip("\u0900\u0901\u0902 ा ी े")
+
+
+def is_extra(answer: str) -> bool:
+    """An answer that says something is paid on top, without a number for it."""
+    return _in_it(answer) == "extra" or not numbers(answer) and re.search(r"\b(?:extra|separate(?:ly)?|by (?:the )?meter|as per|not included|units?)\b", answer, re.I) is not None and not re.search(r"\bno (?:extra|separate)\b", answer, re.I)
 
 
 def taken_back(words: str, name: str) -> bool:
     """"No, there is no maintenance"."""
     names = r"\s+".join(map(re.escape, name.split()))
-    return re.search(rf"\b(?:no|without|not any|isn't any|aren't any)\s+(?:(?:extra|other|separate|such|monthly|more|any)\s+)*{names}\b(?!\s+(?:is|are) (?:optional|negotiable))|(?<!\w){names}(?!\w)(?:\s+(?:charges?|fees?|चार्ज|ఛార్జ్\S*|भी|तो|का|की|कोई|ఏమీ|అంటూ))*\s+(?:नहीं (?:है|लगता|लगेगा|लगती|लगेगी|लेते)|లేదు|ఉండదు|(?:is|are) not there|isn't there)", words, re.I) is not None
+    return re.search(rf"\b(?:no|without|not any|isn't any|aren't any)\s+(?:(?:extra|other|separate|such|monthly|more|any)\s+)*{names}\b(?!\s+(?:is|are) (?:optional|negotiable))|(?<!\w){names}(?!\w)(?:\s+(?:charges?|fees?|चार्ज|ఛార్జ్\S*|भी|तो|का|की|कोई|ఏమీ|అంటూ))*\s+(?:(?:नहीं|मत)(?: (?:है|लगता|लगेगा|लगती|लगेगी|लेते|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी|देना|दीजिए|चाहिए|रहेगा|होगा))?(?=\s*(?:$|[.,!?।]))|లేదు|ఉండదు|వద్దు|అక్కర్లేదు|తీసుకో(?:ను|ము|ం)|(?:is|are) not there|isn't there)", words, re.I) is not None
 
 
 IN_IT = {"hi-IN": {"included": "इसी में", "extra": "अलग से", "none": "नहीं मिलेगा"}, "te-IN": {"included": "ఇందులోనే", "extra": "విడిగా", "none": "ఉండదు"}, "en-IN": {"included": "included", "extra": "extra", "none": "not included"}}
