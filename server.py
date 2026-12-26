@@ -11,7 +11,11 @@ import asyncio
 import json
 import os
 import re
+import secrets
+import time
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from typing import Literal
 
@@ -22,10 +26,11 @@ from pydantic import BaseModel, Field
 
 from caller import places
 from caller import search as searches
+from caller import visitors as crowd
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
 from caller.practice import OWNERS, invent_places
-from caller.sarvam import OverBudget, Sarvam, setting
+from caller.sarvam import OverBudget, Part, Sarvam, setting
 from caller.search import Search, links
 
 HERE = Path(__file__).parent
@@ -35,6 +40,7 @@ MAX_AT_ONCE = 2                         # searches calling at the same time, on 
 PUBLIC = setting("PUBLIC_HOST")          # set only on a server that is open to everyone
 OURS = {PUBLIC} if PUBLIC else {"localhost", "127.0.0.1", "[::1]"}
 open_searches: dict[str, Search] = {}
+visitors = crowd.opened() if PUBLIC else None
 
 
 def live() -> bool:
@@ -43,14 +49,19 @@ def live() -> bool:
 
 @asynccontextmanager
 async def life(app):
-    app.state.sarvam = Sarvam() if live() else None
+    app.state.sarvam = (Sarvam(max_rupees=float("inf")) if PUBLIC else Sarvam()) if live() else None         # in public the visitors' limits decide
     for folder in searches.stored():
         try:
             found = Search.load(folder)
             open_searches[found.id] = found
         except (ValueError, KeyError, TypeError) as error:
             print("could not open", folder, repr(error)[:200], flush=True)
+    if visitors:
+        visitors.recover()
+        tidying = asyncio.create_task(tidy())
     yield
+    if visitors:
+        tidying.cancel()
     for s in open_searches.values():
         s.stop()
     if app.state.sarvam:
@@ -93,19 +104,176 @@ class OnlyHere:
         await self.app(scope, receive, framed)
 
 
+# ---- on a server: a private session for every visitor, and limits ----
+
+COOKIE = "__Host-visit"
+CALLS_HOLD, LINK_HOLD = 4.0, 5.0         # rupees held for one search's written calls, and for a voice link on top
+HOLDS = [(re.compile(r"/speech/"), 0, 0.5), (re.compile(r"^/ws/dictate/"), 1, 0.6), (re.compile(""), 1, 0.7)]          # what one request may cost: (path, counts as a preparation, rupees)
+SORRY = {
+    "off": "Calls are switched off for now. You can still watch the recorded example.",
+    "human": "One moment, checking your browser.",
+    "daily_searches": "That was your last search for today. You can start again after midnight, or watch the recorded example.",
+    "daily_links": "One call link a day is the limit here. You can make another after midnight.",
+    "daily_prepares": "That's all the changes you can make today. You can start again after midnight.",
+    "network": "Your network has used its share for today. You can start again after midnight, or watch the recorded example.",
+    "busy": "Other calls are running right now. Try again in a minute.",
+    "share": "You have used your share for today. You can start again after midnight, or watch the recorded example.",
+    "budget": "Today's calls are used up for everyone. You can start again after midnight, or watch the recorded example.",
+}
+
+
+class Visit:
+    """One request or connection: who it is, and what it spends."""
+
+    def __init__(self, visitor: str, network: str, path: str):
+        self.visitor, self.network, self.path = visitor, network, path
+        self.run: tuple[str, Part] | None = None
+
+
+visit: ContextVar[Visit | None] = ContextVar("visit", default=None)
+
+
+class Limited(Exception):
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
+@app.exception_handler(Limited)
+async def limited(request, error: Limited):
+    return JSONResponse(dict(detail=SORRY[error.why], code=error.why, example="/example/"), 429)
+
+
+def hold(rupees: float, **counts) -> tuple[str, Part]:
+    """Money set aside for this visitor, and a client that can spend no more than that."""
+    now, run = visit.get(), secrets.token_urlsafe(9)
+    if why := visitors.start(now.visitor, run, now.network, rupees=rupees, **counts):
+        raise Limited(why)
+    return run, Part(app.state.sarvam, rupees)
+
+
+SECURE = [(b"strict-transport-security", b"max-age=31536000"), (b"x-content-type-options", b"nosniff")]
+MAX_BODY = 100_000
+
+
+class Private:
+    """Knows the visitor by a cookie, and settles what each request spent. Someone who only looks gets the cookie but is not stored."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if not visitors or scope["type"] not in ("http", "websocket") or scope["path"].startswith(("/app/", "/example/")):
+            return await self.app(scope, receive, send)
+        head = {k.decode().lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        try:
+            cookie = SimpleCookie(head.get("cookie", "")).get(COOKIE)
+        except CookieError:
+            cookie = None
+        visitor, new = visitors.session(cookie and cookie.value)
+        trusted = setting("IP_HEADER").lower()          # set only if everything that reaches us comes through a proxy that writes it
+        came = trusted and head.get(trusted, "").split(",")[-1] or (scope.get("client") or ("",))[0]       # the last one is from that proxy
+        now = Visit(visitor, visitors.network(came), scope["path"])
+        visit.set(now)
+
+        async def kept(message):
+            if message["type"] == "http.response.start":
+                more = [*SECURE]
+                more += [(b"cache-control", b"no-store")] if scope["path"].startswith(("/api/", "/clips/")) else []
+                if new and scope["path"] == "/":            # only with the page itself, so that requests side by side share one session
+                    more.append((b"set-cookie", f"{COOKIE}={new}; Path=/; Max-Age={int(visitors.keep)}; Secure; HttpOnly; SameSite=Lax".encode()))
+                message["headers"] = [*message.get("headers", []), *more]
+            await send(message)
+        size = 0
+
+        async def small():
+            """Nothing anyone types here is longer than this."""
+            nonlocal size
+            message = await receive()
+            if message["type"] == "http.request" and (size := size + len(message.get("body", b""))) > MAX_BODY:
+                raise HTTPException(413, "That is too long.")
+            return message
+        try:
+            await self.app(scope, small, kept)
+        finally:
+            if now.run:
+                visitors.finished(now.run[0], now.run[1].spent)
+
+
+async def remove(ids: list[str]) -> None:
+    gone = [open_searches.pop(i) for i in ids if i in open_searches]
+    await asyncio.gather(*(s.delete() for s in gone))
+
+
+async def tidy() -> None:
+    """Every few seconds: is it switched off? Every ten minutes: what is a day old goes, files too."""
+    n = 0
+    while True:
+        try:
+            if not visitors.enabled():
+                for s in open_searches.values():
+                    s.stop()
+            if n % 300 == 0:
+                old = time.time() - visitors.keep
+                await remove([*visitors.sweep(), *(s.id for s in open_searches.values() if s.created <= old)])
+        except Exception as error:                  # must never end
+            print("tidying:", repr(error)[:200], flush=True)
+        n += 1
+        await asyncio.sleep(2)
+
+
+app.add_middleware(Private)
 app.add_middleware(OnlyHere)
 
 
 def sarvam() -> Sarvam:
     if not live():
-        raise HTTPException(403, "Calls are switched off. Add your Sarvam key and start the app with LIVE=1.")
-    return app.state.sarvam
+        raise HTTPException(403, "Calls are switched off." if PUBLIC else "Calls are switched off. Add your Sarvam key and start the app with LIVE=1.")
+    if not visitors:
+        return app.state.sarvam
+    now = visit.get()
+    if not now.run:
+        _, prepares, rupees = next(h for h in HOLDS if h[0].search(now.path))
+        now.run = hold(rupees, prepares=prepares)
+    return now.run[1]
+
+
+def mine(search_id: str) -> bool:
+    """On a server, a search is only there for the visitor who made it."""
+    return search_id in open_searches and (not visitors or visitors.owns(visit.get().visitor, search_id))
 
 
 def find(search_id: str) -> Search:
-    if search_id not in open_searches:
-        raise HTTPException(404, "That search is not on this computer any more.")
+    if not mine(search_id):
+        raise HTTPException(404, "That search is gone. Searches are deleted after 24 hours." if PUBLIC else "That search is not on this computer any more.")
     return open_searches[search_id]
+
+
+@app.get("/api/human")
+async def human():
+    """Work for the browser: find an `answer` for which sha256(challenge + ":" + answer) begins with `bits` zero bits."""
+    return visitors.question(visit.get().visitor) if visitors else dict(challenge=None, bits=0)
+
+
+class Proof(BaseModel):
+    challenge: str = Field(max_length=80)
+    answer: str = Field(max_length=40)
+
+
+@app.post("/api/human")
+async def prove(body: Proof):
+    if visitors and not visitors.passed(visit.get().visitor, body.challenge, body.answer):
+        raise HTTPException(422, "That check did not work. Please try again.")
+    return dict(ok=True)
+
+
+@app.delete("/api/me")
+async def forget():
+    """Everything of this visitor, now: searches, recordings, the session."""
+    if not visitors:
+        raise HTTPException(404)
+    await remove(visitors.forget(visit.get().visitor))
+    return JSONResponse(dict(ok=True), headers={"Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"})
 
 
 async def asking(work):
@@ -115,7 +283,7 @@ async def asking(work):
     except NeedMore as error:
         raise HTTPException(422, str(error))
     except OverBudget:
-        raise HTTPException(402, "The spending limit is used up. Restart the app with a higher MAX_RUPEES to go on.")
+        raise HTTPException(402, "That took more than one step may cost. Try a shorter request." if PUBLIC else "The spending limit is used up. Restart the app with a higher MAX_RUPEES to go on.")
     except (RuntimeError, ValueError, KeyError, OSError) as error:
         print("model trouble", repr(error)[:300], flush=True)
         raise HTTPException(502, "Sarvam did not answer properly. Please try again.")
@@ -163,6 +331,7 @@ class Person(BaseModel):
 class Start(BaseModel):
     practice: list[str] = Field(default=[], max_length=len(OWNERS))
     people: list[Person] = Field(default=[], max_length=4)
+    spoken: bool = False                 # practice owners with voices: about nine rupees for four calls
 
 
 class Again(BaseModel):
@@ -192,19 +361,25 @@ class Text(BaseModel):
 
 @app.get("/api/status")
 async def status():
-    client = app.state.sarvam
+    client = None if PUBLIC else app.state.sarvam            # what is spent on the server is nobody else's business
     return dict(live=live(), key=bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
+                public=visitors.usage(visit.get().visitor) if visitors else None,
                 share=bool(PUBLIC or setting("SHARE_URL")))
 
 
 @app.get("/api/searches")
 async def history():
-    return sorted((s.card() for s in open_searches.values()), key=lambda c: -c["created"])
+    return sorted((s.card() for s in open_searches.values() if mine(s.id)), key=lambda c: -c["created"])
 
 
 @app.post("/api/searches")
 async def create(body: Ask):
     s = Search(body.request, await asking(draft(sarvam(), body.request)))
+    if visitors:
+        now = visit.get()
+        if not visitors.still(now.visitor, now.run[0]):
+            raise HTTPException(409, "You deleted everything while this was being read, so it was not kept.")
+        visitors.add(now.visitor, s.id)
     open_searches[s.id] = s
     s.save()
     return shown(s)
@@ -219,6 +394,8 @@ async def one(search_id: str):
 async def delete(search_id: str):
     s = find(search_id)
     del open_searches[search_id]
+    if visitors:
+        visitors.drop(search_id)
     await s.delete()
     return dict(ok=True)
 
@@ -270,40 +447,60 @@ async def save_places(search_id: str, body: Saved):
     return shown(s)
 
 
-def begin(s: Search, set_up) -> dict:
+def calling(search_id: str) -> Search:
+    s = find(search_id)
+    if not live():
+        sarvam()                    # says why
+    return s
+
+
+def begin(s: Search, set_up, links: int = 0) -> dict:
+    """`set_up` gets the client the calls spend from."""
     if s.busy:
         raise HTTPException(409, "These calls are already running.")
-    if sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
+    run, client = None, app.state.sarvam
+    if visitors:                    # ringing back counts as the same search, and as the same link
+        run, client = hold(CALLS_HOLD + LINK_HOLD * bool(links), searches=int(not s.rounds), links=0 if s.rounds else links)
+    elif sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
         raise HTTPException(429, "Two searches are already calling. Wait for one to finish, or stop it.")
     try:
-        set_up()
-    except NeedMore as error:
-        raise HTTPException(422, str(error))
+        set_up(client)
+    except BaseException as error:
+        if run:
+            visitors.finished(run, client.spent, refund=True)
+        if isinstance(error, NeedMore):
+            raise HTTPException(422, str(error))
+        raise
     s.hunt.task = asyncio.create_task(s.run())
+    if run:
+        s.hunt.task.add_done_callback(lambda _: visitors.finished(run, client.spent, refund=client.spent < 0.01))
     s.save()
     return shown(s)
 
 
 @app.post("/api/searches/{search_id}/calls")
 async def start(search_id: str, body: Start):
-    s, client = find(search_id), sarvam()
+    s = calling(search_id)
     if not s.brief or s.rounds:
         raise HTTPException(409, "Finish the details first." if not s.brief else "These calls were already made.")
     if not body.practice and not body.people:
         raise HTTPException(422, "Choose at least one call.")
     if any(about_medicine(p.name) for p in body.people):
         raise HTTPException(422, "It doesn't phone about medicines.")
-    return begin(s, lambda: s.start(client, body.practice, [p.model_dump() for p in body.people]))
+    if PUBLIC and body.spoken:
+        raise HTTPException(422, "Spoken practice owners are only in the version you run yourself.")
+    return begin(s, lambda client: s.start(client, body.practice, [p.model_dump() for p in body.people], body.spoken), len(body.people))
 
 
 @app.post("/api/searches/{search_id}/again")
 async def again(search_id: str, body: Again):
-    s, client = find(search_id), sarvam()
+    s = calling(search_id)
     if not s.rounds:
         raise HTTPException(409, "Make the first calls first.")
     if len(s.rounds) >= 5:
         raise HTTPException(409, "Five rounds is enough. Start a new search instead.")
-    return begin(s, lambda: s.again(client, body.target, body.places))
+    people = [k for k in body.places if any(r["calls"].get(k, {}).get("kind") == "person" for r in s.rounds)]
+    return begin(s, lambda client: s.again(client, body.target, body.places), len(people))
 
 
 @app.post("/api/searches/{search_id}/stop")
@@ -325,8 +522,9 @@ def shown(s: Search) -> dict:
 async def watch(socket: WebSocket, search_id: str):
     """Sends the whole search first, then every call as it changes."""
     await socket.accept()
-    if not (s := open_searches.get(search_id)):
+    if not mine(search_id):
         return await socket.close(4404)
+    s = open_searches[search_id]
     queue: asyncio.Queue = asyncio.Queue()
     s.watchers.add(queue)
     leaving = asyncio.create_task(socket.receive())
@@ -358,7 +556,7 @@ async def dictate(socket: WebSocket, lang: str):
     if lang not in LANGS or not live():
         return await socket.close(4400)
     try:
-        async with app.state.sarvam.listen(lang) as ear:
+        async with sarvam().listen(lang) as ear:
             async def send():
                 async for event in ear.events():
                     if event["event"].startswith("transcript"):
@@ -370,7 +568,7 @@ async def dictate(socket: WebSocket, lang: str):
                         await ear.feed(await socket.receive_bytes())
             finally:
                 sending.cancel()
-    except OverBudget:
+    except (OverBudget, Limited):
         await socket.close(4402)
     except (TimeoutError, WebSocketDisconnect, ConnectionError, RuntimeError, KeyError, OSError):
         pass
@@ -380,7 +578,7 @@ async def dictate(socket: WebSocket, lang: str):
 async def clip(hunt_id: str, name: str):
     """A recording belongs to a search. When that is gone, or is not yours, so is the recording."""
     path = RUNS / hunt_id / name
-    if not any(r["id"] == hunt_id for s in open_searches.values() for r in s.rounds) or not re.fullmatch(r"[\w-]+", hunt_id) or not re.fullmatch(r"[\w-]+\.wav", name) or not path.exists():
+    if not any(r["id"] == hunt_id for key, s in open_searches.items() if mine(key) for r in s.rounds) or not re.fullmatch(r"[\w-]+", hunt_id) or not re.fullmatch(r"[\w-]+\.wav", name) or not path.exists():
         raise HTTPException(404)
     return FileResponse(path, media_type="audio/wav")
 
@@ -487,9 +685,10 @@ async def main() -> None:
     host = os.environ.get("HOST", "127.0.0.1")
     port, call_port = int(setting("PORT", "8000")), int(setting("CALL_PORT", "8001"))
     if PUBLIC:
-        raise SystemExit("PUBLIC_HOST needs the visitor limits, which are not in this version yet.")
-        print(f"Call Around is running for https://{PUBLIC}", flush=True)
-        return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=100_000)).serve()
+        print(f"Call Around is running for https://{PUBLIC}" + ("" if live() else "  (calls are off: LIVE=1 and SARVAM_API_KEY are needed)"), flush=True)
+        if not setting("IP_HEADER"):
+            print("IP_HEADER is not set: behind a proxy, all visitors count as one network, which can use half of the daily limit.", flush=True)
+        return await uvicorn.Server(uvicorn.Config(front, host=host, port=port, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10, ws_max_size=MAX_BODY, proxy_headers=False)).serve()
     servers = [uvicorn.Server(uvicorn.Config(a, host=host, port=p, log_level="warning", ws_ping_interval=10, ws_ping_timeout=10)) for a, p in ((app, port), (door, call_port))]
     print(f"Call Around is running at http://localhost:{port}" + ("" if live() else "  (calls are off: add SARVAM_API_KEY and set LIVE=1)"), flush=True)
     await asyncio.gather(*(s.serve() for s in servers))

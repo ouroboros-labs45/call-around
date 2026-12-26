@@ -8,7 +8,7 @@ StartLimitIntervalSec=0
 User=callaround
 WorkingDirectory=/opt/call-around
 EnvironmentFile=/etc/call-around/env
-Environment=PUBLIC_HOST=HOST_NAME STATE_DIR=/var/lib/call-around PORT=8000 PYTHONDONTWRITEBYTECODE=1
+Environment=PUBLIC_HOST=HOST_NAME STATE_DIR=/var/lib/call-around PORT=8000 IP_HEADER=x-forwarded-for PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/call-around/.venv/bin/python server.py
 Restart=always
 RestartSec=2

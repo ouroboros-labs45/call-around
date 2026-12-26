@@ -145,6 +145,27 @@ class Sarvam:
         return Listener(self, lang, silence_ms)
 
 
+class Part(Sarvam):
+    """The same connection with a spending limit of its own: one visitor's calls. What it spends also counts for the whole."""
+
+    def __init__(self, whole: Sarvam, max_rupees: float):
+        self.whole, self.max_rupees, self._spent = whole, max_rupees, 0.0
+        self._headers, self.http, self.pace = whole._headers, whole.http, whole.pace
+
+    @property
+    def spent(self) -> float:
+        return self._spent
+
+    @spent.setter
+    def spent(self, now: float) -> None:
+        self.whole.spent += now - self._spent
+        self._spent = now
+
+    def _check(self, cost: float = 0) -> None:
+        super()._check(cost)
+        self.whole._check(cost)
+
+
 class Listener:
     """Live transcription for one call. Feed PCM, read events. With "auto", each finished sentence says which language it was in."""
 
