@@ -15,7 +15,7 @@ It is an app you run on your own computer. Two kinds of owner can answer:
 
 It is not connected to a phone line, and it does not book or pay. You can also look up real places near you and save them, to ring yourself.
 
-**Live demo:** [ouroboros-labs45.github.io/call-around](https://ouroboros-labs45.github.io/call-around/) — interactive replay of four spoken calls about a PG (paying guest) room in Hyderabad, with live captions, cross-call bargaining, and playable voice clips.
+**Live demo:** [ouroboros-labs45.github.io/call-around](https://ouroboros-labs45.github.io/call-around/) — interactive replay of 5 practice calls about a PG (paying guest) room in Hyderabad, with live captions, cross-call bargaining, and playable voice clips.
 
 **Demo video (15s live run with Hindi & Telugu voices):** [Watch on YouTube](https://youtu.be/mE9EygWyiDQ)
 
@@ -47,7 +47,7 @@ You need Python 3.11 or newer.
 ```bash
 git clone https://github.com/ouroboros-labs45/call-around && cd call-around
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python server.py             # http://localhost:8000, with the recording under "See an example"
+.venv/bin/python server.py             # http://localhost:8000, with the recording under "Hear a recorded run"
 ```
 
 For your own requests, get a key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai):
@@ -60,7 +60,7 @@ cp .env.example .env                   # put your key in .env, and set LIVE=1
 1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
 2. Tap **Call 5 places**. Those are practice owners; under **Change** you can pick others, or add a call link for a real person.
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
-4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it.
+4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
 6. Or try her yourself: in the 90-second game you are the owner, and she tries to bring your price down. It is typed and in English for now.
 
@@ -124,7 +124,7 @@ It mentioned another place's price 27 times. Each time, the amount matched a fir
 The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
 
 ```bash
-.venv/bin/python -m pytest                          # 4,120 tests, no key needed
+.venv/bin/python -m pytest                          # no key needed
 PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
 ```
 

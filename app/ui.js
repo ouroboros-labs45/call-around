@@ -26,7 +26,9 @@ export function icon(name) {
   return svg;
 }
 
-export class Trouble extends Error {}
+export class Trouble extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
 
 let guard = null;                        // public.js: loaded only where the app is open to everyone
 
@@ -46,7 +48,7 @@ export async function api(path, method = "GET", body, retried = false) {
     else if (retried) throw new Trouble(message("not_checked"));
     else { await guard.check(true); return api(path, method, body, true); }
   }
-  if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : message("form_wrong"));
+  if (!response.ok) throw new Trouble(typeof data.detail === "string" ? data.detail : message("form_wrong"), response.status);
   if (path === "status" && data.public) (guard ||= await import("./public.js")).update(data.public);
   return data;
 }
