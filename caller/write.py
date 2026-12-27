@@ -149,7 +149,9 @@ def _quoted(text: str) -> str:
 
 
 BARGAIN = re.compile(r"कम\s*(?:कर|हो|दे|कीजिए)|थोड़ा\s*कम|discount|ज़्यादा\s*है|ज्यादा\s*है|महँगा|महंगा|\bkam\s*kar|"
-                     r"\b(?:too much|too high|expensive|reduce|lower (?:it|the)|less\b|bring (?:it )?down)", re.I)
+                     r"\b(?:too much|too high|expensive|reduce|lower (?:it|the)|less\b|bring (?:it )?down)|"
+                     r"रियायत|छूट|मंज़ूर|मंजूर|पक्का|फ़ाइनल|फाइनल|डील|\bmanzoor|\bpakka|రాయితీ|తగ్గి|తగ్గించ|ఒప్పుకు|ఖాయం|ఫైనల్|"
+                     r"\b(?:concession|discount|negotiab|deal\b|agreed?\b|accept|done\b|settled|final\b|book (?:it|the)|take it|fine by me|works for me|go ahead)", re.I)
 
 
 def check(turn: Turn, line: str, en: str) -> str | None:

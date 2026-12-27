@@ -168,12 +168,12 @@ def hold(rupees: float, **counts) -> tuple[str, Part]:
 
 def hold_talk(rupees: float) -> tuple[str | None, Part]:
     """Live talk (/live, only with LIVE_TALK=1): in public it counts as the visitor's call link, inside the same caps."""
+    if not app.state.sarvam:
+        raise Limited("off")                       # before anything is held: nothing to give back
     if visitors:
         now = visit.get()
         now.run = hold(rupees, links=1)            # Private settles it when the socket closes
         return now.run
-    if not app.state.sarvam:
-        raise Limited("off")
     return None, Part(app.state.sarvam, rupees)
 
 

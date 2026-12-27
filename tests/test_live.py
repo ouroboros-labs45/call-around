@@ -56,6 +56,11 @@ def test_1_a_closed_talk_is_settled_and_the_visitor_is_free(open_app, monkeypatc
     async def quick(self):
         self.client.spent = 0.5
     monkeypatch.setattr(L.Live, "run", quick)
+    class Ready:
+        class http:
+            async def aclose():
+                pass
+    monkeypatch.setattr(server.app.state, "sarvam", Ready(), raising=False)      # a ready client: the hold really happens
     web = visitor(open_app)
     for _ in range(4):                               # four closed talks never lock the site
         with web.websocket_connect(f"wss://{HOST}/live/ws") as ws:
@@ -201,3 +206,62 @@ def test_the_end_says_what_she_found_out_in_his_words():
     asyncio.run(live.end("Done"))
     end = live.page.sent[-1]
     assert end["type"] == "end" and end["found"] == [dict(key="rent", said="नौ हज़ार, खाने के साथ")] and end["score"]["found"] == 1
+
+
+def test_talking_switched_off_holds_nothing(open_app, monkeypatch):
+    import server
+    from caller import live as L
+    from tests.test_visitors import visitor
+    monkeypatch.setenv("LIVE_TALK", "1")
+    monkeypatch.setattr(server.app.router, "routes", list(server.app.router.routes))
+    server.app.include_router(L.router(server.hold_talk))
+    monkeypatch.setattr(server.app.state, "sarvam", None, raising=False)
+    web = visitor(open_app)
+    for _ in range(4):
+        with web.websocket_connect(f"wss://{HOST}/live/ws") as ws:
+            assert "off" in json.dumps(ws.receive_json()).lower()
+    assert server.visitors.start(_who(web), "x", "n", searches=1) is None      # no slot and no rupees stayed held
+
+
+@pytest.mark.parametrize("q", ["నువ్వు మనిషివా?", "మీరు రోబోనా?", "तू माणूस आहेस का?", "நீங்க மனுஷியா?", "நீ ரோபோவா?",
+                               "তুমি কি মানুষ?", "আপনি রোবট?", "ನೀನು ಮನುಷ್ಯನಾ?", "are you human?"])
+def test_are_you_human_in_other_languages_gets_the_fixed_line(monkeypatch, q):
+    from caller import live as L
+    said = []
+
+    async def speak(self, text, en, kind, source="fixed"):
+        said.append((text, kind))
+    monkeypatch.setattr(L.Live, "speak", speak)
+    live = L.Live(Page(), None)
+    live.heard = [q]
+    asyncio.run(live.reply())
+    assert said == [(L.AM_AI[0], "fixed")]
+
+
+class Writer:
+    """A model that says one line, and a judge that finds everything fine."""
+    def __init__(self, line):
+        self.line, self.seen = line, 0
+
+    async def chat(self, messages, **kw):
+        self.seen += 1
+        return f"{self.line[0]}\n{self.line[1]}"
+
+    async def decide(self, state, questions):
+        return {"risk": {"probabilities": {"fine": 0.9}}, "same": {"probabilities": {"same": 0.95}}}
+
+
+@pytest.mark.parametrize("heard,line", [        # the English is harmless on purpose: the Hindi alone must be caught
+    ("नौ हज़ार है", ("कुछ रियायत मिलेगी?", "Anything more there?")),
+    ("नौ हज़ार ठीक है?", ("हाँ, मंज़ूर है।", "Yes, that's fine.")),
+    ("नौ हज़ार ठीक है?", ("ठीक है, पक्का।", "Okay, sure.")),
+    ("తొమ్మిది వేలు సరేనా?", ("సరే, ఖాయం.", "Okay, sure.")),
+    ("9000 okay?", ("चलिए, डील।", "Alright then.")),
+])
+def test_finding_out_never_bargains_or_agrees_through_the_writer(heard, line):
+    talk = T.Talk(__import__("caller.live", fromlist=["ITEMS"]).ITEMS(), "a room", "hi-IN", max_turns=12)
+    T.add(talk, "her", "किराया कितना है?", "What is the rent?")
+    T.add(talk, "him", heard)
+    m = Writer(line)
+    w = asyncio.run(T.next_line(m, talk, heard, live=True))
+    assert w.source != "model" and w.line != line[0]

@@ -18,6 +18,7 @@ Here to page: {"type": "her", "id", "text", "en"}, {"type": "audio", "id", "pcm"
 import asyncio
 import base64
 import json
+import math
 import random
 import re
 import time
@@ -65,7 +66,8 @@ STOP = re.compile(r"रुक|रूक|ruk|नहीं|नही|nahi|nahin|�
 # These never stop her: he is only listening.
 BACK = re.compile(r"^(?:हाँ|हां|हा|हम्म*|हम|हूँ|हूं|अच्छा|अच्छ|जी|ओके|ok|okay|ठीक|है|haan|han|hmm+|hm|achha|acha|ji|theek|right|yes|ya|हाँजी|हांजी)$", re.I)
 # "Are you a robot?" in the ways ASKS_WHO may miss: answered with the fixed honest line, never by the model.
-ROBOT = re.compile(r"\bbot\b|बॉट|robot|रोबोट|इंसान|insaan|insan\b|machine|मशीन|\bAI\b|ए\s?आई|असली|asli|computer|कंप्यूटर", re.I)
+ROBOT = re.compile(r"\bbot\b|बॉट|robot|रोबोट|इंसान|insaan|insan\b|machine|मशीन|\bAI\b|ए\s?आई|असली|asli|computer|कंप्यूटर|\bhuman\b|real person|"
+                   r"మనిషి|మనిషివా|రోబో|బాట్|యంత్ర|నిజమైన|माणूस|यंत्र|மனித|மனுஷ|ரோபோ|இயந்திர|মানুষ|রোবট|যন্ত্র|ಮನುಷ್ಯ|ರೋಬೋ|ಯಂತ್ರ", re.I)
 WORD = re.compile(r"[\w\u0900-\u097F]+")
 
 
@@ -391,10 +393,17 @@ class Live:
                     self.early = []
                 elif text := message.get("text"):
                     got = json.loads(text)
+                    if not isinstance(got, dict):
+                        continue
                     if got.get("type") == "tap":
                         self.stop_her("tap")
                     elif got.get("type") == "played":
-                        self.played(int(got.get("id", 0)), float(got.get("s", 0)), bool(got.get("ended")))
+                        try:
+                            n, s = int(got.get("id", 0)), float(got.get("s", 0))
+                        except (TypeError, ValueError):
+                            continue
+                        if math.isfinite(s) and s >= 0:
+                            self.played(n, s, bool(got.get("ended")))
                     elif got.get("type") == "bye":
                         break
         except OverBudget:

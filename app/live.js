@@ -1,4 +1,4 @@
-// Live talk: the microphone stays open, she answers out loud, and he can cut her off. Nothing is recorded.
+// Live talk: the microphone stays open, she answers out loud, and he can cut her off. We keep no audio.
 import { openMic } from "./mic.js";
 
 const RATE = 16000, $ = id => document.getElementById(id);
@@ -125,7 +125,6 @@ async function start() {
     else if (m.type === "unduck") player.unduck();
     else if (m.type === "stop") { player.stop(m.id); document.querySelector(`[data-id="her${m.id}"]`)?.classList.add("cut"); }
     else if (m.type === "him") him(m.text, m.final);
-    else if (m.type === "took") console.log("took", m);
     else if (m.type === "end") finish(m.why, m.score, m.found);
   };
   ws.onclose = () => { if (mic) finish("The line dropped."); };
