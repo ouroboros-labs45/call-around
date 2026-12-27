@@ -52,21 +52,35 @@ function him(text, final) {
   $("lines").scrollTop = 1e9;
 }
 
-function finish(why, score) {
+const NAMES = { rent: "Rent", room: "Room", food: "Food", electricity: "Electricity", water: "Water", gate: "Gate time", deposit: "Deposit", extras: "Other charges" };
+
+function finish(why, score, found = []) {
   clearInterval(timer);
   try { ws?.send(JSON.stringify({ type: "bye" })); ws?.close(); } catch {}
   mic?.stop(); mic = null;
   $("talk").style.display = "none";
   const end = $("end");
-  end.style.display = "block";
+  end.style.display = "flex";
   end.innerHTML = "";
   const b = document.createElement("b"); b.textContent = why || "The talk is over."; end.append(b);
   if (score) {
     const p = document.createElement("p");
-    p.textContent = `She found out ${score.found} of ${score.of} things, and asked a question in ${Math.round(100 * score.question_share)}% of her turns.`;
+    p.textContent = `She found out ${score.found} of ${score.of} things.`;
     end.append(p);
   }
-  const again = document.createElement("button"); again.className = "big"; again.textContent = "Talk again"; again.onclick = () => location.reload();
+  const rent = found.find(f => f.key === "rent");
+  const price = document.createElement("p");
+  price.innerHTML = "<b>Her price</b>";
+  price.append(rent ? `What you told her: ${rent.said}` : "She didn't get your price.");
+  end.append(price);
+  if (found.length) {
+    const ul = document.createElement("ul"); ul.className = "found";
+    for (const f of found) { const li = document.createElement("li"); const k = document.createElement("b"); k.textContent = (NAMES[f.key] || f.key) + ": "; li.append(k, f.said); ul.append(li); }
+    end.append(ul);
+  }
+  const left = score ? score.of - score.found : 0;
+  if (left) { const p = document.createElement("p"); p.className = "role"; p.textContent = `You kept ${left} thing${left > 1 ? "s" : ""} from her.`; end.append(p); }
+  const again = document.createElement("button"); again.className = "big"; again.textContent = "Play again"; again.onclick = () => location.reload();
   end.append(again);
 }
 
@@ -112,7 +126,7 @@ async function start() {
     else if (m.type === "stop") { player.stop(m.id); document.querySelector(`[data-id="her${m.id}"]`)?.classList.add("cut"); }
     else if (m.type === "him") him(m.text, m.final);
     else if (m.type === "took") console.log("took", m);
-    else if (m.type === "end") finish(m.why, m.score);
+    else if (m.type === "end") finish(m.why, m.score, m.found);
   };
   ws.onclose = () => { if (mic) finish("The line dropped."); };
   timer = setInterval(() => { if (mic) $("orb").style.transform = `scale(${1 + 0.25 * mic.level()})`; }, 60);

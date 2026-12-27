@@ -208,7 +208,7 @@ class Private:
             if message["type"] == "http.response.start":
                 more = [*SECURE]
                 more += [(b"cache-control", b"no-store")] if scope["path"].startswith(("/api/", "/clips/")) else []
-                if new and scope["path"] in ("/", "/live"):            # only with the page itself, so that requests side by side share one session
+                if new and scope["path"] in ("/", "/live", "/watch"):            # only with the page itself, so that requests side by side share one session
                     more.append((b"set-cookie", f"{COOKIE}={new}; Path=/; Max-Age={int(visitors.keep)}; Secure; HttpOnly; SameSite=Lax".encode()))
                 message["headers"] = [*message.get("headers", []), *more]
             await send(message)
@@ -908,6 +908,13 @@ async def clip(hunt_id: str, name: str):
 
 @app.get("/")
 async def home():
+    """With FRONT_DOOR=1 (and LIVE_TALK=1) the first thing is the live talk: you are the owner. The search is at /watch."""
+    door = setting("FRONT_DOOR") == "1" and setting("LIVE_TALK") == "1"
+    return FileResponse(APP / ("live.html" if door else "index.html"), media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/watch")
+async def watch_page():
     return FileResponse(APP / "index.html", headers={"Cache-Control": "no-cache"})
 
 

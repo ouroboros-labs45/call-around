@@ -181,3 +181,23 @@ def test_9_the_limit_is_the_limit(monkeypatch):
 
 
 from tests.test_visitors import open_app  # noqa: E402,F401  (fixture)
+
+
+def test_front_door_is_the_live_talk_only_when_asked(open_app, monkeypatch):
+    assert "Be the owner" not in open_app.get("/").text           # off: the search is the home page
+    monkeypatch.setenv("FRONT_DOOR", "1")
+    assert "Be the owner" not in open_app.get("/").text           # needs LIVE_TALK too
+    monkeypatch.setenv("LIVE_TALK", "1")
+    page = open_app.get("/").text
+    assert "Be the owner. Talk to her." in page and 'href="watch"' in page and "Sarvam" in page
+    assert "Call Around" in open_app.get("/watch").text
+
+
+def test_the_end_says_what_she_found_out_in_his_words():
+    from caller import live as L
+    live = L.Live(Page(), object())
+    rent = next(i for i in live.talk.items if i.key == "rent")
+    rent.value = "नौ हज़ार, खाने के साथ"
+    asyncio.run(live.end("Done"))
+    end = live.page.sent[-1]
+    assert end["type"] == "end" and end["found"] == [dict(key="rent", said="नौ हज़ार, खाने के साथ")] and end["score"]["found"] == 1

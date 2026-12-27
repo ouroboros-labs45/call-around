@@ -44,6 +44,7 @@ LANG = "hi-IN"
 NEED = "a room in a PG in Ameerpet for a working woman, from 1 January, with food"
 OPEN = ("हैलो, Ameerpet में PG का पूछना था, ladies के लिए room मिलेगा?", "Hello, I was asking about a PG in Ameerpet, is there a room for ladies?")
 ITEMS = lambda: [
+    T.Item("rent", "rent: how much a month, and what it includes", ("महीने का rent कितना है?", "What is the rent a month?")),
     T.Item("room", "rooms: sharing or single, free from when", ("room sharing है या single?", "Is the room sharing or single?")),
     T.Item("food", "food: which meals, every day or not", ("खाना कौन-कौन से time मिलता है?", "Which meals do you give?")),
     T.Item("electricity", "electricity: meter or fixed, how it is charged", ("बिजली का कैसे है, meter अलग है?", "How is electricity, is there a separate meter?")),
@@ -262,7 +263,8 @@ class Live:
 
     async def end(self, why: str):
         if not self.over:
-            await self.send(type="end", why=why, score=T.score(self.talk))
+            found = [dict(key=i.key, said=i.value) for i in self.talk.items if i.value]      # his own words, shown only to him
+            await self.send(type="end", why=why, score=T.score(self.talk), found=found)
         self.over = True
 
     # ---- his side ----

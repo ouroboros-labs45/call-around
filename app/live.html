@@ -30,18 +30,32 @@
   .him.partial { opacity: .55; }
   .cut { text-decoration: line-through; text-decoration-color: #b4553a; }
   button.quiet { background: none; border: 1px solid var(--soft); border-radius: 999px; padding: 12px; font-size: 16px; color: var(--ink); }
-  #end { display: none; }
+  #end { display: none; flex-direction: column; gap: 10px; }
+  h1 { line-height: 1.15; }
+  .facts { background: #fff; border-radius: 14px; padding: 6px 16px; margin: 0; list-style: none; }
+  .facts li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee4d3; font-size: 16px; }
+  .facts li:last-child { border: 0; }
+  .facts span { color: var(--soft); }
+  .found { margin: 0; padding-left: 18px; }
+  a.watch { text-align: center; color: var(--soft); font-size: 15px; }
 </style>
 </head>
 <body>
 <main>
   <section id="start">
-    <h1>Talk to her</h1>
-    <p class="role">You're the owner of a ladies PG in Ameerpet. She calls about a room.</p>
+    <h1>Be the owner. Talk to her.</h1>
+    <p class="role">You own a PG. She calls. Try to beat her.</p>
+    <ul class="facts" aria-label="Your made-up facts">
+      <li><span>Your PG</span><b>Sai Ladies PG, Ameerpet</b></li>
+      <li><span>Your price</span><b>₹9,000 a month, with food</b></li>
+      <li><span>Your lowest</span><b>₹8,000</b></li>
+    </ul>
+    <p class="role">Make up the rest: rooms, food, gate time, deposit. She'll try to find it all out. Say it in Hindi or Hinglish.</p>
     <div class="note"><b>She's an AI. Nothing is recorded.</b>While you talk, your voice goes to Sarvam's speech service so she can understand you. We keep no audio. Up to 3 minutes.</div>
     <div class="note">Talk the way an owner would. Interrupt her any time: just speak, or tap the circle. Earphones work best.</div>
     <button class="big" id="go">Talk to her</button>
     <p id="why" class="role"></p>
+    <a class="watch" href="watch">Or watch her call 5 places</a>
   </section>
   <section id="talk">
     <div id="orb">her</div>
