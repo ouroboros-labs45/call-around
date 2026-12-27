@@ -269,7 +269,9 @@ class Hunt:
             if r["reply"]:
                 r["reply"]["clip"] = self.clip(r["reply"]["clip"])
             if r["quote"]:
-                r["quote"]["en"] = next((h.get("en") for h in self.calls[r["place"]["id"]].history if h.get("clip") == r["quote"]["clip"]), None)
+                call = self.calls[r["place"]["id"]]
+                source = call.quote_source(call.board.latest(call.place.id))
+                r["quote"]["en"] = call.history[source].get("en") if source is not None else None
                 r["quote"]["clip"] = self.clip(r["quote"]["clip"])
         return dict(results=results, answer=answer(self.brief, results), moment=moment, spent=round(self.client.spent, 2))
 
@@ -327,7 +329,7 @@ class Hunt:
                 if isinstance(line, TextLine):
                     await self._keep_pace(place.id, n - 1)
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=beside_it(money(self.brief, say.rival.amount), [Charge(*x) for x in say.rival.separate], "en-IN"), clip=self.clip(say.rival.clip))
-                self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
+                self.tell("line", place.id, n=n, who="us", text=say.caption, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 ready, ours = time.monotonic(), call.history[-1]
                 if line.kind == "person":
                     line.english = say.english
@@ -341,7 +343,7 @@ class Hunt:
                     say = call.finish()
                     if say.text:
                         n += 1
-                        self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=None, offer=None)
+                        self.tell("line", place.id, n=n, who="us", text=say.caption, en=say.english, move=say.move, lang=call.place.lang, rival=None, offer=None)
                         if clip := await line.say(say.text):
                             call.history[-1]["clip"] = clip
                     break

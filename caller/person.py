@@ -248,7 +248,7 @@ class PersonLine:
             await self._back()
             self.speaking = self.loud = True
             try:
-                await self.send(type="say", text=self.words, en=self.english, lang=self.place.lang)
+                await self.send(type="say", text=self.words if self.english else text[:1].upper() + text[1:], en=self.english, lang=self.place.lang)
                 if await self._play(sound, voice):
                     break
             finally:

@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
 
 from caller import bill, dictate, group, places
-from caller.spoken import hindi_number_runs
+from caller.spoken import aloud as spoken_line, hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
 from caller import live as live_talk
@@ -830,7 +830,8 @@ async def speech(search_id: str, number: int, place: str, n: int):
     async with speaking.setdefault(f"{folder}/{name}", asyncio.Lock()):
         if not (folder / name).exists():
             lang = line.get("lang", call["lang"])         # the call may have changed language since
-            pcm = await asking(client.speak_all(line["text"], lang, VOICES[lang] if line["who"] == "us" else owner.voice))
+            text = spoken_line(line["text"], lang, s.brief.per) if line["who"] == "us" and lang == "en-IN" else line["text"]
+            pcm = await asking(client.speak_all(text, lang, VOICES[lang] if line["who"] == "us" else owner.voice))
             if s.deleted:
                 raise HTTPException(404, WORDS["search_gone"])
             folder.mkdir(parents=True, exist_ok=True)
