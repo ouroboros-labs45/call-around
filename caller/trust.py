@@ -32,6 +32,9 @@ AFTER_LOOKING = re.compile(
 # A clear yes with a "no" beside it ("no no, it's final", "yes, no change") is left to the model and Prism.
 _SURE = r"final|fix(?:ed)?|confirm(?:ed)?|pakk[ai]|sure|correct|right|settled|पक्का|पक्की|फिक्स|फ़िक्स|फिक्स्ड|फाइनल|फ़ाइनल|तय|सही|ठीक|theek|thik|ok|okay|ఫైనల్|ఫిక్స్|ఫిక్స్‌డ్|ఫిక్స్డ్|పక్కా|ఖాయం|కన్ఫర్మ్"
 _HAS_YES = re.compile(whole(rf"yes|yeah|yep|alright|fine|done|haan?|han|ji|sahi|avunu|sare|no problem|koi (?:baat|dikkat) nahi+n?|हाँ|हां|जी|हाँजी|बिल्कुल|बिलकुल|कोई (?:बात|दिक्कत) नहीं|అవును|అవునండి|హా|సరే|ఓకే|అలాగే|డన్|పర్వాలేదు|{_SURE}"), re.I)
+# These hold the price although they have a "no" and no yes: "no, that's all", "इससे कम नहीं होगा"
+_HOLDS = re.compile(rf"\bthat(?:['’]s| is) (?:all|it)\b|\d (?:only|{whole('ही')})|\bnothing (?:else|extra|more)\b|\bno (?:extra|other|more|change|increase|discount)\b|\b(?:not|no|never|n['’]t|cannot)\b[^.,;!?]{{0,15}}\b(?:less|lower|change)\b|n['’]t (?:be |go )?(?:less|lower|change)\b|"
+                    rf"{whole('इतना ही|बस इतना|कम नहीं|कम नही|और कुछ नहीं|ज़्यादा नहीं|ज्यादा नहीं|kam nahi+n?|aur kuch nahi+n?|zyada nahi+n?|అంతే|ఇంకేమీ లేదు|ఇంకేం లేదు|వేరే ఏమీ లేదు')}", re.I)
 _NO = r"no|nope|nah|never|not|nahi+n?|ledu|kaa?du|vaddu|नहीं|नही|ना|मत|కాదు|లేదు|లేవు|వద్దు|కుదరదు"
 _DENIAL = re.compile(rf"{whole(_NO)}|\bcannot\b|n['’]t\b|\bdont\b", re.I)
 _POLITE_NO = re.compile(rf"{whole('जी|ji')}\W+(?={whole('नहीं|नही|nahi+n?')})|(?<=नहीं) {whole('जी')}|(?<=nahi) {whole('ji')}", re.I)      # "जी नहीं": that जी is no yes
@@ -58,7 +61,7 @@ def not_a_yes(words: str) -> str | None:
         return "only after a look"
     if _DOUBT.search(text):
         return "not sure"
-    says_yes = _HAS_YES.search(_POLITE_NO.sub(" ", text))
+    says_yes = _HAS_YES.search(_POLITE_NO.sub(" ", text)) or _HOLDS.search(text)
     if _ENDS_IN_NO.search(text) or _DENIAL.search(text) and not says_yes:
         return "said no"
     if _BUSY.search(text) and not says_yes:

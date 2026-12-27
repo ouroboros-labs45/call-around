@@ -228,7 +228,8 @@ def _lang(reply):
     "no problem, final", "नहीं नहीं, पक्का है", "nahi nahi pakka hai", "No, no, that is final", "No, no, that's correct", "हाँ, और कुछ नहीं",
     "no extra, 7500 final", "जी, busy हूँ पर final है", "busy but final", "busy unna kani final", "avunu, busy ga unna", "అవును, ఇంకేమీ లేదు", "అవును, ఇంకేం లేదు",
     "అవును, అదనపు ఖర్చు లేదు", "Yes, no change", "Final, no increase", "Yes, not a penny more", "हाँ, बढ़ेगा नहीं", "जी, दाम नहीं बदलेगा",
-    "haan aur kuch nahi", "ठीक है ना", "पक्का है ना", "हाँ, जाँच भी शामिल है", "जी, देख के भी यही रहेगा"])
+    "haan aur kuch nahi", "ठीक है ना", "पक्का है ना", "no, that's all", "नहीं, बस इतना ही", "లేదు, అంతే", "नहीं, 7500 ही है", "no, nothing else, 7500 only",
+    "इससे कम नहीं होगा", "isse kam nahi hoga", "it can't be less than that", "it won't change", "और कुछ नहीं", "ఇంకేమీ లేదు", "हाँ, जाँच भी शामिल है", "जी, देख के भी यही रहेगा"])
 def test_a_clear_yes_beside_a_no_still_agrees(reply):
     note = dict(available="yes", agreed_to_our_amount=True)
     c = _confirm_call(_lang(reply), 7500, [note, note])
