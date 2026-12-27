@@ -77,6 +77,8 @@ function aloud(s) {
 }
 
 export function result(s, { short, live, onCalls, onSaved }) {
+  if (s.before?.mode === "find_out")
+    return { words: verdictWords(s, short), body: [beforeYouGo(s, { short })] };
   const rows = s.results, best = s.best, won = best && rows.find(r => r.place.id === best.place), priced = won?.amount;
   const callOf = r => { const c = s.rounds[r.round].calls.find(c => c.id === r.place.id); return () => readCall(s, r.round, c, short(c.name)); };
   const slot = h("div", { class: "slot" }), total = r => r.to_compare ?? r.amount, per = r => r.amount_text.replace(/^[^\d₹]*₹?[\d,]+\s*/, "");

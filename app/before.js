@@ -25,6 +25,9 @@ function play(s, at) {
 
 /** The words at the top: the verdict, said once. */
 export function verdictWords(s, short, slot) {
+  if (s.before?.mode === "find_out")
+    return [h("h1", {}, "School fees"), h("p", {}, "Practice schools are AI. Fees are made up."),
+      h("p", { class: "below" }, "Class 1 in Kukatpally")];
   const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
   const lines = !b.see.length ? [`${n} ${n === 1 ? "place" : "places"}.`, "None is worth the trip yet."]
     : go ? [`${n} places. We know.`, `See ${b.see.length}.`] : [`${n} ${n === 1 ? "shop" : "shops"}. We know.`, `Book ${short(rows[b.see[0]].place.name)}.`];
@@ -39,6 +42,7 @@ export function verdictWords(s, short, slot) {
 }
 
 export function beforeYouGo(s, { short, callOf, acts, extra }) {
+  if (s.before?.mode === "find_out") return findOut(s, { short, acts, extra });
   const b = s.before, rows = Object.fromEntries(s.results.map(r => [r.place.id, r])), files = Object.fromEntries(b.places.map(p => [p.id, p]));
   const name = id => short(rows[id].place.name), price = r => r.to_compare ?? r.amount, ticks = store(s.id), go = b.mode === "go";
   const box = h("div", { class: "byg-flow" });
@@ -111,4 +115,44 @@ function mine(s, r) {
   const aim = s.details.budget;
   if (!aim || !r.amount || (r.to_compare ?? r.amount) <= aim) return null;
   return h("div", { class: "mine" }, h("p", { class: "kick" }, "Only you see this"), h("p", { class: "line" }, h("span", {}, "Start at"), h("b", {}, rupees(aim))));
+}
+
+/** Find out only (school fees): what each place answered, put off or changed. A yearly total only when every fee was said clearly. */
+const STATE = { answered: "", dodged: "Didn't say", changed: "Changed", unclear: "Not clear", "not said": "Didn't say" };
+export function findOut(s, { acts, extra = [] }) {
+  const b = s.before, names = Object.fromEntries(b.files.map(f => [f.id, f.name])), box = h("div", { class: "byg-flow school" });
+  const open = (screen, ...a) => {
+    box.replaceChildren(...screen(...a).filter(Boolean));
+    if (box.isConnected) box.querySelector("button")?.focus({ preventScroll: true });
+    box.scrollIntoView({ block: "start" });
+  };
+  const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
+  const said = i => {
+    const words = i.state === "changed" ? `First said ${i.before}, later said ${i.after}` : i.text;
+    const period = { once: "once", year: "a year", month: "a month", term: "a term" };
+    if (i.amount != null) return h("b", {}, i.amount ? `${rupees(i.amount)} ${period[i.per]}` : "None");
+    // Their own words, marked with their language so they are shown in English letters like every other line.
+    const lang = /[\u0C00-\u0C7F]/.test(words) ? "te-IN" : /[\u0900-\u097F]/.test(words) ? "hi-IN" : null;
+    return h("b", {}, lang ? h("p", { lang }, words) : words);
+  };
+  const outcomes = { "in progress": "Call cut off", "the call broke": "Call failed", "they hung up": "They hung up",
+    "the app was closed during this call": "Call cut off when the app closed", "would not say": "Didn't say" };
+  const status = f => f.outcome && f.outcome !== "answered" && h("small", {}, outcomes[f.outcome] || cap(f.outcome));
+  const item = i => h("li", {}, h("span", {}, i.label), STATE[i.state] && h("span", { class: "lv" + (i.state === "not said" ? " none" : "") }, STATE[i.state]), said(i));
+  const home = () => [
+    b.totals.length > 0 && h("section", { class: "byg ink" }, h("p", { class: "kick" }, "First year, every fee said"),
+      b.totals.map(t => h("button", { type: "button", class: "pick", onclick: () => open(file, t.id) }, h("span", { class: "grow" }, h("b", {}, names[t.id]), status(b.files.find(f => f.id === t.id))), h("span", { class: "num" }, rupees(t.first_year))))),
+    b.no_total.length > 0 && h("section", { class: "byg sun" }, h("p", { class: "kick" }, "No total: a fee wasn’t clear"),
+      b.no_total.map(x => h("button", { type: "button", class: "line", onclick: () => open(file, x.id) }, h("span", {}, h("b", {}, names[x.id]), status(b.files.find(f => f.id === x.id))), h("span", {}, x.missing.join(", "))))),
+    h("div", { class: "byg-more" }, b.files.length > 1 && h("button", { type: "button", onclick: () => open(side) }, "Side by side")),
+    acts, ...extra];
+  const file = id => { const f = b.files.find(x => x.id === id);
+    return [back(), h("section", { class: "byg ink" }, h("h2", { class: "big2" }, names[id]), status(f), h("p", { class: "soft" }, `Answered ${f.answered} of ${f.of}`),
+      f.first_year != null && h("p", { class: "num huge2" }, rupees(f.first_year)), f.first_year != null && h("p", { class: "soft" }, "First year, one-time fees included")),
+      h("section", { class: "byg" }, h("ul", { class: "tea" }, f.items.map(item))),
+      f.missing.length > 0 && h("section", { class: "byg sun" }, h("p", { class: "kick" }, "Ask at the visit"), h("ul", { class: "tea" }, f.missing.map(m => h("li", {}, h("span", {}, m)))))]; };
+  const side = () => [back(), ...b.side_by_side.map(row => h("section", { class: "byg" }, h("p", { class: "kick" }, row.label),
+    h("ul", { class: "tea" }, Object.entries(row.by).map(([id, i]) => h("li", {}, h("span", {}, names[id]), STATE[i.state] && h("span", { class: "lv" }, STATE[i.state]), said(i))))))];
+  open(home);
+  return box;
 }

@@ -133,6 +133,11 @@ class TextLine:
 
     def __init__(self, hunt: "Hunt", who: PracticePlace, messages: list[dict] | None = None):
         self.hunt, self.mind, self.timing = hunt, PretendPlace(hunt.client, who), []
+        if hunt.brief.find_out:
+            # A school has no single asking price. Its individual fees are answers.
+            prompt = self.mind.messages[0]
+            prompt["content"] = prompt["content"].replace("You never give a price on the phone.",
+                                                          "Answer each fee question using the information below.")
         if messages:                         # we have spoken before
             self.mind.messages = [*messages, dict(role="system", content="The call ended. Later the same caller rings you again. You remember everything you said.")]
 

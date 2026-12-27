@@ -73,6 +73,7 @@ class Brief:
     own_quote: dict | None = None                   # a price the user already has, as they confirmed it: amount, what, covers, from, date. See own.py
     count: int | None = None                        # for so many people or jobs, if the user gave a number. Every price is then for one. See group.py
     reason: dict = field(default_factory=dict)      # why a place should want this customer, from the request: a full sentence
+    find_out: bool = False                         # set only by a ready-made FindOut
 
     @property
     def shared(self) -> str:
@@ -199,6 +200,8 @@ def listen_prompt(brief: Brief, lang: str) -> str:
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
     items += "".join(f'- usual_{i}: about "{x.label}": "included", "extra" or "none" in the same way, only if they say so. An amount for it goes in other_charges.\n' for i, x in enumerate(usual_for(brief), 1))
     kinds = {"yes_no": "yes or no, with any number or condition they add, like \"yes, 30 days\"", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
+    if brief.find_out:
+        kinds = dict.fromkeys(kinds, "copy their exact words from this reply, including units and conditions. Include corrections to earlier answers. Never infer or convert a fee")
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
     return (LISTEN.replace("{without}", f", leaving aside {together('en-IN', [x.label for x in brief.must_include])}" if brief.must_include else "").replace("{place_type}", brief.place_type).replace("{want}", brief.need)
             .replace("{per}", {"month": " per month", "day": " per day", "visit": " per visit", "piece": " for one"}.get(brief.per, "") + (" for one of them" if brief.count and brief.per != "piece" else ""))
@@ -815,7 +818,8 @@ class Call:
         return next((h.get("check") or h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
 
     async def _hear(self, words: str, clip: str | None, timing: list[dict] | None, mixed: bool) -> Say:
-        words = words.strip().replace("’", "'")
+        original = words.strip()
+        words = original.replace("’", "'")
         if not words:
             if self.asked.get("again", 0) >= MAX_ASKS:
                 self.outcome = "could not hear them"
@@ -843,6 +847,8 @@ class Call:
         if self.price_is_clear:
             self._soon(self._mood_question(before["line"], words), self.client.decide)       # asked now, used only if the price is still the same afterwards
         heard = await self._listen(words)
+        if self.brief.find_out:
+            return self._find_out(heard, original)
         if for_all and self.place.lang != "en-IN":
             heard["english"] = await self._in_english(self.history[-1]["text"])      # the caption is what they said, with their amount
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := self._in_full(words, heard["price"])):
@@ -963,6 +969,58 @@ class Call:
         else:       # "before that, where are you calling from?": or "the deposit is 8500": the price still needs its yes
             self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(hesitates or heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
         return self._next(prefix)
+
+    def _find_out(self, heard: dict, words: str) -> Say:
+        """Keep the reply itself. The notes identify the question, never supply a fee."""
+        f = self.facts
+        if self.place.lang != "en-IN" and heard["english"]:
+            self.history[-1]["en"] = heard["english"]
+        if heard["wants_no_calls"] or heard["refuses_ai"] or STOP.search(words):
+            self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
+            return self._say("bye_stop", done=True)
+        move = self._open_line()["move"]
+        if move in ("open_practice", "available"):
+            self._note_available(heard, words)
+        from .inquiry import reading, split_reply
+
+        english = heard["english"] or ""
+        prefix = self._who_we_are(heard, words)
+        replies = {}
+        for i, q in enumerate(self.brief.questions, 1):
+            answer = heard[f"answer_{i}"]
+            if not isinstance(answer, str) or not answer.strip() or not self.asked.get(f"ask:{q.label}"):
+                continue
+            if not asked_back.is_theirs(answer, words, english):
+                replies[q.label] = answer
+        if move.startswith("ask:") and move[4:] not in replies and (any(prefix) or heard["asked_us_something"]
+                or asked_back.only_asks(words) or asked_back.only_asks(english)):
+            self.asked_back.add(move)
+            return self._go_on(prefix)
+        for label, answer in replies.items():
+            text, gloss = split_reply(answer, words, english) if len(replies) > 1 else (words, english)
+            old = f.answers.get(label)
+            if old and answer.strip(" .").lower() in ("yes", "correct", "right", "same"):
+                continue
+            state, value = reading(label, text, gloss)
+            key = "reply:" + label
+            if old and "unclear:" + label not in f.moments:
+                before, previous = reading(label, old, f.moments.get(key, {}).get("english", ""))
+                if before == "answered":
+                    if state != "answered" or value == previous:
+                        continue
+                    change = next((c for c in f.changed if c["what"] == label), None)
+                    if not change:
+                        change = dict(what=label, before=old, r_before=None, r_after=None)
+                        f.changed.append(change)
+                    change["after"] = text
+            f.answers[label] = text
+            f.moments[key] = dict(n=2 * self.heard_turns - 1, english=gloss)
+            f.moments.pop("unclear:" + label, None)
+        if move.startswith("ask:") and move[4:] not in f.answers:
+            # Keep the words even when the notes missed the answer.
+            f.answers[move[4:]] = words
+            f.moments["unclear:" + move[4:]] = dict(n=2 * self.heard_turns - 1)
+        return self._go_on(prefix)
 
     def _asks_budget(self, words: str, heard: dict) -> bool:
         """"What is your budget?", in their words or in the translation."""
@@ -2094,7 +2152,7 @@ class Call:
         """What the user wants to know: one thing, or two that go together. `last_try`: a deposit they have not named yet."""
         if last_try:
             return [m for m in self._unanswered() if DEPOSIT.search(m) and self.asked[m] < MAX_ASKS + 1][:1]
-        return self._worth_asking()[:2]
+        return self._worth_asking()[:1 if self.brief.find_out else 2]
 
     def _unanswered(self) -> list[str]:
         return [f"ask:{q.label}" for q in self.brief.questions if q.label not in self.facts.answers]
@@ -2206,7 +2264,7 @@ class Call:
             return self._leave(prefix)
         if moves := self._questions():
             return self._say(*moves, prefix=prefix)
-        if not b.ask_price and self._check_details():
+        if not b.ask_price and not b.find_out and self._check_details():
             return self._say("details", prefix=prefix)
         if not b.ask_price:
             self.outcome = "answered"
