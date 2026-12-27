@@ -12,7 +12,7 @@ from .lines import A_MONTH_AT_MOST
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
 from .sounds import same_name, spelled_right
-from .switch import SCRIPTS
+from .switch import SCRIPTS, right_language
 from .tongues import WHEN
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -104,19 +104,18 @@ def _langs(got: dict) -> dict:
 SCRIPT = {g: f"[{letters}]" for g, letters in SCRIPTS.items()} | {"mr-IN": f"[{SCRIPTS['hi-IN']}]", "en-IN": r"[A-Za-z]"}
 
 
-def in_script(g: str, text: str) -> bool:
-    return re.search(SCRIPT[g], text) is not None and not any(re.search(SCRIPT[o], text) for o in SCRIPTS if SCRIPT[o] != SCRIPT[g])
+def in_script(g: str, text: str, allowed: set[str] | None = None) -> bool:
+    return re.search(SCRIPT[g], text) is not None and right_language(text, g, allowed)
 
 
-def right_script(say: dict) -> bool:
+def right_script(say: dict, allowed: set[str] | None = None) -> bool:
     """Hindi in Devanagari, Telugu in Telugu, English in neither. English words inside the first two are normal."""
-    return all(in_script(g, say[g]) for g in say)
+    return all(in_script(g, say[g], allowed) for g in say)
 
 
-def spoken_mix(say: dict) -> bool:
+def spoken_mix(say: dict, allowed: set[str] | None = None) -> bool:
     """For a thing's name. "lining" and "PG room" are what people say in Hindi and Telugu too."""
-    return all(say.values()) and re.search(SCRIPT["en-IN"], say["en-IN"]) is not None and not any(re.search(SCRIPT[o], say[g]) for g in say for o in SCRIPTS if SCRIPT[o] != SCRIPT[g]) and all(
-        re.search(SCRIPT[g], say[g]) or len(say[g].split()) <= 5 for g in say)
+    return all(say.values()) and re.search(SCRIPT["en-IN"], say["en-IN"]) is not None and all(right_language(text, g, allowed, phrase=True) for g, text in say.items())
 
 
 def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
@@ -140,22 +139,23 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     if not re.fullmatch(r"[^\W\d_]{2,20}", who) or who.lower() not in request.lower():
         who = ""
     area = got["area"].strip()
-    if not spoken_mix(_langs(got["want_in"])):
+    keep = set(re.findall(r"[A-Za-z]+", f"{who} {area} {got['want']}"))
+    if not spoken_mix(_langs(got["want_in"]), keep):
         raise NeedMore("I could not put that into Hindi and Telugu properly. Please say it another way.")
     when_in = _langs(got["when_in"]) if any(got.get("when_in", {}).values()) else {}
-    if when_in and (not spoken_mix(when_in) or not _same_time(when_in)):
+    if when_in and (not spoken_mix(when_in, keep) or not _same_time(when_in)):
         raise NeedMore("I could not put the day into Hindi and Telugu properly. Please say it another way.")
     area_in = _langs(got["area_in"])
-    area_in = {g: name if in_script(g, name) and same_name(area, name) else area for g, name in area_in.items()}      # else as it was typed
+    area_in = {g: name if in_script(g, name, keep) and same_name(area, name) else area for g, name in area_in.items()}      # else as it was typed
     for text in (got["want"], *got["want_in"].values(), *when_in.values(), area, *area_in.values()):
         # one phrase, not a sentence. "a maths book" is fine, "book it" is not
         if re.search(r"[.?!।]", text) or len(text) > 120 or unsafe(re.sub(r"\bbooks?\b(?! (?:it|me|this|now|for))", "", text) or " ", allowed):
             raise NeedMore("I could not put that into words I can safely say on a call. Please say it another way.")
     left_out: list[dict] = []
 
-    def keep(label: str, say: dict, question=False, thing=False) -> bool:
+    def keep_item(label: str, say: dict, question=False, thing=False) -> bool:
         texts = say.values()
-        why = WRONG_SCRIPT if len(say) > 1 and not (spoken_mix if thing else right_script)(say) else next((w for t in texts if (w := unsafe(t, allowed, question))), None)
+        why = WRONG_SCRIPT if len(say) > 1 and not (spoken_mix if thing else right_script)(say, keep) else next((w for t in texts if (w := unsafe(t, allowed, question))), None)
         if why:
             left_out.append(dict(label=label[:40], why=why))
         return why is None
@@ -163,19 +163,19 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     items, questions, seen = [], [], set()
     for i, x in enumerate(got["must_include"], 1):
         x["label"] = _label(x["label"])
-        if x["label"].lower() not in seen and "?" not in x["en"] + x["hi"] + x["te"] and keep(x["label"], _langs(x), thing=True):
+        if x["label"].lower() not in seen and "?" not in x["en"] + x["hi"] + x["te"] and keep_item(x["label"], _langs(x), thing=True):
             seen.add(x["label"].lower())
             items.append(Item(f"item{i}", x["label"], _langs(x), [w for w in x["words"] if len(w) > 1]))
     for q in got["questions"]:
         q["label"] = _label(q["label"])
-        if q["label"].lower() not in seen and keep(q["label"], _langs(q), True):
+        if q["label"].lower() not in seen and keep_item(q["label"], _langs(q), True):
             seen.add(q["label"].lower())
             questions.append(Question(q["label"], q["kind"], _langs(q)))
     about = got["about"].strip()
-    if about and not keep("About you", {"en-IN": about}):
+    if about and not keep_item("About you", {"en-IN": about}):
         about = ""
     reason = _langs(got["reason"]) if any(got.get("reason", {}).values()) else {}
-    if reason and not keep("Why they are a good customer", reason):
+    if reason and not keep_item("Why they are a good customer", reason):
         reason = {}
     return Brief(got["want"].strip(), area, budget, got["per"], got["kind"], about, items if got["ask_price"] else [], questions,
                  _langs(got["want_in"]), area_in, got["ask_price"], got["ask_price"] and got["bargain"], got["place_type"].strip() or "place", limit=limit, who=who, reason=reason, when=got.get("when", "").strip(), when_in=when_in), left_out
@@ -269,7 +269,7 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
         except WrongScript as error:
             if temperature == 0.6:                               # say what was left out rather than stop
                 return error.result
-            again = "\n\nYour last answer had a line in the wrong language or letters, or with a changed number. " + ("Write every one in the language asked for, as a question where it is one." if part else "hi: Hindi, only in Devanagari letters. te: Telugu, only in Telugu letters.")
+            again = "\n\nYour last answer had a line in the wrong language or letters, or with a changed number. " + ("Write every one in the exact language asked for (not a neighbouring language), as a question where it is one." if part else "hi: Hindi (not Marathi), only in Devanagari letters. te: Telugu, only in Telugu letters.")
             continue
         except NeedMore as error:
             trouble = str(error)
@@ -561,10 +561,117 @@ IN_ANOTHER = """An assistant is on the phone with a place in India and has to go
 - first_question: as short as it is. reason: the same, in full. The reason leaves the person out: no name, no "they", no "I"."""
 
 
+def _brief_allowed(brief: Brief) -> set[str]:
+    return set(re.findall(r"[A-Za-z]+", f"{brief.who} {brief.area} {brief.want}"))
+
+
+def wrong_fields(brief: Brief, lang: str) -> list[str]:
+    """Fields in `brief` that are missing or not in `lang`."""
+    keep, bad = _brief_allowed(brief), []
+    if not right_language(brief.want_in.get(lang, ""), lang, keep, phrase=True):
+        bad.append("want")
+    if brief.area and lang in brief.area_in and not right_language(brief.area_in[lang], lang, keep, phrase=True):
+        bad.append("area")
+    if brief.when and (lang not in brief.when_in or not right_language(brief.when_in[lang], lang, keep, phrase=True)):
+        bad.append("when")
+    if brief.first_ask and lang in brief.first_ask and not in_script(lang, brief.first_ask[lang], keep):
+        bad.append("first_question")
+    if brief.reason and lang in brief.reason and not in_script(lang, brief.reason[lang], keep):
+        bad.append("reason")
+    for n, i in enumerate(brief.must_include, 1):
+        if not right_language(i.say.get(lang, ""), lang, keep, phrase=True):
+            bad.append(f"thing_{n}")
+    for n, q in enumerate(brief.questions, 1):
+        if not in_script(lang, q.ask.get(lang, ""), keep):
+            bad.append(f"question_{n}")
+    return bad
+
+
+def brief_in_language(brief: Brief, lang: str) -> bool:
+    """Is every spoken line in `brief` ready for a call in `lang`?"""
+    return not wrong_fields(brief, lang)
+
+
+async def _fix_language(client, brief: Brief, lang: str, bad: list[str]) -> Brief:
+    """Ask the model once for only the fields that are missing or in the wrong language, else use a safe fallback."""
+    keep = _brief_allowed(brief)
+    plain = {"want": brief.want_in.get("en-IN") or brief.need, "area": brief.area,
+             "when": brief.when_in.get("en-IN") or brief.when, "first_question": brief.first_ask.get("en-IN", ""),
+             "reason": brief.reason.get("en-IN", ""),
+             **{f"thing_{n}": i.say.get("en-IN") or i.label for n, i in enumerate(brief.must_include, 1)},
+             **{f"question_{n}": q.ask["en-IN"] for n, q in enumerate(brief.questions, 1)}}
+    ask = {k: plain[k] for k in bad if plain.get(k)}
+    allowed = set().union(*(said(t) | numbers(t) for t in ask.values())) if ask else set()
+    got: dict = {}
+    if lang != "en-IN" and ask:
+        note = "\n\nWrite every field strictly in " + LANGUAGES[lang] + " (never a neighbouring language like Marathi for Hindi or Hindi for Marathi), in its own script."
+        try:
+            raw = await client.chat(
+                [dict(role="system", content=IN_ANOTHER.replace("{language}", LANGUAGES[lang])),
+                 dict(role="user", content=json.dumps(ask, ensure_ascii=False) + note)],
+                schema=_obj(**{k: _S for k in ask}), temperature=0.3, max_tokens=700)
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                got = {k: v for k, v in parsed.items() if isinstance(v, str)}
+        except Exception:
+            got = {}
+
+    def fits(text: str, src: str, question: bool = False) -> bool:
+        return bool(text.strip()) and in_script(lang, text, keep) and unsafe(text, allowed, question) is None and numbers(src) <= said(text) and not tells_money(text)
+
+    want_in, area_in, when_in = dict(brief.want_in), dict(brief.area_in), dict(brief.when_in)
+    first_ask, reason = dict(brief.first_ask), dict(brief.reason)
+    if "want" in bad:
+        new = got.get("want", "").strip()
+        ok = bool(new) and spoken_mix({lang: new, "en-IN": plain["want"]}, keep) and not re.search(r"[.?!।]", new) and numbers(plain["want"]) <= said(new) and numbers(new) <= allowed and unsafe(new, allowed) is None
+        want_in[lang] = new if ok else plain["want"]
+    if "area" in bad:
+        new = got.get("area", "").strip()
+        area_in[lang] = new if new and in_script(lang, new, keep) and spelled_right(brief.area, new) else brief.area
+    if "when" in bad:
+        new = (_day(lang, plain["when"]) or got.get("when", "").strip(" .।,"))
+        ok = bool(new) and spoken_mix({lang: new, "en-IN": plain["when"]}, keep) and not (numbers(plain["when"]) - said(new)) and not (numbers(new) - allowed) and unsafe(new, allowed) is None
+        when_in[lang] = new if ok else plain["when"]
+    if "first_question" in bad:
+        new = got.get("first_question", "").strip()
+        if fits(new, plain["first_question"], True):
+            first_ask[lang] = new
+        else:
+            first_ask.pop(lang, None)                                    # falls back to fixed CAN_YOU[lang]
+    if "reason" in bad:
+        new = got.get("reason", "").strip()
+        if fits(new, plain["reason"], False):
+            reason[lang] = new
+        else:
+            reason.pop(lang, None)
+    items = []
+    for n, i in enumerate(brief.must_include, 1):
+        key = f"thing_{n}"
+        if key in bad:
+            new = known_words(i.label).get(lang) or got.get(key, "").strip()
+            ok = bool(new) and spoken_mix({lang: new, "en-IN": plain[key]}, keep) and unsafe(new, allowed) is None
+            items.append(replace(i, say=i.say | {lang: re.sub("^the ", "", new if ok else plain[key])}))
+        else:
+            items.append(i)
+    questions = []
+    for n, q in enumerate(brief.questions, 1):
+        key = f"question_{n}"
+        if key in bad:
+            new = got.get(key, "").strip()
+            questions.append(replace(q, ask=q.ask | {lang: new if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}))
+        else:
+            questions.append(q)
+    return replace(brief, want_in=want_in, area_in=area_in, when_in=when_in, first_ask=first_ask, reason=reason, must_include=items, questions=questions)
+
+
 async def in_language(client, brief: Brief, lang: str) -> Brief:
     """The user's own words in one more language, checked like the first ones. What fails a check is said in English, which people know too."""
-    if lang in brief.want_in and all(lang in x.say for x in brief.must_include) and all(lang in q.ask for q in brief.questions):
+    bad = wrong_fields(brief, lang)
+    if not bad:
         return brief
+    if lang in brief.want_in:
+        return await _fix_language(client, brief, lang, bad)
+    keep = _brief_allowed(brief)
     things, asks = [i.say["en-IN"] for i in brief.must_include], [q.ask["en-IN"] for q in brief.questions]
     ask = dict(want=brief.want_in.get("en-IN") or brief.need, area=brief.area) | {k: v for k, v in (("when", brief.when_in.get("en-IN")), ("first_question", brief.first_ask.get("en-IN")), ("reason", brief.reason.get("en-IN"))) if v} \
         | {f"thing_{n}": x for n, x in enumerate(things, 1)} | {f"question_{n}": x for n, x in enumerate(asks, 1)}
@@ -573,18 +680,18 @@ async def in_language(client, brief: Brief, lang: str) -> Brief:
 
     def use(got: dict) -> Brief:
         def fits(text: str, plain: str, question=False) -> bool:
-            return bool(text.strip()) and in_script(lang, text) and unsafe(text, allowed, question) is None and numbers(plain) <= said(text) and not tells_money(text)
-        if not spoken_mix({lang: got["want"], "en-IN": ask["want"]}) or re.search(r"[.?!।]", got["want"]) or not numbers(ask["want"]) <= said(got["want"]) or not numbers(got["want"]) <= allowed:
+            return bool(text.strip()) and in_script(lang, text, keep) and unsafe(text, allowed, question) is None and numbers(plain) <= said(text) and not tells_money(text)
+        if not spoken_mix({lang: got["want"], "en-IN": ask["want"]}, keep) or re.search(r"[.?!।]", got["want"]) or not numbers(ask["want"]) <= said(got["want"]) or not numbers(got["want"]) <= allowed:
             raise NeedMore("not usable")
         when = (_day(lang, ask["when"]) or got["when"].strip(" .।,")) if "when" in ask else ""
-        in_english = bool(when) and not in_script(lang, when)
-        if when and (not spoken_mix({lang: when, "en-IN": ask["when"]}) or numbers(ask["when"]) - said(when) or numbers(when) - allowed or unsafe(when, allowed)):
+        in_english = bool(when) and not in_script(lang, when, keep)
+        if when and (not spoken_mix({lang: when, "en-IN": ask["when"]}, keep) or numbers(ask["when"]) - said(when) or numbers(when) - allowed or unsafe(when, allowed)):
             when = ask["when"]
         told = {k: got[k].strip() for k in ("first_question", "reason") if k in ask and fits(got[k], ask[k], k != "reason")}
         done = replace(
-            brief, want_in=brief.want_in | {lang: got["want"].strip()}, when_in=brief.when_in | ({lang: when or ask["when"]} if "when" in ask else {}), area_in=brief.area_in | {lang: got["area"].strip() if in_script(lang, got["area"]) and spelled_right(brief.area, got["area"]) else brief.area},
+            brief, want_in=brief.want_in | {lang: got["want"].strip()}, when_in=brief.when_in | ({lang: when or ask["when"]} if "when" in ask else {}), area_in=brief.area_in | {lang: got["area"].strip() if in_script(lang, got["area"], keep) and spelled_right(brief.area, got["area"]) else brief.area},
             first_ask=brief.first_ask | ({lang: told["first_question"]} if "first_question" in told else {}), reason=brief.reason | ({lang: told["reason"]} if "reason" in told else {}),
-            must_include=[replace(i, say=i.say | {lang: re.sub("^the ", "", new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}) and not unsafe(new, allowed) else i.say["en-IN"])})
+            must_include=[replace(i, say=i.say | {lang: re.sub("^the ", "", new.strip() if spoken_mix({lang: new, "en-IN": i.say["en-IN"]}, keep) and not unsafe(new, allowed) else i.say["en-IN"])})
                           for n, i in enumerate(brief.must_include, 1) for new in [known_words(i.label).get(lang) or got[f"thing_{n}"]]],
             questions=[replace(q, ask=q.ask | {lang: new.strip() if fits(new, q.ask["en-IN"], True) else q.ask["en-IN"]}) for n, q in enumerate(brief.questions, 1) for new in [got[f"question_{n}"]]])
         if in_english or any(q.ask[lang] == q.ask["en-IN"] for q in done.questions) or len(told) < sum(k in ask for k in ("first_question", "reason")):
