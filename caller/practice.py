@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from .agent import Brief, Place
 from .lines import LANGUAGES
-from .sarvam import PRETEND_MODEL
+from .sarvam import PRETEND_MODEL, setting
 
 PER = {"month": " a month", "day": " a day", "visit": " a visit", "piece": " each", "job": " for the job"}
 
@@ -27,6 +27,7 @@ class PracticePlace:
     other_charges: str = "none"
     item_names: dict = field(default_factory=dict)   # {"visit": "the visit charge"}
     count: int | None = None               # the caller asks for so many. The amounts are for one
+    kind: str = ""                         # talker, few, busy, salesman: how a drip-feed owner talks (DRIP_OWNERS=1)
 
     def prompt(self) -> str:
         each = PER[self.per] + (" for one" if self.count and self.per != "piece" else "")
@@ -48,6 +49,21 @@ class PracticePlace:
 Answer only what is asked. Do not volunteer everything at once. {self.manner}
 Reply with only the words you say."""
 
+    def drip_prompt(self) -> str:
+        """Like a real owner: part of an answer first, the rest a turn or two later, drifting, asking back. Same hidden facts, so we can still score."""
+        lines = self.prompt().rsplit("Answer only what is asked.", 1)[0]
+        return lines + f"""How you talk: {KINDS.get(self.kind, KINDS["talker"])}
+Never answer everything in one go. Give part of an answer first, often vague ("woh sab ho jaayega", "normal hi hai"); the rest comes a turn or two later, sometimes only if they stay on it, sometimes on your own.
+Now and then drift to something else, come back to an old topic, mention something they did not ask, or correct yourself. Sometimes ask back: who will stay, student or job, from when, how many people.
+Never say anything that goes against the facts above, and never invent new charges. One or two short spoken sentences.
+Reply with only the words you say."""
+
+
+KINDS = {"talker": "a talker: chatty, goes on about the place and the area, takes a while to get to the point.",
+         "few": "a man of few words: very short answers, a few words each, they have to keep him going.",
+         "busy": "busy: someone is waiting, you answer in bits and sometimes ask them to be quick.",
+         "salesman": "a salesman: you praise the place, push its good side, and keep the details for later."}
+
 
 # "(laughs)" is not speech, but "(plus parts)" is
 STAGE = re.compile(r"[(*\[]\s*(?:(?:laughs?|laughing|smiles?|smiling|sighs?|pauses?|thinking|thinks|nods|coughs|silence)(?:\s+(?:softly|briefly|politely|warmly))?)\s*[)*\]]", re.I)
@@ -66,7 +82,8 @@ class PretendPlace:
 
     def __init__(self, client, who: PracticePlace):
         self.client, self.who = client, who
-        self.messages = [dict(role="system", content=who.prompt())]
+        drip = setting("DRIP_OWNERS", "") == "1" or bool(who.kind)
+        self.messages = [dict(role="system", content=who.drip_prompt() if drip else who.prompt())]
 
     async def reply(self, caller_line: str) -> Reply:
         self.messages.append(dict(role="user", content=caller_line))

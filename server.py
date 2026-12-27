@@ -32,6 +32,7 @@ from caller import bill, dictate, group, places
 from caller.spoken import hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
+from caller import live as live_talk
 from caller.aloud import aloud, must_haves
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
@@ -165,6 +166,20 @@ def hold(rupees: float, **counts) -> tuple[str, Part]:
     return run, Part(app.state.sarvam, rupees)
 
 
+def hold_talk(rupees: float) -> tuple[str | None, Part]:
+    """Live talk (/live, only with LIVE_TALK=1): in public it counts as the visitor's call link, inside the same caps."""
+    if not app.state.sarvam:
+        raise Limited("off")                       # before anything is held: nothing to give back
+    if visitors:
+        now = visit.get()
+        now.run = hold(rupees, links=1)            # Private settles it when the socket closes
+        return now.run
+    return None, Part(app.state.sarvam, rupees)
+
+
+app.include_router(live_talk.router(hold_talk))
+
+
 SECURE = [(b"strict-transport-security", b"max-age=31536000"), (b"x-content-type-options", b"nosniff")]
 MAX_BODY = 100_000
 
@@ -193,7 +208,7 @@ class Private:
             if message["type"] == "http.response.start":
                 more = [*SECURE]
                 more += [(b"cache-control", b"no-store")] if scope["path"].startswith(("/api/", "/clips/")) else []
-                if new and scope["path"] == "/":            # only with the page itself, so that requests side by side share one session
+                if new and scope["path"] in ("/", "/live", "/watch"):            # only with the page itself, so that requests side by side share one session
                     more.append((b"set-cookie", f"{COOKIE}={new}; Path=/; Max-Age={int(visitors.keep)}; Secure; HttpOnly; SameSite=Lax".encode()))
                 message["headers"] = [*message.get("headers", []), *more]
             await send(message)
@@ -893,6 +908,13 @@ async def clip(hunt_id: str, name: str):
 
 @app.get("/")
 async def home():
+    """With FRONT_DOOR=1 (and LIVE_TALK=1) the first thing is the live talk: you are the owner. The search is at /watch."""
+    door = setting("FRONT_DOOR") == "1" and setting("LIVE_TALK") == "1"
+    return FileResponse(APP / ("live.html" if door else "index.html"), media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/watch")
+async def watch_page():
     return FileResponse(APP / "index.html", headers={"Cache-Control": "no-cache"})
 
 

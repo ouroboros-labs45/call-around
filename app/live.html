@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to her</title>
+<link rel="icon" href="app/icon.svg">
+<style>
+  :root { --ink: #1d1b16; --paper: #f6f1e7; --sun: #e8a33d; --soft: #6f6758; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--paper); color: var(--ink);
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  main { width: 100%; max-width: 460px; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 0; }
+  .role { font-size: 15px; color: var(--soft); margin: 0; }
+  .note { background: #fff; border-radius: 14px; padding: 14px 16px; font-size: 15px; }
+  .note b { display: block; font-size: 16px; margin-bottom: 4px; }
+  button.big { width: 100%; border: 0; border-radius: 999px; padding: 22px; font: 600 21px system-ui, sans-serif;
+               background: var(--ink); color: var(--paper); cursor: pointer; }
+  button.big:disabled { opacity: .5; }
+  #talk { display: none; flex-direction: column; gap: 14px; }
+  #orb { width: 150px; height: 150px; border-radius: 50%; margin: 10px auto; background: var(--sun);
+         display: grid; place-items: center; font-weight: 600; color: var(--ink); transition: transform .08s, opacity .2s; user-select: none; cursor: pointer; }
+  #state { text-align: center; color: var(--soft); font-size: 15px; min-height: 22px; }
+  #lines { display: flex; flex-direction: column; gap: 8px; max-height: 42vh; overflow-y: auto; }
+  .l { padding: 9px 13px; border-radius: 14px; max-width: 88%; }
+  .l small { display: block; color: var(--soft); font-size: 13px; }
+  .her { background: #fff; align-self: flex-start; }
+  .him { background: #e9dfcc; align-self: flex-end; }
+  .him.partial { opacity: .55; }
+  .cut { text-decoration: line-through; text-decoration-color: #b4553a; }
+  button.quiet { background: none; border: 1px solid var(--soft); border-radius: 999px; padding: 12px; font-size: 16px; color: var(--ink); }
+  #end { display: none; flex-direction: column; gap: 10px; }
+  h1 { line-height: 1.15; }
+  .facts { background: #fff; border-radius: 14px; padding: 6px 16px; margin: 0; list-style: none; }
+  .facts li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee4d3; font-size: 16px; }
+  .facts li:last-child { border: 0; }
+  .facts span { color: var(--soft); }
+  .found { margin: 0; padding-left: 18px; }
+  a.watch { display: block; text-align: center; color: var(--ink); font-size: 16px; text-decoration: none; border: 1px solid var(--soft); border-radius: 999px; padding: 14px; min-height: 48px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<main>
+  <section id="start">
+    <h1>Be the owner. Talk to her.</h1>
+    <p class="role">You own a PG. She calls. Try to beat her.</p>
+    <ul class="facts" aria-label="Your made-up facts">
+      <li><span>Your PG</span><b>Sai Ladies PG, Ameerpet</b></li>
+      <li><span>Your price</span><b>₹9,000 a month, with food</b></li>
+      <li><span>Your lowest</span><b>₹8,000</b></li>
+    </ul>
+    <p class="role">Make up the rest: rooms, food, gate time, deposit. She'll try to find it all out. Say it in Hindi or Hinglish.</p>
+    <div class="note"><b>She's an AI. We keep no audio.</b>While you talk, your voice goes to Sarvam's speech service so she can understand you. Up to 3 minutes.</div>
+    <div class="note">Talk the way an owner would. Interrupt her any time: just speak, or tap the circle. Earphones work best.</div>
+    <button class="big" id="go">Talk to her</button>
+    <p id="why" class="role"></p>
+    <a class="watch" href="watch">Or watch her call 5 places</a>
+  </section>
+  <section id="talk">
+    <div id="orb">her</div>
+    <div id="state">Connecting…</div>
+    <div id="lines"></div>
+    <button class="quiet" id="stop">End the talk</button>
+  </section>
+  <section id="end" class="note"></section>
+</main>
+<script type="module" src="app/live.js"></script>
+</body>
+</html>
