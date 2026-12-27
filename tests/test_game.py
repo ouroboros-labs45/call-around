@@ -140,3 +140,10 @@ def test_score_is_on_the_full_monthly_total():
     v = games.verdict(9500, 10300, True)
     assert (v["off"], v["got"], v["line"]) == (0, 10300, "You held. The total even went up.")
     assert games.verdict(9500, 8800, True)["off"] == 700
+
+
+def test_she_walks_away_from_an_absurd_price(tmp_path, monkeypatch):
+    monkeypatch.setattr(hunts, "RUNS", tmp_path)
+    g = games.Game(fake(50000), real_time=False)
+    end = asyncio.run(play(g, "It is 50000 a month, food included.", "Final 50000, not a rupee less."))
+    assert end["walked"] is True and end["agreed"] is False and "walked" in end["line"]
