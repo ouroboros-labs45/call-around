@@ -911,12 +911,53 @@ def test_nothing_runs_without_the_switch(monkeypatch):
             socket.receive_text()
 
 
+def test_only_the_current_recording_is_served(web):
+    for name in ("config.json", "replays/pg/replay.json", "replays/pg/green-01-us.mp3"):
+        assert web.get("/example/" + name).status_code == 404
+    assert web.get("/example/replays/latest/replay.json").status_code == 200
+    assert web.get("/example/replays/latest/p1-00.mp3").status_code == 200
+
+
+def test_model_errors_do_not_print_private_words(web, monkeypatch, capsys):
+    async def fail(*args):
+        raise RuntimeError("Sarvam /v2/chat/completions 500: private words")
+
+    monkeypatch.setattr(server, "draft", fail)
+    assert web.post("/api/searches", json=dict(request=ASKED)).status_code == 502
+    assert "private words" not in capsys.readouterr().out
+
+
+def test_an_older_edit_cannot_replace_a_newer_one(web, monkeypatch):
+    made = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = f"/api/searches/{made['id']}/details"
+    real = server.finish
+
+    async def slow(client, details):
+        if details["area"] == "Old":
+            newer = server.Details(**(made["details"] | dict(area="New")))
+            await server.details(made["id"], newer)
+        return await real(client, details)
+
+    monkeypatch.setattr(server, "finish", slow)
+    assert web.put(url, json=made["details"] | dict(area="Old")).status_code == 409
+    assert web.get(url.removesuffix("/details")).json()["details"]["area"] == "New"
+
+
+def test_an_unknown_owner_does_not_use_up_the_first_call(web):
+    made = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = f"/api/searches/{made['id']}"
+    web.put(url + "/details", json=made["details"])
+    assert web.post(url + "/calls", json=dict(practice=["missing"])).status_code == 422
+    assert web.get(url).json()["rounds"] == []
+    assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 200
+
+
 def test_from_request_to_calls_over_http(web):
     s = web.post("/api/searches", json=dict(request=ASKED)).json()
     assert s["step"] == "details" and s["details"]["want"] == "Stitching of a blouse"
     url = f"/api/searches/{s['id']}"
     assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 409, "details first"
-    s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None)).json()
+    s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None, who="Radha")).json()
     assert s["step"] == "who" and len(s["practice"]) == 5 and "1,500" in s["plan"]["limit_text"]
     assert web.post(url + "/calls", json={}).status_code == 422
     s = web.post(url + "/calls", json=dict(practice=["p5"], people=[dict(name="Meena", lang="te-IN")])).json()
@@ -926,6 +967,7 @@ def test_from_request_to_calls_over_http(web):
     with TestClient(server.door) as door:
         info = door.get(f"/c/{token}/info")
         assert info.json()["want"] == "stitching of a blouse" and "1500" not in info.text and "1200" not in info.text
+        assert "who" not in info.json() and "Radha" not in info.text
     assert web.delete(url).json() == dict(ok=True) and web.get(url).status_code == 404
 
 
@@ -1010,7 +1052,8 @@ def test_real_places_are_saved_but_never_called(web):
     assert web.put(url + "/saved", json=dict(places=[real])).json()["saved"][0]["name"] == "Made Up Tailors"
     s = web.put(url + "/details", json=s["details"]).json()
     assert not s["rounds"] and "Made Up Tailors" not in json.dumps(s["practice"])
-    assert web.post(url + "/calls", json=dict(practice=["Made Up Tailors"])).json()["rounds"][0]["calls"] == []
+    assert web.post(url + "/calls", json=dict(practice=["Made Up Tailors"])).status_code == 422
+    assert web.get(url).json()["rounds"] == []
 
 
 def test_only_this_computer_and_its_own_page_can_use_the_app(web):
@@ -1210,6 +1253,62 @@ def test_only_the_tapped_line_changes_and_a_failed_line_stays_readable():
     assert requests == [dict(texts=["नमस्ते"], search="mine"), dict(texts=["बस"], search="mine")]
     assert good == ["namaste"] and again == "namaste"
     assert bad[0]["textContent"] == "बस" and "limit" not in bad[1]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_busy_line_can_be_tried_again():
+    script = (server.APP / "roman.js").read_text() + """
+    globalThis.location = { hash: "#/s/mine" };
+    globalThis.document = { createElement: () => ({ replaceWith(...parts) { this.parts = parts; } }) };
+    let calls = 0;
+    globalThis.fetch = async () => ({ ok: true, json: async () => ++calls === 1 ?
+      { roman: [null], retry: true } : { roman: ["namaste"] } });
+    const el = { replaceChildren(...parts) { this.parts = parts; } };
+    show(el, "नमस्ते");
+    await el.parts[0].onclick();
+    if (!el.parts.some(p => p.textContent === "नमस्ते")) throw Error("lost the line");
+    const retry = el.parts.find(p => p.onclick);
+    await retry.onclick();
+    if (calls !== 2 || el.parts[0] !== "namaste") throw Error("could not try again");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_second_tab_opens_the_calls_already_started():
+    app = (server.APP / "app.js").read_text()
+    script = """
+    const state = { status: {live:true}, search: {id:"mine", practice:[], plan:{asks:[]}} };
+    const problem = () => ({}), fail = () => {}, h = (tag, props, ...kids) => ({...props, kids});
+    const cast = () => {}, stage = {setMode() {}}, historyTool = () => {};
+    let go, drawn;
+    const show = (phase, view) => go = view.body.at(-1).kids[0];
+    const draw = () => drawn = state.search;
+    const api = async (url, method) => {
+      if (method === "POST") throw Object.assign(new Error("already made"), {status:409});
+      return {id:"mine", rounds:[{}], busy:true};
+    };
+    """ + app[app.index("const schoolNote"):app.index("function check()")] + """
+    checkSchool(state.search);
+    await go.onclick();
+    if (!drawn?.busy) throw Error("still showing the setup");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_going_home_clears_the_last_call_announcement():
+    app = (server.APP / "app.js").read_text()
+    script = """
+    const news = {textContent:"A call ended"}, $ = () => news;
+    const state = {search:{id:"mine"}, people:[], off:new Set()}, location = {hash:"#/"};
+    let going = 0, leave;
+    const hush = () => {}, ear = {stop() {}}, disconnect = () => {}, home = () => {};
+    """ + app[app.index("async function route()"):app.index("const waitFor")] + """
+    await route();
+    if (news.textContent) throw Error("the old announcement is still here");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
 
 
 def test_roman_only_spends_after_waiting_to_send():

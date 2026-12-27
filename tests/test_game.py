@@ -1,5 +1,10 @@
 """The shopkeeper game: the player is the owner, she bargains as on a real call, and the end says how much she took off."""
 import asyncio
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
 
 from caller import game as games
 from caller import hunt as hunts
@@ -106,6 +111,32 @@ def test_the_routes_start_answer_and_read_a_game(tmp_path, monkeypatch):
             time.sleep(0.05)
         assert seen["over"] and seen["events"][-1]["type"] == "end"
         assert web.get("/api/games/nope").status_code == 404
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_failed_reply_stays_in_the_box():
+    script = """
+    const h = (tag, props, ...kids) => ({...props, kids, focus() {}, append(k) { kids.push(k); }});
+    const api = async path => {
+      if (path === "games") return {id:"mine", events:[]};
+      if (path === "games/mine") throw Error("lost connection");
+      return {events:[]};
+    };
+    const requestAnimationFrame = () => {};
+    """ + (Path("app/game.js").read_text().split("\n", 1)[1]) + """
+    let page;
+    const leave = game((words, body) => page = body[0], () => true);
+    await Promise.resolve();
+    const [,, lines, dock] = page.kids;
+    const form = dock.kids[1], box = form.kids[0];
+    box.value = "My price";
+    form.onsubmit({preventDefault() {}});
+    await Promise.resolve();
+    leave();
+    if (box.value !== "My price" || lines.kids.length) throw Error("shown as sent");
+    if (page.kids[1].kids[0].textContent !== "lost connection") throw Error("no error shown");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
 
 
 def test_when_time_runs_out_her_best_price_counts_but_is_not_agreed():

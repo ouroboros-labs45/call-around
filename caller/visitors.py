@@ -21,7 +21,7 @@ TABLES = """
 create table if not exists settings (key text primary key, value text);
 create table if not exists humans (visitor text primary key, at real);
 create table if not exists owned (search text primary key, visitor text, at real);
-create table if not exists runs (id text primary key, visitor text, network text, day integer, searches integer, links integer, prepares integer, held real, spent real);
+create table if not exists runs (id text primary key, visitor text, network text, day integer, searches integer, links integer, prepares integer, held real, spent real, forgotten integer default 0);
 create index if not exists runs_day on runs (day);
 """
 
@@ -38,6 +38,11 @@ class Visitors:
         self.db = sqlite3.connect(path, check_same_thread=False, timeout=10, isolation_level=None)
         self.db.execute("pragma journal_mode=wal")
         self.db.executescript(TABLES)
+        with self.lock:
+            self.db.execute("begin immediate")
+            if "forgotten" not in {col[1] for col in self.db.execute("pragma table_info(runs)")}:
+                self.db.execute("alter table runs add column forgotten integer default 0")
+            self.db.execute("commit")
         self.db.execute("insert or ignore into settings values ('secret', ?)", (secrets.token_hex(32),))
         self.secret = self._one("select value from settings where key='secret'").encode()
 
@@ -105,17 +110,18 @@ class Visitors:
 
     def still(self, visitor: str, run: str) -> bool:
         """They have not asked us to forget them since this run began."""
-        return self._one("select 1 from runs where id=? and visitor=?", run, visitor) is not None
+        return self._one("select 1 from runs where id=? and visitor=? and not forgotten", run, visitor) is not None
 
     def drop(self, search: str) -> None:
         self._do("delete from owned where search=?", search)
 
     def forget(self, visitor: str) -> list[str]:
-        """Everything we know about them. What they used today still counts for everyone together and for their network."""
+        """Remove their searches and check. Keep today's limits, even if they pass the check again."""
         with self.lock:
             theirs = self.owned(visitor)
-            for ask in ("delete from owned where visitor=?", "delete from humans where visitor=?", "update runs set visitor='' where visitor=?"):
+            for ask in ("delete from owned where visitor=?", "delete from humans where visitor=?"):
                 self.db.execute(ask, (visitor,))
+            self.db.execute("update runs set forgotten=1, visitor=case when day=? then visitor else '' end where visitor=?", (self.day, visitor))
         return theirs
 
     def sweep(self) -> list[str]:
@@ -124,6 +130,7 @@ class Visitors:
             old = [r[0] for r in self.db.execute("select search from owned where at<=?", (self.now() - self.keep,))]
             self.db.execute("delete from owned where at<=?", (self.now() - self.keep,))
             self.db.execute("delete from humans where at<=?", (self.now() - self.keep,))
+            self.db.execute("update runs set visitor='' where day<? and forgotten and visitor!=''", (self.day,))
             self.db.execute("delete from runs where day<? and spent is not null", (self.day - 1,))
         return old
 
@@ -136,7 +143,7 @@ class Visitors:
             try:
                 why = self._why_not(visitor, network, searches, links, prepares, rupees)
                 if not why:
-                    self.db.execute("insert into runs values (?, ?, ?, ?, ?, ?, ?, ?, null)", (run, visitor, network, self.day, searches, links, prepares, rupees))
+                    self.db.execute("insert into runs (id, visitor, network, day, searches, links, prepares, held) values (?, ?, ?, ?, ?, ?, ?, ?)", (run, visitor, network, self.day, searches, links, prepares, rupees))
             finally:
                 self.db.execute("commit")
         return why
@@ -171,6 +178,12 @@ class Visitors:
     def spent_today(self) -> float:
         """With what is still held."""
         return self._one("select sum(coalesce(spent, held)) from runs where day=?", self.day) or 0
+
+    def cookie_seconds(self, visitor: str) -> int:
+        """After deletion, keep the cookie only for the rest of a day with usage."""
+        if not any(self._used(visitor).values()):
+            return 0
+        return max(0, int((self.day + 1) * 86400 - INDIA - self.now()))
 
     def finished(self, run: str, rupees: float, refund: bool = False) -> None:
         """`refund`: it never really happened, so it does not count as one of their searches or links. Money spent always counts."""
