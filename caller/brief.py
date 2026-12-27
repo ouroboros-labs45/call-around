@@ -273,7 +273,7 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
             continue
         except NeedMore as error:
             trouble = str(error)
-            print("words not usable:", trouble, raw[:300], flush=True)
+            print("words not usable:", len(raw), "characters", flush=True)
             continue
         except (json.JSONDecodeError, AttributeError):
             pass

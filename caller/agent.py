@@ -806,7 +806,7 @@ class Call:
         try:
             self.brief = await self.translate(self.brief, lang)
         except (RuntimeError, ValueError, KeyError) as error:
-            print("could not change to", lang, repr(error)[:200], flush=True)
+            print("could not change to", lang, type(error).__name__, flush=True)
             self.switch.now = self.place.lang
             return
         self.place, self.switched = replace(self.place, lang=lang), True

@@ -283,13 +283,15 @@ async def prove(body: Proof):
 
 @app.delete("/api/me")
 async def forget():
-    """Everything of this visitor, now: searches, recordings, the session."""
+    """Everything of this visitor, now: searches, recordings, games. Today's limits stay, with their cookie, until midnight."""
     if not visitors:
         raise HTTPException(404)
     visitor = visit.get().visitor
     for key in [k for k, g in games.items() if g.visitor == visitor]:
         game = games.pop(key)
         game.hang_up()
+        if game.task:
+            await asyncio.wait({game.task}, timeout=5)
         shutil.rmtree(game.hunt.folder, ignore_errors=True)
     await remove(visitors.forget(visitor))
     # Keep the same limits on reload, with the cookie expiring at midnight in India.
@@ -999,7 +1001,9 @@ async def call_roman(token: str, body: Native):
     if not line or not live():
         return dict(roman=[None] * len(body.texts))
     said = _flat(json.dumps([e["text"] for e in line.hunt.tape if e.get("place") == line.place.id and e.get("type") == "line" and e.get("who") == "us"], ensure_ascii=False))
-    owner = line.search
+    owner = getattr(line, "search", None)
+    if not owner or owner.deleted:
+        return dict(roman=[None] * len(body.texts))
     return await _romanise(line.hunt.client, body.texts, said, owner.romans, link=True,
                            pending=owner.roman_pending, save=owner.save,
                            hints={_flat(t): line.place.lang for t in body.texts})

@@ -136,6 +136,7 @@ class Sarvam:
         self.spent += cost
         r = await self.http.post("/transliterate", json=dict(input=text, source_language_code=lang, target_language_code="en-IN", numerals_format="international"))
         if r.status_code != 200:
+            self.spent -= cost               # refused, so nothing was made
             raise RuntimeError(f"Sarvam /transliterate {r.status_code}: {r.text[:300]}")
         return r.json()["transliterated_text"]
 

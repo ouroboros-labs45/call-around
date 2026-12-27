@@ -21,7 +21,7 @@ async def take(socket: WebSocket, client: Sarvam, lang: str) -> None:
     except (WebSocketDisconnect, OverBudget):
         raise
     except Exception as error:
-        print("dictate, taking the other path:", repr(error)[:200], flush=True)
+        print("dictate, taking the other path:", type(error).__name__, flush=True)
     async with client.listen(lang, mode="translit") as ear:
         await _relay(socket, ear, said, until)
 
@@ -68,7 +68,7 @@ async def _relay(socket: WebSocket, ear, said: list[str], until: float) -> None:
         await ear.end()
         done, _ = await asyncio.wait({hearing}, timeout=ear.tail)
         if done and hearing.exception():
-            print("dictate, last words:", repr(hearing.exception())[:200], flush=True)
+            print("dictate, last words:", type(hearing.exception()).__name__, flush=True)
     finally:
         hearing.cancel()
         speaking.cancel()

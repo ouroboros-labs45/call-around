@@ -43,7 +43,8 @@ function show(el, text) {
         }
         if (data.limited) failure = "The spending limit is reached.";
         else if (data.retry) { failure = "Busy. Try again later."; retry = true; }
-      } else retry = true;
+      } else if (r.status === 429) { failure = "Busy. Try again later."; retry = true; }
+      else if (r.status >= 500) retry = true;
     } catch { retry = true; }
     const original = document.createElement("span");
     original.className = "original";
