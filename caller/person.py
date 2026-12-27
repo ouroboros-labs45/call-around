@@ -21,6 +21,7 @@ QUIET = 12               # seconds without an answer before we ask again
 REPEAT = 4               # the same, when all we heard was our own line
 ROOM = 0.1               # how long our voice may still ring in their room after our line
 LAG = 2.5                # how far behind us their loudspeaker can be
+CLEAR = 3                # new words that make a cut-in an answer and not an echo
 TRAIL = 0.6              # how long after our line its last words may still be on their way back
 SETTLED = 0.25           # no new words for so long: work on an answer begins, in case that was all
 PAUSE = 0.35             # after a sentence, how long we wait to see if they go on
@@ -168,9 +169,14 @@ class PersonLine:
         """What they said, and whether it is unclear. Two voices at once are never taken apart: if anything but our own line
         is in it, all of it is kept, and unclear. Empty if it was only our line coming back, or a "hmm" while we were talking."""
         if over_us:
-            if any(all(FILLER.fullmatch(w) for w in not_ours(text, line)) for line in (self.saying, self.words or self.saying)):
+            theirs = min((not_ours(text, line) for line in (self.saying, self.words or self.saying)), key=len)
+            if all(FILLER.fullmatch(w) for w in theirs):
                 self.unsure = True
                 return "", False
+            ours = {w for line in (self.saying, self.words) for w in tokens(line or "") if any(c.isdigit() for c in w)}
+            if self.interrupted.is_set() and len(real := [w for w in theirs if not FILLER.fullmatch(w)]) >= CLEAR and len(real) * 2 >= len(tokens(text)) \
+                    and not any(w in ours for w in tokens(text) if any(c.isdigit() for c in w)):
+                return text, False                  # they cut in and stopped us, in mostly new words and none of our amounts: all of it is their answer
             return text, True
         return text, "all" in (echo_of(text, self.saying), echo_of(text, self.words or self.saying)) and len(tokens(text)) > 3
 
@@ -186,7 +192,7 @@ class PersonLine:
         async for event in ear.events():
             text = "" if self.over else event.get("text", "").strip()
             if event["event"] == "transcript.partial" and text:
-                if self.speaking or time.monotonic() < self.ends_at + TRAIL and not self.talking:
+                if self.speaking or self.loud and time.monotonic() < self.ends_at + TRAIL and not self.talking:      # once their page says our line is over, what follows is theirs
                     self.over_us = True
                     if self._new_words(text) < max(2, len(tokens(text)) / 4):       # a long echo always has a word or two misheard
                         continue
