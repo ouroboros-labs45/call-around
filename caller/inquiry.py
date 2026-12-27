@@ -5,7 +5,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from .agent import Brief, Place, Question
+from .agent import Brief, Place, Question, is_english
 from .money import DIGIT, FIXED, RUPEE, SCALE, _plain, numbers
 from .practice import PracticePlace
 from .numerals import ONES
@@ -19,6 +19,7 @@ DODGE = re.compile(r"would(?:n't| not) say|did(?:n't| not) say|not sure|don'?t k
                    r"depends|varies|later|no answer|अभी तय नहीं|बत[ा]?ती हूँ|बताएंगे|आकर|निर्भर|पता नहीं|"
                    r"చెప్తా|చెబుతా|ఆఫీసులో|రూట్.*బట్టి|ఆధార|తెలియదు|depend karta|baad mein|aakar|pata nahi", re.I)
 ZERO = re.compile(r"(?:no[, ]+)?(?:there (?:are|is) )?(?:none|nil|nothing|no (?:other |extra |additional )?(?:yearly |annual )?(?:charges?|fees?)|"
+                  r"(?:नहीं[, ]+)?और कोई (?:yearly |annual )?(?:charges?|fees?) नहीं (?:है|हैं)|"
                   r"(?:कोई )?(?:और |अन्य |अतिरिक्त )?(?:चार्ज(?:ेस)?|शुल्क|फ़ीस|फीस) नहीं (?:है|हैं)|"
                   r"(?:koi )?(?:aur |extra )?(?:charges?|fees?) nah[ií]n? (?:hai|hain)|"
                   r"(?:ఇంకా |ఇతర )?(?:ఛార్జీలు |చార్జీలు |ఫీజులు )?(?:ఏమీ |ఏమి )?(?:లేవు|లేదు)|"
@@ -196,12 +197,19 @@ def _per(text: str | None, default: str) -> str:
     return periods[0] if len(periods) == 1 else default if not periods else ""
 
 
+def _figures(text: str) -> list[str]:
+    # The money reader skips percentages. Here the percentage is the answer.
+    return re.findall(r"\d+(?:\.\d+)?", _plain(text))
+
+
 def reading(label: str, text: str, english: str = "", *, ask: Ask | None = None) -> tuple[str, object]:
     """The same reading drives the page and comparisons across turns."""
     if not text.strip():
         return "not said", None
     ask = ask or next((a for a in SCHOOL.asks if a.label == label), None)
     if not ask or ask.kind != "amount":
+        if english and _figures(text) != _figures(english):
+            return "unclear", None
         if label == "Board" and (board := re.search(r"cbse|icse|state board|सीबीएसई|आईसीएसई|స్టేట్ బోర్డు", text + " " + english, re.I)):
             return "answered", {"सीबीएसई": "cbse", "आईसीएसई": "icse", "స్టేట్ బోర్డు": "state board"}.get(board[0], board[0].lower())
         if DODGE.search(text) or DODGE.search(english):
@@ -210,20 +218,29 @@ def reading(label: str, text: str, english: str = "", *, ask: Ask | None = None)
     n, translated = _amount(text), _amount(english)
     if n is None and translated is None and (DODGE.search(text) or DODGE.search(english)):
         return "dodged", None
-    if (n is None and translated is not None and not re.search(r"\d|[a-z]", text, re.I)
-            and not HEDGE.search(text) and not any(w in WORDS for w in text.lower().split())
-            and re.search(r"हज़ार|हजार|लाख|వేల|లక్ష|రూపాయ|रुपये", text)):
-        n = translated
     per = _per(text, "")
     other = _per(english, "")
     if (n is None or translated is not None and n != translated or per and other and per != other
-            or translated is None and numbers(english)
+            or translated is None and _figures(english)
             or not _per(text, ask.per) or not _per(english, ask.per)
             or HEDGE.search(english) and not ZERO.fullmatch(english.strip(" .!"))):
         return "unclear", None
     if n == 0 and label != "Other yearly charges":
         return "unclear", None
     return "answered", (n, per or other or ask.per)
+
+
+FEE_NAMES = {
+    "Admission fee": r"admission|joining|एडमिशन|प्रवेश|అడ్మిషన్|ప్రవేశ",
+    "Tuition fee": r"tuition|ट्यूशन|ट्युशन|ట్యూషన్",
+    "Books and uniform": r"books?|uniform|किताब|यूनिफ|पुस्तक|పుస్తక|యూనిఫ",
+    "Transport": r"transport|bus|बस का|बस की|बस के|బస్సు|రవాణా",
+    "Other yearly charges": r"other charges|extra charges|activit|exam|और चार्ज|एक्टिविटी|ఛార్జీ|యాక్టివిటీ",
+}
+
+
+def names_fee(label: str, words: str, english: str) -> bool:
+    return label not in FEE_NAMES or bool(re.search(FEE_NAMES[label], words + " " + english, re.I))
 
 
 def split_reply(answer: str, words: str, english: str) -> tuple[str, str]:
@@ -254,14 +271,24 @@ def school_file(find: FindOut, row: dict, *, terms_per_year: int | None = TIMES[
     for a in find.asks:
         text = answers.get(a.label.lower())
         c = changed.get(a.label.lower())
-        state, value = reading(a.label, text or "", moments.get("reply:" + a.label, {}).get("english", ""), ask=a)
+        gloss = moments.get("reply:" + a.label, {}).get("english") or ""
+        state, value = reading(a.label, text or "", gloss, ask=a)
         if text and "unclear:" + a.label in moments and state == "answered":
             state = "unclear"
+        if a.kind != "amount":
+            c = None
         if c:
-            state = "changed"
-        item = dict(label=a.label, kind=a.kind, state=state, text=text or "")
+            first = reading(a.label, c["before"], c.get("before_english", ""), ask=a)[1]
+            last = reading(a.label, c["after"], c.get("after_english", ""), ask=a)[1]
+            if first and last and first[0] != last[0] and value == last and state == "answered":
+                state = "changed"
+            else:
+                state, c = "unclear", None
+        display = gloss or text
+        item = dict(label=a.label, kind=a.kind, state=state, text=text or "",
+                    english=display if state in ("answered", "dodged") and is_english(display) else "")
         if c:
-            item |= dict(before=c["before"], after=c["after"])
+            item |= dict(before=c["before"], after=c["after"], first_fee=first, last_fee=last)
         if a.kind == "amount":
             n, per = value if state == "answered" else (None, a.per)
             if per == "term" and terms_per_year is None and n is not None:

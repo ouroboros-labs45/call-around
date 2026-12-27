@@ -176,3 +176,160 @@ def test_repeat_or_clarification_and_question_back(first, amount, question):
     assert c.facts.answers["Transport"] == "18000"
     from caller.inquiry import reading
     assert reading("Admission fee", c.facts.answers["Admission fee"]) == ("answered", (amount, "once"))
+
+
+@pytest.mark.parametrize("index, replies, english, total", [
+    (0, [
+        "Admission fee 25000 rupees है, बस एक बार देनी होगी।",
+        "Yearly tuition fee 60000 rupees है।",
+        "Books और uniform के लिए साल के 12000 rupees लगेंगे।",
+        "Transport का साल का 18000 rupees है।",
+        "हाँ, activities के लिए साल के 5000 rupees लगेंगे।",
+        "हमारा स्कूल CBSE board follow करता है।",
+        "एक class में 30 बच्चे होते हैं।",
+        "अगले साल fees लगभग 8 percent बढ़ सकती है।",
+    ], [
+        "The admission fee is 25000 rupees, payable only once.",
+        "The yearly tuition fee is 60000 rupees.",
+        "Books and uniform will cost 12000 rupees for the year.",
+        "Transport costs 18000 rupees a year.",
+        "Yes, activities will cost 5000 rupees a year.",
+        "Our school follows the CBSE board.",
+        "There are 30 children in a class.",
+        "Fees may rise by about 8 percent next year.",
+    ], 120000),
+    (1, [
+        "అడ్మిషన్ ఫీజు ఒక్కసారి 20000 rupees కట్టాలి అండి.",
+        "సంవత్సరానికి tuition fee 55000 rupees అండి.",
+        "books మరియు uniform కి సంవత్సరానికి 10000 rupees అవుతుంది అండి.",
+        "అది route ని బట్టి ఉంటుంది అండి, ఒకసారి school కి రండి చెబుతాము.",
+        "చిన్న చిన్న charges ఉంటాయి అండి, admission టైమ్‌లో చెప్తాము.",
+        "మాది State board అండి.",
+        "ఒక క్లాసులో 35 మంది పిల్లలు ఉంటారు అండి.",
+        "వచ్చే ఏడాది 10 percent పెరుగుతుంది అండి.",
+    ], [
+        "You pay the admission fee of 20000 rupees once.",
+        "The tuition fee is 55000 rupees per year.",
+        "Books and uniform cost 10000 rupees a year.",
+        "It depends on the route. Come to the school and we will tell you.",
+        "There are small charges. We will tell you at admission.",
+        "We follow the State board.",
+        "There are 35 children in a class.",
+        "It will increase by 10 percent next year.",
+    ], None),
+    (2, [
+        "Admission fee 30000 rupees है, बस एक बार देनी होगी।",
+        "Tuition fee साल की 70000 rupees है।",
+        "Books और uniform का साल का 15000 rupees होगा।",
+        "Transport का साल का 20000 rupees है।",
+        "नहीं, और कोई yearly charges नहीं हैं।",
+        "हमारा स्कूल ICSE board follow करता है।",
+        "एक class में 25 बच्चे होते हैं।",
+        "अगले साल fees लगभग 10 percent बढ़ सकती है।",
+    ], [
+        "The admission fee is 30000 rupees, payable only once.",
+        "The tuition fee is 70000 rupees a year.",
+        "Books and uniform will cost 15000 rupees a year.",
+        "Transport costs 20000 rupees a year.",
+        "No, there are no other yearly charges.",
+        "Our school follows the ICSE board.",
+        "There are 25 children in a class.",
+        "Fees may rise by about 10 percent next year.",
+    ], 135000),
+])
+def test_school_replies_with_an_old_note(index, replies, english, total):
+    from caller.agent import Call
+    from caller.board import Board
+    from tests.test_calls import Fake
+
+    notes = [dict(available="yes")]
+    for i, (words, gloss) in enumerate(zip(replies, english), 1):
+        notes.append({"answer_1": replies[0], f"answer_{i}": words, "english": gloss})
+    place = SCHOOLS[index].place
+    call = Call(Fake(*notes), SCHOOL.brief(), place, Board(), practice=True)
+    call.start()
+
+    async def go():
+        for words in ["Yes", *replies]:
+            await call.hear(words)
+    asyncio.run(go())
+    assert not call.facts.changed
+    row = dict(place=dict(id=place.id), answers=call.facts.answers, moments=call.facts.moments)
+    file = school_page(SCHOOL, [row], terms_per_year=None)["files"][0]
+    assert file["first_year"] == total
+    assert file["missing"] == ([] if total else ["Transport", "Other yearly charges"])
+    assert [item["english"] for item in file["items"][5:]] == english[5:]
+    if not total:
+        assert [item["english"] for item in file["items"][3:5]] == english[3:5]
+
+
+@pytest.mark.parametrize("label, words, gloss", [
+    ("Admission fee", "Admission fee 25000 rupees है, बस एक बार देनी होगी।", "It is 30000 rupees once."),
+    ("Class size", "एक class में 30 बच्चे होते हैं।", "There are 35 children."),
+    ("Other yearly charges", "नहीं, और कोई yearly charges नहीं हैं।", "There are no other charges except 5000."),
+    ("Tuition fee", "हज़ार रुपये", "The tuition fee is 60000 rupees a year."),
+    ("Fee rise next year", "अगले साल fees लगभग 8 percent बढ़ सकती है।", "Fees could rise by 10 percent."),
+])
+def test_wrong_number_in_english_is_unclear(label, words, gloss):
+    row = dict(place=dict(id="s1"), answers={label: words}, moments={"reply:" + label: dict(english=gloss)})
+    item = next(i for i in school_page(SCHOOL, [row])["files"][0]["items"] if i["label"] == label)
+    assert item["state"] == "unclear" and not item["english"]
+
+
+def test_school_page_shows_english_without_a_language_button():
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    row = dict(place=dict(id="s1", name="Sunrise"), answers=CLEAR | {
+        "Class size": "एक class में 30 बच्चे होते हैं।", "Fee rise next year": "अगले साल 8 percent बढ़ सकती है।",
+        "Tuition fee": "25000 प्रति टर्म",
+    }, moments={"reply:Class size": dict(english="There are 30 children."),
+                "reply:Fee rise next year": dict(english="It will rise by 10 percent.")},
+        changed=[dict(what="Tuition fee", before="साल का 70000", after="25000 प्रति टर्म")])
+    page = school_page(SCHOOL, [row])
+    script = """
+    globalThis.window = globalThis;
+    globalThis.matchMedia = () => ({matches: true});
+    globalThis.localStorage = {};
+    globalThis.location = {hash: ""};
+    globalThis.Element = {prototype: {}};
+    const el = tag => ({tag, children: [], dataset: {}, click: null, setAttribute(k, v) { this[k] = v },
+        append(...kids) { this.children.push(...kids) }, replaceChildren(...kids) { this.children = kids },
+        scrollIntoView() {}, addEventListener(k, fn) { this[k] = fn }});
+    globalThis.document = {createElement: el, createTextNode: String, getElementById: () => null};
+    const {findOut} = await import("./app/before.js");
+    const box = findOut({before: PAGE}, {});
+    box.children[0].children[1].click();
+    console.log(JSON.stringify(box));
+    """
+    result = subprocess.run(["node", "--input-type=module", "-e", script.replace("PAGE", json.dumps(page))],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-600:]
+    assert "There are 30 children." in result.stdout
+    assert "70,000" in result.stdout and "25,000" in result.stdout
+    assert "10 percent" not in result.stdout and "Not clear" in result.stdout
+    assert not any("\u0900" <= c <= "\u0d7f" for c in result.stdout)
+
+
+@pytest.mark.parametrize("note, words", [
+    ("25000 a year", "Admission fee 25000 rupees a year"),
+    ("60000", "Yearly tuition fee 60000 rupees है।"),
+])
+def test_only_a_different_admission_fee_counts_as_a_change(note, words):
+    from caller.agent import Call
+    from caller.board import Board
+    from tests.test_calls import Fake
+
+    first = "Admission fee 25000 rupees है, बस एक बार देनी होगी।"
+    call = Call(Fake(dict(available="yes"), dict(answer_1=first), dict(answer_1=note, answer_2=words)),
+                SCHOOL.brief(), SCHOOLS[0].place, Board(), practice=True)
+    call.start()
+
+    async def go():
+        for reply in ["Yes", first, words]:
+            await call.hear(reply)
+    asyncio.run(go())
+    assert not call.facts.changed
+    assert call.facts.answers["Admission fee"] == first
