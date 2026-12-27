@@ -109,9 +109,9 @@ function lost(yes) { app.classList.toggle("lost", yes); }
 // ---- home ----
 
 const TRY = [
-  ["A PG room", " in Ameerpet with food, around ₹7,500 a month. Ask about the deposit."],
-  ["Geyser repair", " in Kukatpally today, around ₹800 including the visit."],
-  ["School fees", " for class 1 in Kukatpally.", "school"],
+  ["A PG room", " in Ameerpet with food from 5 January, around ₹7,500 a month. Ask about the deposit and night timing."],
+  ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
+  ["School fees", " for class 1 in Kukatpally. Three AI practice schools with made-up fees.", "school"],
 ];
 
 async function home(turn, text = "", trouble = "") {
@@ -122,7 +122,7 @@ async function home(turn, text = "", trouble = "") {
   const speak = dictation({ box, languages: state.status.languages, onText: grow, onTrouble: t => fail(wrong, t) });
   const form = h("form", { class: "ask", onsubmit: e => { e.preventDefault(); speak.stop(); box.value.trim().length < 3 ? box.focus() : submit(box.value.trim()); } }, box, h("div", { class: "keys" }, speak.pick, speak.button, send));
   box.oninput = grow; box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
-  const examples = h("ul", { class: "try" }, TRY.map(([a, b, example]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b, example) }, h("span", {}, h("b", {}, a), b), icon("next")))));
+  const examples = h("ul", { class: "try" }, TRY.map(([a, b, example]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b, example) }, h("span", {}, h("b", {}, a), b.split(".")[0] + "."), icon("next")))));
   speak.button.disabled = send.disabled = !on;
   show("home", {
     words: [h("h1", {}, "What do you need?"), h("p", {}, "An AI calls several places, compares their prices and bargains for you.")], bar: [historyTool()],
