@@ -26,15 +26,18 @@ function play(s, at) {
 /** The words at the top: the verdict, said once. */
 export function verdictWords(s, short, slot) {
   const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
-  const lines = !b.see.length ? [`${n} ${n === 1 ? "place" : "places"}.`, "None is worth the trip yet."]
-    : go ? [`${n} places. We know.`, `See ${b.see.length}.`] : [`${n} ${n === 1 ? "shop" : "shops"}. We know.`, `Book ${short(rows[b.see[0]].place.name)}.`];
+  const replied = new Set(s.rounds.flatMap(r => r.calls.filter(c => c.lines.some(l => l.who === "them" && l.text?.trim())).map(c => c.id)));
+  const heard = b.places.filter(p => replied.has(p.id)).length, count = b.see.length;
+  const noun = go ? "place" : "shop", action = go ? "a visit" : "booking";
+  const heading = heard ? `${heard === n ? heard : heard + " of " + n} ${noun}${n === 1 ? "" : "s"} replied.` : "Nobody replied.";
+  const verdict = count ? `${count} ${count === 1 ? "is" : "are"} worth ${action}.` : `None is worth ${action} yet.`;
   const top = rows[b.see[0]];
-  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, lines[0])), h("p", { class: "verdict" }, lines[1]),
+  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, heading)), h("p", { class: "verdict" }, verdict),
     top && h("p", { class: "total" }, rupees(top.to_compare ?? top.amount), h("small", {}, per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : ""))),
     top && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top && top.count > 1 && top.for_all_text && h("p", { class: "below" }, `That is ${top.for_all_text}.`),
     top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
-    h("p", { class: "below" }, "Hate calling? Good. We called."), b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
+    b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
 }
 
 export function beforeYouGo(s, { short, callOf, acts, extra }) {
