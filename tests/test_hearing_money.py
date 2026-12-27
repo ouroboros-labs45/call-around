@@ -43,13 +43,13 @@ def test_your_voice_cut_out_is_said_once_a_call():
     assert sum("cut out" in s for s in said) == 1
 
 
-@pytest.mark.parametrize("words, note", [("Gate closes at 10:30 night, be in before 11", 11000),
-                                         ("रात 10:30 तक, 11 बजे से पहले आना है", 11000),
-                                         ("రాత్రి 9:30 లోపు, 10 లోపల రావాలి", 10000)])
+@pytest.mark.parametrize("words, note", [("Gate shuts at 9:45 night, come before 10", 10000),
+                                         ("रात 9:15 तक, 10 बजे से पहले आना है", 10000),
+                                         ("రాత్రి 7:45 లోపు, 8 లోపల రావాలి", 8000)])
 def test_a_time_of_day_is_never_a_price(words, note):
     c = pg(BASE)
     hear(c, FIRST)
-    c.client.notes = [dict(price=note, answer_1="10:30 pm")]
+    c.client.notes = [dict(price=note, answer_1="9:45 pm")]
     say = hear(c, words)
     assert c.facts.price == 9000 and say.move != "went_up" and f"{note:,}" not in say.text
 

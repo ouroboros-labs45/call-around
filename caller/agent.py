@@ -861,9 +861,9 @@ class Call:
         if for_all and self.place.lang != "en-IN":
             heard["english"] = await self._in_english(self.history[-1]["text"])      # the caption is what they said, with their amount
         if before["move"] in OFFERS and (ours := {self.last_amount, self.offer, (self.offer or 0) + self.extra} - {None, 0}) and isinstance(heard.get("other_charges"), list):
-            heard["other_charges"] = [x for x in heard["other_charges"] if not (isinstance(x, dict) and x.get("amount") in ours)] or None       # "4600 is too low" is about our offer: never a charge of theirs
+            heard["other_charges"] = [x for x in heard["other_charges"] if not (isinstance(x, dict) and x.get("amount") in ours)] or None       # "5500 is too low" is about our offer: never a charge of theirs
         if heard["price"] and heard["price"] not in numbers(original) and self._a_time(original):
-            heard["price"] = None               # "back by 10:30, within 11": an hour, never ₹11,000
+            heard["price"] = None               # "home by 9:45, latest 10": an hour, never ₹10,000
         if heard["price"] and ASKS_WHY.search(words) and numbers(words) - NOT_PRICES <= {heard["price"]} and heard["price"] != self.amount:
             heard["price"] = None               # "why 9000?" asks about an amount, it does not name theirs
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := self._in_full(words, heard["price"])):
