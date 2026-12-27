@@ -107,23 +107,36 @@ def _words(g: str, n: int) -> str:
     raise ValueError(n)
 
 
-WORDS = {"hi-IN": _hindi} | {g: partial(_words, g) for g in ("te-IN", *TONGUES)}
-MONTH = {"hi-IN": "महीना"}
+EN_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+EN_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _english(n: int) -> str:
+    if n < 20:
+        return EN_ONES[n]
+    if n < 100:
+        t, r = divmod(n, 10)
+        return EN_TENS[t - 2] + (f" {EN_ONES[r]}" if r else "")
+    for unit, name in ((10_000_000, "crore"), (100_000, "lakh"), (1000, "thousand"), (100, "hundred")):
+        if n >= unit:
+            whole, rest = divmod(n, unit)
+            return f"{_english(whole)} {name}" + (f" {_english(rest)}" if rest else "")
+    raise ValueError(n)
+
+
+WORDS = {"hi-IN": _hindi, "en-IN": _english} | {g: partial(_words, g) for g in ("te-IN", *TONGUES)}
 RUPEE = re.compile(r"₹(\d[\d,]*)")
 
 
 def aloud(text: str, lang: str, per: str = "job") -> str:
-    """Our line, as it is said. An amount on its own, in a month's rent, loses its "thousand" when the sentence goes on, the way people bargain: "छह कर दो". With "a month" next to it, or at the end of a clause, it is said in full."""
+    """Our line, as it is said. Every amount is spoken in full with its unit."""
     if not (words := WORDS.get(lang)):
         return text
-
-    def say(m: re.Match) -> str:
-        n, full = int(m[1].replace(",", "")), lang != "hi-IN" or text[m.end():].lstrip().startswith(MONTH[lang]) or not re.match(r"\s+[\u0900-\u0963]", text[m.end():])
-        said = words(n)
-        return re.sub(r" हज़ार$", "", said) if per == "month" and not full and 3000 <= n < 100_000 and n % 500 == 0 else said
-    text = RUPEE.sub(say, text)
+    text = RUPEE.sub(lambda m: words(int(m[1].replace(",", ""))), text)
     if lang == "te-IN":                         # "ఏడు వేలు కి" is said "ఏడు వేలకి"
         text = re.sub(rf"(వే|వంద)లు కి{WORD_END}", r"\1లకి", text)
+    if lang == "en-IN":
+        return text
     return re.sub(r"(?<![\d:.,-])(\d{1,2})(?![\d:.,-]*\d|:|\s*(?:am|pm)\b)", lambda m: words(int(m[1])), text)
 
 
