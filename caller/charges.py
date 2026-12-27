@@ -24,7 +24,7 @@ OTHER_METER = re.compile(r"\bwater|\bgas\b|पानी|गैस|నీళ్|�
 NOT_SO = re.compile(r"\b(?:no|not|without)\b|n't\b|नहीं|బిల్లు లేదు|లేదు|కాదు", re.I)
 FLAT = re.compile(r"\bfixed\b|\bflat\b|फिक्स|फ़िक्स|ఫిక్స్", re.I)
 # What may stand in the name of plain electricity: "electrician" and "electric geyser" are charges like any other
-ITS_NAME = re.compile(r"\b(?:electric(?:ity)?|current|bijli|light|power|room|ac|bills?|charges?|costs?|amount|meter(?:ed)?|units?|usage|use|as|per|by|the|of|for|extra|separate(?:ly)?|included?|other|additional)\b|बिजली|बिल|मीटर|लाइट|का|करंट|లైట్|బిల్లు|బిల్|కరెంటు|కరెంట్|విద్యుత్|మీటర్|\W", re.I)
+ITS_NAME = re.compile(r"\b(?:electric(?:ity)?|current|bijli|light|power|room|ac|bills?|charges?|costs?|amount|meter(?:ed)?|units?|usage|use|as|per|by|the|of|for|extra|separate(?:ly)?|included?|other|additional)\b|बिजली|बिल|मीटर|लाइट|का|करंट|चार्ज|లైట్|బిల్లు|బిల్|కరెంటు|కరెంట్|విద్యుత్|మీటర్|ఛార్జ్|చార్జ్|ఛార్జీ|చార్జీ|\W", re.I)
 EMPTY = {"charge", "charges", "fee", "fees", "extra", "cost", "costs", "other", "additional", "separate", "the", "a", "an", "of", "for", "and"}
 
 
@@ -232,7 +232,7 @@ def merged(known: list[Charge] | None, new: list[Charge], naming: bool = False) 
 
 
 # The deposit itself, which comes back. "Deposit processing fee" and "non-refundable deposit" are charges like any other
-THE_DEPOSIT = re.compile(r"\W*(?:(?:refundable )?(?:security )?deposit|advance)\W*", re.I)
+THE_DEPOSIT = re.compile(r"\W*(?:(?:refundable )?(?:security )?deposit|advance|(?:सिक्योरिटी )?डिपॉ(?:ज|ज़)िट|एडवांस|(?:సెక్యూరిటీ )?డిపాజిట్|అడ్వాన్స్)\W*", re.I)
 
 
 @dataclass(frozen=True)
@@ -254,7 +254,7 @@ class Total:
 
 
 def total(price: int, charges: list[Charge] | None, per: str) -> Total:
-    apart = lambda c: c.per in ("meter", "if") or c.clear and (c.per, per) == ("once", "month")
+    apart = lambda c: c.per in ("meter", "if") or c.clear and c.per == "once" and per != "job"
     counted = [(c, in_unit(c, per, price)) for c in charges or () if not THE_DEPOSIT.fullmatch(c.name)]
     return Total(price, sum(n for _, n in counted if n), tuple(c for c, n in counted if n is None and not apart(c)), tuple(c for c, _ in counted if apart(c)))
 

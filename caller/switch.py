@@ -25,7 +25,7 @@ def whole(words: str) -> str:
 
 NAMED = {g: re.compile(rf"{WORD_START}(?:{names})", re.I) for g, names in NAMES.items()}
 TALK = re.compile(r"\b(?:speak|talk|say|tell|know|bol\w*|baat|bata\w*|aat[ai]|pes\w*|matlad\w*|maatad\w*)\b|बोल|बात|बता|आत[ाी]|सांग|మాట్లాడ|చెప్ప|వచ్చా|వస్తుంది|பேச|பேசு|சொல்ல|தெரியு|ಮಾತ|ಹೇಳ|ಬರುತ್ತ|സംസാരി|പറയ|അറിയ|বল|কথা|বোল|બોલ|વાત|કહ|ਬੋਲ|ਗੱਲ|ਦੱਸ|କୁହ|କଥା|କହ", re.I)
-NOT = re.compile(r"\b(?:no|not|don't|dont|do not|can't|cannot|nahi+n?)\b|नहीं|नही|नाही|రాదు|తెలియదు|தெரியாது|வராது|ಬರಲ್ಲ|ಗೊತ್ತಿಲ್ಲ|അറിയില്ല|না|નથી|નહીં|ਨਹੀਂ|ନାହିଁ|ନାଇଁ", re.I)
+NOT = re.compile(rf"\b(?:no|not|don't|dont|do not|can't|cannot|nahi+n?)\b|नहीं|नही|नाही|రాదు|తెలియదు|தெரியாது|வராது|ಬರಲ್ಲ|ಗೊತ್ತಿಲ್ಲ|അറിയില്ല|(?<!বলুন ){whole('না')}|નથી|નહીં|ਨਹੀਂ|ନାହିଁ|ନାଇଁ", re.I)
 ENGLISH = re.compile(r"\b(?:the|is|are|we|you|it|yes|for|have|can|will|this|that|what|and|not|do|don't|i|my|your|in|of|to|how|a)\b", re.I)
 MARATHI = re.compile(whole(rf"आहे{EDGE}*|आणि|नाही{EDGE}*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल{EDGE}*|लागतील|असेल|चालेल"))
 HINDI = re.compile(whole(r"हाँ|हां|जाएगा|जाएगी|जाएंगे|चाहेंगे|सकते|कब|है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक"))
@@ -136,6 +136,8 @@ class Switch:
                 return self._to(named[0])
             if named[0] == self.now and lang and lang != self.now:       # "I don't know Hindi", said in Tamil
                 return self._to(lang)
+        if len(named) == 2 and self.now in named and NOT.search(text) and TALK.search(text):
+            return self._to(next(g for g in named if g != self.now))
         if not lang or lang == self.now:
             if len(words) > 1:
                 self.leaning = None
