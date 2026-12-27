@@ -1,84 +1,73 @@
 # Call Around
 
-**Say what you need once. Call Around calls several places at the same time, asks them all the same questions, and uses each one's price to bring the others down while the calls are still running.**
+Ask once. An AI calls several places in parallel, asks the same questions and bargains using prices it heard on those calls. You get one comparison with the costs, conditions and things to check.
 
-[Live Demo (Interactive Replay)](https://ouroboros-labs45.github.io/call-around/) · [15s Demo Video (YouTube)](https://youtu.be/mE9EygWyiDQ) · [How It Works](#how-it-works) · [Run Locally](#run-it) · [Evaluation Results](#results)
+[Watch the replay of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [15-second video](https://youtu.be/mE9EygWyiDQ)
 
----
-
-Tell it what you need—by typing or voice dictation. It calls several places in parallel across **10 Indian languages plus English** (**Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, and English**), switching language mid-call automatically if the other side replies in another. It asks every place the same questions, bargains strictly with confirmed quotes from sibling calls, and compares the final offers side by side.
-
-It is an app you run on your own computer. Two kinds of owner can answer:
-
-- **Practice owners**, played by an AI, in writing. Their prices are made up. They are for trying your request out.
-- **Real people, by link.** Someone opens a one-time link in a browser and takes the call by voice, as the owner.
-
-It is not connected to a phone line, and it does not book or pay. You can also look up real places near you and save them, to ring yourself.
-
-**Live demo:** [ouroboros-labs45.github.io/call-around](https://ouroboros-labs45.github.io/call-around/) — interactive replay of 5 practice calls about a PG (paying guest) room in Hyderabad, with live captions, cross-call bargaining, and playable voice clips.
-
-**Demo video (15s live run with Hindi & Telugu voices):** [Watch on YouTube](https://youtu.be/mE9EygWyiDQ)
-
-The English translations in the recording were corrected by hand. The voices and the original words are unchanged.
-
-![The answer page: the best price, and how a price from one call was used to lower another](docs/answer.png)
-
-## How it works
-
-Sarvam powers the entire conversation loop—dictation, briefing, live streaming speech-to-text, mid-call language detection, structured note-taking, firm-commitment verification, and streaming speech synthesis—while deterministic code governs every bargaining move so the agent can never invent a price.
-
-| Step | Sarvam product / model | Code |
-|---|---|---|
-| Dictate your request by voice | Sarvam Dictate live, in Latin letters (`saaras:v4` if it fails) | `caller/dictate.py`, `caller/sarvam.py` |
-| Read a quote you already have | Sarvam Document AI (Extract) | `caller/bill.py` |
-| Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
-| Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
-| Keep a search, its rounds and its result | none | `caller/search.py` |
-| Take structured notes | `sarvam-105b-conversations` | `caller/agent.py` |
-| Judge whether a price was promised | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
-| Play practice owners (separate model) | `gemma4` (Sarvam Token Factory) | `caller/practice.py`, `caller/sarvam.py` |
-| Choose what to say next | none, deterministic rules only | `caller/agent.py`, `caller/board.py` |
-| Speak in 11 languages | `bulbul:v4-flash` (streaming TTS) | `caller/lines.py`, `caller/tongues.py` |
+<img src="docs/answer.png" width="420" alt="A practice result showing the price and what to check">
 
 ## Run it
 
-You need Python 3.11 or newer.
+Use Python 3.11 or newer. The recording works without a key.
 
 ```bash
-git clone https://github.com/ouroboros-labs45/call-around && cd call-around
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python server.py             # http://localhost:8000, with the recording under "Hear a recorded run"
+git clone https://github.com/ouroboros-labs45/call-around
+cd call-around
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python server.py
 ```
 
-For your own requests, get a key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai):
+Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
 
-```bash
-cp .env.example .env                   # put your key in .env, and set LIVE=1
-.venv/bin/python server.py             # the app at http://localhost:8000
-```
+## How it works
+
+Practice owners are AI and their prices are made up. Real owners answer by voice in a browser. The app uses call links and leaves booking and payment to you.
+
+The replay shows a PG room search in Hyderabad. It uses a recorded practice run with English captions and the original words in English letters. The video uses Hindi and Telugu voices with hand-corrected English translations.
+
+| Step | Sarvam product / model | Code |
+|---|---|---|
+| Dictate your request by voice | Sarvam Dictate `dictate-v1` in Latin letters (`saaras:v4` if it fails) | `caller/dictate.py`, `caller/sarvam.py` |
+| Read a quote you already have | Sarvam Document AI (Extract) for files, `sarvam-105b-conversations` for text | `caller/bill.py` |
+| Turn your request into questions | `sarvam-105b-conversations` | `caller/brief.py` |
+| Turn call speech into text & detect language | `saaras:v4` (`codemix`, auto language switch) | `caller/person.py`, `caller/switch.py` |
+| Keep a search, its rounds and its result | none | `caller/search.py` |
+| Take notes and translate replies into English | `sarvam-105b-conversations` | `caller/agent.py` |
+| Check commitments and answers | `sarvam-prism` | `caller/agent.py`, `caller/trust.py` |
+| Play practice owners (separate model) | `gemma4` (Sarvam Token Factory) | `caller/practice.py`, `caller/sarvam.py` |
+| Choose a bargaining move | Rules in code | `caller/agent.py`, `caller/board.py` |
+| Speak in 11 languages | `bulbul:v4-flash` (streaming TTS) | `caller/person.py`, `caller/sarvam.py` |
+| Show one line in English letters on request | Sarvam Transliterate | `server.py`, `caller/sarvam.py` |
+
+## Try a search
 
 1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
-2. Tap **Call 5 places**. Those are practice owners; under **Change** you can pick others, or add a call link for a real person.
+2. Tap **Call 5 places**. Under **Change**, choose practice owners or add up to four real places by link.
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
-6. Or try her yourself: in the 90-second game you are the owner, and she tries to bring your price down. It is typed and in English for now.
+6. In **Mummy Mode**, play the owner in a 90-second bargaining game. It uses typed English.
 
-Practice calls are written, so **Listen** has each line spoken when you ask for it, about ₹2 for 1,000 letters. Nothing is spoken, or paid for, until then.
+Practice calls use text. **Listen** starts speech synthesis at about ₹2 per 1,000 characters. Preparing requests and running practice calls also use paid models.
 
-In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. The server stops using Sarvam once it has spent `MAX_RUPEES` (₹20 unless you change it). `FIRST_OFFER` sets the first offer as a percent of what a place asks, for example `45`, or `month=45,service=35` for rent and for someone who comes to do a job.
+In our runs, two written practice calls cost ₹0.20 to ₹0.40 with everything around them, and a spoken call of just over a minute cost about ₹2. On a local server, `MAX_RUPEES` sets the spending limit (₹20 by default). `FIRST_OFFER` sets the first offer as a percent of what a place asks, for example `45`, or `month=45,service=35` for rent and for someone who comes to do a job.
 
 Searches are kept in `data/searches/` and recordings in `runs/`, on your computer, until you delete the search. What you type, and the voice of anyone who takes a call, goes to Sarvam.
 
 ### Call links
 
-A link works once, for one person, and waits 15 minutes. Before joining, the person reads that the caller is an AI and that the call is recorded. Links are served on their own port (8001), where nothing but that one call can be reached.
+Choose a language and optionally enter a WhatsApp number or pick a saved place. **Send on WhatsApp** opens a draft in that language. You send it yourself. It contains only the link and a short notice about the AI and recording.
+
+A link works once and waits up to 24 hours. Restarting the app ends waiting links. They use no call slot while waiting. The answer updates when a person finishes. Cancel waiting links before bargaining again. Public hosting limits visitors to one link a day and checks the spending limits when the call starts.
+
+The owner sees the request, area, timing and place name. They see the recording notice before joining and hear it again at the start of the call. Local links use port 8001.
 
 A browser gives a page the microphone only on `localhost` or over https. So for someone else's phone, port 8001 needs an https address: set it as `SHARE_URL`. Never expose port 8000. It has no password, and answers only to this computer.
 
 ### Search places
 
-You can look up real places near you. This is separate from the calls: the app never phones what it finds, and real places are never shown with practice prices. It needs a list on your computer first:
+Save a number for a call link or dial it yourself. To look up nearby places, download the list first:
 
 ```bash
 .venv/bin/pip install duckdb
@@ -94,12 +83,12 @@ The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/),
 
 These are rules in code, with tests:
 
-- The first sentence says it is an AI and that the call is recorded. Practice calls leave that out, because the other side already knows: it is an AI too, or a person who has just read it on the page above the button that takes the call. Every call the app makes today is one of these. In code, the full opening is what you get unless a call is marked as practice.
-- Asked who or what is calling, or whether the call is recorded, it says one fixed sentence: that it is an AI assistant, for whom, and that the call is recorded. It does so if either the model that takes notes or a list of phrases sees the question. A wording that both miss would go unanswered.
+- Real calls open with the AI and recording notice. Practice owners are simulated and use a shorter opening.
+- Asked who or what is calling, or whether the call is recorded, it says one fixed sentence: that it is an AI assistant, for whom, and that the call is recorded. It does so if either the model that takes notes or a list of phrases sees the question. A wording that both miss can go unanswered.
 - You see and can change everything it will ask and may say about you, before any call.
-- The part that makes the calls is never given your upper price limit. What you write about yourself is told without any sentence that has to do with money, and you see what was left out.
+- The caller receives a yes or no on whether a price exceeds the private limit. The number stays out of the call brief and WhatsApp draft. What you write about yourself is told without any sentence that has to do with money, and you see what was left out.
 - A regular extra charge is added to the price, such as monthly maintenance on a rent. If its amount is not clear, no price is shown as agreed. Electricity by the meter, a one-time fee beside a rent, and costs that come only if needed are not added: they are named as separate, on the call and in the answer, and your upper limit covers only the rent or the job.
-- A real person is never told a practice owner's price. Only prices from other real people in the same search are used with them.
+- A real person is never told a practice owner's price. Real calls share a separate board for the search round. A place joining later can hear a qualifying price from an earlier call in that round. A quote you supply is identified as yours.
 - Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
 - An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Not promised".
@@ -142,11 +131,11 @@ deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 
 ## Limits
 
-- No one has taken a call by link in real life yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
+- The project has no reported real-world link calls yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
 - Practice owners are easier to talk to than real people. It has not been tested on a phone line.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read what it will say" shows them before the calls.
 - The app also speaks Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia. These are new: at least one voice call each with a simulated owner, not checked by native speakers. Tamil, Malayalam, Marathi, Gujarati, Punjabi and Odia agreed the right price on the first try. Kannada took three: the first call ended too early because "I will hang up" was taken as "don't call again", the second broke on a missing line, and the third agreed the right price. In Marathi, "60 days" of warranty was once heard as "7 days", so such numbers are now read back. The Bengali call ended with the price not fixed, because the cost of electricity stayed open.
 - 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove from the sentence.
 - If the person on a call link speaks while the caller is speaking, nothing in it is written down and the caller asks again. Without earphones, on a phone that does not remove echo, that can end the call without a price.
 - If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
-- The searches cover Hyderabad only.
+- The local place directory covers part of Hyderabad.
