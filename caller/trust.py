@@ -22,35 +22,30 @@ THRESHOLD = 0.7
 # "from 7000", "starting 7000", "7000 onwards", "7000 से शुरू", "7000 నుంచి మొదలు"
 STARTING = re.compile(r"(?:from|starting(?: at| from)?)\s*(?:rs\.?|₹)?\s*\d|\d\s*(?:onwards|and above|plus|se shuru|से शुरू|से ऊपर|నుంచి మొదలు|నుండి మొదలు|పైన)", re.I)
 # "seven to eight thousand": money.py turns only the second half into digits
-WORD_RANGE = re.compile(rf"{WORD_START}{EDGE}+(?:\s*-\s*|\s+(?:to|or|se|से|या|ya|నుంచి|నుండి|లేదా)\s+){EDGE}+\s+(?:thousand|hazaa?r|हज़ार|हजार|వేలు|వేల)", re.I)
+WORD_RANGE = re.compile(rf"{WORD_START}{EDGE}+(?:\s*(?:to|-|se|से|నుంచి|నుండి)\s*|\s+(?:or|या|ya|లేదా)\s+){EDGE}+\s+(?:thousand|hazaa?r|हज़ार|हजार|వేలు|వేల)", re.I)
 HEDGES = ("around", "about", "approx", "roughly", "lagbhag", "लगभग", "करीब", "क़रीब", "తక్కువలో", "సుమారు", "దాదాపు")
 AFTER_LOOKING = re.compile(
-    r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
-    rf"देख ?(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి{WORD_END}|చూశాక|చూస్తే|చెక్ ?చేస", re.I)
+    r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|\binspect first\b|"
+    rf"देख ?(?:ने|कर|के)(?! (?:भी|आ |आइए|आओ))|चेक (?:करने|करके)|(?:जाँच|जांच)(?! (?:भी )?(?:शामिल|फ्री))|\b(?:chusi|choosi) che(?:p|b)|చూసిన|చూసి{WORD_END}|చూశాక|చూస్తే|చెక్ ?చేస", re.I)
+
+# Is this reply a yes to our read-back? One place for what is never one, whatever the model made of the words: then we ask once more.
+# A clear yes with a "no" beside it ("no no, it's final", "yes, no change") is left to the model and Prism.
+_SURE = r"final|fix(?:ed)?|confirm(?:ed)?|pakk[ai]|sure|correct|right|settled|पक्का|पक्की|फिक्स|फ़िक्स|फिक्स्ड|फाइनल|फ़ाइनल|तय|सही|ठीक|theek|thik|ok|okay|ఫైనల్|ఫిక్స్|ఫిక్స్‌డ్|ఫిక్స్డ్|పక్కా|ఖాయం|కన్ఫర్మ్"
+_HAS_YES = re.compile(whole(rf"yes|yeah|yep|alright|fine|done|haan?|han|ji|sahi|avunu|sare|no problem|koi (?:baat|dikkat) nahi+n?|हाँ|हां|जी|हाँजी|बिल्कुल|बिलकुल|कोई (?:बात|दिक्कत) नहीं|అవును|అవునండి|హా|సరే|ఓకే|అలాగే|డన్|పర్వాలేదు|{_SURE}"), re.I)
+_NO = r"no|nope|nah|never|not|nahi+n?|ledu|kaa?du|vaddu|नहीं|नही|ना|मत|కాదు|లేదు|లేవు|వద్దు|కుదరదు"
+_DENIAL = re.compile(rf"{whole(_NO)}|\bcannot\b|n['’]t\b|\bdont\b", re.I)
+_POLITE_NO = re.compile(rf"{whole('जी|ji')}\W+(?={whole('नहीं|नही|nahi+n?')})|(?<=नहीं) {whole('जी')}|(?<=nahi) {whole('ji')}", re.I)      # "जी नहीं": that जी is no yes
+_ENDS_IN_NO = re.compile(rf"(?:^|[,.;!।]|{whole('yes|yeah|ok|okay|but|पर|लेकिन|par|lekin|కానీ|kani')})\s*{whole('no|nope|nahi+n?|नहीं|नही|కాదు|లేదు|kaa?du|ledu')}\W*(?:wait|रुको|रुकिए|ఆగండి)?\W*$", re.I)      # "yes, no, wait"
 _DOUBT = re.compile(
-    rf"\b(?:not sure|unsure|uncertain|maybe|perhaps|depends|not fixed|not confirmed|not final|we'?ll see|let me (?:see|check|ask|think)|i'?ll (?:see|check|ask|let you know)|cannot say|can't say|hard to say)\b|"
-    rf"{whole(r'पक्का|फिक्स|फ़िक्स|तय')} {whole(r'नहीं|नही')}|{whole('शायद')}|(?:कह|बता) नहीं सक|देखते हैं|देखेंगे|सोच ?(?:कर|के)|पूछ ?(?:कर|के)|"
-    rf"\b(?:pakka|fix(?:ed)?|confirm(?:ed)?|sure)\s+nahi+n?\b|\b(?:shayad|dekh(?:te|enge|kar))\b|"
-    rf"ఖచ్చితంగా చెప్పలే|చెప్పలే(?:ను|ం|ము)|తెలియదు|తెలీదు|బహుశా|చూద్దాం|ఆలోచించి|అడిగి చెప్త|(?:ఫిక్స్|పక్కా) కాదు", re.I)
-_BENIGN_NO = re.compile(
-    rf"\b(?:no problem|no issues?|no worries|don't worry)\b|कोई (?:दिक्कत|बात|प्रॉब्लम) (?:नहीं|नही)|koi (?:dikkat|baat|problem) nahi+n?|పర్వాలేదు|"
-    rf"\b(?:no|nothing|without any)\s+(?:(?:(?:other|more|hidden|separate|additional|extra|else)\b\s*)+(?:charges?|costs?|fees?|money|payments?)?|(?:charges?|costs?|fees?))\b|"
-    rf"\bnothing (?:else|extra|more)\b|और कुछ (?:नहीं|नही)(?: लगेगा| लगता| है| देना)?|(?:अलग से|ऊपर से|और|कोई|एक्स्ट्रा|extra|अलग) +(?:(?:चार्ज|charges?|पैसा|पैसे|कुछ|भी) )*(?:नहीं|नही)(?: (?:है|लगेगा|लगता|देना))?|"
-    rf"(?:వేరే|విడిగా|అదనంగా|extra|ఎక్స్‌ట్రా|ఇంకేమీ) ?(?:(?:ఛార్జీ\S*|చార్జీ\S*|charges?|ఏమీ|ఏం|ఏవీ) )*(?:లేదు|లేవు|ఉండదు|ఉండవు|అక్కర్లేదు)|"
-    rf"\b(?:not|no|never|won't|will not|can't|cannot)\b[^.,;!?।]{{0,20}}\b(?:less|lower|below|reduce|down|discount)\b|"
-    rf"(?:इससे |उससे |और )?(?:कम|नीचे) (?:नहीं|नही)(?: होगा| हो सकता| कर सकते| करेंगे)?|(?:isse |us ?se |aur )?kam nahi+n?(?: hoga)?|"
-    rf"(?:ఇంతకంటే |అంతకంటే |ఇంకా )?తగ్గ(?:దు|ించలే|ించను|లే)", re.I)
-_DENIAL = re.compile(
-    rf"\b(?:no|nope|nah|never|not|won't|can't|cannot|don't|dont|nahi+n?)\b|"
-    rf"{whole(r'नहीं|नही|ना|मत|కాదు|లేదు|లేవు|వద్దు|కుదరదు')}", re.I)
-_BUSY = re.compile(
-    rf"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|(?:टाइम|time|समय) नहीं|बिज़ी|बिजी|బిజీ", re.I)
-_HAS_YES = re.compile(
-    whole(r"yes|yeah|yep|ok|okay|alright|fine|done|sure|fixed|confirmed|correct|right|pakka|haan|han|ji|theek|thik|sahi|"
-          r"हाँ|हां|जी|हाँजी|पक्का|ठीक|बिल्कुल|बिलकुल|అవును|అవునండి|సరే|ఓకే|అలాగే|డన్|ఖాయం"), re.I)
+    rf"(?:\b(?:not|never)|n['’]t)\s+(?:(?:yet|so|really|completely|the)\s+)?{whole(_SURE)}|{whole(_SURE)}\s+(?:(?:hai|yet|है)\s+)?{whole('not|nahi+n?|नहीं|नही|కాదు|kaa?du')}|"
+    r"\b(?:unsure|uncertain|maybe|perhaps|depends|we'?ll see|let me (?:see|check|ask|think)|i'?ll (?:see|check|ask|let you know)|(?:have|need) to ask|cannot say|can't say|hard to say)\b|"
+    rf"{whole('शायद')}|(?:कह|बता) नहीं सक|देखते हैं|देखेंगे|सोचूँगा|सोचूंगा|सोच ?(?:कर|के)|पूछ ?(?:कर|के)|(?:बाद में|फिर) बता|"
+    r"\b(?:shayad|dekh(?:te|enge|ta|kar)|(?:phir|baad mein?) bata\w*)\b|"
+    r"చెప్పలే(?:ను|ం|ము)|తెలియదు|తెలీదు|బహుశా|చూద్దాం|ఆలోచించి|అడిగి చెప్|తర్వాత చెప్|నిర్ణయించలే", re.I)
+_BUSY = re.compile(r"\bbusy\b|\btied up\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|(?:टाइम|time|समय) नहीं|बिज़ी|बिजी|బిజీ", re.I)
 _INVITE = re.compile(
-    rf"^\W*(?:(?:hello|hi|hey|yes|yeah|ok|okay|haan|han|ji|sir|madam|हाँ|हां|जी|अरे|हेलो|हैलो|అవును|హలో|అండి)\W+)*"
-    rf"(?:tell me|go ahead|boliye|bataiye|bolo|batao|बोलिए|बताइए|बोलो|बताओ|చెప్పండి|చెప్పు)"
+    rf"^\W*(?:(?:hello|hi|hey|yes|yeah|ok|okay|haan|han|ji|sir|madam|हाँ|हां|जी|अरे|हेलो|हैलो|అవును|ఆ|హా|హలో|అండి)\W+)*"
+    rf"(?:tell me|go ahead|boliye|bataiye|bolo|batao|cheppandi|बोलिए|बताइए|बोलो|बताओ|చెప్పండి|చెప్పు)"
     rf"(?:\W+(?:sir|madam|ji|जी|అండి))*\W*$", re.I)
 
 
@@ -63,14 +58,14 @@ def not_a_yes(words: str) -> str | None:
         return "only after a look"
     if _DOUBT.search(text):
         return "not sure"
-    if _DENIAL.search(_BENIGN_NO.sub(" ", text)):
+    says_yes = _HAS_YES.search(_POLITE_NO.sub(" ", text))
+    if _ENDS_IN_NO.search(text) or _DENIAL.search(text) and not says_yes:
         return "said no"
-    if _BUSY.search(text) and not _HAS_YES.search(text):
+    if _BUSY.search(text) and not says_yes:
         return "busy, no yes"
     if _INVITE.match(text):
         return "only an invitation to speak"
-    parts = [s.strip() for s in re.split(r"(?<=[.?!।])\s+", text) if s.strip()]
-    if parts and all(s.endswith("?") for s in parts) and not (_HAS_YES.search(text) and len(parts[-1].split()) > 2):
+    if all(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", text)):
         return "only a question"
     return None
 
