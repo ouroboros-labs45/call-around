@@ -981,7 +981,7 @@ class Call:
         move = self._open_line()["move"]
         if move in ("open_practice", "available"):
             self._note_available(heard, words)
-        from .inquiry import reading, split_reply
+        from .inquiry import names_fee, reading, split_reply
 
         english = heard["english"] or ""
         prefix = self._who_we_are(heard, words)
@@ -990,6 +990,17 @@ class Call:
             answer = heard[f"answer_{i}"]
             if not isinstance(answer, str) or not answer.strip() or not self.asked.get(f"ask:{q.label}"):
                 continue
+            # The model can repeat an old answer from "Known so far".
+            # A correction needs evidence in this turn.
+            if q.label in f.answers and move != "ask:" + q.label:
+                if q.kind == "amount":
+                    _, noted = reading(q.label, answer)
+                    if not noted or not names_fee(q.label, words, english):
+                        continue
+                    if noted[0] not in numbers(words) and reading(q.label, words)[1] != noted:
+                        continue
+                elif answer.casefold() not in (words + " " + english).casefold():
+                    continue
             if not asked_back.is_theirs(answer, words, english):
                 replies[q.label] = answer
         if move.startswith("ask:") and move[4:] not in replies and (any(prefix) or heard["asked_us_something"]
@@ -1006,13 +1017,14 @@ class Call:
             if old and "unclear:" + label not in f.moments:
                 before, previous = reading(label, old, f.moments.get(key, {}).get("english", ""))
                 if before == "answered":
-                    if state != "answered" or value == previous:
+                    if state != "answered" or not isinstance(value, tuple) or value[0] == previous[0]:
                         continue
                     change = next((c for c in f.changed if c["what"] == label), None)
                     if not change:
-                        change = dict(what=label, before=old, r_before=None, r_after=None)
+                        change = dict(what=label, before=old, before_english=f.moments.get(key, {}).get("english", ""), r_before=None, r_after=None)
                         f.changed.append(change)
                     change["after"] = text
+                    change["after_english"] = gloss
             f.answers[label] = text
             f.moments[key] = dict(n=2 * self.heard_turns - 1, english=gloss)
             f.moments.pop("unclear:" + label, None)
