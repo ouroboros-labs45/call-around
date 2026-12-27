@@ -434,6 +434,7 @@ class Call:
         self.said_other_day = False
         self.guessed_all_in = False             # one number in answer to a full price: say it back before relying on it
         self.outcome = "in progress"
+        self.said_bye = False
         self.place_turns = 0
         self.read_back_unanswered = False
         self.unclear = 0                    # times in a row that both of us were talking
@@ -652,6 +653,8 @@ class Call:
         self.truth = "", ""
         full, english = f"{prefix[0]} {text}".strip(), f"{prefix[1]} {english}".strip()
         self.history.append(dict(who="us", text=full, move=move, moves=list(moves), line=text, **({"en": english} if lang != "en-IN" else {})))
+        if done:
+            self.said_bye = True
         return Say(full, move, done, rival, english if lang != "en-IN" else None, aloud(full, lang, self.brief.per))
 
     def _another_start(self, move: str, pick: int, before: str, words) -> int:
@@ -817,6 +820,8 @@ class Call:
         return next((h.get("check") or h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
 
     async def _hear(self, words: str, clip: str | None, timing: list[dict] | None, mixed: bool) -> Say:
+        if self.said_bye:
+            return Say("", "done", done=True)
         original = words.strip()
         words = original.replace("’", "'")
         if not words:
@@ -2335,6 +2340,14 @@ class Call:
 
     def _bye(self, prefix: tuple[str, str]) -> Say:
         return self._say(self._why_not("bye"), prefix=("", "") if self.reaction else prefix, done=True)
+
+    def finish(self) -> Say:
+        """End cleanly with one goodbye when the turn limit is reached."""
+        if self.said_bye:
+            return Say("", "done", done=True)
+        if self.outcome == "in progress":
+            self.outcome = "price not fixed" if self.brief.ask_price else "answered"
+        return self._bye(("", ""))
 
     def _why_not(self, plain: str) -> str:
         """A true reason when it is their price that ends it, unless we have just given one. It names no amount."""
