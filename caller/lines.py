@@ -6,7 +6,7 @@ The language model never writes these, so it cannot invent a rival quote. What i
 import re
 
 from .money import has_spelled_amount, numbers, rupees
-from .tongues import CAPTIONS, UNITS, NAMES, TONGUES
+from .tongues import CAPTIONS, NAMES, TONGUES, UNITS, UNITS_ONE
 from .tongues import VOICES as MORE_VOICES
 
 VOICES = {"hi-IN": "ritu_hi_conversation", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
@@ -305,7 +305,7 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
         return f"{label} ₹{rupees(int(m[1].replace(',', '')))}"
     if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):
         unit = ("day", "week", "month", "year", "hour").index(m[2].lower())
-        return f"{label} {m[1]} {m[2].lower() if lang == 'en-IN' and m[1] == '1' else UNITS[lang][unit]}"
+        return f"{label} {m[1]} {(UNITS_ONE.get(lang) or UNITS[lang])[unit] if m[1] == '1' else UNITS[lang][unit]}"
     if m := re.search(r"\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", answer, re.I):
         return f"{label} {m[1]}{':' + m[2] if m[2] and m[2] != '00' else ''} {m[3].lower()}m"
     if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})$", answer.strip(" ."), re.I):
@@ -313,8 +313,16 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
     return None
 
 
-def price_text(lang: str, amount: int, per: str) -> str:
-    return PRICE[lang][per].format(rupees(amount))
+DINNER = re.compile(r"\bdinner\b|డిన్నర్|डिनर", re.I)
+
+
+def telugu_visit(text: str, lang: str, about: str = "") -> str:
+    """'ఒక విజిట్‌కి' becomes 'ఒక్క dinner కి' only where the talk is about a dinner."""
+    return text.replace("ఒక విజిట్‌కి", "ఒక్క dinner కి") if lang == "te-IN" and DINNER.search(about) else text
+
+
+def price_text(lang: str, amount: int, per: str, about: str = "") -> str:
+    return telugu_visit(PRICE[lang][per].format(rupees(amount)), lang, about)
 
 
 def in_parts(lang: str, price: int, extras: list[tuple[str, int]], whole: str) -> str:
