@@ -2,16 +2,17 @@
 import re
 
 from .money import numbers
+from .switch import WORD_END, WORD_START, whole
 
 ENDS = re.compile(r"(?<=[.!?।,;\n])\s+")
-START = re.compile(r"^\W*(?:(?:so|and|but|ok|okay|well|yes|no|sir|madam|first|then|tell me|अच्छा|और|तो|जी|हाँ|అయితే|మరి|సరే|అవును)(?!\w)\W*)+", re.I)
+START = re.compile(rf"^\W*(?:(?:so|and|but|ok|okay|well|yes|no|sir|madam|first|then|tell me|अच्छा|और|तो|जी|हाँ|అయితే|మరి|సరే|అవును){WORD_END}\W*)+", re.I)
 OPEN = re.compile(r"^(?:who|whom|whose|what|when|where|which|why|how|kaun|kab|kahan|kitne|kis)\b", re.I)
 ANY_TIME = re.compile(r"^when(?:ever)?(?: (?:is|it is|it's))? ?(?:you(?:'re| are)? ?)?(?:like|want|wish|please|can|free|convenient|feel like it)?(?: it)?(?: for you)?\W*$|^what ?ever\b|^how ?ever\b", re.I)
 YES_OR_NO = re.compile(r"^(?:do|does|did|are|is|will|would|can|could|shall|should|have|has) (?:you|he|she|they|it|this|that|we|i|your|the)\b", re.I)
-HINDI_TELUGU = re.compile(r"कौन|कब|कहाँ|कहां|कितन|किस|कैस|क्यों|(?<!\w)क्या(?!\w)|ఎవరు|ఎప్పుడు|ఎక్కడ|ఎంత|ఏమి|ఏం(?!\w)|ఏ (?:రోజు|టైమ్|సమయ)|ఎలా|ఎన్ని|ఎందుకు", re.I)
+HINDI_TELUGU = re.compile(rf"कौन|कब|कहाँ|कहां|कितन|किस|कैस|क्यों|{whole('क्या')}|ఎవరు|ఎప్పుడు|ఎక్కడ|ఎంత|ఏమి|{whole('ఏం')}|ఏ (?:రోజు|టైమ్|సమయ)|ఎలా|ఎన్ని|ఎందుకు", re.I)
 ANY = re.compile(r"(?:कब|कितन\S*|किस|कैस\S*)(?: \S+)? भी|ఎప్పుడు కావాల|ఎప్పుడైనా|(?:ఎన్ని|ఎంత|ఎలా|ఎప్పుడు|ఎప్పుడ|ఏ) ?\S*(?:ైనా|కైనా|యినా|అయినా)|ఎలా కావాల", re.I)
 # "All included, no?" says it and only wants a nod. "You will come, no?" still asks
-TAG = re.compile(r"(?:\bna|\bno|\bright|\bcorrect|\bok(?:ay)?|\bisn't it|(?<!\w)(?:ना|न|है न|ठीक है|सही है)|కదా|కదండి|కదా అండి|కద)\W*$", re.I)
+TAG = re.compile(rf"(?:\bna|\bno|\bright|\bcorrect|\bok(?:ay)?|\bisn't it|{WORD_START}(?:ना|न|है न|ठीक है|सही है)|కదా|కదండి|కదా అండి|కద)\W*$", re.I)
 ABOUT_US = re.compile(r"\byou(?:'ll| will|'re| are| want| need)\b|(?:आप|तुम).*(?:ओगे|ओगी|एँगे|एंगे|येंगे|चाहिए|चाहते|चाहती|रहे हो|रहे हैं)|మీరు.*(?:వస్తారు|వస్తున్నారు|కావాల|ఉంటారు)", re.I)
 REPORTS = re.compile(r"^(?:(?:the )?(?:owner|they|he|she) )?(?:asks?|asked|asking|wants? to know|wanted to know)\b", re.I)
 SMALL = set("a an the is are was be do does did will would can you your we us i it to of in on at for and or so he she they them come want".split())
