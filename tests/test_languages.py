@@ -587,6 +587,13 @@ def test_nudge_rejects_marathi_in_hindi_and_retries():
     assert m.calls == 2 and got["say"]["hi-IN"] == "Parking है क्या?"
 
 
+@pytest.mark.parametrize("now, words, to", [
+    ("en-IN", "No, I don't know Tamil, speak English", None), ("en-IN", "No English, speak Tamil", "ta-IN"), ("en-IN", "I speak Hindi not English", "hi-IN"),
+    ("hi-IN", "Hindi nahi, Telugu mein boliye", "te-IN"), ("hi-IN", "Telugu nahi aati, Hindi mein boliye", None), ("hi-IN", "हिंदी नहीं आती, मराठी बोला", "mr-IN")])
+def test_the_no_belongs_to_the_nearest_language(now, words, to):
+    assert Switch(now).hear(words) == to
+
+
 def test_a_hindi_reply_does_not_turn_the_call_marathi():
     """Real replies, 27 Dec. "ते" and "हे" were found inside "नमस्ते" and "चाहेंगे", so she went on in Marathi."""
     for words in ("नमस्ते, हाँ हो जाएगा। आप कब आना चाहेंगे?", "नमस्ते! हाँ, बिल्कुल हो जाएगा। आप कब आना चाहेंगे?"):
