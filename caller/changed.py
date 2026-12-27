@@ -5,6 +5,7 @@ import re
 from .haggle import known_words, usual_for
 from .lines import together
 from .money import numbers, rupees
+from .switch import whole
 
 FIRST_ONE = re.compile(r"\b(?:first|earlier|before|previous|old) (?:one|price|amount)\b|\bthe first\b|\bpehle ?wala\b|\bwhat (?:i|we) said (?:first|before|earlier)\b|पहले ?वाल|पहला|మొదటి|ముందు (?:చెప్పిం|అన్న|ద)", re.I)
 LATER_ONE = re.compile(r"\b(?:second|later|latest|last|new|now|current|other) (?:one|price|amount)\b|\bthe (?:second|latter|new one)\b|\bnow is right\b|दूसरा|दूसरी|दूसरे|बाद ?वाल|अभी ?वाल|నాకు రెండో|రెండో|రెండవ|తర్వాత|ఇప్పుడు (?:చెప్పిం|అన్న)", re.I)
@@ -40,7 +41,7 @@ def is_extra(answer: str) -> bool:
 def taken_back(words: str, name: str) -> bool:
     """"No, there is no maintenance"."""
     names = r"\s+".join(map(re.escape, name.split()))
-    return re.search(rf"\b(?:no|without|not any|isn't any|aren't any)\s+(?:(?:extra|other|separate|such|monthly|more|any)\s+)*{names}\b(?!\s+(?:is|are) (?:optional|negotiable))|(?<!\w){names}(?!\w)(?:\s+(?:charges?|fees?|चार्ज|ఛార్జ్\S*|भी|तो|का|की|कोई|ఏమీ|అంటూ))*\s+(?:(?:नहीं|मत)(?: (?:है|लगता|लगेगा|लगती|लगेगी|लेते|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी|देना|दीजिए|चाहिए|रहेगा|होगा))?(?=\s*(?:$|[.,!?।]))|లేదు|ఉండదు|వద్దు|అక్కర్లేదు|తీసుకో(?:ను|ము|ం)|(?:is|are) not there|isn't there)", words, re.I) is not None
+    return re.search(rf"\b(?:no|without|not any|isn't any|aren't any)\s+(?:(?:extra|other|separate|such|monthly|more|any)\s+)*{names}\b(?!\s+(?:is|are) (?:optional|negotiable))|{whole(names)}(?:\s+(?:charges?|fees?|चार्ज|ఛార్జ్\S*|भी|तो|का|की|कोई|ఏమీ|అంటూ))*\s+(?:(?:नहीं|मत)(?: (?:है|लगता|लगेगा|लगती|लगेगी|लेते|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी|देना|दीजिए|चाहिए|रहेगा|होगा))?(?=\s*(?:$|[.,!?।]))|లేదు|ఉండదు|వద్దు|అక్కర్లేదు|తీసుకో(?:ను|ము|ం)|(?:is|are) not there|isn't there)", words, re.I) is not None
 
 
 IN_IT = {"hi-IN": {"included": "included", "extra": "extra", "none": "नहीं मिलेगा"}, "te-IN": {"included": "ఇందులోనే", "extra": "విడిగా", "none": "ఉండదు"}, "en-IN": {"included": "included", "extra": "extra", "none": "not included"}}

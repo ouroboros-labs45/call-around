@@ -102,3 +102,9 @@ def test_an_owner_in_a_hurry_hears_the_offer_first(words):
     c = pg(dict(available="yes", price=9000, item_1="included"), {}, ready=False, **EVERYDAY)
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     assert hear(c, words).move == "counter"
+
+
+def test_hindi_questions_ending_in_matra_plus_na_stay_questions():
+    from caller.asked_back import only_asks
+    assert only_asks("आज ही देना?") and only_asks("किराया हर महीना?")
+    assert not only_asks("सब कुछ शामिल है ना?")

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from .lines import COME_AND_SEE
 from .sarvam import setting
+from .switch import whole
 from .tongues import TONGUES
 
 MOVES = ("group", "counter", "climb", "push", "reason", "rival", "why_not", "own_quote", "own_why_not", "own_price", "own_old", "budget", "include", "waive", "ease", "went_up", "walk_over", "walk_less", "walk_same")
@@ -44,7 +45,7 @@ DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN":
 
 # What belongs to one of these: "lunch we don't give" is about the food, and "AC is separate" about the electricity
 BELONGS = {
-    "Food": r"lunch|dinner|breakfast|supper|meals?|tiffin|snacks?|mess|(?:non-?)?veg|\btea\b|coffee|लंच|डिनर|ब्रेकफास्ट|ब्रेकफ़ास्ट|नाश्त|टिफिन|टिफ़िन|भोजन|मेस|चाय|खाने|दोपहर का|रात का|లంచ్|డిన్నర్|బ్రేక్|టిఫిన్|అల్పాహారం|మీల్స్|మెస్|అన్నం|టీ(?!\w)|మధ్యాహ్నం|రాత్రి భోజ",
+    "Food": rf"lunch|dinner|breakfast|supper|meals?|tiffin|snacks?|mess|(?:non-?)?veg|\btea\b|coffee|लंच|डिनर|ब्रेकफास्ट|ब्रेकफ़ास्ट|नाश्त|टिफिन|टिफ़िन|भोजन|मेस|चाय|खाने|दोपहर का|रात का|లంచ్|డిన్నర్|బ్రేక్|టిఫిన్|అల్పాహారం|మీల్స్|మెస్|అన్నం|{whole('టీ')}|మధ్యాహ్నం|రాత్రి భోజ",
     "Electricity": r"\bac\b|\bacs\b|geysers?|heaters?|\blights?\b|power|inverter|\bfans?\b|एसी|गीज़र|गीजर|हीटर|लाइट|ఏసీ|గీజర్|హీటర్|లైట్",
     "Water": r"\bro\b|tanker|\bborewell\b|hot water|drinking|गरम पानी|टैंकर|వేడి నీ|ట్యాంకర్|తాగే",
     "Cleaning": r"housekeeping|sweeping|mopping|\bmaid\b|bathrooms?|washrooms?|toilets?|झाड़ू|पोछा|बाथरूम|టాయిలెట్|బాత్రూమ్|ఊడ్చ",

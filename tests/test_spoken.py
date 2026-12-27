@@ -142,3 +142,35 @@ def test_roman_line_passes_the_scripts_language_and_drops_hindi_for_telugu():
     assert got == dict(roman=[None]), "Hindi transliteration for a Telugu line is dropped so the English line shows instead"
     assert server.roman_ok(line, "adi naaku teliyadu andi, adagaali.")
     assert server.roman_ok("ये नहीं पता, पूछना पड़ेगा।", "ye nahi pata, poochna padega.")
+
+
+def test_half_words_with_unit_without_unit_and_in_a_range():
+    from caller.money import is_range, numbers
+
+    # With a unit
+    for text, expected in (
+        ("साढ़े सात हज़ार", {7500}), ("सवा आठ हज़ार", {8250}), ("पौने नौ हज़ार", {8750}),
+        ("डेढ़ हज़ार", {1500}), ("ఒకటిన్నర వేలు", {1500}), ("7న్నర వేలు", {7500}),
+        ("ఏడున్నర వేలు", {7500}), ("7 and a half thousand", {7500}), ("seven and a half thousand", {7500}),
+    ):
+        assert numbers(text) == expected, text
+
+    # Without a unit (short form) and never corrupting "and a half thousand"
+    for text, near, expected in (
+        ("साढ़े सात", 8000, "7500"), ("सवा आठ", 8000, "8250"), ("पौने नौ", 8000, "8750"),
+        ("डेढ़", 3000, "1500"), ("ఒకటిన్నర", 3000, "1500"), ("7న్నర అవుతుంది", 8000, "7500 అవుతుంది"),
+        ("ఏడున్నర అవుతుంది", 8000, "7500 అవుతుంది"), ("7 and a half", 8000, "7500"),
+        ("seven and a half", 8000, "7500"), ("7 and a half thousand", 8000, "7 and a half thousand"),
+        ("seven and a half thousand", 30000, "seven and a half thousand"),
+    ):
+        assert in_full(text, near) == expected, text
+
+    # In a range
+    for text, expected in (
+        ("साढ़े सात से आठ हज़ार", {7500, 8000}), ("सवा सात से साढ़े सात हज़ार", {7250, 7500}),
+        ("पौने आठ से आठ हज़ार", {7750, 8000}), ("डेढ़ से दो हज़ार", {1500, 2000}),
+        ("ఒకటిన్నర నుంచి రెండు వేలు", {1500, 2000}), ("7న్నర నుంచి 8 వేలు", {7500, 8000}),
+        ("ఏడున్నర నుంచి ఎనిమిది వేలు", {7500, 8000}), ("7 and a half to 8 thousand", {7500, 8000}),
+        ("seven and a half to eight thousand", {7500, 8000}),
+    ):
+        assert numbers(text) == expected and is_range(text), text
