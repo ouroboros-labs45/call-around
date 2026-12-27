@@ -101,3 +101,58 @@ def test_sudden_misheard_drop_is_not_firm_on_board_for_other_calls():
     latest = c.board.latest("a")
     assert latest is not None and not latest.firm
     assert c.board.rival_below("other", 20000, ("food",)) is None
+
+
+def test_blue_door_hindi_rent_plus_deposit_move_in_total_is_never_monthly_rent():
+    c = pg(
+        dict(available="yes", price=6100, item_1="included"),
+        dict(price=5900),
+        dict(price=5900, total=11800),
+        dict(price=5900, total=11800),
+        dict(price=5900, total=11800),
+        lang="hi-IN", questions=[],
+    )
+    hear(c, "6100 महीना है, सब कुछ included.")
+    hear(c, "5900 कर दूंगा, बस।")
+    say1 = hear(c, "5900 rent और एक महीने का deposit, total 11800 देने होंगे।")
+    assert c.facts.price == 5900 and c.amount == 5900 and say1.move != "went_up"
+    assert c.board.latest("a").amount == 5900
+    say2 = hear(c, "5900 किराया और 5900 deposit, total 11800.")
+    assert c.facts.price == 5900 and c.amount == 5900 and say2.move != "went_up"
+    say3 = hear(c, "11800 महीना नहीं, total है! किराया 5900 है।")
+    assert c.facts.price == 5900 and c.amount == 5900 and say3.move != "went_up"
+
+
+@pytest.mark.parametrize("lang, line1, line2, line3", [
+    ("en-IN", "5900 rent and one month deposit, total 11800", "5900 rent and 5900 deposit, total 11800", "11800 is not a month, it is the total! Rent is 5900."),
+    ("te-IN", "5900 అద్దె, ఒక నెల deposit, మొత్తం 11800", "5900 అద్దె, 5900 deposit, మొత్తం 11800", "11800 నెలకు కాదు, మొత్తం! అద్దె 5900."),
+])
+def test_rent_plus_deposit_move_in_total_in_english_and_telugu(lang, line1, line2, line3):
+    c = pg(
+        dict(available="yes", price=6100, item_1="included"),
+        dict(price=5900, total=11800),
+        dict(price=5900, total=11800),
+        dict(price=5900, total=11800),
+        lang=lang, questions=[],
+    )
+    hear(c, "6100 with food")
+    for words in (line1, line2, line3):
+        say = hear(c, words)
+        assert c.facts.price == 5900 and c.amount == 5900 and say.move != "went_up"
+        assert c.board.latest("a").amount == 5900
+
+
+def test_maintenance_plus_rent_is_monthly_and_shown_as_rent_plus_charges():
+    c = pg(
+        dict(available="yes", price=5900, item_1="included", other_charges="maintenance 500 month"),
+        dict(agreed_to_our_amount=True),
+        bargain=False, questions=[],
+    )
+    say = hear(c, "5900 rent with food and 500 monthly maintenance, total 6400")
+    assert say.move == "confirm"
+    assert c.amount == 5900 and c.extra == 500 and c.total == 6400
+    hear(c, "Yes, fixed")
+    r = row(c)
+    assert r["amount"] == 5900 and r["to_compare"] == 6400
+    assert "₹5,900 a month plus ₹500 extra" in answer(c.brief, [r])["title"]
+

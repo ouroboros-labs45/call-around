@@ -20,7 +20,7 @@ from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
 from .switch import WORD_END, WORD_START, Switch, in_english_letters, language_of, right_language, whole
 from .tongues import TONGUES
-from .money import has_spelled_amount, is_price_of, is_range, non_rent_numbers, numbers, percents, rupees, said, tells_money
+from .money import has_spelled_amount, is_price_of, is_range, non_rent_numbers, not_a_month_numbers, numbers, percents, rupees, said, tells_money
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
@@ -1234,6 +1234,7 @@ class Call:
         if self._one_too_many(heard, words, old[1]):
             return True
         amounts, line = self._amounts(words), self._open_line()
+        amounts -= non_rent_numbers(words, self.brief.per) | self._deposit_sums(words, heard["price"])
         if line["move"] in HAGGLE and self.last_amount and self.facts.price in amounts and self.facts.price != old[1]:
             amounts -= {self.last_amount}       # "for 5500 you get tea and snacks. Give 9000"
         if self._everything(words) and not amounts and self.extra and line["move"] in HAGGLE and not (KEEPS.search(words) or DENIES.search(words) or CANNOT.search(words)):
@@ -1244,9 +1245,6 @@ class Call:
         if small - self._placed() and not DEPOSIT.search(words):
             return True                         # "and 50 a day for laundry, extra", and nobody noted it
         if not amounts or DEPOSIT.search(words) or line["move"].startswith(("ask:", "changed:answer:")) and not ON_TOP.search(words) or is_range(words):
-            return False
-        amounts -= non_rent_numbers(words, self.brief.per) | self._deposit_sums(words)
-        if not amounts:
             return False
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
             return False                        # "2200 and 300, so 2500"
@@ -1466,17 +1464,29 @@ class Call:
         """The charges we know of, with what each adds to the total."""
         return {_key(c.name): total(self.amount or 0, [c], self.brief.per).beside for c in self.facts.charges or ()}
 
-    def _deposit_sums(self, words: str) -> set[int]:
-        """Sums of known rent plus a deposit or one-time charge: never the monthly rent."""
-        if not self.facts.price or self.brief.per == "job":
+    def _deposit_sums(self, words: str, candidate: int | None = None) -> set[int]:
+        """Sums of rent plus a one-time deposit/charge, or amounts explicitly called 'total, not a month'."""
+        if self.brief.per == "job":
             return set()
+        out = not_a_month_numbers(words) if self.brief.per == "month" else set()
+        bases = {n for n in (self.facts.price, self.amount, self.so_far, candidate) if n}
+        if not bases:
+            return out
         extras = {c.amount for c in self.standing if c.amount and (c.deposit or c.clear and c.per == "once")}
-        extras |= {n for q in self.brief.questions if DEPOSIT.search(f"{q.label} {q.ask['en-IN']}") for n in numbers(self.facts.answers.get(q.label, "")) if n >= 100}
-        extras |= non_rent_numbers(words, self.brief.per)
+        dep_answers = [self.facts.answers.get(q.label, "") for q in self.brief.questions if DEPOSIT.search(f"{q.label} {q.ask['en-IN']}")]
+        extras |= {n for a in dep_answers for n in numbers(a) if n >= 100}
+        for clause in re.split(r"[.,;!?।\n]+|\b(?:and|but|plus)\b|और|लेकिन|మరియు|కానీ", words, flags=re.I):
+            if DEPOSIT.search(clause):
+                extras |= {n for n in numbers(clause) if n >= 100}
+        dep_text = " ".join([words, *dep_answers])
+        if DEPOSIT.search(words) or dep_answers:
+            if re.search(r"\b(?:1|one|a) month\b|एक महीन|ఒక నెల", dep_text, re.I):
+                extras |= bases
+            if re.search(r"\b(?:2|two) months?\b|दो महीन|రెండు నెల", dep_text, re.I):
+                extras |= {2 * b for b in bases}
         if not extras or not (DEPOSIT.search(words) or re.search(r"\bfirst month\b|पहले महीने|మొదటి నెల|\bjoining\b|\bone[- ]time\b", words, re.I) or extras & numbers(words)):
-            return set()
-        bases = {n for n in (self.facts.price, self.amount, self.so_far) if n}
-        return {b + d for b in bases for d in (*extras, sum(extras)) if d}
+            return out
+        return out | {b + d for b in bases for d in (*extras, sum(extras)) if d}
 
     def _note(self, heard: dict, words: str, whose: str | None = None, either: set[int] = frozenset(), wholes: dict[int, int] = {}) -> bool:
         f, old, move = self.facts, self._deal(), self._open_line()["move"]
@@ -1533,7 +1543,7 @@ class Call:
         if move.startswith(("ease:", "ask:", "details", "changed:answer:")):
             other = set().union(*(numbers(f.answers.get(q.label, "")) for q in self.brief.questions if q.kind == "amount"))
             price, total = (None if n in other and n != f.price else n for n in (price, total))      # a deposit is not the price
-        ignore = non_rent_numbers(words, self.brief.per) | self._deposit_sums(words)
+        ignore = non_rent_numbers(words, self.brief.per) | self._deposit_sums(words, price)
         price, total = (None if n in ignore and n != f.price else n for n in (price, total))
         if f.price is not None and (price not in (None, f.price) or total not in (None, self.amount)):
             bare_q = all(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", words.strip()) if s.strip()) and not SAYS_YES.search(words)
