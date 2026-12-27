@@ -69,6 +69,7 @@ function connect() {
   };
   mine.onclose = event => {
     if (over || ending || socket !== mine) return;
+    if (event.code === 4429) return end("Call unavailable", "The lines are busy or the spending limit is reached. Try the link again later.");
     if (event.code === 4404) return end("Call over", "You can close this page.");
     if (++tries > 8) return end("The connection was lost", message("call_lost"));
     state.textContent = message("connection_lost"); speaker.hush();

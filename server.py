@@ -376,8 +376,9 @@ class Details(BaseModel):
 
 
 class Person(BaseModel):
-    name: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=160)
     lang: Literal[LANGS]
+    phone: str | None = Field(default=None, pattern=r"^\+91[1-9]\d{9}$")
 
 
 class Start(BaseModel):
@@ -706,15 +707,32 @@ def calling(search_id: str) -> Search:
     return s
 
 
-def begin(s: Search, set_up, links: int = 0) -> dict:
-    """`set_up` gets the client the calls spend from."""
+def begin(s: Search, set_up, links: int = 0, *, practice=True) -> dict:
+    """Count links when made. A voice-only search spends only when someone joins."""
     if s.busy:
         raise HTTPException(409, WORDS["already_running"])
+    if s.rounds and any(c.get("link") for c in s.rounds[-1]["calls"].values()):
+        raise HTTPException(409, "Cancel waiting links before calling again.")
     run, client = None, app.state.sarvam
-    if visitors:                    # ringing back counts as the same search, and as the same link
-        run, client = hold(CALLS_HOLD + LINK_HOLD * bool(links), searches=int(not s.rounds), links=0 if s.rounds else links)
-    elif sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
+    owner = visit.get()
+    if visitors:
+        amount = CALLS_HOLD + LINK_HOLD * bool(links) if practice else 0
+        run, client = hold(amount, searches=int(not s.rounds), links=0 if s.rounds else links)
+    elif practice and sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
         raise HTTPException(429, WORDS["too_many"])
+
+    def reserve():
+        if visitors:
+            token = visit.set(owner)
+            try:
+                paid, voice = hold(LINK_HOLD)
+            finally:
+                visit.reset(token)
+            return voice, lambda: visitors.finished(paid, voice.spent)
+        if sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
+            raise HTTPException(429, WORDS["too_many"])
+        return app.state.sarvam, None
+
     try:
         set_up(client)
     except BaseException as error:
@@ -723,9 +741,17 @@ def begin(s: Search, set_up, links: int = 0) -> dict:
         if isinstance(error, NeedMore):
             raise HTTPException(422, str(error))
         raise
-    s.hunt.task = asyncio.create_task(s.run())
-    if run:
-        s.hunt.task.add_done_callback(lambda _: visitors.finished(run, client.spent, refund=client.spent < 0.01))
+    s.defer_links(reserve)
+    if any(line.kind == "practice" for _, line in s.hunt.lines.values()):
+        s.hunt.task = asyncio.create_task(s.run())
+        s.active.add(s.hunt.task)
+        s.hunt.task.add_done_callback(s._finished)
+        if run:
+            s.settle = lambda: visitors.finished(run, client.spent, refund=not links and client.spent < 0.01)
+    else:
+        s.rounds[-1]["done"] = True
+        if run:
+            visitors.finished(run, 0)
     s.save()
     return shown(s)
 
@@ -741,7 +767,7 @@ async def start(search_id: str, body: Start):
         raise HTTPException(422, WORDS["no_medicines"])
     if PUBLIC and body.spoken:
         raise HTTPException(422, "Spoken practice owners are only in the version you run yourself.")
-    return begin(s, lambda client: s.start(client, body.practice, [p.model_dump() for p in body.people], body.spoken), len(body.people))
+    return begin(s, lambda client: s.start(client, body.practice, [p.model_dump() for p in body.people], body.spoken), len(body.people), practice=bool(body.practice))
 
 
 @app.post("/api/searches/{search_id}/again")
@@ -752,7 +778,7 @@ async def again(search_id: str, body: Again):
     if len(s.rounds) >= 5:
         raise HTTPException(409, WORDS["enough_rounds"])
     people = [k for k in body.places if any(r["calls"].get(k, {}).get("kind") == "person" for r in s.rounds)]
-    return begin(s, lambda client: s.again(client, body.target, body.places), len(people))
+    return begin(s, lambda client: s.again(client, body.target, body.places), len(people), practice=bool(set(body.places) - set(people)))
 
 
 @app.post("/api/searches/{search_id}/stop")
@@ -1020,7 +1046,7 @@ async def call_info(token: str):
 async def call_roman(token: str, body: Native):
     """The call page's own lines, paid for by the search that made the link: nothing for anyone without the link."""
     line = links.get(token)
-    if not line or not live():
+    if not line or not live() or line.expiry:
         return dict(roman=[None] * len(body.texts))
     said = _flat(json.dumps([e["text"] for e in line.hunt.tape if e.get("place") == line.place.id and e.get("type") == "line" and e.get("who") == "us"], ensure_ascii=False))
     owner = getattr(line, "search", None)
@@ -1034,7 +1060,10 @@ async def call_roman(token: str, body: Native):
 @door.post("/c/{token}/decline")
 async def call_decline(token: str):
     if line := links.get(token):
-        line.decline()
+        if line.expiry:
+            line.search.end_wait(line, "They declined the call")
+        else:
+            line.decline()
     return dict(ok=True)
 
 
@@ -1053,6 +1082,11 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
     line = links.get(token)
     if not line or not live() or line.over or line.gone.is_set() or not 8 <= len(seat) <= 64 or (line.taken and line.seat != seat):
         return await socket.close(4404)
+    if line.expiry:
+        try:
+            line.search.pickup(line)
+        except (Limited, HTTPException):
+            return await socket.close(4429)
     line.knows_ai = line.knows_ai or told == "ai-recorded"
     line.taken, line.seat = True, seat          # before any await, so two people cannot both pick up
     try:

@@ -45,13 +45,16 @@ class Search:
         self.brief: Brief | None = None
         self.left_out: list[dict] = []
         self.practice: list[PracticePlace] = []
-        self.saved: list[dict] = []          # real places, for the user to ring themselves. Never part of a round
+        self.saved: list[dict] = []
         self.rounds: list[dict] = []
         self.minds: dict[str, list] = {}     # what each practice owner remembers
         self.hunt: hunts.Hunt | None = None
         self.watchers: set = set()
         self.romans, self.roman_pending = {}, {}
         self.deleted = False
+        self.deferred = False
+        self.active = set()
+        self.settle = None
 
     # ---- on disk ----
 
@@ -90,6 +93,11 @@ class Search:
         self.brief = d["brief"] and load_brief(d["brief"])
         self.practice = [PracticePlace(**p | dict(place=Place(**p["place"]))) for p in d["practice"]]
         for r in self.rounds:
+            for card in r["calls"].values():
+                if card.get("link"):
+                    card["link"] = None
+                    if card["state"] == "waiting":
+                        card.update(state="ended", outcome="Link expired when the app restarted")
             if not r["done"]:                # the app was closed in the middle
                 r["done"] = True
                 for call in r["calls"].values():
@@ -103,7 +111,7 @@ class Search:
         self.deleted = True                  # from here on nothing is written any more
         self.stop()
         if self.busy:
-            await asyncio.wait({self.hunt.task}, timeout=10)
+            await asyncio.wait(self.active or {self.hunt.task}, timeout=10)
         shutil.rmtree(self.folder, ignore_errors=True)
         for r in self.rounds:
             shutil.rmtree(hunts.RUNS / r["id"], ignore_errors=True)
@@ -112,7 +120,7 @@ class Search:
 
     @property
     def busy(self) -> bool:
-        return bool(self.hunt and self.hunt.task and not self.hunt.task.done())
+        return bool(self.active or self.hunt and self.hunt.task and not self.hunt.task.done())
 
     def check_names(self, names: list[str]) -> None:
         if any(reveals(n, self.brief.limit) for n in names):
@@ -150,6 +158,7 @@ class Search:
                 self._card(who.place, "practice")
         for n, p in enumerate(people, 1):
             self._person(hunt, Place(f"link{n}", p["name"], p["lang"]))
+            self.rounds[-1]["calls"][f"link{n}"]["phone"] = p.get("phone")
 
     def again(self, client, target: int, places: list[str]) -> None:
         """Ring some of them back and ask for `target`."""
@@ -176,29 +185,90 @@ class Search:
             else:
                 card = old["calls"][key]
                 self._person(hunt, Place(key, card["name"], card["lang"]))
+                self.rounds[-1]["calls"][key]["phone"] = card.get("phone")
             quote = old["quotes"].get(key)
             hunt.spoke_before(key, load_facts(noted[key]["facts"][key]), quote and Quote(**quote | dict(covers=tuple(quote["covers"]))))
 
     def can_ring_back(self, key: str) -> bool:
         return not self.find_out and any(r["place"]["id"] == key and r["to_compare"] and r["available"] for r in self.results())
 
+    def defer_links(self, reserve) -> None:
+        """An invitation is just a timer until someone takes the call."""
+        self.deferred = True
+        self.reserve = reserve
+        loop = asyncio.get_running_loop()
+        for card in self.rounds[-1]["calls"].values():
+            if token := card.get("link"):
+                line = links[token]
+                card.update(state="waiting", expires=time.time() + PICK_UP)
+                line.expiry = loop.call_later(PICK_UP, self.end_wait, line, "Link expired")
+
+    def end_wait(self, line, outcome):
+        if not line.expiry:
+            return
+        line.expiry.cancel()
+        line.expiry = None
+        line._leave(outcome)
+        self._unlink(line.place.id)
+        self.rounds[-1]["calls"][line.place.id].update(state="ended", outcome=outcome)
+        self.save()
+        self.tell(type="round")
+
+    def _unlink(self, key):
+        card = self.rounds[-1]["calls"][key]
+        if token := card.get("link"):
+            links.pop(token, None)
+            card["link"] = None
+
+    def pickup(self, line):
+        if not line.expiry:
+            return
+        if not self.busy:
+            self.hunt.client, self.settle = self.reserve()
+        line.expiry.cancel()
+        line.expiry = None
+        now = self.rounds[-1]
+        now["done"] = False
+        now["calls"][line.place.id]["state"] = "ringing"
+        task = asyncio.create_task(self.hunt._one(line.place, line))
+        self.hunt.running[line.place.id] = task
+        self.active.add(task)
+        task.add_done_callback(self._finished)
+        self.tell(type="round")
+
+    def _finished(self, task):
+        self.active.discard(task)
+        if self.active:
+            return
+        if self.settle:
+            self.settle()
+            self.settle = None
+        self.rounds[-1]["done"] = True
+        self.hunt.write_result()
+        self.save()
+        self.tell(type="round")
+
     async def run(self) -> None:
         hunt, now = self.hunt, self.rounds[-1]
         try:
-            await hunt.run()
+            await hunt.run(defer_people=self.deferred)
         finally:
-            for call in now["calls"].values():
+            for key, call in now["calls"].items():
+                if self.deferred and call["kind"] == "person":
+                    continue
                 if call["state"] != "ended":
                     call |= dict(state="ended", outcome=call["outcome"] or "the call broke", partial="")
-            for token in [t for t, line in links.items() if line.hunt is hunt]:
-                del links[token]
-            for call in now["calls"].values():
-                call["link"] = None
-            now["done"] = True
-            self.save()
-            self.tell(type="round")
+                self._unlink(key)
+            if not self.deferred:
+                now["done"] = True
+                self.save()
+                self.tell(type="round")
 
     def stop(self, place_id: str | None = None) -> None:
+        if self.deferred:
+            for card in self.rounds[-1]["calls"].values():
+                if card.get("link") and place_id in (None, card["id"]):
+                    self.end_wait(links[card["link"]], "you stopped this call")
         if self.busy:
             self.hunt.stop(place_id)
 
@@ -212,7 +282,7 @@ class Search:
         if self.find_out:
             raise NeedMore("The school example uses a fixed list of questions.")
         hunt, cards = self.hunt, self.rounds[-1]["calls"] if self.rounds else {}
-        if not self.busy or not (going := hunt.going(place_id)):
+        if not self.busy or not (going := [k for k in hunt.going(place_id) if cards[k]["state"] != "waiting"]):
             raise NeedMore("That call is over.")
         if all(len(cards[k].get("nudges", ())) >= MOST for k in going):
             raise NeedMore(f"{MOST} messages is enough for one call.")
@@ -263,6 +333,7 @@ class Search:
             if e["state"] == "live":
                 card |= dict(since=time.time(), style=e.get("style"))
             if e["state"] == "ended":
+                self._unlink(key)
                 self._note(key)
         self._nudged(key, card, over=card["state"] == "ended")
         self.tell(type="call", call=card)

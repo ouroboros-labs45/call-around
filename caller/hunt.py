@@ -239,10 +239,16 @@ class Hunt:
     def clip(self, name: str | None) -> str | None:
         return f"/clips/{self.id}/{name}" if name else None
 
-    async def run(self) -> None:
+    async def run(self, *, defer_people=False) -> None:
         # connections opened in one burst can be refused, so they start a moment apart
-        self.running = {p.id: asyncio.create_task(self._one(p, line, i * 0.4)) for i, (p, line) in enumerate(self.lines.values())}
-        await asyncio.gather(*self.running.values())
+        initial = [(p, line) for p, line in self.lines.values() if not defer_people or line.kind != "person"]
+        tasks = {p.id: asyncio.create_task(self._one(p, line, i * 0.4)) for i, (p, line) in enumerate(initial)}
+        self.running.update(tasks)
+        await asyncio.gather(*tasks.values())
+        if not defer_people:
+            self.write_result()
+
+    def write_result(self) -> None:
         self.tell("done", **self.ending())
         if not self.folder.exists():
             return                           # deleted meanwhile
@@ -302,8 +308,8 @@ class Hunt:
 
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.knows_ai, too_much=self._too_much, translate=self._translate)
-        self.tell("state", place.id, state="waiting" if line.kind == "person" else "ringing")
+        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.kind == "practice", too_much=self._too_much, translate=self._translate)
+        self.tell("state", place.id, state="waiting" if line.kind == "person" and not line.taken else "ringing")
         try:
             self.begun.add(place.id)
             if place.id in self.stopped:
@@ -314,7 +320,6 @@ class Hunt:
                 if not call.switched and place.lang not in self.brief.want_in:                # better a language everyone here knows than half a sentence
                     call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
-            call.practice = line.knows_ai            # a person's page says whether they had read it
             self.tell("state", place.id, state="live", style=STYLES[call.style].name)
             say = call.start_again(self.known[place.id], self.brief.budget) if place.id in self.known else call.start()
             n, heard_at = 0, None

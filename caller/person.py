@@ -14,7 +14,7 @@ from .sounds import FILLER, alike, echo_of, not_ours, tokens
 from .spoken import aloud
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
-PICK_UP = 15 * 60        # seconds the link waits for someone
+PICK_UP = 24 * 60 * 60        # seconds the link waits for someone
 COME_BACK = 25           # seconds a dropped connection may take to return
 LONGEST = 10 * 60        # a call cannot run longer than this, whatever happens
 QUIET = 12               # seconds without an answer before we ask again
@@ -38,6 +38,7 @@ class PersonLine:
 
     def __init__(self, hunt, place: Place):
         self.hunt, self.place = hunt, place
+        self.expiry: asyncio.TimerHandle | None = None
         self.taken, self.seat = False, None  # one person per call, on one page
         self.knows_ai = False                # their page showed, above its button, that an AI is calling and it is recorded
         self.trouble: Exception | None = None
