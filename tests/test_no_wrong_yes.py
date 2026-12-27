@@ -266,3 +266,16 @@ def test_a_place_is_no_deadline_but_a_day_is():
 def test_the_same_price_after_a_look_is_a_price():
     assert not trust.AFTER_LOOKING.search("हाँ, 1300 रुपये, देख के भी यही रहेगा")
     assert trust.AFTER_LOOKING.search("हाँ, 1300 रुपये, देख के बताऊंगा")
+
+
+@pytest.mark.parametrize("words", ["ठीक है, कब आओगे?", "Okay, when are you coming?", "haan ji, kab aaoge?", "సరే అండి, ఎప్పుడు వస్తారు?", "हाँ, तो कब आ रहे हो?"])
+def test_yes_and_then_when_are_you_coming_is_left_to_the_model(words):
+    from caller.trust import not_a_yes
+    assert not_a_yes(words) is None
+
+
+@pytest.mark.parametrize("words", ["ठीक है, कितना?", "Okay, how much?", "When are you coming?", "कब आओगे?", "Okay?", "No, when are you coming?",
+                                   "Okay, when are you coming, is 8000 fine?", "Is it fixed for a month?", "हाँ, ठीक है?"])
+def test_other_questions_are_still_no_yes(words):
+    from caller.trust import not_a_yes
+    assert not_a_yes(words)
