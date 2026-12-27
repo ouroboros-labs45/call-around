@@ -1,0 +1,137 @@
+// Live talk: the microphone stays open, she answers out loud, and he can cut her off. We keep no audio.
+import { openMic } from "./mic.js";
+
+const RATE = 16000, $ = id => document.getElementById(id);
+let mic, ws, player, timer;
+
+// Her voice, with a volume knob: down at once when he starts to speak, off when he really does, back up if it was noise.
+class Player {
+  constructor(ctx, onEnded) {
+    this.ctx = ctx; this.onEnded = onEnded; this.gain = ctx.createGain(); this.gain.connect(ctx.destination);
+    this.at = 0; this.srcs = new Set(); this.id = 0; this.began = 0; this.flushed = false;
+  }
+  push(id, b64) {
+    if (id !== this.id) { if (!this.flushed) this.stopAll(); else if (this.id) this.onEnded(this.id, this.heard(), true); this.id = id; this.began = 0; this.flushed = false; this.gain.gain.value = 1; }
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+    if (!pcm.length) return;
+    const buf = this.ctx.createBuffer(1, pcm.length, RATE), out = buf.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.connect(this.gain);
+    this.at = Math.max(this.at, this.ctx.currentTime + 0.03);
+    if (!this.began) this.began = this.at;
+    src.start(this.at); this.at += buf.duration;
+    this.srcs.add(src);
+    src.onended = () => { this.srcs.delete(src); if (!this.srcs.size && this.flushed) this.ended(true); };
+  }
+  flush(id) { if (id === this.id) { this.flushed = true; if (!this.srcs.size) this.ended(true); } }
+  heard() { return this.began ? Math.max(0, Math.min(this.ctx.currentTime, this.at) - this.began) : 0; }
+  ended(whole) { const s = this.heard(); if (this.id) this.onEnded(this.id, s, whole); this.id = 0; this.began = 0; }
+  duck() { this.gain.gain.setTargetAtTime(0.18, this.ctx.currentTime, 0.02); }
+  unduck() { this.gain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05); }
+  stopAll() { this.srcs.forEach(s => { s.onended = null; try { s.stop(); } catch {} }); this.srcs.clear(); this.at = 0; }
+  stop(id) { if (id && id !== this.id) return; const had = this.id; const s = this.heard(); this.stopAll(); if (had) this.onEnded(had, s, false); this.id = 0; this.began = 0; }
+  get busy() { return this.srcs.size > 0; }
+}
+
+function say(cls, text, en, id) {
+  let el = id && document.querySelector(`[data-id="${cls}${id}"]`);
+  if (!el) { el = document.createElement("div"); el.className = `l ${cls}`; if (id) el.dataset.id = cls + id; $("lines").append(el); }
+  el.innerHTML = "";
+  el.append(text);
+  if (en) { const s = document.createElement("small"); s.textContent = en; el.append(s); }
+  $("lines").scrollTop = 1e9;
+  return el;
+}
+
+let partial;
+function him(text, final) {
+  if (!partial) { partial = document.createElement("div"); partial.className = "l him partial"; $("lines").append(partial); }
+  partial.textContent = text;
+  if (final) { partial.classList.remove("partial"); partial = null; }
+  $("lines").scrollTop = 1e9;
+}
+
+const NAMES = { rent: "Rent", room: "Room", food: "Food", electricity: "Electricity", water: "Water", gate: "Gate time", deposit: "Deposit", extras: "Other charges" };
+
+function finish(why, score, found = []) {
+  clearInterval(timer);
+  try { ws?.send(JSON.stringify({ type: "bye" })); ws?.close(); } catch {}
+  mic?.stop(); mic = null;
+  $("talk").style.display = "none";
+  const end = $("end");
+  end.style.display = "flex";
+  end.innerHTML = "";
+  const b = document.createElement("b"); b.textContent = why || "The talk is over."; end.append(b);
+  if (score) {
+    const p = document.createElement("p");
+    p.textContent = `She found out ${score.found} of ${score.of} things.`;
+    end.append(p);
+  }
+  const rent = found.find(f => f.key === "rent");
+  const price = document.createElement("p");
+  price.innerHTML = "<b>Her price</b>";
+  price.append(rent ? `What you told her: ${rent.said}` : "She didn't get your price.");
+  end.append(price);
+  if (found.length) {
+    const ul = document.createElement("ul"); ul.className = "found";
+    for (const f of found) { const li = document.createElement("li"); const k = document.createElement("b"); k.textContent = (NAMES[f.key] || f.key) + ": "; li.append(k, f.said); ul.append(li); }
+    end.append(ul);
+  }
+  const left = score ? score.of - score.found : 0;
+  if (left) { const p = document.createElement("p"); p.className = "role"; p.textContent = `You kept ${left} thing${left > 1 ? "s" : ""} from her.`; end.append(p); }
+  const again = document.createElement("button"); again.className = "big"; again.textContent = "Play again"; again.onclick = () => location.reload();
+  end.append(again);
+}
+
+// The browser check the public app asks for (a few seconds of work in a worker). At home the server asks for nothing.
+async function human() {
+  for (let again = 0; again < 2; again++) {
+    const q = await fetch("api/human", { credentials: "same-origin" }).then(r => r.ok ? r.json() : { challenge: null });
+    if (!q.challenge) return;
+    const answer = await new Promise((ok, no) => {
+      const w = new Worker(new URL("./proof.js", import.meta.url), { type: "module" });
+      w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error("The browser check didn't work.")); };
+      w.postMessage(q);
+    });
+    const r = await fetch("api/human", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+                                         body: JSON.stringify({ challenge: q.challenge, answer }) });
+    if (r.ok) return;
+  }
+  throw new Error("The browser check didn't work. Reload and try again.");
+}
+
+async function start() {
+  $("go").disabled = true;
+  $("why").textContent = "One moment, checking your browser…";
+  try { await human(); } catch (e) { $("why").textContent = e.message; $("go").disabled = false; return; }
+  $("why").textContent = "";
+  try {
+    mic = await openMic(chunk => { if (ws?.readyState === 1) ws.send(chunk); });
+  } catch (e) { $("why").textContent = e.message; $("go").disabled = false; return; }
+  player = new Player(mic.ctx, (id, s, whole) => {
+    ws?.readyState === 1 && ws.send(JSON.stringify({ type: "played", id, s, ended: whole }));
+    $("orb").style.opacity = 0.75; $("state").textContent = "Listening…";
+  });
+  $("start").style.display = "none"; $("talk").style.display = "flex";
+  const u = new URL("live/ws", location.href); u.protocol = location.protocol === "https:" ? "wss:" : "ws:"; ws = new WebSocket(u);
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === "ready") $("state").textContent = "She's calling…";
+    else if (m.type === "her") { if (m.kind !== "fill") say("her", m.text, m.en, m.id); $("state").textContent = "She's talking. Speak to cut in."; $("orb").style.opacity = 1; }
+    else if (m.type === "audio") player.push(m.id, m.pcm);
+    else if (m.type === "flush") player.flush(m.id);
+    else if (m.type === "duck") player.duck();
+    else if (m.type === "unduck") player.unduck();
+    else if (m.type === "stop") { player.stop(m.id); document.querySelector(`[data-id="her${m.id}"]`)?.classList.add("cut"); }
+    else if (m.type === "him") him(m.text, m.final);
+    else if (m.type === "end") finish(m.why, m.score, m.found);
+  };
+  ws.onclose = () => { if (mic) finish("The line dropped."); };
+  timer = setInterval(() => { if (mic) $("orb").style.transform = `scale(${1 + 0.25 * mic.level()})`; }, 60);
+}
+
+$("go").onclick = start;
+$("orb").onclick = () => { if (player?.busy) ws?.send(JSON.stringify({ type: "tap" })); };
+$("stop").onclick = () => finish("You ended the talk.");
+addEventListener("pagehide", () => { try { ws?.close(); } catch {} mic?.stop(); });
