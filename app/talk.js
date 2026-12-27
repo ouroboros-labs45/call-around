@@ -7,7 +7,7 @@ export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (
 
 const ENDED = { "price agreed": "Agreed on a price", "price not fixed": "Gave a price, promised nothing", "not available": "Can’t do it", "answered": "Answered", "did not want to talk to an AI": "Won’t talk to an AI", "asked us to stop": "Asked not to be called",
   "would not give a price": "Gave no price", "would not say what it covers": "Wouldn’t say what the price covers", "would not say": "Wouldn’t say", "could not hear them": "Couldn’t hear them", "you stopped this call": "You stopped this call", "the call broke": "The call broke off", "in progress": "Ran out of time", "they hung up": "Hung up", "too high, so we left it": "Too high, left it" };
-const STATE = { waiting: "Link not opened yet", ringing: "Ringing", live: "On the call" };
+const STATE = { waiting: "Waiting", ringing: "Connecting", live: "On the call" };
 export const wire = {
   ended: text => ENDED[text] || text && text[0].toUpperCase() + text.slice(1) || "Ended",
   state: c => c.state === "ended" ? wire.ended(c.outcome) : STATE[c.state],
@@ -54,8 +54,8 @@ export const talk = {
     }
     last = key;
 
-    const link = c.link && (c.state === "waiting" || c.state === "ringing") ? c.link : "";
-    if (parts.link.dataset.link !== link) { parts.link.dataset.link = link; parts.link.replaceChildren(...(link ? [invite(c, name, minutes)] : [])); }
+    const link = c.link && c.state === "waiting" ? c.link : "";
+    if (parts.link.dataset.link !== link) { parts.link.dataset.link = link; parts.link.replaceChildren(...(link ? [invite(c)] : [])); }
 
     // the box is only built again when it has to be, so that typing is never lost
     const foot = `${live}|${pinned}|${talk.everyone}|${talk.why}|${listening ? behind : ""}`;
@@ -82,11 +82,39 @@ export const talk = {
   },
 };
 
-function invite(c, name, minutes) {
-  const copied = h("button", { type: "button", class: "main", onclick: async () => { try { await navigator.clipboard.writeText(c.link); talk.sent = c.link; copied.textContent = "Copied"; setTimeout(() => copied.textContent = "Copy the link", 2000); } catch { box.select(); toast(message("no_copy")); } } }, "Copy the link");
+export function whatsapp({ phone, link, notice }) {
+  const number = phone?.replace(/^\+/, "") || "";
+  return `https://wa.me/${number}?text=${encodeURIComponent(notice + "\n" + link)}`;
+}
+
+function invite(c) {
+  const copied = h("button", { type: "button", class: "quiet", onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(c.link);
+      talk.sent = c.link;
+      copied.textContent = "Copied";
+      setTimeout(() => copied.textContent = "Copy link", 2000);
+    } catch { box.select(); toast(message("no_copy")); }
+  } }, "Copy link");
   const box = h("input", { type: "text", readOnly: true, value: c.link, "aria-label": "Call link", onfocus: e => e.target.select() });
-  return h("div", { class: "invite" }, h("p", {}, `Send this to ${name}. It works once, for ${minutes[0]} minutes.`), box, h("div", { class: "row" }, copied, navigator.share && h("button", { type: "button", class: "quiet", onclick: () => { talk.sent = c.link; navigator.share({ title: "Call Around", text: "Please take this call for me:", url: c.link }).catch(() => {}); } }, icon("share"), "Share")),
-    h("p", { class: "small mute" }, "Before joining they read that the caller is an AI and that the call is recorded."));
+  return h("div", { class: "invite" }, box,
+    h("div", { class: "row" }, h("a", { class: "button main", href: whatsapp(c), target: "_blank", rel: "noopener noreferrer" }, "Send on WhatsApp"), copied));
+}
+
+export function invitations(calls, stop) {
+  const people = calls.filter(c => c.kind === "person");
+  if (!people.length) return;
+  return h("section", { class: "stack invitations" }, h("h2", {}, "Call links"),
+    people.some(c => c.state === "waiting") && h("p", { class: "small mute" }, "You send each link. It works once for 24 hours. Restarting the app ends waiting links."),
+    people.map(c => {
+      const waiting = c.state === "waiting";
+      const status = waiting ? "Waiting" : c.state !== "ended" ? "Talking" : /expired/i.test(c.outcome) ? "Expired" : "Done";
+      return h("div", { class: "stack" },
+        h("div", { class: "row apart" }, h("b", { class: "grow" }, c.name),
+          h("span", { class: "tag" }, status),
+          waiting && h("button", { type: "button", class: "quiet", onclick: () => stop(c.id) }, "Cancel")),
+        waiting ? invite(c) : h("p", { class: "small mute" }, wire.state(c)));
+    }));
 }
 
 /** A finished call, to read or to hear. */

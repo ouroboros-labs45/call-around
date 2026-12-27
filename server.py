@@ -38,6 +38,7 @@ from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
 from caller.lines import LANGUAGES, NEW, VOICES
 from caller.person import save_wav
+from caller.invites import NOTICES
 from caller.practice import OWNERS, invent_places
 from caller.switch import HINDI, MARATHI, ROMAN_HINDI, language_of
 from caller.sarvam import RATE, ROMAN_PER_CHAR, OverBudget, Part, Sarvam, setting
@@ -870,7 +871,11 @@ def shown(s: Search) -> dict:
         r["must"] = must_haves(s.brief, s.rounds[r["round"]]["facts"].get(r["place"]["id"]))
     base = setting("SHARE_URL") or (f"https://{PUBLIC}" if PUBLIC else "") or f"http://localhost:{setting('CALL_PORT', '8001')}"
     for r in view["rounds"]:
-        r["calls"] = [c | dict(link=f"{base.rstrip('/')}/c/{c['link']}" if c.get("link") else None) for c in r["calls"]]
+        r["calls"] = [dict(card) for card in r["calls"]]
+        for card in r["calls"]:
+            if card.get("link"):
+                card["link"] = f"{base.rstrip('/')}/c/{card['link']}"
+                card["notice"] = NOTICES[card["lang"]]
     return view
 
 

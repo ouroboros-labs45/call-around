@@ -6,9 +6,10 @@ import { Listener, hush } from "./sound.js";
 import { dictation } from "./dictate.js";
 import { sentence, change, unsure, PER, tap } from "./request.js";
 import { result } from "./result.js";
-import { talk, tag, wire } from "./talk.js";
+import { talk, tag, wire, invitations } from "./talk.js";
 import { romanise, rememberLetters } from "./roman.js";
 import { game } from "./game.js";
+import { realPlaces } from "./places.js";
 
 const $ = id => document.getElementById(id), app = $("app"), say = $("say"), sheet = $("sheet"), tools = $("tools");
 document.querySelector(".brand .o").innerHTML = CALLER;
@@ -93,14 +94,15 @@ function connect(id) {
     if (m.type === "search") {
       state.search = m.search;
       if (state.phase === "live") { m.search.rounds.at(-1).calls.forEach(c => changed(before.rounds.at(-1)?.calls.find(x => x.id === c.id), c)); m.search.busy ? drawLive() : finish(); }
-      else if (state.phase === "done" && before.rounds.length !== m.search.rounds.length) draw();
+      else if (state.phase === "done" && (m.search.busy || before.rounds.length !== m.search.rounds.length || round().calls.some(c => c.kind === "person" && c.state !== before.rounds.at(-1)?.calls.find(x => x.id === c.id)?.state))) draw();
       return;
     }
     const calls = state.search.rounds.at(-1).calls, i = calls.findIndex(c => c.id === m.call.id), old = calls[i];
-    calls[i] = { ...m.call, link: old.link };
+    calls[i] = { ...m.call, link: old.link, notice: old.notice };
     if (state.phase === "live") { changed(old, calls[i]); ear.feed(calls[i]); drawLive(); }
   };
-  mine.onclose = () => { if (socket !== mine) return; if (state.search?.busy) lost(true); setTimeout(() => { if (socket === mine && state.search?.busy) { socket = null; connect(id); } }, 1200); };
+  const watching = () => state.search?.busy || state.search?.rounds.at(-1)?.calls.some(open);
+  mine.onclose = () => { if (socket !== mine) return; if (watching()) lost(true); setTimeout(() => { if (socket === mine && watching()) { socket = null; connect(id); } }, 1200); };
 }
 function lost(yes) { app.classList.toggle("lost", yes); }
 
@@ -209,7 +211,8 @@ function check() {
   const label = text => go.replaceChildren(h("span", {}, text));
   check.more = () => {
     const p = state.prep, n = count();
-    label(!n ? "Choose who to call" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || unsure(d) || p?.state === "wrong";
+    const links = state.people.length;
+    label(!n ? "Choose who to call" : n === links ? `Make ${links} call link${links > 1 ? "s" : ""}` : links ? "Call and make links" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || unsure(d) || p?.state === "wrong";
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
     more.replaceChildren(...[out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
@@ -270,14 +273,43 @@ function who() {
   panel("Who to call", close => {
     const s = state.search, all = s.practice.length ? s.practice : state.status.owners, list = h("ul", { class: "people" }), wrong = problem();
     const name = h("input", { type: "text", maxLength: 40, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
-    const drawPeople = () => list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, state.status.languages[p.lang])), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
+    const saved = h("select", { "aria-label": "Saved place" }, h("option", { value: "" }, "Enter a place yourself"),
+      s.saved.map((p, i) => h("option", { value: String(i) }, p.name + " · " + p.phone)));
+    const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, placeholder: "WhatsApp number (optional)", "aria-label": "WhatsApp number" });
+    saved.onchange = () => {
+      const place = state.search.saved[saved.value];
+      name.value = place?.name || "";
+      number.value = place?.phone || "";
+    };
+    name.maxLength = 160;
+    saved.hidden = !s.saved.length;
+    const refreshSaved = next => {
+      state.search = next;
+      saved.replaceChildren(h("option", { value: "" }, "Enter a place yourself"),
+        next.saved.map((p, i) => h("option", { value: String(i) }, p.name + " · " + p.phone)));
+      saved.hidden = !next.saved.length;
+    };
+    const drawPeople = () => list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, state.status.languages[p.lang], p.phone && " · " + p.phone)), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
     drawPeople();
     return h("div", { class: "stack loose" },
       h("section", { class: "stack" }, h("h3", {}, "Practice owners"), h("p", { class: "mute" }, "Played by AI. Their prices are made up."),
         h("ul", { class: "people" }, all.map(p => h("li", {}, h("label", {}, face(p.id, "practice"), h("span", { class: "grow" }, h("b", {}, short(p.name)), h("small", {}, `${p.language.replace("Indian ", "")} · ${p.note}`)),
           h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
-      h("section", { class: "stack" }, h("h3", {}, "A real person, by link"), h("p", { class: "mute" }, "They open the link and answer by voice, as the place. Before joining they read that the caller is an AI and that it is recorded."), list,
-        h("form", { class: "stack", onsubmit: e => { e.preventDefault(); if (!name.value.trim()) return name.focus(); if (state.people.length >= 4) return fail(wrong, message("four_people")); state.people.push({ name: name.value.trim(), lang: lang.value }); name.value = ""; drawPeople(); } }, h("div", { class: "line" }, name, lang, h("button", { class: "quiet" }, "Add")), wrong),
+      h("section", { class: "stack" }, h("h3", {}, "Real places by link"),
+        h("p", { class: "mute" }, "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
+        list, h("form", { class: "stack", onsubmit: e => {
+          e.preventDefault();
+          if (!name.value.trim()) return name.focus();
+          if (state.people.length >= 4) return fail(wrong, message("four_people"));
+          const digits = number.value.replace(/[\s()-]/g, "");
+          const phone = digits.replace(/^(?:\+?91|0)?([1-9]\d{9})$/, "+91$1");
+          if (phone && !/^\+91[1-9]\d{9}$/.test(phone)) return fail(wrong, "Enter a 10-digit Indian number or leave it blank.");
+          state.people.push({ name: name.value.trim(), lang: lang.value, phone: phone || null });
+          saved.value = name.value = number.value = "";
+          fail(wrong, "");
+          drawPeople();
+        } }, saved, name, number, h("div", { class: "line" }, lang, h("button", { class: "quiet" }, "Add")), wrong),
+        h("button", { type: "button", class: "quiet", onclick: () => realPlaces(state.search, refreshSaved) }, "Find or save places"),
         !state.status.share && h("p", { class: "small mute" }, message("link_here_only"))),
       h("button", { type: "button", class: "main", onclick: close }, "Done"));
   }, { onclose: () => state.phase === "check" && check() });
@@ -321,7 +353,7 @@ function changed(old, c) {
 const react = (id, mood, ms) => reacting.set(id, { mood, until: performance.now() + ms });
 
 /** A link nobody has sent yet stays in view. */
-const open = c => c.link && (c.state === "waiting" || c.state === "ringing");
+const open = c => c.link && c.state === "waiting";
 const held = () => { const c = round().calls.find(c => c.id === state.focus); return c?.link && open(c) && talk.sent !== c.link; };
 
 function look(id, pinned, w = 9) {
@@ -387,7 +419,11 @@ function finish() {
 function done() {
   const again = h("a", { class: "button tool", href: "#/" }, "New");
   const view = result(state.search, { short, live: state.status.live, onSaved: next => state.search = next, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
-  show("done", { words: view.words, body: view.body, bar: [historyTool(), again] });
+  const links = invitations(round().calls, id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)));
+  const waiting = round().calls.some(open);
+  const onlyLinks = waiting && !state.search.results.length;
+  show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,
+    body: onlyLinks ? [links] : [links, ...view.body], bar: [historyTool(), again] });
   cast(); stage.target = null;
   if (view.win) stage.set(view.win, { mood: view.happy ? "happy" : "flat" });
   stage.setMode("answer", { win: view.win, el: view.slot });

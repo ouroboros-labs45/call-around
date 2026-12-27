@@ -1720,3 +1720,33 @@ def test_a_waiting_link_expires_and_a_restart_invalidates_it(monkeypatch):
         assert not links and not search.busy
         assert search.rounds[0]["calls"]["link1"]["outcome"] == "Link expired"
     asyncio.run(go())
+
+
+def test_whatsapp_drafts_are_localized_and_contain_only_the_notice_and_link(web):
+    from caller.invites import NOTICES
+    assert set(NOTICES) == set(server.LANGS)
+    made = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = "/api/searches/" + made["id"]
+    web.put(url + "/details", json=made["details"] | dict(count=None, limit=1500, who="Radha"))
+    people = [dict(name="First", lang="hi-IN", phone="+919876543210"), dict(name="Second", lang="te-IN")]
+    response = web.post(url + "/calls", json=dict(people=people)).json()
+    calls = response["rounds"][0]["calls"]
+    assert len(calls) == 2 and not response["busy"]
+    assert all(c["state"] == "waiting" for c in calls)
+    assert calls == web.get(url).json()["rounds"][0]["calls"]
+    assert calls[0]["link"] != calls[1]["link"]
+    assert [c["notice"] for c in calls] == [NOTICES["hi-IN"], NOTICES["te-IN"]]
+    with TestClient(server.door) as guest:
+        for call in calls:
+            info = guest.get("/c/" + call["link"].split("/c/")[1] + "/info")
+            assert info.status_code == 200
+            assert not any(t in info.text for t in ["Radha", "1500", "9876543210", "Second" if call == calls[0] else "First"])
+    if shutil.which("node"):
+        talk = (server.APP / "talk.js").read_text()
+        script = talk[talk.index("export function whatsapp"):talk.index("function invite(")]
+        script += "const calls = " + json.dumps(calls) + "; console.log(JSON.stringify(calls.map(whatsapp)));"
+        run = subprocess.run(["node", "--input-type=module"], input=script, capture_output=True, text=True, check=True)
+        from urllib.parse import quote
+        for draft, call, number in zip(json.loads(run.stdout), calls, ["919876543210", ""]):
+            assert draft == "https://wa.me/" + number + "?text=" + quote(call["notice"] + "\n" + call["link"], safe="!'()*")
+    web.delete(url)

@@ -240,3 +240,10 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .letters-box .letters { font-size:13px; font-weight:400; min-height:36px; color:var(--mute) }
 #stage .caption-line .original, #stage .letters-box { color:white }
 #stage .letters-box .letters { background:none; color:white }
+
+.invitations, .invite, .people li, .people label, .panel .stack { min-width:0; overflow-wrap:anywhere }
+.invite input, .panel select { min-width:0; max-width:100% }
+.invite .main { padding:0 14px; font-size:16px }
+.invitations .tag { font-size:15px }
+.invitations .quiet { min-height:40px }
+.panel .line select { flex:1; min-width:0 }
