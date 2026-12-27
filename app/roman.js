@@ -1,13 +1,8 @@
 // Keep the original words for the voice. Only a tap asks for English letters.
-const INDIC = /[\u0900-\u0DFF]/, lines = new WeakMap(), done = new Map();
+const INDIC = /[\u0900-\u0DFF]/, lines = new WeakMap();
 let where = "api/roman";
 
 function show(el, text) {
-  const roman = done.get(text);
-  if (roman && !INDIC.test(roman)) {
-    el.textContent = roman;
-    return;
-  }
   const button = document.createElement("button");
   button.type = "button";
   button.className = "quiet letters";
@@ -38,27 +33,34 @@ async function read(el) {
       size += text.length;
     }
     let roman = [], failure = "Couldn’t show this in English letters.";
+    let stop = false, retry = false;
     try {
       const body = where.includes("/c/") ? { texts } : { texts, search: page === "s" ? search : "" };
       const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (r.status === 429) stop = retry = true;
       if (r.ok) {
         const data = await r.json();
         roman = data.roman || [];
-        if (data.limited) failure = "The spending limit is reached. English letters are unavailable.";
+        if (data.retry) stop = retry = true;
+        if (data.limited) {
+          stop = true;
+          failure = "The spending limit is reached. English letters are unavailable.";
+        }
       }
     } catch { /* the English caption stays on screen */ }
-    texts.forEach((text, i) => {
+    for (const [text, buttons] of waiting) {
+      const i = texts.indexOf(text);
+      if (i < 0 && !stop) continue;
       const value = roman[i];
-      if (typeof value === "string" && value.trim() && !INDIC.test(value)) {
-        done.set(text, value);
-        if (done.size > 2000) done.delete(done.keys().next().value);
-      }
-      for (const button of waiting.get(text)) {
-        if (done.has(text)) button.replaceWith(done.get(text));
-        else button.replaceWith(failure);
+      for (const button of buttons) {
+        if (typeof value === "string" && value.trim() && !INDIC.test(value)) button.replaceWith(value);
+        else if (retry) {
+          button.disabled = false;
+          button.textContent = "Try English letters again";
+        } else button.replaceWith(failure);
       }
       waiting.delete(text);
-    });
+    }
   }
 }
 

@@ -25,9 +25,15 @@ function play(s, at) {
 
 /** The words at the top: the verdict, said once. */
 export function verdictWords(s, short, slot) {
-  const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
+  const b = s.before, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
   const replied = new Set(s.rounds.flatMap(r => r.calls.filter(c => c.lines.some(l => l.who === "them" && l.text?.trim())).map(c => c.id)));
-  const heard = b.places.filter(p => replied.has(p.id)).length, count = b.see.length;
+  const group = b.places.filter(p => rows[p.id].kind === (b.practice ? "practice" : "person"));
+  const n = group.length, count = b.see.length;
+  const heard = group.filter(p => {
+    const r = rows[p.id];
+    return replied.has(p.id) && (r.amount || r.available != null || r.learned ||
+      !["they hung up", "did not want to talk to an AI", "asked us to stop"].includes(r.outcome));
+  }).length;
   const noun = go ? "place" : "shop", action = go ? "a visit" : "booking";
   const heading = heard ? `${heard === n ? heard : heard + " of " + n} ${noun}${n === 1 ? "" : "s"} replied.` : "Nobody replied.";
   const verdict = count ? `${count} ${count === 1 ? "is" : "are"} worth ${action}.` : `None is worth ${action} yet.`;
