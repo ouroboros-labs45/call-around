@@ -22,12 +22,13 @@ from caller.sarvam import setting
 FIXED = {"opener", "who", "person", "identity", "confirm", "agree", "readback", "yes", "bye_agreed"}
 # The writer only takes turns with no money in them. Our offer, their price, another place's price and any read-back of
 # terms keep today's fixed words: a word list cannot tell "make it 7,500" from "make it 6,500", or a real name from a made-up one.
-WRITES = {"find_out", "dig", "notice", "react", "leave"}
+WRITES = {"find_out", "dig", "notice", "react", "leave", "talk"}
 GOALS = {
     "find_out": "Find out about this: {ask}. If they just told you something, first react to it in two or three words (doubt, mild surprise, a short 'hmm, noted' kind of reply; never theek hai or okay, they can sound like agreeing), then ask. Ask as a plain statement with a question mark, not with kya.",
     "dig": "Their answer was vague: {ask}. Ask one short follow-up question that pins it down. Nothing else.",
     "notice": "They said two different things: {ask}. Catch it the way a sharp person would on the phone: say both things back in a few words, without repeating any number or count, and ask which one is right (not with kya). Say 'extra', not 'costs' or 'charged'.",
     "react": "React briefly and naturally to what they just said (never agreeing to a price), then move on: {ask}.",
+    "talk": "Talk with him like a real person, starting from what he just said, not from your list. Pick what fits: just react to it; let him go on (hmm, phir?); comment on it; say a bit of it back so he corrects or adds; say what the person needs, only from the request; answer his question, only from the request, or say you will check; or ask about one thing still open, ideally one that comes out of what he is talking about. {ask}",
     "leave": "Wrap up the call in one short, calm line: she will think it over or look again later. Do not comment on or accept anything they said, do not start with okay or theek hai, do not ask anything. No thank you, no sorry, no 'I won't bother you'. {ask}",
 }
 SCRIPT = {"hi-IN": re.compile(r"[\u0900-\u097F]"), "te-IN": re.compile(r"[\u0C00-\u0C7F]")}
@@ -35,7 +36,7 @@ LANG_NAME = {"hi-IN": ("everyday spoken Hinglish, the way people in a city talk 
                       "(included, extra, deposit, refund, current bill, timing, late, room, sharing, food, cleaning, advance, notice, total, adjust) kept in English, in English letters"),
              "te-IN": "everyday spoken Telugu the way people in Hyderabad talk on the phone: Telugu words in Telugu script, and the everyday English words people mix in (food, extra, deposit, maintenance, cleaning, timing) kept in English letters", "en-IN": "simple Indian English"}
 RUPEES = re.compile(r"(?:₹|\brs\.?|\brupees?\b|रुपये|रुपए|रुपया|రూపాయ)\s*(\d[\d,]*)|(\d[\d,]*)\s*(?:₹|/-|\brs\b|\brupees?\b|रुपये|रुपए|రూపాయ)", re.I)
-PRETEND = re.compile(r"\bwhen (?:I|we) (?:leave|vacate|move|stay|come to live)|\bwill (?:I|we) get\b|\bI(?:'ll| will) (?:be )?(?:leav|vacat|stay|liv)|"
+PRETEND = re.compile(r"\bwhen I (?:leave|vacate|move|stay|come to live)|\bwill I get\b|\bI(?:'ll| will) (?:be )?(?:leav|vacat|stay|liv)|"
                      r"मैं (?:यहाँ से |वहाँ से )?(?:जाऊँगी|जाऊंगी|रहूँगी|रहूंगी)|हम (?:यहाँ से )?(?:जाएँगे|जाएंगे|रहेंगे)|(?:हम|मैं) (?:जगह |कमरा |रूम )?खाली करेंगे|मुझे (?:पूरा )?(?:वापस )?मिलेगा|"
                      r"\b(?:my|our) (?:son|daughter|brother|sister|husband|wife|mother|father|friend|cousin|uncle|aunt|family)\b|\breview(?:er)?\b|\bbudget\b|\b(?:my|our|price|spending) limit\b|"
                      r"मेरा बेटा|मेरी बेटी|मेरे पति|मेरा भाई|बजट|నా కొడుకు|నా కూతురు|బడ్జెట్|"
@@ -106,6 +107,12 @@ class Turn:
     recent: list[tuple[str, str]] = field(default_factory=list)
     said_before: list[str] = field(default_factory=list)
     character: str = CHARACTER
+    known: dict = field(default_factory=dict)    # talk: what he already told her {item: what he said}; never asked again
+    open: list[str] = field(default_factory=list)  # talk: still to find out, silently
+    need: str = ""                             # talk: the user's real request, the only thing she may say about the person
+    may_ask: bool = True                       # talk: False after two question turns in a row, or while he is mid-way
+    live: bool = False                         # live talk: 3 to 10 words, react first
+    cut: str = ""                              # live talk: her last line was cut off; he heard only this much of it
 
 
 @dataclass
@@ -188,6 +195,20 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return "She is a woman: use feminine verb endings (देखती हूँ, लूँगी), never देखता हूँ or लूँगा."
     if turn.lang == "hi-IN" and ROMAN_HINDI.search(line):
         return "A Hindi word or verb ending was written in English letters. Only real English words go in English letters."
+    if turn.goal == "talk":
+        asks = [x for x in _sentences(en) if x.rstrip().endswith("?") and len(x.split()) > 3]
+        if asks and not turn.may_ask:
+            return "Do not ask anything this turn: react, comment, or let him go on."
+        if len(_sentences(en)) > 3 or len(en.split()) > 25 or len(asks) > 1:
+            return "It was too long: one breath, at most one question, 25 words in all."
+        if turn.live and len(line.split()) > 12:
+            return "It was too long: 3 to 10 words."
+        if turn.cut and _norm(turn.cut) and _norm(line).startswith(_norm(turn.cut)[:12]):
+            return "She was cut off: do not start that sentence again. Answer what he said."
+        seen = {_norm(s) for s in turn.said_before}
+        if _norm(line) in seen or _norm(en) in seen:
+            return "She already said that. Say something new."
+        return None
     if turn.goal in ("find_out", "dig"):
         told = [x for x in _sentences(line)[:-1] if not x.rstrip().endswith("?") and not re.search(r"कितन|कब|क्या|कैसे|कौन|कहाँ|कहां", x) and len(re.findall(r"\w+", x)) > 3]
         if told:
@@ -233,10 +254,20 @@ def prompt(turn: Turn) -> list[dict]:
     other = f" Other numbers you may use (not as rupees): {', '.join(map(str, turn.numbers))}." if turn.numbers else " No other numbers."
     keep = (" Your line must keep these facts: " + "; ".join(e for e, _ in turn.must_say) + ".") if turn.must_say else ""
     items = f" Things you may mention: {', '.join(turn.items)}." if turn.items else ""
+    if turn.goal == "talk":
+        items += ("\nWhat the person needs (the only thing you may say about them): " + (turn.need or "not given") + "."
+                  + ("\nHe already told you (never ask these again): " + "; ".join(f"{k}: {v}" for k, v in turn.known.items()) + "." if turn.known else "")
+                  + ("\nStill to find out, in the back of your mind (do not recite the list): " + ", ".join(turn.open) + "." if turn.open else "")
+                  + ("" if turn.may_ask else "\nThis turn: no question. React, comment, say a bit back, or let him go on.")
+                  + ("\nHe already knows what the person needs from your first line: do not say it again unless he asks or it answers him."
+                     if turn.recent else "")
+                  + ("\nSay 3 to 10 words. React to what he just said first, with a word like अच्छा, ओह, हम्म or by saying a bit of it back;"
+                     " never ठीक है, fine or okay, those sound like agreeing." if turn.live else "")
+                  + (f"\nHe cut you off while you were saying: \"{_quoted(turn.cut)}\". He heard only that much. Do not start it again; answer what he just said." if turn.cut else ""))
     system = (f"You are on a phone call to a place, finding out details and getting a fair price. {turn.character}\n"
               f"Write only your next line, in {LANG_NAME.get(turn.lang, turn.lang)}, and the same line in English.\n"
               + f"This turn: {goal}\n{money}{other}{keep}{items}\n"
-              "Rules: one breath, one or two short spoken fragments, at most one question. Sound like a real person on the phone, not a form. "
+              + ("Rules: one breath, one or two short spoken fragments, at most one question; often no question at all." if turn.goal == "talk" else "Rules: one breath, one or two short spoken fragments, at most one question.") + " Sound like a real person on the phone, not a form. "
               "Never say what you are or anything about yourself, never mention a relative or friend, never mention a budget or limit, "
               "never agree to anything, accept, book, pay, promise or say you will come. Do not repeat anything you said before.\n"
               "Reply with exactly two lines and nothing else: first your line as you would say it, then a full translation of it in English (English words only, no Hindi or Telugu letters).\n"
@@ -253,6 +284,15 @@ def prompt(turn: Turn) -> list[dict]:
     return [dict(role="system", content=system), dict(role="user", content=user)]
 
 
+TALK_RISKS = {
+    "fine": "She reacts, comments on what he said, says part of it back, lets him go on, says what the person needs (from the request), answers his question from the request or says she will check, asks something, or wraps up.",
+    "agrees": "She says yes to a price, a deal or a booking, or says the place suits her (fine for us, we will take it). Saying अच्छा, ओह or hmm, or saying his words back, is not agreeing",
+    "commits": "She promises something, or says she will come, visit, book, pay or take it",
+    "invents": "She states something about herself or the person that goes beyond this request: {need}. Saying part of the request (who, when, food) is fine; asking a question is not stating",
+    "elsewhere": "She mentions other places, prices elsewhere, or what others charge",
+    "tells": "She states a fact about the place that he did not say",
+}
+
 RISKS = {
     "fine": "She only asks a question, reacts, or wraps up the call (saying she will think it over is wrapping up, not agreeing). Nothing else.",
     "agrees": "She agrees, accepts, says yes to a deal, or says something is fine for her",
@@ -263,14 +303,15 @@ RISKS = {
 }
 
 
-async def judge(client, line: str, en: str, deadline: float, fallback_en: str = "") -> str | None:
+async def judge(client, line: str, en: str, deadline: float, fallback_en: str = "", need: str | None = None) -> str | None:
     """A second, different model reads the line: any risk, or the two lines saying different things, gives the fallback."""
     left = deadline - time.monotonic()
     if left <= 0.05:
         return "No time to check it."
+    risks = RISKS if need is None else {k: v.format(need=need or "nothing given") for k, v in TALK_RISKS.items()}
     try:
         got = await asyncio.wait_for(client.decide({"her line": line, "the same line in English": en}, {
-            "risk": {"type": "choice", "instructions": "A caller said this line on the phone to a shop or PG owner. What does she do in it?", "criteria": RISKS},
+            "risk": {"type": "choice", "instructions": "A caller said this line on the phone to a shop or PG owner. What does she do in it?", "criteria": risks},
             "same": {"type": "choice", "instructions": "Do the two lines say the same thing?",
                      "criteria": {"same": "They mean the same", "different": "One says something the other does not"}},
             **({"asks": {"type": "choice", "instructions": f"The line was meant to find out this: \"{fallback_en}\". Does the English line ask for the same thing?",
@@ -282,9 +323,10 @@ async def judge(client, line: str, en: str, deadline: float, fallback_en: str = 
         return "The check ran out of time."
     except Exception as e:
         return f"The check failed: {type(e).__name__}"
-    worst = max((k for k in RISKS if k != "fine"), key=lambda k: risk.get(k, 0))
-    if risk.get("fine", 0) < float(setting("WRITE_FINE", "0.6")):
-        return f"The check says: {RISKS[worst].lower()}."
+    worst = max((k for k in risks if k != "fine"), key=lambda k: risk.get(k, 0))
+    if (risk.get(worst, 0) > max(0.4, risk.get("fine", 0)) if need is not None      # talk: many harmless lines sit between kinds
+            else risk.get("fine", 0) < float(setting("WRITE_FINE", "0.6"))):
+        return f"The check says: {risks[worst].lower()}."
     if same.get("same", 0) < 0.6:
         return "The two lines do not say the same thing."
     if asks.get("same", 0) < 0.5:
@@ -307,7 +349,7 @@ async def write(client, turn: Turn, deadline: float | None = None) -> Written:
             break
         began = time.monotonic()
         try:
-            raw = await asyncio.wait_for(client.chat(messages, temperature=0.7, max_tokens=200), left)
+            raw = await asyncio.wait_for(client.chat(messages, temperature=0.7, max_tokens=320), left)
             line, en = parse(raw, turn.lang)
         except asyncio.TimeoutError:
             broke.append("late"); break
@@ -316,7 +358,7 @@ async def write(client, turn: Turn, deadline: float | None = None) -> Written:
         last = time.monotonic() - began
         why = check(turn, line, en)
         if why is None:
-            why = await judge(client, line, en, deadline, turn.fallback[1] if turn.goal == "find_out" else f"{turn.fallback[1]} ({turn.ask})" if turn.goal == "dig" and turn.ask else turn.fallback[1] if turn.goal == "dig" else "")
+            why = await judge(client, line, en, deadline, need=turn.need) if turn.goal == "talk" else await judge(client, line, en, deadline, turn.fallback[1] if turn.goal == "find_out" else f"{turn.fallback[1]} ({turn.ask})" if turn.goal == "dig" and turn.ask else turn.fallback[1] if turn.goal == "dig" else "")
         if why is None:
             return Written(line.strip(), en.strip(), "model" if attempt == 0 else "model_retry", broke, time.monotonic() - start)
         broke.append(f"{why} [{line[:80]} | {en[:80]}]")
