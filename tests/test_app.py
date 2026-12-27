@@ -293,7 +293,7 @@ def test_bargaining_again_asks_for_the_new_target_and_remembers():
         return s, first
     s, first = asyncio.run(go())
     said = " ".join(x["text"] for x in s.rounds[1]["calls"]["p4"]["lines"] if x["who"] == "us")
-    assert "₹750" in said and s.brief.budget == 1200 and s.results()[0]["first_amount"] == first["first_amount"]
+    assert ("₹750" in said or "seven hundred fifty" in said) and s.brief.budget == 1200 and s.results()[0]["first_amount"] == first["first_amount"]
 
 
 def finished(*notes, words, firm=0.95, **brief):

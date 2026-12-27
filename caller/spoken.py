@@ -7,7 +7,7 @@ from functools import cache, partial
 from .money import _plain, numbers
 from .numerals import ONES, THOUSANDS
 from .switch import EDGE, WORD_END, WORD_START
-from .tongues import TONGUES
+from .tongues import ONE_BEFORE, TONGUES
 
 HINDI = ("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस "
          "तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास "
@@ -107,24 +107,42 @@ def _words(g: str, n: int) -> str:
     raise ValueError(n)
 
 
-WORDS = {"hi-IN": _hindi} | {g: partial(_words, g) for g in ("te-IN", *TONGUES)}
-MONTH = {"hi-IN": "महीना"}
+EN_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+EN_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _english(n: int) -> str:
+    if n < 20:
+        return EN_ONES[n]
+    if n < 100:
+        t, r = divmod(n, 10)
+        return EN_TENS[t - 2] + (f" {EN_ONES[r]}" if r else "")
+    for unit, name in ((10_000_000, "crore"), (100_000, "lakh"), (1000, "thousand"), (100, "hundred")):
+        if n >= unit:
+            whole, rest = divmod(n, unit)
+            return f"{_english(whole)} {name}" + (f" {_english(rest)}" if rest else "")
+    raise ValueError(n)
+
+
+WORDS = {"hi-IN": _hindi, "en-IN": _english} | {g: partial(_words, g) for g in ("te-IN", *TONGUES)}
 RUPEE = re.compile(r"₹(\d[\d,]*)")
 
 
 def aloud(text: str, lang: str, per: str = "job") -> str:
-    """Our line, as it is said. An amount on its own, in a month's rent, loses its "thousand" when the sentence goes on, the way people bargain: "छह कर दो". With "a month" next to it, or at the end of a clause, it is said in full."""
+    """Our line, as it is said. Every amount is spoken in full with its unit."""
     if not (words := WORDS.get(lang)):
         return text
-
-    def say(m: re.Match) -> str:
-        n, full = int(m[1].replace(",", "")), lang != "hi-IN" or text[m.end():].lstrip().startswith(MONTH[lang]) or not re.match(r"\s+[\u0900-\u0963]", text[m.end():])
-        said = words(n)
-        return re.sub(r" हज़ार$", "", said) if per == "month" and not full and 3000 <= n < 100_000 and n % 500 == 0 else said
-    text = RUPEE.sub(say, text)
+    text = RUPEE.sub(lambda m: words(int(m[1].replace(",", ""))), text)
     if lang == "te-IN":                         # "ఏడు వేలు కి" is said "ఏడు వేలకి"
         text = re.sub(rf"(వే|వంద)లు కి{WORD_END}", r"\1లకి", text)
-    return re.sub(r"(?<![\d:.,-])(\d{1,2})(?![\d:.,-]*\d|:|\s*(?:am|pm)\b)", lambda m: words(int(m[1])), text)
+    if lang == "en-IN":
+        return text
+    def small(m: re.Match) -> str:
+        n = int(m[1])
+        if n == 1 and lang in ONE_BEFORE and re.match(r"\s+[^\s\d.,!?।]", text[m.end():]):
+            return ONE_BEFORE[lang]
+        return words(n)
+    return re.sub(r"(?<![\d:.,-])(\d{1,2})(?![\d:.,-]*\d|:|\s*(?:am|pm)\b)", small, text)
 
 
 # ---- the other way: what they mean by "eight" ----
@@ -144,6 +162,7 @@ SHORT = re.compile(rf"(?<!{EDGE[:-1]}.:/₹])(?:(?P<part>{'|'.join(HALVES)})\s+)
 
 # a small number next to one of these is that charge, not the rent
 A_CHARGE = re.compile(r"charge|deposit|advance|maintenance|electric|current|bill|water|delivery|extra|separate|token|चार्ज|डिपॉ|डिपो|एडवांस|मेंटे|बिजली|बिल|पानी|अलग|ऊपर से|టోకెన్|ఛార్జ|చార్జ|డిపా|అడ్వాన్స్|మెయింటె|కరెంట్|బిల్|నీళ్|విడిగా|అదనం", re.I)
+BEFORE_TIME = re.compile(r"(?:\b(?:at|by|before|after|till|until|curfew|gate|closing|entry|floor|room|bed)\b|रात|गेट|फ्लोर|గేట్|ఫ్లోర్)\s*$", re.I)
 
 
 def in_full(text: str, near: int | None) -> str:
@@ -153,7 +172,7 @@ def in_full(text: str, near: int | None) -> str:
         return text
 
     def full(m: re.Match) -> str:
-        if AFTER_MONTH.search(m.string[:m.start()]):
+        if AFTER_MONTH.search(m.string[:m.start()]) or BEFORE_TIME.search(m.string[:m.start()]):
             return m[0]
         if A_CHARGE.search(re.split(r"[,.।?!;]", m.string[:m.start()])[-1] + re.split(r"[,.।?!;]", m.string[m.end():])[0]):
             return m[0]

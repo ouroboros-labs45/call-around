@@ -7,12 +7,12 @@ from caller.spoken import HINDI, aloud, in_full
 from test_bargaining import BASE, FIRST, hear, pg
 
 
-@pytest.mark.parametrize("amount, month, job", [
-    (6500, "साढ़े छह", "साढ़े छह हज़ार"), (8000, "आठ", "आठ हज़ार"), (2500, "ढाई हज़ार", "ढाई हज़ार"), (1500, "डेढ़ हज़ार", "डेढ़ हज़ार"),
-    (7200, "सात हज़ार दो सौ", "सात हज़ार दो सौ"), (450, "साढ़े चार सौ", "साढ़े चार सौ"), (350, "साढ़े तीन सौ", "साढ़े तीन सौ"), (12500, "साढ़े बारह", "साढ़े बारह हज़ार"), (100, "सौ", "एक सौ")])
-def test_an_amount_is_spoken_in_words(amount, month, job):
-    assert aloud(f"₹{amount:,} कर दो।", "hi-IN", "month") in (f"{month} कर दो।", f"एक {month} कर दो।")
-    assert aloud(f"₹{amount:,} कर दो।", "hi-IN", "job") in (f"{job} कर दो।", f"{job[3:]} कर दो।")
+@pytest.mark.parametrize("amount, spoken", [
+    (6500, "साढ़े छह हज़ार"), (8000, "आठ हज़ार"), (2500, "ढाई हज़ार"), (1500, "डेढ़ हज़ार"),
+    (7200, "सात हज़ार दो सौ"), (450, "साढ़े चार सौ"), (350, "साढ़े तीन सौ"), (12500, "साढ़े बारह हज़ार"), (100, "एक सौ")])
+def test_an_amount_is_spoken_in_words(amount, spoken):
+    assert aloud(f"₹{amount:,} कर दो।", "hi-IN", "month") == f"{spoken} कर दो।"
+    assert aloud(f"₹{amount:,} कर दो।", "hi-IN", "job") == f"{spoken} कर दो।"
 
 
 def test_every_amount_has_words_and_the_monthly_price_is_said_in_full():
@@ -20,7 +20,30 @@ def test_every_amount_has_words_and_the_monthly_price_is_said_in_full():
     said = {aloud(f"₹{n:,}", "hi-IN") for n in range(0, 100_000, 50)}
     assert len(said) == 2000 and not any(re.search(r"\d", x) for x in said)
     assert aloud("तो ₹8,000 महीना, खाना मिलाके।", "hi-IN", "month") == "तो आठ हज़ार महीना, खाना मिलाके।"
-    assert aloud("₹8,000 a month", "en-IN", "month") == "₹8,000 a month"
+    assert aloud("₹8,000 a month", "en-IN", "month") == "eight thousand a month"
+    assert aloud("deposit ₹8,000 और 1 महीना।", "hi-IN", "month") == "deposit आठ हज़ार और एक महीना।"
+
+
+@pytest.mark.parametrize("lang, units", [
+    ("en-IN", ("hundred", "thousand", "lakh")),
+    ("hi-IN", ("सौ", "हज़ार", "लाख")),
+    ("te-IN", ("వంద", "వే", "లక్ష")),
+    ("ta-IN", ("ணூறு", "ாயிர", "லட்ச")),
+    ("kn-IN", ("ನೂರು", "ಸಾವಿರ", "ಲಕ್ಷ")),
+    ("ml-IN", ("ണൂറ്", "ായിര", "ലക്ഷ")),
+    ("mr-IN", ("शे", "हजार", "लाख")),
+    ("bn-IN", ("শো", "হাজার", "লাখ")),
+    ("gu-IN", ("સો", "હજાર", "લાખ")),
+    ("pa-IN", ("ਸੌ", "ਹਜ਼ਾਰ", "ਲੱਖ")),
+    ("od-IN", ("ଶହ", "ହଜାର", "ଲକ୍ଷ")),
+])
+@pytest.mark.parametrize("amount, kind", [(800, 0), (5500, 1), (8000, 1), (12500, 1), (100000, 2)])
+def test_every_language_speaks_amounts_with_unit(lang, units, amount, kind):
+    from caller.money import rupees
+    for per in ("month", "job"):
+        text = aloud(f"deposit ₹{rupees(amount)} और", lang, per)
+        assert not re.search(r"\d", text) and "₹" not in text
+        assert units[kind] in text or (lang == "ta-IN" and kind == 0 and "நூ" in text) or (lang == "ta-IN" and kind == 1 and "ாயிர" in text) or (lang == "ml-IN" and kind == 0 and "നൂ" in text) or (lang == "ml-IN" and kind == 1 and "ായിര" in text), (lang, amount, text)
 
 
 @pytest.mark.parametrize("words, amount", [("8 कर दो", 8000), ("साढ़े आठ से कम नहीं", 8500), ("सात दो सौ", 7200), ("8.5 last", 8500), ("eight final", 8000), ("आठ दे देना", 8000), ("ఎనిమిది ఇవ్వండి", 8000)])
@@ -72,7 +95,7 @@ def test_we_do_not_ask_for_more_and_settle_in_one_breath():
 def test_an_offer_at_the_end_of_a_clause_is_said_in_full():
     assert "छह हज़ार" in aloud("अच्छा, ₹6,000। इतने में ठीक है ना?", "hi-IN", "month")
     assert "छह हज़ार" in aloud("ठीक है, थोड़ा मैं बढ़ती हूँ। ₹6,000?", "hi-IN", "month")
-    assert "हज़ार" not in aloud("₹6,000 कर दो।", "hi-IN", "month")
+    assert "छह हज़ार" in aloud("₹6,000 कर दो।", "hi-IN", "month")
 
 
 def test_a_written_call_waits_for_the_person_listening_and_only_for_them(tmp_path, monkeypatch):

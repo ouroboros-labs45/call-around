@@ -335,7 +335,15 @@ class Hunt:
                     ours["clip"] = clip
                 if heard_at and getattr(line, "first_sound", None):          # where the silence before our line went, in seconds
                     ours["took"] = dict(end=line.wait_for_end, think=round(ready - heard_at, 2), voice=round(line.first_sound - ready, 2))
-                if say.done or call.place_turns >= MAX_TURNS:
+                if say.done:
+                    break
+                if call.place_turns >= MAX_TURNS:
+                    say = call.finish()
+                    if say.text:
+                        n += 1
+                        self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=None, offer=None)
+                        if clip := await line.say(say.text):
+                            call.history[-1]["clip"] = clip
                     break
                 if hasattr(line, "guess"):
                     line.guess = call.guess

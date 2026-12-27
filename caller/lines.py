@@ -6,7 +6,7 @@ The language model never writes these, so it cannot invent a rival quote. What i
 import re
 
 from .money import has_spelled_amount, numbers, rupees
-from .tongues import CAPTIONS, UNITS, NAMES, TONGUES
+from .tongues import CAPTIONS, NAMES, TONGUES, UNITS, UNITS_ONE
 from .tongues import VOICES as MORE_VOICES
 
 VOICES = {"hi-IN": "ritu_hi_conversation", "te-IN": "pooja_te_conversation", "en-IN": "simran_en_sales"}
@@ -86,13 +86,13 @@ LINES = {
         "budget": ["{covers} {amount} हो जाए तो बात बन जाए। हो जाएगा?", "{covers} {amount} सोचा था। इतने में कर दो ना।"],
         "waive": ["चलो, rate वही रखो। बस वो ऊपर वाला charge हटा दो।", "Rate ठीक है। वो ऊपर वाला charge रहने दो ना।"],
         "ease": "चलो, rate वही रखो। {less}",
-        "confirm": ["तो {price}, {covers}। पक्का ना?", "तो {price}, {covers}। Final है ना?", "एक बार बोल दूँ, {price}, {covers}। ठीक है ना?", "तो {price}, {covers}। Final?"],
-        "confirm_extra": ["तो {price}, {covers}, और ऊपर से {extra} अलग। पक्का ना?"],
-        "bye": "ठीक है, बताती हूँ आपको।",
-        "too_high": "हमने जितना सोचा था, उससे ज़्यादा है। चलो, देखते हैं।",
-        "bye_none": "कोई बात नहीं। चलो।",
-        "bye_stop": "ठीक है, अब call नहीं आएगा।",
-        "bye_ai": "कोई बात नहीं, समझ गई।",
+        "confirm": ["तो {price}, {covers}। पक्का?", "{price}, {covers}। Final?", "तो {price}, {covers}। ठीक?"],
+        "confirm_extra": ["तो {price}, {covers}, और {extra} अलग। पक्का?"],
+        "bye": "ठीक है, thank you जी। नमस्ते।",
+        "too_high": "हमने जितना सोचा था, उससे ज़्यादा है। Thank you, नमस्ते।",
+        "bye_none": "कोई बात नहीं, thank you। नमस्ते।",
+        "bye_stop": "ठीक है, अब call नहीं आएगा। Thank you, नमस्ते।",
+        "bye_ai": "कोई बात नहीं, समझ गई। Thank you, नमस्ते।",
         "ai_reason": "मैं AI ही हूँ, और call record हो रही है। {reason} बस दो minute लगेंगे। चलेगा?",
         "again": ["आवाज़ कट गई। एक बार फिर बोलना?", "ठीक से सुनाई नहीं दिया। फिर से बताइए?"],
         "am_ai": "मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
@@ -116,8 +116,8 @@ LINES = {
         "walk_over": ["ठीक है, रहने दो। मैं देख लेती हूँ।", "इतना नहीं हो पाएगा। फिर रहने दो।"],
         "walk_less": ["दूसरी जगह इससे कम में हो रहा है। रहने दो फिर।", "इससे कम में दूसरी जगह मिल रहा है। फिर रहने दो।"],
         "walk_same": ["इतने में तो दूसरी जगह भी हो रहा है। रहने दो फिर।", "यही rate दूसरी जगह भी है। फिर रहने दो।"],
-        "details": "एक बार check कर लूँ, {details}। सही है ना?",
-        "left": ["ठीक है, कोई बात नहीं।", "ठीक है।"],
+        "details": "{details}। सही है ना?",
+        "left": ["ठीक है, thank you। नमस्ते।", "कोई बात नहीं, thank you। नमस्ते।"],
     },
     "te-IN": {
         "open": "నమస్తే అండి, {who} కోసం {in_area}{want} కావాలి{when}. నేను వాళ్ళ AI assistant-ని, call record అవుతోంది. {can_you}",
@@ -146,13 +146,13 @@ LINES = {
         "budget": ["{covers} {price} అయితే కుదిరిపోతుంది. అవుతుందా అండి?", "{covers} {price} అనుకున్నాం. అంతకి ఇవ్వండి అండి?"],
         "waive": ["సరే, rate అదే ఉంచండి. కానీ ఆ పైన charge తీసేయండి.", "Rate సరే. ఆ పైన charge వదిలేయండి అండి?"],
         "ease": "సరే, rate అదే ఉంచండి. {less}",
-        "confirm": ["అయితే {covers} {price}, ఖాయమే కదా?", "అయితే {covers} {price} final అనుకోవచ్చా?", "ఒకసారి మళ్ళీ చెప్తాను, {covers} {price}. సరే కదా?", "అయితే {covers} {price}, final?"],
-        "confirm_extra": ["అయితే {covers} {price}, దాని పైన విడిగా {extra}, ఖాయమే కదా?"],
-        "bye": "సరే అండి, చెప్తాను మీకు.",
-        "too_high": "మేము అనుకున్న దానికన్నా ఎక్కువ అండి.",
-        "bye_none": "పర్వాలేదు అండి.",
-        "bye_stop": "సరే అండి, మళ్ళీ call చేయము.",
-        "bye_ai": "పర్వాలేదు అండి, అర్థమైంది.",
+        "confirm": ["అయితే {covers} {price}, ఖాయమేనా?", "{covers} {price}, final?", "అయితే {covers} {price}, సరేనా?"],
+        "confirm_extra": ["అయితే {covers} {price}, విడిగా {extra}, ఖాయమేనా?"],
+        "bye": "సరే అండి, thank you. ఉంటాను.",
+        "too_high": "మేము అనుకున్న దానికన్నా ఎక్కువ అండి. Thank you, ఉంటాను.",
+        "bye_none": "పర్వాలేదు అండి, thank you. ఉంటాను.",
+        "bye_stop": "సరే అండి, మళ్ళీ call చేయము. Thank you, ఉంటాను.",
+        "bye_ai": "పర్వాలేదు అండి, అర్థమైంది. Thank you, ఉంటాను.",
         "ai_reason": "అవునండి, నేను AI-నే, call record అవుతోంది. {reason} రెండు నిమిషాలే పడుతుంది. పర్వాలేదా?",
         "again": ["Voice కట్ అయింది. ఇంకోసారి చెప్తారా?", "Sorry అండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి?"],
         "am_ai": "నేను AI assistant-ని అండి, {who} కోసం call చేస్తున్నాను, ఈ call record అవుతోంది.",
@@ -176,8 +176,8 @@ LINES = {
         "walk_over": ["సరే అండి, వదిలేయండి. నేను చూసుకుంటాను.", "అంత అవ్వదు అండి. అయితే వద్దులెండి."],
         "walk_less": ["వేరే చోట ఇంతకంటే తక్కువకి అవుతోంది. అయితే వదిలేద్దాం.", "ఇంతకంటే తక్కువకి వేరే చోట దొరుకుతోంది అండి. అయితే వద్దులెండి."],
         "walk_same": ["ఇంతకి వేరే చోట కూడా అవుతోంది. అయితే వదిలేద్దాం.", "ఇదే rate వేరే చోట కూడా ఉంది అండి. అయితే వద్దులెండి."],
-        "details": "ఒకసారి check చేస్తాను, {details}. సరే కదా?",
-        "left": ["సరే అండి, పర్వాలేదు.", "సరే అండి."],
+        "details": "{details}. సరేనా?",
+        "left": ["సరే అండి, thank you. ఉంటాను.", "పర్వాలేదు అండి, thank you. ఉంటాను."],
     },
     "en-IN": {
         "open": "Hi, I'm looking for {want}{in_area}{when}, for {who}. I'm their AI assistant, and this call is recorded. {can_you}",
@@ -206,13 +206,13 @@ LINES = {
         "budget": ["If it's {amount}, {covers}, it works. Can you do that?", "The idea was {amount}, {covers}. Can you do it for that?"],
         "waive": ["Fine, keep the rate. But drop that extra charge.", "The rate is fine. Will you leave out that extra charge?"],
         "ease": "Fine, keep the rate. {less}",
-        "confirm": ["So that's {price}, {covers}. Fixed?", "So that's {price}, {covers}. Shall I take that as final?", "Let me say it once. So that's {price}, {covers}. Is that right?", "So that's {price}, {covers}. Final?"],
+        "confirm": ["So that's {price}, {covers}. Fixed?", "{price}, {covers}. Final?", "So that's {price}, {covers}. Right?"],
         "confirm_extra": ["So that's {price}, {covers}, and {extra} extra on top. Fixed?"],
-        "bye": "Okay, I'll let you know.",
-        "too_high": "That's more than we were hoping for. We'll see.",
-        "bye_none": "No problem.",
-        "bye_stop": "Okay, we won't call again.",
-        "bye_ai": "No problem, I understand.",
+        "bye": "Thank you, bye.",
+        "too_high": "That's more than we hoped. Thank you, bye.",
+        "bye_none": "No problem, thank you. Bye.",
+        "bye_stop": "Okay, we won't call again. Thank you, bye.",
+        "bye_ai": "No problem, I understand. Thank you, bye.",
         "ai_reason": "Yes, I'm an AI, and this call is recorded. {reason} It'll only take two minutes. Is that okay?",
         "again": ["Your voice cut out. Could you say that again?", "I didn't hear that properly. Once more?"],
         "am_ai": "I'm an AI assistant calling for {who}, and this call is recorded.",
@@ -236,8 +236,8 @@ LINES = {
         "walk_over": ["Okay, leave it. I'll find someone.", "That's too much. We'll leave it then."],
         "walk_less": ["Another place is doing it for less. Let's leave it then.", "It's available for less at another place. We'll leave it then."],
         "walk_same": ["Another place is doing it for the same. Let's leave it then.", "Another place has the same rate. We'll leave it then."],
-        "details": "Let me check, {details}. Is that right?",
-        "left": ["Okay, no problem.", "Alright."],
+        "details": "So {details}. Right?",
+        "left": ["Okay, no problem. Thank you, bye.", "Alright, thank you. Bye."],
     },
 }
 IN_AREA = {"hi-IN": "{0} में ", "te-IN": "{0}లో ", "en-IN": " in {0}"}
@@ -305,7 +305,7 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
         return f"{label} ₹{rupees(int(m[1].replace(',', '')))}"
     if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):
         unit = ("day", "week", "month", "year", "hour").index(m[2].lower())
-        return f"{label} {m[1]} {m[2].lower() if lang == 'en-IN' and m[1] == '1' else UNITS[lang][unit]}"
+        return f"{label} {m[1]} {(UNITS_ONE.get(lang) or UNITS[lang])[unit] if m[1] == '1' else UNITS[lang][unit]}"
     if m := re.search(r"\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", answer, re.I):
         return f"{label} {m[1]}{':' + m[2] if m[2] and m[2] != '00' else ''} {m[3].lower()}m"
     if m := re.search(r"(?:₹|rs\.? ?)(\d[\d,]*)|(\d[\d,]*) (?:rupees|rs)|^(\d[\d,]{2,})$", answer.strip(" ."), re.I):
@@ -313,8 +313,16 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
     return None
 
 
-def price_text(lang: str, amount: int, per: str) -> str:
-    return PRICE[lang][per].format(rupees(amount))
+DINNER = re.compile(r"\bdinner\b|డిన్నర్|डिनर", re.I)
+
+
+def telugu_visit(text: str, lang: str, about: str = "") -> str:
+    """'ఒక విజిట్‌కి' becomes 'ఒక్క dinner కి' only where the talk is about a dinner."""
+    return text.replace("ఒక విజిట్‌కి", "ఒక్క dinner కి") if lang == "te-IN" and DINNER.search(about) else text
+
+
+def price_text(lang: str, amount: int, per: str, about: str = "") -> str:
+    return telugu_visit(PRICE[lang][per].format(rupees(amount)), lang, about)
 
 
 def in_parts(lang: str, price: int, extras: list[tuple[str, int]], whole: str) -> str:

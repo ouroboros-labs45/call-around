@@ -221,7 +221,8 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     other = next((r for r in clear[1:] if r["firm"] and r.get("covers") == best.get("covers") and beside(r) != beside(best)), None)
     if best["firm"] and other:                  # a lower price may leave out more
         power = any(x["per"] == "meter" for x in best.get("separate") or ()) and any(u["state"] == "included" and u["label"] == "Electricity" for u in other["usual"])
-        detail.append(f"{other['place']['name']} agreed to {other['total_text']}" + (f", and separate there: {beside(other)}." if beside(other) else ", with electricity in it." if power else ", and named nothing separate."))
+        other_price = f"{other['amount_text']} plus {other['extra_text']} extra" if other.get("extra_text") else other["total_text"]
+        detail.append(f"{other['place']['name']} agreed to {other_price}" + (f", and separate there: {beside(other)}." if beside(other) else ", with electricity in it." if power else ", and named nothing separate."))
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
     lower = why_not_lower(brief, best, rows)
