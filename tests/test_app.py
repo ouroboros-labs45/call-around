@@ -1679,3 +1679,44 @@ def test_caption_keeps_english_and_original_when_letters_are_requested():
     if (count !== 1 || meaning.kids[0] !== "Hello" || original.kids[0] !== "नमस्ते") throw Error("tap");
     """
     subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+def test_waiting_links_leave_the_search_free_and_share_real_prices():
+    async def go():
+        client = Pretend()
+        search = await ready(client)
+        search.start(client, [], [dict(name=name, lang="en-IN") for name in ("First", "Second")])
+        search.defer_links(lambda: (client, None))
+        search.rounds[0]["done"] = True
+        first, second = links.values()
+        assert not search.busy and not search.hunt.running and not search.hunt.calls
+        assert person.PICK_UP == 86400
+        assert not search.hunt.tape
+        for line, phone in [(first, Phone(*DEAL)), (second, Phone("Yes, I can", "1800", "nothing else, lining is included", "no, 1800", "no, 1800", "no, 1800", "yes, 1800 is final", "yes", "yes"))]:
+            search.pickup(line)
+            assert search.busy
+            await asyncio.wait_for(line.serve(phone), 20)
+            await asyncio.gather(*search.active)
+            await asyncio.sleep(0)
+            assert not search.busy and search.best()
+        assert search.hunt.people.latest("link1").firm
+        assert any(l.get("rival") for l in search.rounds[0]["calls"]["link2"]["lines"])
+        assert not links
+    asyncio.run(go())
+
+
+def test_a_waiting_link_expires_and_a_restart_invalidates_it(monkeypatch):
+    async def go():
+        client = Pretend()
+        search = await ready(client)
+        search.start(client, [], [dict(name="A", lang="hi-IN")])
+        monkeypatch.setattr(searches, "PICK_UP", 0.01)
+        search.defer_links(lambda: (client, None))
+        search.rounds[0]["done"] = True
+        search.save()
+        restored = Search.load(search.folder).rounds[0]["calls"]["link1"]
+        assert restored["state"] == "ended" and not restored["link"] and "restarted" in restored["outcome"]
+        await asyncio.sleep(0.03)
+        assert not links and not search.busy
+        assert search.rounds[0]["calls"]["link1"]["outcome"] == "Link expired"
+    asyncio.run(go())

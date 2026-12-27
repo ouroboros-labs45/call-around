@@ -303,6 +303,9 @@ def test_a_link_counts_and_two_are_refused(open_app):
     assert web.post(f"/api/searches/{key}/calls", json=dict(practice=["p1"], spoken=True)).status_code == 422
     r = web.post(f"/api/searches/{key}/calls", json=dict(people=people[:1]))
     assert r.status_code == 200 and web.get("/api/status").json()["public"]["links_left"] == 0
+    assert not r.json()["busy"] and r.json()["rounds"][0]["calls"][0]["state"] == "waiting"
+    assert server.visitors._one("select count(*) from runs where spent is null") == 0
+    assert server.visitors._one("select held from runs where links=1") == 0
     web.post(f"/api/searches/{key}/stop", json=dict(place=None))
 
 
