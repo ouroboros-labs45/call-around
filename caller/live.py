@@ -372,6 +372,10 @@ class Live:
             self.speaking = None
 
 
+NOT_NOW = {"daily_links": "You've had today's talk. Come back tomorrow.", "off": "Talking is off right now.",
+           "budget": "Today's talks are used up. Come back tomorrow.", "busy": "She's on another call. Try again in a minute."}
+
+
 def router(hold) -> APIRouter:
     """hold() -> (run, client): money set aside for one talk, and a client that can spend no more than that."""
     r = APIRouter()
@@ -388,7 +392,8 @@ def router(hold) -> APIRouter:
         try:
             _, client = hold(HOLD)
         except Exception as error:
-            await socket.send_text(json.dumps(dict(type="end", why=getattr(error, "why", "Not now, try again later"))))
+            why = NOT_NOW.get(getattr(error, "why", ""), "Not now. Try again later.")
+            await socket.send_text(json.dumps(dict(type="end", why=why)))
             return await socket.close()
         try:
             await Live(socket, client).run()

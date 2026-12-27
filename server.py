@@ -31,6 +31,7 @@ from caller import bill, dictate, group, places
 from caller.spoken import hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
+from caller import live as live_talk
 from caller.aloud import aloud, must_haves
 from caller.brief import NeedMore, about_medicine, draft, finish
 from caller.hunt import RUNS
@@ -160,6 +161,18 @@ def hold(rupees: float, **counts) -> tuple[str, Part]:
     if why := visitors.start(now.visitor, run, now.network, rupees=rupees, **counts):
         raise Limited(why)
     return run, Part(app.state.sarvam, rupees)
+
+
+def hold_talk(rupees: float) -> tuple[str | None, Part]:
+    """Live talk (/live, only with LIVE_TALK=1): in public it counts as the visitor's call link, inside the same caps."""
+    if visitors:
+        return hold(rupees, links=1)
+    if not app.state.sarvam:
+        raise Limited("off")
+    return None, Part(app.state.sarvam, rupees)
+
+
+app.include_router(live_talk.router(hold_talk))
 
 
 SECURE = [(b"strict-transport-security", b"max-age=31536000"), (b"x-content-type-options", b"nosniff")]
