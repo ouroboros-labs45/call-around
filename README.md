@@ -47,7 +47,7 @@ The replay shows a PG room search in Hyderabad. It uses a recorded practice run 
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
-6. In **Mummy Mode**, play the owner in a 90-second bargaining game. It uses typed English.
+6. Tap **Play the owner** for a 90-second bargaining game. It uses typed English.
 
 Practice calls use text. **Listen** starts speech synthesis at about ₹2 per 1,000 characters. Preparing requests and running practice calls also use paid models.
 

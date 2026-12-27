@@ -1759,7 +1759,7 @@ def test_home_has_three_examples_and_a_quiet_owner_game_link():
     got = subprocess.run(["node", "--input-type=module"], input=examples + "console.log(JSON.stringify(TRY))",
                          text=True, capture_output=True, check=True)
     assert [entry[0] for entry in json.loads(got.stdout)] == ["A PG room", "Geyser repair", "School fees"]
-    assert 'href: "#/game" }, "Mummy Mode' in app
+    assert 'href: "#/game" }, "Play the owner"' in app
     assert "What do you need?" in app
 
 
