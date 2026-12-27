@@ -208,6 +208,26 @@ def test_the_end_says_what_she_found_out_in_his_words():
     assert end["type"] == "end" and end["found"] == [dict(key="rent", said="नौ हज़ार, खाने के साथ")] and end["score"]["found"] == 1
 
 
+def test_hanging_up_still_shows_what_she_found_out(monkeypatch):
+    app, L = _app(monkeypatch)
+
+    async def silent(self):
+        pass
+    monkeypatch.setattr(L.Live, "_opening", silent)
+    with TestClient(app).websocket_connect("/live/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "bye"})
+        end = ws.receive_json()
+    assert end["type"] == "end" and end["why"] == "You ended the talk." and "found" in end and "score" in end
+
+
+def test_the_end_screen_folds_what_she_had_behind_a_button():
+    import pathlib
+    js = pathlib.Path("app/live.js").read_text()
+    assert "See what she had on you" in js and "<details" not in js and 'createElement("details")' in js
+    assert '$("stop").onclick = hangUp' in js
+
+
 def test_talking_switched_off_holds_nothing(open_app, monkeypatch):
     import server
     from caller import live as L

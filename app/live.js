@@ -54,9 +54,18 @@ function him(text, final) {
 
 const NAMES = { rent: "Rent", room: "Room", food: "Food", electricity: "Electricity", water: "Water", gate: "Gate time", deposit: "Deposit", extras: "Other charges" };
 
+// He hangs up: tell her, and wait a moment for what she found out before closing the line
+function hangUp() {
+  if (ws?.readyState !== 1) return finish("You ended the talk.");
+  $("stop").disabled = true;
+  ws.send(JSON.stringify({ type: "bye" }));
+  setTimeout(() => { if (mic) finish("You ended the talk."); }, 2000);
+}
+
 function finish(why, score, found = []) {
+  if (!mic && $("end").style.display === "flex") return;
   clearInterval(timer);
-  try { ws?.send(JSON.stringify({ type: "bye" })); ws?.close(); } catch {}
+  try { ws?.close(); } catch {}
   mic?.stop(); mic = null;
   $("talk").style.display = "none";
   const end = $("end");
@@ -72,12 +81,15 @@ function finish(why, score, found = []) {
   const price = document.createElement("p");
   price.innerHTML = "<b>Her price</b>";
   price.append(rent ? `What you told her: ${rent.said}` : "She didn't get your price.");
-  end.append(price);
   if (found.length) {
+    // What she had on him stays folded until he asks: his own words, shown only to him
+    const more = document.createElement("details"); more.className = "had";
+    const sum = document.createElement("summary"); sum.textContent = "See what she had on you";
     const ul = document.createElement("ul"); ul.className = "found";
     for (const f of found) { const li = document.createElement("li"); const k = document.createElement("b"); k.textContent = (NAMES[f.key] || f.key) + ": "; li.append(k, f.said); ul.append(li); }
-    end.append(ul);
-  }
+    more.append(sum, price, ul);
+    end.append(more);
+  } else end.append(price);
   const left = score ? score.of - score.found : 0;
   if (left) { const p = document.createElement("p"); p.className = "role"; p.textContent = `You kept ${left} thing${left > 1 ? "s" : ""} from her.`; end.append(p); }
   const again = document.createElement("button"); again.className = "big"; again.textContent = "Play again"; again.onclick = () => location.reload();
@@ -133,5 +145,5 @@ async function start() {
 
 $("go").onclick = start;
 $("orb").onclick = () => { if (player?.busy) ws?.send(JSON.stringify({ type: "tap" })); };
-$("stop").onclick = () => finish("You ended the talk.");
+$("stop").onclick = hangUp;
 addEventListener("pagehide", () => { try { ws?.close(); } catch {} mic?.stop(); });
