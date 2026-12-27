@@ -147,7 +147,11 @@ class Say:
     done: bool = False
     rival: Quote | None = None
     english: str | None = None      # the same line in English, for the page
-    aloud: str = ""                 # the line as it is spoken and shown, with the amounts in words
+    aloud: str = ""                 # the line as it is spoken, with the amounts in words
+
+    @property
+    def caption(self) -> str:
+        return self.aloud if self.english else _heading(self.text)
 
 
 def _null(kind, **more):
@@ -1582,6 +1586,19 @@ class Call:
                 self.muddled = True
         self.guessed_all_in = False
         price, total, items = self._sort_out(price, total, items, heard, words)
+        # A remembered charge is not a new one. "8000 food मिलाके" replaces the old
+        # room plus food, even if the notes repeat the earlier food cost.
+        for x in self.brief.must_include:
+            state, cost = items[x.id]
+            old_cover = f.covers[x.id]
+            if old_cover.state != "extra" or state != "extra" or cost not in (None, old_cover.cost):
+                continue
+            if cost in numbers(words) or not (price or total):
+                continue
+            if any((price or total) in numbers(p) and talks_of(x, p) and WITH_IT.search(p)
+                   and not (NOT_IN_IT.search(p) or ON_TOP.search(p) or EXCEPT.search(p) or _is_question(p))
+                   for p in CLAUSES.split(words)):
+                items[x.id] = "included", None
         if move == "covers":                    # "food is included" says nothing about the visit charge we asked about with it
             spoken_of = [x for x in [*self.brief.must_include, *self.usual] if talks_of(x, words)]
             if asked_back.only_asks(words):
@@ -2109,6 +2126,17 @@ class Call:
         asks = any(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", words)) and not SAYS_YES.search(words)
         return asks or any(HEDGES.search(t) or NOT_SURE_YET.search(t) for t in (words, english))
 
+    def quote_source(self, quote: Quote) -> int | None:
+        """A written call has no clip. Its quote points to an owner's turn."""
+        if quote.clip:
+            return next((i for i, h in enumerate(self.history) if h.get("clip") == quote.clip), None)
+        turns = [i for i, h in enumerate(self.history) if h["who"] == "them"]
+        if 1 <= quote.turn <= len(turns):
+            source = turns[quote.turn - 1]
+            if self.history[source]["text"] == quote.said:
+                return source
+        return None
+
     async def _check_price(self) -> None:
         """Before we write "said yes", a second check: is the final price really in their own words?"""
         amount, n = self.amount, self.brief.count
@@ -2117,8 +2145,12 @@ class Call:
         base = self.facts.price if self._open_line().get("in_parts") and self.facts.price in numbers(reply["text"]) and amount not in numbers(reply["text"]) else None       # "yes, 8800", after "8800 plus 1500 for food"
         tries = [(self._open_line()["line"] if base else asked, reply, [])]
         quote = self.board.latest(self.place.id)
-        source = next((i for i, h in enumerate(self.history) if h.get("clip") and h["clip"] == quote.clip), None)
-        if source is not None and self.history[source] is not reply and (amount in numbers(quote.said) or whole(quote.said)):
+        source = self.quote_source(quote)
+        # A written reply with a visit time can still confirm the earlier quote.
+        # Never use it to override a different amount or a doubtful read-back.
+        timed_yes = (CLOCK.search(reply["text"]) and not numbers(CLOCK.sub(" ", reply["text"]))
+                     and SAYS_YES.search(reply["text"]) and not trust.not_a_yes(reply["text"]))
+        if (quote.clip or timed_yes) and source is not None and self.history[source] is not reply and (amount in numbers(quote.said) or whole(quote.said)):
             tries.append((self.history[source - 1].get("line", ""), self.history[source], [h["text"] for h in self.history[source + 1:] if h["who"] == "them"]))
         for question, h, later in tries:
             try:
