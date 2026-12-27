@@ -324,6 +324,8 @@ class Hunt:
                 rival = say.rival and dict(name=say.rival.place_name, amount_text=beside_it(money(self.brief, say.rival.amount), [Charge(*x) for x in say.rival.separate], "en-IN"), clip=self.clip(say.rival.clip))
                 self.tell("line", place.id, n=n, who="us", text=say.aloud, en=say.english, move=say.move, lang=call.place.lang, rival=rival, offer=call.offer + call.extra if say.move in OFFERS and call.offer else None)
                 ready, ours = time.monotonic(), call.history[-1]
+                if line.kind == "person":
+                    line.english = say.english
                 if clip := await line.say(say.text):
                     ours["clip"] = clip
                 if heard_at and getattr(line, "first_sound", None):          # where the silence before our line went, in seconds

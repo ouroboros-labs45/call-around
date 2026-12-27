@@ -86,7 +86,7 @@ async function run() {
     play(e) {
       const c = now.rounds[0].calls.find(c => c.id === e.place), full = call(e.place);
       if ("state" in e) Object.assign(c, { state: e.state, outcome: e.outcome || null });
-      if ("line" in e) { const { price, ...line } = full.lines.find(l => l.n === e.line); c.lines.push(e.waits ? { ...line, en: null } : line); }
+      if ("line" in e) { const { price, ...line } = full.lines.find(l => l.n === e.line); c.lines.push(line); }
       if ("english" in e) { const l = c.lines.find(l => l.n === e.english); if (l) l.en = full.lines.find(x => x.n === e.english).en; }
       if (e.lang) { Object.assign(c, { lang: e.lang, language: rec.languages[e.lang] }); }
       if (e.facts) { const l = c.lines.find(l => l.n === e.n); if (l && e.facts.to_compare && e.facts.to_compare !== c.facts.to_compare) l.price = e.facts.to_compare; c.facts = e.facts; }
@@ -122,7 +122,7 @@ async function run() {
   const home = () => h("div", { class: "rec" },
     h("p", { class: "label" }, `A recorded run, ${rec.recorded}`), h("h2", {}, rec.need), rec.asks.length > 0 && h("p", { class: "mute" }, `It also asks about ${rec.asks.join(", ").replace(/, ([^,]*)$/, " and $1")}.`),
     h("button", { type: "button", class: "main big", onclick: restart }, `Watch it call ${calls.length} places`),
-    h("p", { class: "small mute" }, `${rec.seconds} seconds, as it happened. The owners are played by AI and their prices are made up. ${foreign.length ? `${foreign.join(" and ")} ${foreign.length > 1 ? "are" : "is"} shown in English letters.` : ""}`),
+    h("p", { class: "small mute" }, `${rec.seconds} seconds, as it happened. The owners are played by AI and their prices are made up. ${foreign.length ? `${foreign.join(" and ")} ${foreign.length > 1 ? "are" : "is"} shown with English translations.` : ""}`),
     h("p", {}, "To ask for something of your own, run the app on your computer with your own Sarvam key."), links());
   const after = () => {
     const c = [...calls].sort((a, b) => b.lines.filter(l => l.clip).length - a.lines.filter(l => l.clip).length)[0], n = c.lines.filter(l => l.clip).length;
