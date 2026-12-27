@@ -14,7 +14,7 @@ WAIT = 60.0              # seconds of silence from the player before the call en
 LIMIT = 90.0             # the whole game, from her first line; then the best price so far counts, not agreed
 KEEP = 15 * 60           # a game is forgotten this long after it started
 YOU = Place("you", "Your PG", "en-IN")
-BRIEF = replace(PG.brief, questions=[], reason={}, who="", about="", limit=None)       # a short call: the price and what it covers
+BRIEF = replace(PG.brief, questions=[], reason={}, who="", about="", limit=15000)       # a short call: the price and what it covers
 SHOWN = ("line", "gloss", "state", "facts")
 
 

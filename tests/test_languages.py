@@ -100,7 +100,7 @@ def test_amounts_half_in_words():
 def test_a_stray_word_changes_nothing():
     s = Switch("hi-IN")
     for words in ("okay", "hello", "Hello, hello", "ok sir", "ஹலோ"):
-        assert s.hear(words, "en-IN", 0.99) is None or words == "ok sir"
+        assert s.hear(words, "en-IN", 0.99) is None
         s.leaning = None
 
 
