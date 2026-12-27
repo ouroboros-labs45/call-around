@@ -66,7 +66,7 @@ def row(call: Call) -> dict:
     return dict(suits=suits, place=s["place"], outcome=s["outcome"], available=f["available"], instead=f["instead"], amount=amount if clear else None,
                 amount_text=told(amount) + " (rounded)" * call.uneven if clear else None, first_amount=s["first_amount"], first_text=told(s["first_amount"]),
                 came_down=bool(clear and s["first_amount"] and amount + s["extra"] < s["first_amount"]), total_text=told(amount + s["extra"]) if clear else None, count=b.count, for_all_text=for_all(b, call.for_all(amount + s["extra"])) if clear and b.count else None, covers=s["covers"], covers_text=covered(b, s["covers"]) if clear else "",
-                covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
+                covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=f["answers"] if b.find_out else shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], separate=[x | dict(text=shown_charges(x["text"])) for x in s["separate"]] if clear else [],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
                 usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), moments=f.get("moments") or {}, went_up_from=told(f["raised_from"]) if clear and f["raised_from"] else None)
@@ -75,6 +75,8 @@ def row(call: Call) -> dict:
 def changes(call: Call) -> list[dict]:
     """What they said one way first and another way later: both, with the number of the line each was said in.
     `r_before`, `r_after`: the round of calls, filled in when the round is kept."""
+    if call.brief.find_out:
+        return call.facts.changed
     f, b, now = call.facts, call.brief, changed.told(call.facts, call.brief)
     out = []
     for c in f.changed:
@@ -117,6 +119,8 @@ def with_separate(text: str, r: dict) -> str:
 
 def answer(brief: Brief, rows: list[dict]) -> dict:
     """title and detail for the top of the page. rows must be ranked."""
+    if brief.find_out:
+        return dict(title="School fees", detail="Practice schools are AI. Fees are made up.", place=None)
     can, total = [r for r in rows if r["available"]], len(rows)
     clear = [r for r in can if r["clear"]]
     if not can:

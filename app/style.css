@@ -217,3 +217,18 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .game-caught p { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
 .game-caught p + p { margin-top: 8px; }
 .game-parts { margin: 4px 0 0; font-size: 1rem; opacity: .85; }
+
+.school-asks { padding-left:1.4em; list-style:decimal }
+.school-asks ~ .dock { position:static }
+.school { margin-inline:-20px }
+.school .byg { width:100%; margin-inline:0 }
+.school .byg-more { padding-inline:20px }
+.school > .back { width:100%; margin-inline:0 }
+.school > .back:hover { background:var(--deep) }
+.school .lv { text-transform:none }
+.school .byg .tea li { grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere }
+.school .byg .tea li > span { white-space:normal }
+.school .tea li > b { grid-column:1 / -1; text-align:left }
+.school .line > span { display:grid; flex:1 }
+.school .line > span + span { text-align:right }
+.school button:focus-visible { outline:3px solid currentColor; outline-offset:2px }
