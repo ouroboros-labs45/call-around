@@ -1,5 +1,5 @@
 import { words as message } from "./words.js";
-import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble, know, unchecked } from "./ui.js";
+import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble, know, unchecked, caption, code } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 import { Stage } from "./stage.js";
 import { Listener, hush } from "./sound.js";
@@ -109,13 +109,9 @@ function lost(yes) { app.classList.toggle("lost", yes); }
 // ---- home ----
 
 const TRY = [
-  ["A PG room", " in Ameerpet with food from 5 January, around ₹7,500 a month. Ask about the deposit and night timing."],
-  ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
-  ["School fees", " for class 1 in Kukatpally. Three AI practice schools with made-up fees.", "school"],
-  ["Packers and movers", " for a 1BHK from Kondapur to Miyapur on Saturday, around ₹6,000 with packing."],
-  ["Two blouses", " stitched in Kondapur by Friday, with lining, around ₹1,200."],
-  ["A 1 kg cake", ", eggless chocolate, in Madhapur for Sunday, around ₹900. Ask if they deliver."],
-  ["A tent for 50 guests", " in Gachibowli next Sunday evening, with chairs and lights, around ₹15,000."],
+  ["A PG room", " in Ameerpet with food, around ₹7,500 a month. Ask about the deposit."],
+  ["Geyser repair", " in Kukatpally today, around ₹800 including the visit."],
+  ["School fees", " for class 1 in Kukatpally.", "school"],
 ];
 
 async function home(turn, text = "", trouble = "") {
@@ -129,10 +125,10 @@ async function home(turn, text = "", trouble = "") {
   const examples = h("ul", { class: "try" }, TRY.map(([a, b, example]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b, example) }, h("span", {}, h("b", {}, a), b), icon("next")))));
   speak.button.disabled = send.disabled = !on;
   show("home", {
-    words: [h("h1", {}, "We don’t come down. Your price does."), h("p", {}, "Say what you need once. It calls several places at the same time, asks them all the same questions, and uses each one’s price to bring the others down while the calls are still running.")], bar: [historyTool()],
+    words: [h("h1", {}, "What do you need?"), h("p", {}, "An AI calls several places, compares their prices and bargains for you.")], bar: [historyTool()],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
-      form, wrong, h("p", { class: "small mute" }, "Practice owners are AI with made-up prices."),
-      h("p", { class: "label" }, "Or try one"), examples, h("p", { class: "small mute" }, "Not for medicines or emergencies. ", h("a", { href: "example/" }, "Hear a recorded run"), " · ", h("a", { href: "#/game" }, "Try her yourself: you be the owner"))],
+      form, wrong, on && h("p", { class: "small mute" }, "Practice owners are AI with made-up prices."),
+      on && examples, h("p", { class: "small mute" }, h("a", { href: "example/" }, "Hear a recorded run"), on && [" · ", h("a", { href: "#/game" }, "Mummy Mode · Play the owner")])],
   });
   fail(wrong, trouble); cast(); stage.setMode("peek"); grow();
   leave = () => speak.stop();
@@ -261,10 +257,10 @@ async function words() {
   panel("What it will say", () => box);
   if (!await state.prep?.done || !state.search?.plan) return box.replaceChildren(h("p", {}, state.prep?.why || "Set the area first."));
   const p = state.search.plan, out = h("div", { class: "stack script" }), langs = Object.keys(p.opening);
-  const draw = lang => { out.replaceChildren(...[{ text: p.opening }, ...p.asks].map(a => h("p", { lang: lang.slice(0, 2) }, a.text[lang]))); picks.forEach(b => b.setAttribute("aria-pressed", String(b.value === lang))); };
+  const draw = lang => { out.replaceChildren(...[{ text: p.opening }, ...p.asks].map(a => caption({ text: a.text[lang], en: a.text["en-IN"], code: code(lang) }))); picks.forEach(b => b.setAttribute("aria-pressed", String(b.value === lang))); };
   const picks = langs.map(l => h("button", { type: "button", class: "chip", value: l, onclick: () => draw(l) }, state.status.languages[l] || l));
   box.replaceChildren(h("div", { class: "row" }, picks), out, h("p", { class: "mute" }, p.bargain_text), p.shares && h("p", { class: "mute" }, "It may also tell them: " + [p.shares].flat().join(" ")), h("p", { class: "small mute" }, "Translated by a model. It says it is an AI whenever it is asked."));
-  draw(langs[0]);
+  draw("en-IN");
 }
 
 // ---- who to call ----
@@ -272,23 +268,21 @@ async function words() {
 function who() {
   panel("Who to call", close => {
     const s = state.search, all = s.practice.length ? s.practice : state.status.owners, list = h("ul", { class: "people" }), wrong = problem();
-    const name = h("input", { type: "text", maxLength: 40, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
-    const saved = h("select", { "aria-label": "Saved place" }, h("option", { value: "" }, "Enter a place yourself"),
-      s.saved.map((p, i) => h("option", { value: String(i) }, p.name + " · " + p.phone)));
+    const name = h("input", { type: "text", maxLength: 160, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
+    const saved = h("select", { "aria-label": "Saved place" });
     const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, placeholder: "WhatsApp number (optional)", "aria-label": "WhatsApp number" });
     saved.onchange = () => {
       const place = state.search.saved[saved.value];
       name.value = place?.name || "";
       number.value = place?.phone || "";
     };
-    name.maxLength = 160;
-    saved.hidden = !s.saved.length;
-    const refreshSaved = next => {
+    refreshSaved(s);
+    function refreshSaved(next) {
       state.search = next;
       saved.replaceChildren(h("option", { value: "" }, "Enter a place yourself"),
         next.saved.map((p, i) => h("option", { value: String(i) }, p.name + " · " + p.phone)));
       saved.hidden = !next.saved.length;
-    };
+    }
     const drawPeople = () => list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, state.status.languages[p.lang], p.phone && " · " + p.phone)), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
     drawPeople();
     return h("div", { class: "stack loose" },
@@ -420,6 +414,7 @@ function done() {
   const again = h("a", { class: "button tool", href: "#/" }, "New");
   const view = result(state.search, { short, live: state.status.live, onSaved: next => state.search = next, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   const links = invitations(round().calls, id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)));
+  if (links && !state.status.share && round().calls.some(open)) links.prepend(h("p", { class: "calm" }, message("link_here_only")));
   const waiting = round().calls.some(open);
   const onlyLinks = waiting && !state.search.results.length;
   show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,

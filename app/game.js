@@ -29,6 +29,13 @@ export function game(show, alive) {
   const quick = h("div", { class: "chips" }, QUICK.map(q => h("button", { type: "button", class: "chip", onclick: () => send(q) }, q)));
   const hang = h("button", { type: "button", class: "button quiet", onclick: () => id && !over && api("games/" + id, "POST", { hang_up: true }).catch(() => {}) }, "Hang up");
   const status = h("p", { class: "small", role: "status" }, "Ringing…");
+  const unavailable = error => {
+    over = true;
+    status.textContent = error.message || "The game didn’t start.";
+    form.hidden = quick.hidden = hang.hidden = true;
+    status.after(h("a", { href: "#/" }, "Back"));
+    clearInterval(tick);
+  };
 
   const words = [h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, h("span", {}, "Don’t let her "), h("span", {}, "bring you down."))];
   const card = h("p", {}, "You own a PG room in Ameerpet with food. She calls for a room. Type what an owner would say. She’s an AI, and nothing here is a real call.");
@@ -69,10 +76,10 @@ export function game(show, alive) {
   const poll = async () => {
     if (!alive() || over) return;
     try { const got = await api(`games/${id}?after=${next}`); got.events.forEach(seen); next = got.next; }
-    catch (error) { if (error instanceof Trouble) { status.textContent = error.message; over = true; return; } }
+    catch (error) { if (error instanceof Trouble) return unavailable(error); }
     timer = setTimeout(poll, 700);
   };
   api("games", "POST").then(got => { id = got.id; got.events.forEach(seen); next = got.next; box.focus(); poll(); })
-    .catch(error => { status.textContent = error.message || "The game didn’t start."; over = true; });
+    .catch(unavailable);
   return () => { over = true; clearTimeout(timer); clearInterval(tick); };
 }

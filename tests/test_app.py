@@ -1750,3 +1750,14 @@ def test_whatsapp_drafts_are_localized_and_contain_only_the_notice_and_link(web)
         for draft, call, number in zip(json.loads(run.stdout), calls, ["919876543210", ""]):
             assert draft == "https://wa.me/" + number + "?text=" + quote(call["notice"] + "\n" + call["link"], safe="!'()*")
     web.delete(url)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_home_has_three_examples_and_a_quiet_owner_game_link():
+    app = (server.APP / "app.js").read_text()
+    examples = app[app.index("const TRY ="):app.index("async function home")]
+    got = subprocess.run(["node", "--input-type=module"], input=examples + "console.log(JSON.stringify(TRY))",
+                         text=True, capture_output=True, check=True)
+    assert [entry[0] for entry in json.loads(got.stdout)] == ["A PG room", "Geyser repair", "School fees"]
+    assert 'href: "#/game" }, "Mummy Mode' in app
+    assert "What do you need?" in app
