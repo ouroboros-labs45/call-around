@@ -2,789 +2,157 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d3005e">
 <title>Call Around</title>
-<meta name="description" content="Say what you need once. It phones several places at the same time, in their language, and brings back one answer.">
-<link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Devanagari:wght@400;600&family=Anek+Telugu:wght@400;600&display=swap" rel="stylesheet">
+<meta name="description" content="Say what you need once. It calls several places at the same time and uses each one’s price to bring the others down. Watch a recorded run.">
+<!-- The real screens of the app (app/), with a recorded run in place of the server. scripts/build_page.py puts the two together; scripts/make_replay.py makes the recording.
+     The app itself serves this page at /example/, where the screens are at /app/. -->
+<script>
+const ROOT = location.pathname.endsWith("/example/") ? "../app/" : "app/";
+document.write(`<link rel="icon" href="${ROOT}icon.svg"><link rel="preload" href="${ROOT}fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="${ROOT}style.css">`);
+</script>
 <style>
-:root {
-  --yellow:#ffcb05;
-  --ink:#16130a;
-  --red:#b71b17;
-  --rule:#d7d4ca;
-  font-family:"Anek Latin","Anek Devanagari","Anek Telugu",system-ui,sans-serif;
-  color:var(--ink);
-  background:var(--yellow);
-  font-size:17px;
-  line-height:1.4;
-}
-* { box-sizing:border-box; margin:0 }
-[hidden] { display:none !important }
-body { padding:0 clamp(16px,5vw,74px) 48px; overflow-wrap:anywhere }
-header, main { max-width:1240px; margin:auto }
-header { padding:20px 0; border-bottom:3px solid }
-.row { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center }
-header p { flex:1; font-weight:600; font-size:.94rem }
-.sign {
-  background:var(--red); color:white; padding:2px 12px;
-  font-size:1.55rem; font-weight:800; letter-spacing:.06em; border-radius:6px
-}
-button,select,textarea { font:inherit; color:inherit; background:none }
-button,select { min-height:44px; font-weight:650; cursor:pointer }
-button { padding:7px 14px; border:2px solid var(--ink); border-radius:6px }
-button:disabled { opacity:.55; cursor:default }
-button:hover:enabled:not([aria-pressed=true]) { background:#fff4c9; color:var(--ink) }
-button.main,button[aria-pressed=true] { background:var(--ink); color:white }
-button.main { padding:12px 20px; font-size:1.12rem }
-select { border:0; border-bottom:2px solid }
-:focus-visible { outline:3px solid var(--red); outline-offset:3px }
-a { color:inherit; font-weight:700 }
-#error { color:#850d0a; font-weight:700 }
-#error:not(:empty) { padding-top:16px }
-#home {
-  display:grid; grid-template-columns:1fr 1fr; align-items:center;
-  gap:clamp(24px,5vw,80px); padding:clamp(32px,8vh,108px) 0
-}
-h1,h2,h3 { font-weight:800; line-height:1.06; font-stretch:80%; text-wrap:balance }
-h1 { font-size:clamp(2.45rem,5.5vw,5rem); letter-spacing:-.025em }
-.intro p { margin-top:20px; max-width:44ch; font-size:clamp(1rem,1.6vw,1.32rem) }
-.board,.panel,.card {
-  background:white; border:2px solid var(--ink); border-radius:6px;
-  padding:clamp(16px,2.4vw,32px)
-}
-.board { box-shadow:5px 5px var(--ink) }
-nav { padding-bottom:16px; border-bottom:1px solid var(--rule) }
-blockquote,textarea { font-size:clamp(1.25rem,2vw,1.7rem); line-height:1.3; font-weight:550; margin:22px 0 }
-blockquote::before { content:"“" }
-blockquote::after { content:"”" }
-textarea { width:100%; border:0; min-height:3.9em; field-sizing:content; resize:vertical }
-#date,#offline,#translation,.small { font-size:.92rem; color:#53524c }
-#date { font-weight:600; margin-bottom:8px }
-#recording { display:flex; flex-wrap:wrap; gap:10px; align-items:center }
-#date { width:100% }
-#preview { order:1; padding:6px 0; border:0; text-decoration:underline }
-#offline { margin-top:20px }
-#meaning { margin:14px 0 18px }
-#meaning:empty { display:none }
-#form + blockquote[hidden] + #recording { margin-top:20px; border-top:1px solid var(--rule); padding-top:16px }
-#plan { max-width:870px; margin:24px auto; display:grid; gap:16px; justify-items:start }
-h2 { font-size:clamp(1.9rem,3.4vw,3.1rem) }
-h3 { font-size:1.35rem }
-#questions { width:100% }
-.question { padding:14px 0; border-top:1px solid var(--rule) }
-.question p { margin-top:5px }
-input { width:20px; height:20px; accent-color:var(--ink); vertical-align:middle; margin-right:6px }
-label { font-weight:650; cursor:pointer }
-#run { padding-top:24px }
-.controls { margin-bottom:22px }
-#playback { margin-left:auto }
-#status,#translation,#detail { margin:10px 0 16px }
-#translation { color:var(--ink) }
-#calls,#comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:14px }
-.card { padding:16px; min-width:0 }
-.call { display:flex; flex-direction:column; border-top-width:7px }
-.call.live { border-top-color:var(--red) }
-.card .row { justify-content:space-between; margin:8px 0 }
-.price { font-size:2rem; font-weight:800; font-stretch:80%; line-height:1.2 }
-.per { font-size:1.05rem; font-weight:600; font-stretch:100% }
-.small + button,.extra + button { margin-top:10px }
-.first { display:block; font-size:.95rem; font-weight:500; font-stretch:100%; color:#53524c }
-.extra,.rival { color:var(--red); font-weight:650 }
-.talk { overflow:auto; height:265px; padding:12px 0; margin-top:12px; border-top:1px solid var(--rule) }
-.talk p { border-left:4px solid var(--rule); padding-left:10px; margin-bottom:12px }
-.talk .deal { background:var(--yellow); border-color:var(--red); padding:8px }
-.talk .deal a { display:block; color:var(--ink) }
-.call:target { outline:4px solid var(--red); outline-offset:2px }
-#moment { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:18px }
-#moment article { padding:16px; background:var(--yellow); border-radius:6px }
-#moment h3 { margin-bottom:10px }
-#moment-title { margin-top:22px }
-#moment blockquote { font-size:1rem; margin:10px 0 }
-#moment .small { color:var(--ink) }
-#moment .extra { color:#8d120f }
-#pickup .row { margin-top:8px }
-#form > .row + .row { margin-top:10px }
-.talk .them { border-color:var(--yellow); font-weight:600 }
-.talk span { display:block }
-#comparison { margin:16px 0 28px }
-#result > h3 { margin-bottom:14px }
-.badge { font-weight:700; margin:8px 0 }
-.card dl { margin:14px 0 }
-dt { font-weight:700; border-top:1px solid var(--rule); padding-top:8px }
-dd { padding-bottom:8px }
-.card blockquote { font-size:1rem; margin:12px 0 }
-.chosen { border-width:4px }
-@media (max-width:820px) {
-  #home { grid-template-columns:1fr; padding:24px 0 }
-  #moment { grid-template-columns:1fr }
-  .intro p { max-width:65ch; margin-top:12px }
-  #playback { margin-left:0 }
-  .talk { height:205px }
-}
-@media (max-width:480px) {
-  header { padding:12px 0 }
-  header p { font-size:.82rem }
-  .sign { font-size:1.1rem; padding:4px 8px }
-  h1 { font-size:2.2rem }
-  .row { gap:8px }
-  button { padding:7px 10px }
-  .board { box-shadow:3px 3px var(--ink) }
-  #watch,#start { width:100% }
-  #calls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
-  .call { padding:10px; font-size:.93rem }
-  .call h3 { font-size:1.12rem }
-  .call .row { gap:4px; margin:4px 0 }
-  .call button { width:100% }
-  .call .price { font-size:1.5rem }
-  .call .small,.call .extra { font-size:.84rem }
-  .talk { height:155px; margin-top:6px; padding:6px 0 }
-  .talk p { padding-left:5px }
-  #run { padding-top:14px }
-  .controls { margin-bottom:12px }
-  #status,#translation { margin:6px 0 }
-  #task { font-size:1.5rem }
-}
+.rec { display:grid; gap:14px } .rec h2 { font-size:clamp(26px,7vw,34px); line-height:1.12; text-wrap:balance } .rec .links { display:flex; flex-wrap:wrap; gap:4px 20px } .rec .links a { min-height:44px; display:inline-flex; align-items:center; font-weight:500 }
+.rec.after { border-top:1px solid var(--line); padding-top:18px; margin-top:4px } .rec.after h2 { font-size:22px }
+#say .notice { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin-top:8px; font-size:13px; line-height:1.2; font-weight:500; color:#ffffffeb } #say .notice .tag { flex:none }
+#say .caption { margin-top:4px; font-size:17px; line-height:1.22; font-weight:600; min-height:2.45em; max-width:24em; color:#fff } #say .caption.new { animation:rise .4s var(--out) }
+#tools .speed { font-variant-numeric:tabular-nums; min-width:64px }
+/* only with the app running: telling the caller something, ringing real places, sharing your own answer */
+.tell, .notes, #sheet .whom, .acts .main, .mute-call .listen, .no-aloud .aloud, .aloud .lang { display:none !important }
+.acts:not(:has(> :not(.main))) { display:none }
+@media (min-width:900px) { #say .notice { font-size:15px } #say .caption { font-size:21px; min-height:1.3em; max-width:none } .rec h2 { font-size:38px } .rec.after h2 { font-size:24px } }
+/* white words on pale pink when pointed at */
+@media (hover:hover) { .byg-flow > .back:not(:disabled):hover { background:var(--deep) } }
 </style>
 </head>
 <body>
-<header>
-  <div class="row">
-    <strong class="sign">Call Around</strong>
-    <p>Practice places, voiced by AI. No real business is called and nothing is booked.</p>
+<a class="skip" href="#sheet" id="skip">Skip to content</a>
+<div id="app" data-phase="home">
+  <div id="stage">
+    <header class="bar">
+      <a class="brand" href="#/" aria-label="Call Around, start again">call ar<span class="o"></span>und</a>
+      <div id="tools"></div>
+    </header>
+    <section id="say"></section>
+    <div id="board" role="group" aria-label="Calls"></div>
   </div>
-</header>
-<main>
-  <p id="error" role="alert"></p>
-  <section id="home">
-    <div class="intro">
-      <h1>Say what you need.<br>AI phones several places at once.</h1>
-      <p>It asks each place the same questions, in Hindi, Telugu or English. It uses a lower price from one place to bargain with the others. You get one answer and the recordings behind it.</p>
-    </div>
-    <div class="board">
-      <nav id="examples" class="row" aria-label="Examples"></nav>
-      <form id="form" hidden>
-        <textarea id="request" aria-label="What you need" required></textarea>
-        <div class="row">
-          <button type="button" id="speak">Speak</button>
-          <select id="lang" aria-label="Language you will speak">
-            <option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="en-IN">English</option>
-          </select>
-          <button class="main" id="review">Review the calls</button>
-        </div>
-        <div class="row">
-          <label>Answer one call yourself
-            <select id="answerIn">
-              <option value="">No</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option><option value="en-IN">English</option>
-            </select>
-          </label>
-        </div>
-      </form>
-      <blockquote id="example"></blockquote>
-      <p id="meaning" class="small"></p>
-      <div id="recording" hidden>
-        <p id="date"></p>
-        <button id="preview">See what it asks</button>
-        <button id="watch" class="main"></button>
-      </div>
-      <p id="offline">This page plays a recording. To try your own request, <a href="https://github.com/ouroboros-labs45/call-around#run-it">run it on your computer</a>.</p>
-    </div>
-  </section>
-  <section id="plan" class="panel" hidden>
-    <button id="edit">Edit request</button>
-    <h2 id="title" tabindex="-1"></h2>
-    <p id="terms"></p>
-    <div class="row">
-      <h3>What it says</h3>
-      <select id="wording" aria-label="Call wording">
-        <option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="te-IN">Telugu</option>
-      </select>
-    </div>
-    <p id="opening"></p>
-    <div id="questions"></div>
-    <label id="sharing"><input type="checkbox" id="share"> It may tell them this about you</label>
-    <p id="shares"></p>
-    <div id="omitted"></div>
-    <div id="pickup" hidden>
-      <p>You are one of the places. Open your phone, choose Pick up, then come back and start the calls. Use headphones.</p>
-      <div class="row">
-        <a id="link" target="_blank" rel="noopener">Open your phone in a new tab</a>
-        <button id="copy">Copy link</button>
-      </div>
-      <p id="copied" role="status"></p>
-    </div>
-    <button id="start" class="main"></button>
-  </section>
-  <section id="run" hidden>
-    <div class="row controls">
-      <button id="back">Back to the start</button>
-      <button id="mute" aria-pressed="false">Mute</button>
-      <div id="playback" class="row">
-        <button id="pause">Pause</button>
-        <button id="speed">1x</button>
-        <button id="skip">Skip to the answer</button>
-      </div>
-    </div>
-    <h2 id="task" tabindex="-1"></h2>
-    <p id="status" role="status"></p>
-    <section id="result" hidden>
-      <div class="panel">
-        <h2 id="headline" tabindex="-1"></h2>
-        <p id="detail"></p>
-        <h3 id="moment-title">How a price from one call lowered another</h3>
-        <div id="moment" hidden></div>
-      </div>
-      <div id="comparison"></div>
-      <h3>What was said on each call</h3>
-    </section>
-    <p id="translation" hidden>English under a line is a translation and can be wrong.</p>
-    <section id="calls" aria-label="Calls"></section>
-  </section>
-</main>
+  <main id="sheet" tabindex="-1"></main>
+</div>
+<p id="news" class="unseen" role="status" aria-live="polite"></p>
+<p id="toast" role="status" aria-live="polite"></p>
+<noscript>This page needs JavaScript. The code and a video are at https://github.com/ouroboros-labs45/call-around</noscript>
 <script type="module">
+const REPO = "https://github.com/ouroboros-labs45/call-around", VIDEO = "https://youtu.be/mE9EygWyiDQ";
+const load = window.fetch.bind(window), $ = id => document.getElementById(id), copy = x => JSON.parse(JSON.stringify(x));
+const rec = await load("replays/latest/replay.json").then(r => { if (!r.ok) throw r; return r.json(); }).catch(() => null);
+if (!rec) $("sheet").innerHTML = `<p>The recording didn’t load. Reload the page, or <a href="${VIDEO}">watch the video</a>.</p>`;
+else await run();
 
-const $ = id => document.getElementById(id);
-const languages = {"en-IN":"English", "hi-IN":"Hindi", "te-IN":"Telugu"};
-const notice = message => $("error").textContent = message;
-const ws = path => new WebSocket(new URL(path,location.href).href.replace("http","ws"));
-const pathId = id => encodeURIComponent(id);
-function element(tag, text, cls) {
-  const node = document.createElement(tag);
-  if (text != null) node.textContent = text;
-  if (cls) node.className = cls;
-  return node;
-}
-function show(section) {
-  for (const id of ["home","plan","run"]) $(id).hidden = id !== section;
-  notice("");
-}
-async function api(path, data) {
-  const response = await fetch(path, data && {
-    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || "That did not work. Try again.");
-  return body;
-}
+async function run() {
+  const calls = rec.search.rounds[0].calls, call = id => calls.find(c => c.id === id), voiced = c => c.lines.every(l => l.clip);
 
-let recording, hunt, selected, mic, dictation;
-function stopSpeaking() {
-  mic?.stop();
-  dictation?.close();
-  mic = dictation = null;
-  $("speak").textContent = "Speak";
-  $("speak").setAttribute("aria-pressed","false");
-}
-$("speak").onclick = async () => {
-  if (dictation) return stopSpeaking();
-  notice("");
-  let before = $("request").value.trim();
-  const socket = dictation = ws("ws/dictate/" + $("lang").value);
-  $("speak").textContent = "Stop";
-  $("speak").setAttribute("aria-pressed","true");
-  socket.onmessage = event => {
-    const heard = JSON.parse(event.data);
-    $("request").value = (before + " " + heard.text).trim();
-    if (heard.final) before = $("request").value;
+  // ---- in place of the server ----
+
+  /** The search as it was when the first phone rang. */
+  function opening() {
+    const s = copy(rec.search);
+    Object.assign(s, { busy: true, step: "calls", results: [], best: null, before: null, summary: "" });
+    for (const c of s.rounds[0].calls) { const lang = c.lines[0]?.lang || c.lang; Object.assign(c, { state: "ringing", outcome: null, lines: [], partial: "", facts: {}, lang, language: rec.languages[lang] }); }
+    return s;
+  }
+  const status = { live: false, key: null, share: false, places: false, groups: true, public: null, new: [], languages: rec.languages, owners: rec.search.practice };
+  const answers = [[/^status$/, () => status], [/^searches$/, () => []], [/^searches\/recorded$/, () => now], [/^roman$/, () => ({ roman: [] })], [/^searches\/recorded\/aloud$/, () => rec.aloud && { clip: rec.aloud }]];
+  window.fetch = async (url, options) => {
+    if (typeof url !== "string" || !url.startsWith("api/")) return load(url, options);
+    const got = answers.find(([path]) => path.test(url.slice(4)))?.[1]();
+    return new Response(JSON.stringify(got || { detail: "This is a recorded run. For that, run the app on your own computer." }), { status: got ? 200 : 404 });
   };
-  socket.onclose = () => {
-    if (dictation === socket) {
-      stopSpeaking();
-      notice("Dictation stopped. Try again or type your request.");
+
+  // ---- the recording, played with its own timing ----
+
+  let now = opening(), player = null, speed = 1;
+  const firstActive = rec.events.find(e => e.at > 0)?.at || 0;
+  window.WebSocket = class {
+    constructor() { this.readyState = 1; this.at = Math.max(0, firstActive - 0.05); this.next = 0; this.last = performance.now(); player = this; this.clock = setInterval(() => this.tick(), 40); setTimeout(() => this.readyState === 1 && this.tick(), 0); }
+    close() { clearInterval(this.clock); this.readyState = 3; if (player === this) player = null; }
+    send(m) { this.onmessage?.({ data: JSON.stringify(m) }); }
+    tick() {
+      const t = performance.now(); this.at += Math.min(250, t - this.last) / 1000 * speed; this.last = t;      // a hidden tab waits
+      while (this.readyState === 1 && this.next < rec.events.length && rec.events[this.next].at <= this.at) this.play(rec.events[this.next++]);
+      tell(this.at);
+      if (this.next >= rec.events.length) this.end();
     }
+    play(e) {
+      const c = now.rounds[0].calls.find(c => c.id === e.place), full = call(e.place);
+      if ("state" in e) Object.assign(c, { state: e.state, outcome: e.outcome || null });
+      if ("line" in e) { const { price, ...line } = full.lines.find(l => l.n === e.line); c.lines.push(e.waits ? { ...line, en: null } : line); }
+      if ("english" in e) { const l = c.lines.find(l => l.n === e.english); if (l) l.en = full.lines.find(x => x.n === e.english).en; }
+      if (e.lang) { Object.assign(c, { lang: e.lang, language: rec.languages[e.lang] }); }
+      if (e.facts) { const l = c.lines.find(l => l.n === e.n); if (l && e.facts.to_compare && e.facts.to_compare !== c.facts.to_compare) l.price = e.facts.to_compare; c.facts = e.facts; }
+      if (t && this.at >= t.used && this.at < t.answered + 2 && !state.pinned) state.focus = t.to;      // look at the call where it happens
+      this.send({ type: "call", call: copy(c) });
+    }
+    end() { clearInterval(this.clock); now = copy(rec.search); this.send({ type: "search", search: now }); drawTools(); }
+    skip() { this.next = rec.events.length; this.end(); }
   };
-  try {
-    const {openMic} = await import("./mic.js");
-    const input = await openMic(pcm => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(pcm);
-    });
-    if (dictation === socket) mic = input;
-    else input.stop();
-  } catch (error) {
-    if (dictation === socket) {
-      stopSpeaking();
-      notice(error.message);
-    }
-  }
-};
 
-async function loadExamples() {
-  const config = await api("config.json");
-  $("form").hidden = !config.live;
-  $("offline").hidden = config.live;
-  $("example").hidden = config.live;
-  const examples = config.examples.filter(example => config.live || example.replay);
-  $("examples").hidden = examples.length < 2;
-  for (const example of examples) {
-    const button = element("button",example.label);
-    button.onclick = async () => {
-      stopSpeaking();
-      notice("");
-      selected = example;
-      for (const item of $("examples").children) item.setAttribute("aria-pressed",String(item === button));
-      $("request").value = $("example").textContent = example.text;
-      $("meaning").textContent = example.note;
-      $("recording").hidden = true;
-      recording = null;
-      if (!example.replay) {
-        return;
-      }
-      try {
-        const data = await api("replays/" + pathId(example.id) + "/replay.json");
-        if (selected !== example) return;
-        recording = data;
-        $("date").textContent = "Recorded demo, " + data.recorded + ". The places are fictional.";
-        $("watch").textContent = "Play the " + data.places.length + " calls";
-        $("watch").classList.toggle("main",!config.live);
-        $("recording").hidden = false;
-      } catch (error) {
-        if (selected === example) notice(error.message);
-      }
-    };
-    $("examples").append(button);
-  }
-  $("examples").firstElementChild?.click();
-}
-loadExamples().catch(error => notice(error.message));
+  const { state, short } = await import(new URL(ROOT + "app.js", location.href.split("#")[0]));
+  const { h } = await import(new URL(ROOT + "ui.js", location.href.split("#")[0]));
+  const { readCall } = await import(new URL(ROOT + "talk.js", location.href.split("#")[0]));
 
-const checks = new Map();
-function showWording() {
-  const lang = $("wording").value;
-  const sentences = [$("opening"), ...$("questions").querySelectorAll("p")];
-  const texts = [hunt.plan.opening, ...hunt.plan.asks.map(ask => ask.text)];
-  sentences.forEach((node,index) => {
-    node.lang = lang;
-    node.textContent = texts[index][lang];
-  });
-}
-$("preview").onclick = () => {
-  stopSpeaking();
-  hunt = recording;
-  reviewPlan(true);
-};
-function reviewPlan(preview = false) {
-  const {plan,places,id} = hunt;
-  $("edit").textContent = preview ? "Back to examples" : "Edit request";
-  $("start").hidden = preview;
-  $("title").textContent = plan.title;
-  $("terms").textContent = plan.bargain_text;
-  $("questions").replaceChildren();
-  checks.clear();
-  for (const ask of plan.asks) {
-    const item = element("div",null,"question");
-    if (ask.optional && !preview) {
-      const check = element("input");
-      check.type = "checkbox";
-      check.checked = true;
-      checks.set(ask.label,check);
-      const label = element("label");
-      label.append(check,ask.label);
-      item.append(label);
-    } else item.append(element("strong",ask.label));
-    item.append(element("p"));
-    $("questions").append(item);
-  }
-  $("wording").value = "en-IN";
-  showWording();
-  $("sharing").hidden = !plan.shares || preview;
-  $("share").hidden = preview;
-  $("share").checked = Boolean(plan.shares);
-  $("shares").textContent = plan.shares ? (preview ? "What it may tell them about you: " : "") + plan.shares :
-    "It will share nothing about you.";
-  $("omitted").replaceChildren(...plan.left_out.map(item => element("p","Left out: " + item.label + ". " + item.why)));
-  $("pickup").hidden = preview || !$("answerIn").value;
-  $("copied").textContent = "";
-  $("link").href = "answer/" + pathId(id);
-  $("start").textContent = $("answerIn").value ? "Call you and " + (places.length - 1) + " practice places" : "Call " + places.length + " practice places";
-  show("plan");
-  $("title").focus();
-}
-$("copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("link").href);
-    $("copied").textContent = "Link copied.";
-  } catch {
-    const field = element("textarea");
-    field.value = $("link").href;
-    $("copied").replaceChildren(field);
-    field.select();
-    if (document.execCommand("copy")) $("copied").textContent = "Link copied.";
-    $("copy").focus();
-  }
-};
-$("wording").onchange = showWording;
-$("edit").onclick = () => {
-  show("home");
-  (hunt === recording ? $("preview") : $("request")).focus();
-};
-$("form").onsubmit = async event => {
-  event.preventDefault();
-  stopSpeaking();
-  notice("");
-  const request = $("request").value.trim();
-  if (!request) return notice("Tell us what you need.");
-  $("review").disabled = true;
-  $("request").readOnly = true;
-  try {
-    hunt = await api("api/hunts",{request,answer_in:$("answerIn").value || null});
-    reviewPlan();
-  } catch (error) {
-    notice(error.message);
-  } finally {
-    $("review").disabled = false;
-    $("request").readOnly = false;
-  }
-};
+  // ---- the one thing to see, said in words while it happens ----
 
-const cards = new Map();
-const audio = new Audio();
-let proofEnd, proof, listening, queue = [], paused = false, speed = 1, replay = false;
-let timer, socket, finished, elapsed, lastTick, pending;
-function silence() {
-  if (proof) {
-    proof.textContent = "Play";
-    proof.setAttribute("aria-label",proof.dataset.label);
-    proof = null;
+  const rupees = n => "₹" + n.toLocaleString("en-IN"), name = id => short(call(id).name), notice = h("p", { class: "notice" }, h("span", { class: "tag" }, "Recorded"), h("span", {}, "AI owners, made-up prices.")), said = h("p", { class: "caption" }), t = rec.story[0];
+  const steps = () => [[0, `${calls.length} places, called at the same time.`], ...(t ? [
+    [t.dropped, `${name(t.from)} came down to ${rupees(t.amount)}`],
+    [t.used, `Now ${name(t.to)} hears about the ${rupees(t.amount)}`],
+    [t.answered, `${name(t.to)} comes down too, to ${rupees(t.after)}`]] : [])];
+  let shown = "";
+  function tell(at) {
+    const text = steps().findLast(([from]) => from <= at)[1]; if (text === shown) return;
+    shown = text; said.textContent = text; said.classList.remove("new"); void said.offsetWidth; said.classList.add("new");
   }
-  queue = [];
-  audio.pause();
-  audio.removeAttribute("src");
-  audio.load();
-}
-function playNext() {
-  if (paused || !queue.length || audio.hasAttribute("src")) return;
-  audio.src = queue.shift();
-  audio.playbackRate = speed;
-  audio.play().catch(error => {
-    if (error.name !== "AbortError") notice("Couldn’t play that sound.");
-  });
-}
-audio.ontimeupdate = () => {
-  if (proof && audio.currentTime >= proofEnd) silence();
-};
-audio.onended = () => {
-  if (proof) return silence();
-  audio.removeAttribute("src");
-  playNext();
-  if (finished && !queue.length && !audio.hasAttribute("src")) $("mute").hidden = true;
-};
-audio.onerror = () => {
-  notice("Couldn’t play that sound.");
-  audio.onended();
-};
-function listen(id) {
-  silence();
-  listening = id;
-  for (const [place,card] of cards) {
-    card.listen.setAttribute("aria-pressed",String(place === id));
-    card.listen.textContent = place === id ? "Listening" : "Listen";
-  }
-  $("mute").setAttribute("aria-pressed",String(id == null));
-  $("mute").textContent = id == null ? "Unmute" : "Mute";
-  if (finished) $("mute").hidden = true;
-}
-$("mute").onclick = () => listen(listening == null ? hunt.places[0].id : null);
 
-function price(node, data) {
-  const [amount,...per] = data.amount_text ? data.amount_text.split(" ") : ["–"];
-  let first = "";
-  node.textContent = amount;
-  if (data.first_text && data.first_text !== data.amount_text) first = data.first_text.split(" ")[0];
-  if (per.length) node.append(element("span"," " + per.join(" "),"per"));
-  if (first) node.append(element("span","first asked " + first,"first"));
-}
-function makeCard(place) {
-  const box = element("article",null,"card call");
-  box.id = "call-" + cards.size;
-  box.tabIndex = -1;
-  const state = element("span","Waiting","small");
-  const button = element("button","Listen");
-  button.setAttribute("aria-label","Listen to " + place.name);
-  button.onclick = () => listen(place.id);
-  const controls = element("div",null,"row");
-  controls.append(state,button);
-  const amount = element("p","–","price");
-  const covers = element("p",null,"small");
-  const extra = element("p",null,"extra");
-  const talk = element("div",null,"talk");
-  talk.tabIndex = 0;
-  talk.setAttribute("aria-label",place.name + " transcript");
-  box.append(element("h3",place.name),element("p",languages[place.lang],"small"),
-    controls,amount,covers,extra,talk);
-  $("calls").append(box);
-  cards.set(place.id,{name:place.name,lang:place.lang,box,state,listen:button,amount,covers,extra,talk,lines:new Map()});
-}
-function translate(line,english) {
-  if (!line || !english) return;
-  $("translation").hidden = false;
-  line.translation.textContent = english;
-}
-function caption(card,event) {
-  const {talk} = card;
-  const follow = talk.scrollHeight - talk.scrollTop - talk.clientHeight < 30;
-  if (event.type === "partial") {
-    if (!card.partial) {
-      card.partial = element("p",null,"small");
-      talk.append(card.partial);
-    }
-    card.partial.textContent = event.text;
-  } else if (event.type === "gloss") {
-    translate(card.lines.get(event.n),event.en);
-  } else {
-    if (event.who === "them") {
-      card.partial?.remove();
-      card.partial = null;
-    }
-    const line = element("p",null,event.who);
-    const words = element("span",event.text);
-    words.lang = card.lang;
-    const translation = element("span",null,"small");
-    translation.lang = "en-IN";
-    line.append(element("strong",event.who === "us" ? "AI" : "Place","small"),words,translation);
-    card.lines.set(event.n,{translation});
-    translate(card.lines.get(event.n),event.en);
-    if (event.rival) {
-      line.classList.add("deal");
-      const source = [...cards.values()].find(item => item.name === event.rival.name);
-      const ref = element(source ? "a" : "span","Price from " + event.rival.name + ": " + event.rival.amount_text,"rival");
-      if (source) ref.href = "#" + source.box.id;
-      line.append(ref);
-    }
-    talk.append(line);
-  }
-  if (follow) talk.scrollTop = talk.scrollHeight;
-}
+  // ---- what this page adds to the screens ----
 
-const OUTCOMES = {
-  "price agreed":"Said yes", "price not fixed":"Would not promise", "not available":"Can’t do it", "answered":"Answered",
-  "would not give a price":"Gave no price", "would not say what it covers":"Price not clear", "asked us to stop":"Asked us to stop",
-  "could not hear them":"Could not hear them", "would not say":"Gave no clear answer", "in progress":"Call was cut short"
-};
-function outcome(data) {
-  const text = OUTCOMES[data.outcome] || data.outcome;
-  return data.available === false && data.instead ? text + ". Offered " + data.instead : text;
-}
-function extras(data) {
-  if (data.other_charges == null) return ["Other charges not known","small"];
-  return data.other_charges.toLowerCase() === "none" ? ["No other charges","small"] : ["Extra: " + data.other_charges,"extra"];
-}
-function compare(row, winner) {
-  const box = element("article",null,"card");
-  box.classList.toggle("chosen",row.place.id === winner);
-  const badge = row.available === false ? outcome(row) :
-    row.firm && row.trust?.verdict === "supported" ? "Said yes" : outcome(row);
-  const amount = element("p",null,"price");
-  price(amount,row);
-  box.append(element("h3",row.place.name),element("p",badge,"badge"),amount,
-    element("p",row.covers_text));
-  if (row.clear) box.append(element("p",...extras(row)));
-  const answers = row.answers || {};
-  const labels = new Set([...hunt.plan.asks.map(ask => ask.label), ...Object.keys(answers)]);
-  const details = element("dl");
-  for (const label of labels) {
-    if (Object.hasOwn(answers,label)) details.append(element("dt",label),element("dd",answers[label]));
-  }
-  box.append(details);
-  if (row.reply?.clip) {
-    box.append(element("p","Asked: " + row.reply.asked,"small"),element("blockquote",row.reply.said));
-    if (row.reply.en) box.append(element("p",row.reply.en,"small"));
-    box.append(playButton(row.place.name + " answering",row.reply.clip));
-  } else if (row.quote) {
-    const play = playButton(row.place.name,row.quote.clip,row.trust);
-    box.append(element("blockquote",row.quote.said));
-    if (row.quote.en) box.append(element("p",row.quote.en,"small"));
-    box.append(play);
-  }
-  return box;
-}
-function playButton(name,clip,trust) {
-  const play = element("button","Play");
-  play.setAttribute("aria-label","Play " + name);
-  play.dataset.label = play.getAttribute("aria-label");
-  play.onclick = () => {
-    const stopping = proof === play;
-    silence();
-    if (stopping) return;
-    proof = play;
-    play.textContent = "Stop";
-    play.setAttribute("aria-label","Stop " + name);
-    const start = Math.max(0,(trust?.start ?? 0) - 0.5);
-    proofEnd = trust?.end == null ? Infinity : trust.end + 1;
-    const end = trust?.end == null ? "" : "," + (trust.end + 1);
-    audio.src = trust?.start == null ? clip : clip + "#t=" + start + end;
-    audio.playbackRate = 1;
-    audio.play().catch(error => {
-      if (error.name !== "AbortError") notice("Couldn’t play that quote.");
-    });
+  const restart = () => { player?.close(); now = opening(); state.search = null; shown = ""; if (location.hash === "#/s/recorded") dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = "#/s/recorded"; };
+  const links = () => h("div", { class: "links" }, h("a", { href: REPO + "#run-it" }, "Run it yourself"), h("a", { href: VIDEO }, "Watch the video"), h("a", { href: REPO }, "See the code"));
+  const foreign = Object.keys(rec.languages).filter(k => k !== "en-IN").map(k => rec.languages[k]);
+  const home = () => h("div", { class: "rec" },
+    h("p", { class: "label" }, `A recorded run, ${rec.recorded}`), h("h2", {}, rec.need), rec.asks.length > 0 && h("p", { class: "mute" }, `It also asks about ${rec.asks.join(", ").replace(/, ([^,]*)$/, " and $1")}.`),
+    h("button", { type: "button", class: "main big", onclick: restart }, `Watch it call ${calls.length} places`),
+    h("p", { class: "small mute" }, `${rec.seconds} seconds, as it happened. The owners are played by AI and their prices are made up. ${foreign.length ? `${foreign.join(" and ")} ${foreign.length > 1 ? "are" : "is"} shown in English letters.` : ""}`),
+    h("p", {}, "To ask for something of your own, run the app on your computer with your own Sarvam key."), links());
+  const after = () => {
+    const c = [...calls].sort((a, b) => b.lines.filter(l => l.clip).length - a.lines.filter(l => l.clip).length)[0], n = c.lines.filter(l => l.clip).length;
+    return h("div", { class: "rec after" }, h("h2", {}, "That was a recorded run"), h("p", { class: "mute" }, "Run the app on your computer to ask for something of your own, or to play the owner yourself."),
+      n > 0 && h("div", {}, h("button", { type: "button", onclick: () => readCall(now, 0, c, short(c.name)) }, `Hear ${short(c.name)}’s call`), n < c.lines.length && h("p", { class: "small mute", style: "margin-top:6px" }, `The first ${n} lines have sound. The rest is to read.`)), links());
   };
-  return play;
-}
-function showMoment(moment) {
-  const panel = $("moment");
-  panel.replaceChildren();
-  panel.hidden = $("moment-title").hidden = !moment;
-  if (!moment) return;
-  const {rival,place} = moment;
-  const offer = element("article");
-  offer.append(element("h3","The AI told " + place.name),element("blockquote",moment.line));
-  if (moment.line_en) offer.append(element("p",moment.line_en,"small"));
-  if (moment.line_clip) offer.append(playButton("the AI",moment.line_clip));
-  for (const item of [rival,place]) {
-    const title = item === rival ? rival.name + " said " + rival.amount_text :
-      place.name + " went from " + place.before_text + " to " + place.after_text;
-    const box = element("article");
-    box.append(element("h3",title),element("blockquote",item.said));
-    if (item.en) box.append(element("p",item.en,"small"));
-    box.append(element("p",...extras(item)),playButton(item.name,item.clip));
-    panel.append(box);
-    if (item === rival) panel.append(offer);
-  }
-}
-function finish(event) {
-  finished = true;
-  clearInterval(timer);
-  $("playback").hidden = $("task").hidden = true;
-  $("mute").hidden = !audio.hasAttribute("src");
-  $("status").textContent = "";
-  $("headline").textContent = event.answer.title;
-  $("detail").textContent = event.answer.detail;
-  showMoment(event.moment);
-  const winner = event.answer.place?.id ?? event.answer.place;
-  $("comparison").replaceChildren(...event.results.map(row => compare(row,winner)));
-  $("result").hidden = false;
-  for (const card of cards.values()) {
-    card.listen.hidden = true;
-    card.talk.scrollTop = 0;
-  }
-  $("headline").focus();
-  window.scrollTo(0,0);
-}
-function timeline(event) {
-  if (finished) return;
-  if (event.type === "done") return finish(event);
-  const card = cards.get(event.place);
-  if (!card) return;
-  switch (event.type) {
-    case "state":
-      card.state.textContent = {ringing:"Ringing",live:"On the phone",ended:outcome({outcome:event.outcome || "Ended",available:card.available,instead:card.instead})}[event.state];
-      card.box.classList.toggle("live",event.state === "live");
-      if (event.state === "ended") card.partial?.remove();
-      break;
-    case "facts":
-      price(card.amount,event);
-      card.covers.textContent = event.covers_text || "";
-      card.available = event.available;
-      card.instead = event.instead;
-      card.extra.textContent = event.other_charges && event.other_charges.toLowerCase() !== "none" ? "Extra: " + event.other_charges : "";
-      break;
-    case "line":
-    case "partial":
-    case "gloss":
-      caption(card,event);
-      break;
-    case "sound":
-      if (event.place === listening) {
-        queue.push(event.url);
-        playNext();
-      }
-      break;
-  }
-}
 
-function begin(data,isReplay) {
-  hunt = data;
-  replay = isReplay;
-  finished = paused = false;
-  speed = 1;
-  cards.clear();
-  $("calls").replaceChildren();
-  $("result").hidden = $("translation").hidden = true;
-  $("task").hidden = $("mute").hidden = false;
-  $("playback").hidden = !replay;
-  $("speed").textContent = "1x";
-  $("pause").textContent = "Pause";
-  $("task").textContent = hunt.plan.title;
-  $("status").textContent = replay ? "Recording from " + data.recorded + ". Practice places, voiced by AI. Choose Listen to switch calls." : "Practice calls, happening now. Choose Listen to switch calls.";
-  for (const place of hunt.places) makeCard(place);
-  listen(hunt.places[0]?.id);
-  show("run");
-  $("task").focus();
-  window.scrollTo(0,0);
-}
-function advance() {
-  const now = performance.now();
-  elapsed += (now - lastTick) * speed / 1000;
-  lastTick = now;
-  while (pending.length && pending[0].at <= elapsed) timeline(pending.shift());
-}
-$("watch").onclick = () => {
-  begin(recording,true);
-  pending = recording.events.slice();
-  elapsed = 0;
-  lastTick = performance.now();
-  timer = setInterval(advance,40);
-  advance();
-};
-$("pause").onclick = () => {
-  paused = !paused;
-  $("pause").textContent = paused ? "Resume" : "Pause";
-  if (paused) {
-    clearInterval(timer);
-    audio.pause();
-  } else {
-    lastTick = performance.now();
-    timer = setInterval(advance,40);
-    if (audio.hasAttribute("src")) audio.play().catch(() => notice("Couldn’t resume sound."));
-    else playNext();
+  function drawTools() {
+    const live = state.phase === "live" && player && player.next < rec.events.length;
+    const pace = h("button", { type: "button", class: "tool speed", onclick: () => { speed = { 1: 2, 2: 4, 4: 1 }[speed]; draw(); } }), draw = () => { pace.textContent = `${speed}×`; pace.setAttribute("aria-label", `Speed ${speed} times. Change it`); }; draw();
+    put($("tools"), live ? [pace, h("button", { type: "button", class: "tool", onclick: () => player?.skip() }, "Skip to answer")] : state.phase === "done" ? [h("button", { type: "button", class: "tool", onclick: restart }, "Watch again")] : []);
   }
-};
-$("speed").onclick = () => {
-  if (!paused) advance();
-  speed = speed === 1 ? 2 : 1;
-  $("speed").textContent = speed + "x";
-  audio.playbackRate = speed;
-};
-$("skip").onclick = () => {
-  listen(null);
-  for (const event of pending) timeline(event);
-  pending = [];
-};
-$("start").onclick = async () => {
-  $("start").disabled = $("edit").disabled = true;
-  const leave_out = [...checks.keys()].filter(label => !checks.get(label).checked);
-  const share = $("share").checked;
-  const path = pathId(hunt.id);
-  const connection = socket = ws("ws/hunt/" + path);
-  try {
-    await new Promise((resolve,reject) => {
-      connection.onopen = resolve;
-      connection.onclose = () => reject(new Error("Couldn’t connect to the calls."));
-    });
-    begin(hunt,false);
-    connection.onmessage = event => timeline(JSON.parse(event.data));
-    connection.onclose = () => {
-      if (socket === connection && !finished) notice("The calls disconnected before the answer came back.");
-    };
-    await api("api/hunts/" + path + "/start",{leave_out,share});
-  } catch (error) {
-    socket = null;
-    connection.close();
-    show("plan");
-    notice(error.message);
-  } finally {
-    $("start").disabled = $("edit").disabled = false;
+  const put = (el, kids) => { kids.forEach(k => k.dataset.ours = 1); el.replaceChildren(...kids); };
+  const mine = el => [...el.children].some(k => k.dataset.ours);
+
+  /** The app has drawn a screen: take out what needs the server, and add our own. Runs before the browser paints. */
+  function dress() {
+    const { phase } = state;
+    document.body.classList.toggle("no-aloud", !rec.aloud);
+    if (!mine($("tools")) && ($("tools").children.length || phase === "done")) drawTools();
+    if (phase === "home" && !mine($("sheet"))) put($("sheet"), [home()]);
+    if (phase === "live" && !notice.isConnected) { $("say").append(notice, said); if (!shown) tell(0); }
+    if (phase === "live") $("sheet").classList.toggle("mute-call", !(call(state.focus) && voiced(call(state.focus))));
+    if (phase === "done" && !mine($("sheet"))) { const a = after(); a.dataset.ours = 1; $("sheet").append(a); }
   }
-};
-$("back").onclick = () => {
-  clearInterval(timer);
-  silence();
-  const connection = socket;
-  socket = null;
-  connection?.close();
-  show("home");
-  $("examples").querySelector('[aria-pressed="true"]')?.focus();
-};
+  new MutationObserver(dress).observe($("app"), { childList: true, subtree: true });
+  addEventListener("hashchange", () => { if (location.hash === "#/game") location.replace("#/"); }, true);      // needs the server
+  if (location.hash && !/^#\/(s\/recorded)?$/.test(location.hash)) location.replace("#/");
+  dress();
+}
 </script>
 </body>
 </html>

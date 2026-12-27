@@ -2,7 +2,7 @@ name: Publish the page
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "app/**", "scripts/build_page.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,9 +18,9 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: rm web/answer.html web/mic.js   # only for live calls
+      - run: python3 scripts/build_page.py site   # the page, its recording and the app's screens
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v4

@@ -15,7 +15,7 @@ STYLE = {"simran_enhi_customer": dict(pace=1.05, temperature=0.7), "ratan_hi_cus
 LANGUAGES = {"hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "Indian English"}
 
 PRICE = {
-    "hi-IN": {"month": "₹{0} महीना", "day": "₹{0} रोज़", "visit": "एक विज़िट का ₹{0}", "piece": "एक का ₹{0}", "job": "कुल ₹{0}"},
+    "hi-IN": {"month": "₹{0} महीना", "day": "₹{0} रोज़", "visit": "एक विज़िट का ₹{0}", "piece": "एक का ₹{0}", "job": "total ₹{0}"},
     "te-IN": {"month": "నెలకు ₹{0}", "day": "రోజుకు ₹{0}", "visit": "ఒక విజిట్‌కి ₹{0}", "piece": "ఒక్కోటి ₹{0}", "job": "మొత్తం ₹{0}"},
     "en-IN": {"month": "₹{0} a month", "day": "₹{0} a day", "visit": "₹{0} a visit", "piece": "₹{0} each", "job": "₹{0} in total"},
 }
@@ -31,13 +31,18 @@ CHARGE_PER = {
     "en-IN": {"month": "is it one time or every month", "day": "is it one time or every day", "visit": "is it one time or every visit", "piece": "is it one time or for each one", "job": "is it just one time"},
 }
 # Said after "how much is the deposit?" for something paid by the month. Their answer still has to give the amount
-A_MONTH_AT_MOST = {"hi-IN": "एक महीने के किराए से ज़्यादा तो नहीं ना?", "te-IN": "ఒక నెల అద్దె కంటే ఎక్కువ కాదు కదా?", "en-IN": "Not more than a month's rent, right?"}
+A_MONTH_AT_MOST = {"hi-IN": "एक महीने के rent से ज़्यादा तो नहीं ना?", "te-IN": "ఒక నెల అద్దె కంటే ఎక్కువ కాదు కదా?", "en-IN": "Not more than a month's rent, right?"}
 # For something rented by the month: nobody takes it unseen. Last on the list, and the user can take it out
 COME_AND_SEE = {"hi-IN": "और देखने के लिए कब आ सकते हैं?", "te-IN": "చూడటానికి ఎప్పుడు రావచ్చు అండి?", "en-IN": "When can someone come and see it?"}
 WITH = {"hi-IN": "{0} मिलाके", "te-IN": "{0} కలిపి", "en-IN": "including {0}"}
 WITHOUT = {"hi-IN": "{0} छोड़कर", "te-IN": "{0} కాకుండా", "en-IN": "not including {0}"}
 WITH_ALL = {"hi-IN": "सब मिलाके {0}", "te-IN": "అన్నీ కలిపి {0}", "en-IN": "{0} with everything"}
+# New: they gave a total for everything, and then a lower price without a word about the rest
+IS_IT_ALL = {"hi-IN": "सब मिलाके {0}?", "te-IN": "అన్నీ కలిపి {0} అండి?", "en-IN": "Is that {0} with everything?"}
+# New: they said yes for one of the charges, and we ask about the others by name
+IS_IT_WITH = {"hi-IN": "{1} मिलाके {0}?", "te-IN": "{1} కలిపి {0} అండి?", "en-IN": "Is that {0} including {1}?"}
 # What is never in an amount is said with every amount that leaves it out: electricity by the meter, a joining fee, parts if they are needed
+PARTS_OF = {"hi-IN": ("{0} और {1}, मिलाके {2}", "{0} ₹{1}"), "te-IN": ("{0}, {1}, కలిపి {2}", "{0} ₹{1}"), "en-IN": ("{0} plus {1}, {2}", "₹{1} for {0}")}
 SEPARATE = {"hi-IN": "{0} अलग", "te-IN": "{0} విడిగా", "en-IN": "{0} separate"}
 IF_NEEDED = {"hi-IN": "{0} लगे तो", "te-IN": "{0} అవసరమైతే", "en-IN": "{0} if needed"}
 EXTRA_IF_NEEDED = {"hi-IN": "{0} लगे तो अलग", "te-IN": "{0} అవసరమైతే విడిగా", "en-IN": "{0} extra if needed"}
@@ -58,15 +63,15 @@ LINES = {
         "open": "नमस्ते जी, {who} के लिए {in_area}{want} चाहिए{when}। मैं उनकी AI assistant हूँ, call record हो रही है। {can_you}",
         "open_practice": "हैलो, {in_area}{want} चाहिए{when}। {can_you}",
         "hello_again_practice": "हैलो, अभी थोड़ी देर पहले बात हुई थी ना।",
-        "hello_again": "नमस्ते जी, {who} के लिए फिर से call कर रही हूँ। मैं AI assistant हूँ, call record हो रही है।",
+        "hello_again": "नमस्ते, {who} के लिए फिर से call कर रही हूँ। मैं AI assistant हूँ, call record हो रही है।",
         "available": "मतलब, {in_area}{want} चाहिए{when}। {can_you}",
         "price": ["{how_much}", "और {how_much}"],
-        "covers": ["{item}, सब इसी में ना?", "इसमें {item} भी है ना?", "मतलब {item}, सब मिलाके ना?", "{item} इसी में है ना?"],
-        "item": ["{item} इसी में है, या अलग से?", "{item} भी इसी में ना?"],
-        "cost": ["{item} का अलग से कितना?", "और {item} का कितना?"],
-        "all_in": ["सब मिलाके कितना पड़ेगा?", "मतलब कुल मिलाके, सब जोड़के कितना?"],
-        "meter": "बिजली meter से है, या हर महीने का fixed?",
-        "charge_amount": "वो अलग वाला कितना है, और {charge_per}?",
+        "covers": ["{item}, सब included है ना?", "इसमें {item} भी है ना?", "मतलब {item}, सब मिलाके ना?", "{item} इसी में है ना?"],
+        "item": ["{item} included है, या extra?", "{item} भी इसी में ना?"],
+        "cost": ["{item} का extra कितना?", "और {item} का कितना?"],
+        "all_in": ["सब मिलाके कितना पड़ेगा?", "मतलब सब जोड़के total कितना?"],
+        "meter": "Current meter से है, या हर महीने fixed?",
+        "charge_amount": "वो extra charge कितना है, और {charge_per}?",
         "reason": ["{reason} थोड़ा कम करो।", "{reason} थोड़ा कम हो जाएगा?", "{reason} इस पर कुछ कम होगा?", "{reason} तो थोड़ा कम कर दो।"],
         "rival": ["नहीं, {amount} में हो जाता है, हमको मालूम है। दूसरी जगह {covers} यही बोला है।", "एक और जगह {covers} {amount} बोला है। उससे कम हो जाएगा?", "अभी एक जगह बात हुई, {covers} {amount} बोल रहे हैं। आपका कितना होगा?", "दूसरी जगह {amount} चल रहा है, {covers}। थोड़ा नीचे आओ ना।", "दूसरी जगह {amount} बोल रहे हैं, {covers}। उससे कम करो।"],
         "group": ["{many} हैं ना। {each} कितना कम हो जाएगा?", "एक नहीं, {many} हैं। {each} rate थोड़ा कम लगाओ।"],
@@ -84,13 +89,14 @@ LINES = {
         "confirm": ["तो {price}, {covers}। पक्का ना?", "तो {price}, {covers}। Final है ना?", "एक बार बोल दूँ, {price}, {covers}। ठीक है ना?", "तो {price}, {covers}। Final?"],
         "confirm_extra": ["तो {price}, {covers}, और ऊपर से {extra} अलग। पक्का ना?"],
         "bye": "ठीक है, बताती हूँ आपको।",
-        "bye_none": "कोई बात नहीं, thank you.",
-        "bye_stop": "Sorry जी, आपको परेशान किया। अब call नहीं आएगा।",
-        "bye_ai": "कोई बात नहीं, समझ गई। Thank you.",
-        "ai_reason": "जी, मैं AI ही हूँ, और call record हो रही है। {reason} बस दो minute लगेंगे। चलेगा?",
-        "again": ["आवाज़ कट गई। एक बार फिर बोलना?", "Sorry, ठीक से सुनाई नहीं दिया। फिर से बताओ?"],
-        "am_ai": "जी, मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
-        "for_who": "{who} के लिए है जी।",
+        "too_high": "हमने जितना सोचा था, उससे ज़्यादा है। चलो, देखते हैं।",
+        "bye_none": "कोई बात नहीं। चलो।",
+        "bye_stop": "ठीक है, अब call नहीं आएगा।",
+        "bye_ai": "कोई बात नहीं, समझ गई।",
+        "ai_reason": "मैं AI ही हूँ, और call record हो रही है। {reason} बस दो minute लगेंगे। चलेगा?",
+        "again": ["आवाज़ कट गई। एक बार फिर बोलना?", "ठीक से सुनाई नहीं दिया। फिर से बताओ?"],
+        "am_ai": "मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
+        "for_who": "{who} के लिए है।",
         "dont_know": "ये नहीं पता, पूछना पड़ेगा।",
         "you_first": "पहले आप rate बताओ।",
         "no_address": "Address और number अभी नहीं दे सकती।",
@@ -143,9 +149,10 @@ LINES = {
         "confirm": ["అయితే {covers} {price}, ఖాయమే కదా?", "అయితే {covers} {price} final అనుకోవచ్చా?", "ఒకసారి మళ్ళీ చెప్తాను, {covers} {price}. సరే కదా?", "అయితే {covers} {price}, final?"],
         "confirm_extra": ["అయితే {covers} {price}, దాని పైన విడిగా {extra}, ఖాయమే కదా?"],
         "bye": "సరే అండి, చెప్తాను మీకు.",
-        "bye_none": "పర్వాలేదు అండి, thank you.",
+        "too_high": "మేము అనుకున్న దానికన్నా ఎక్కువ అండి.",
+        "bye_none": "పర్వాలేదు అండి.",
         "bye_stop": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
-        "bye_ai": "పర్వాలేదు అండి, అర్థమైంది. Thank you!",
+        "bye_ai": "పర్వాలేదు అండి, అర్థమైంది.",
         "ai_reason": "అవునండి, నేను AI-నే, call record అవుతోంది. {reason} రెండు నిమిషాలే పడుతుంది. పర్వాలేదా?",
         "again": ["Voice కట్ అయింది. ఇంకోసారి చెప్తారా?", "Sorry అండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి?"],
         "am_ai": "నేను AI assistant-ని అండి, {who} కోసం call చేస్తున్నాను, ఈ call record అవుతోంది.",
@@ -202,11 +209,12 @@ LINES = {
         "confirm": ["So that's {price}, {covers}. Fixed?", "So that's {price}, {covers}. Shall I take that as final?", "Let me say it once. So that's {price}, {covers}. Is that right?", "So that's {price}, {covers}. Final?"],
         "confirm_extra": ["So that's {price}, {covers}, and {extra} extra on top. Fixed?"],
         "bye": "Okay, I'll let you know.",
-        "bye_none": "No problem, thank you.",
-        "bye_stop": "Sorry to have troubled you. We won't call again.",
-        "bye_ai": "No problem, I understand. Thank you.",
+        "too_high": "That's more than we were hoping for. We'll see.",
+        "bye_none": "No problem.",
+        "bye_stop": "Okay, we won't call again.",
+        "bye_ai": "No problem, I understand.",
         "ai_reason": "Yes, I'm an AI, and this call is recorded. {reason} It'll only take two minutes. Is that okay?",
-        "again": ["Your voice cut out. Could you say that again?", "Sorry, I didn't hear that properly. Once more?"],
+        "again": ["Your voice cut out. Could you say that again?", "I didn't hear that properly. Once more?"],
         "am_ai": "I'm an AI assistant calling for {who}, and this call is recorded.",
         "for_who": "It's for {who}.",
         "dont_know": "I don't know that one, I'll have to ask.",
@@ -306,6 +314,13 @@ def detail_text(lang: str, label: str, answer: str) -> str | None:
 
 def price_text(lang: str, amount: int, per: str) -> str:
     return PRICE[lang][per].format(rupees(amount))
+
+
+def in_parts(lang: str, price: int, extras: list[tuple[str, int]], whole: str) -> str:
+    """"₹8,800 plus ₹1,500 for food, ₹10,300 a month": their own price first, then what it comes to."""
+    first, one = PARTS_OF.get(lang, ("{0}, {1}", "{0} ₹{1}"))
+    named = together(lang, [one.format(name, rupees(cost)) for name, cost in extras])
+    return first.format(f"₹{rupees(price)}", named, whole) if lang in PARTS_OF else f"₹{rupees(price)} + {named} = {whole}"
 
 
 def not_total(lang: str, text: str) -> str:

@@ -3,6 +3,7 @@ so the model never picks an amount."""
 import re
 from dataclasses import dataclass
 
+from .lines import COME_AND_SEE
 from .sarvam import setting
 from .tongues import TONGUES
 
@@ -33,15 +34,39 @@ def _more(name: str) -> dict:
     return {g: t["things"][name] for g, t in TONGUES.items()}
 
 
-ELECTRICITY = Thing("Electricity", {"hi-IN": "बिजली", "te-IN": "కరెంట్", "en-IN": "electricity"} | _more("electricity"), ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
+ELECTRICITY = Thing("Electricity", {"hi-IN": "current bill", "te-IN": "కరెంట్", "en-IN": "electricity"} | _more("electricity"), ("electric", "bijli", "current bill", "बिजली", "लाइट", "కరెంట్", "light bill"))
 WATER = Thing("Water", {"hi-IN": "पानी", "te-IN": "నీళ్ళు", "en-IN": "water"} | _more("water"), ("water", "paani", "पानी", "నీళ్", "నీరు", "వాటర్", "वॉटर"))
-CLEANING = Thing("Cleaning", {"hi-IN": "सफ़ाई", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"} | _more("cleaning"), ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
+CLEANING = Thing("Cleaning", {"hi-IN": "cleaning", "te-IN": "క్లీనింగ్", "en-IN": "cleaning"} | _more("cleaning"), ("cleaning", "सफ़ाई", "सफाई", "क्लीनिंग", "క్లీనింగ్", "శుభ్ర"))
 VISIT = Thing("Visit charge", {"hi-IN": "विज़िट चार्ज", "te-IN": "విజిట్ ఛార్జ్", "en-IN": "the visit charge"} | _more("visit"), ("visit", "विज़िट", "विजिट", "आने का", "విజిట్"))
 WIFI = Thing("Wi-Fi", {"hi-IN": "Wi-Fi", "te-IN": "Wi-Fi", "en-IN": "Wi-Fi"} | _more("wifi"), ("wifi", "wi-fi", "internet", "वाईफाई", "वाई-फाई", "వైఫై"))
-FILTER = Thing("Filter cleaning", {"hi-IN": "filter की सफ़ाई", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
+FILTER = Thing("Filter cleaning", {"hi-IN": "filter cleaning", "te-IN": "filter క్లీనింగ్", "en-IN": "a filter clean"} | _more("filter"), ("filter", "फ़िल्टर", "फिल्टर", "ఫిల్టర్"))
 DELIVERY = Thing("Delivery", {"hi-IN": "delivery", "te-IN": "delivery", "en-IN": "delivery"} | _more("delivery"), ("deliver", "डिलीवरी", "డెలివరీ"))
 
-FOOD = Thing("Food", {"hi-IN": "खाना", "te-IN": "భోజనం", "en-IN": "food"}, ())
+# What belongs to one of these: "lunch we don't give" is about the food, and "AC is separate" about the electricity
+BELONGS = {
+    "Food": r"lunch|dinner|breakfast|supper|meals?|tiffin|snacks?|mess|(?:non-?)?veg|\btea\b|coffee|लंच|डिनर|ब्रेकफास्ट|ब्रेकफ़ास्ट|नाश्त|टिफिन|टिफ़िन|भोजन|मेस|चाय|खाने|दोपहर का|रात का|లంచ్|డిన్నర్|బ్రేక్|టిఫిన్|అల్పాహారం|మీల్స్|మెస్|అన్నం|టీ(?!\w)|మధ్యాహ్నం|రాత్రి భోజ",
+    "Electricity": r"\bac\b|\bacs\b|geysers?|heaters?|\blights?\b|power|inverter|\bfans?\b|एसी|गीज़र|गीजर|हीटर|लाइट|ఏసీ|గీజర్|హీటర్|లైట్",
+    "Water": r"\bro\b|tanker|\bborewell\b|hot water|drinking|गरम पानी|टैंकर|వేడి నీ|ట్యాంకర్|తాగే",
+    "Cleaning": r"housekeeping|sweeping|mopping|\bmaid\b|bathrooms?|washrooms?|toilets?|झाड़ू|पोछा|बाथरूम|టాయిలెట్|బాత్రూమ్|ఊడ్చ",
+}
+BELONGS = {k: re.compile(v if k != "Food" else rf"\b(?:lunch|dinner|breakfast)\b|{v}", re.I) for k, v in BELONGS.items()}
+
+
+def part_of(thing, words: str) -> bool:
+    """Do they speak of a part of it: lunch, when we asked about food?"""
+    names = f"{thing.label} {thing.say.get('en-IN', '')}".lower()
+    return any(x.search(words) for k, x in BELONGS.items() if k.lower() in names or k == "Food" and re.search(r"\bmeals?\b|\bmess\b|lunch|dinner|breakfast|tiffin", names))
+
+
+# How such a part is called when it is paid apart. "AC room" is another room
+PAID_APART = {
+    "AC": r"\bacs?\b(?! rooms?\b)|एसी(?! (?:रूम|कमर|वाला))|ఏసీ(?! (?:రూమ్|గది))", "geyser": r"geyser|गीज़र|गीजर|గీజర్", "heater": r"\bheater|हीटर|హీటర్", "power backup": r"power backup|inverter|इनवर्टर|ఇన్వర్టర్",
+    "hot water": r"hot water|गरम पानी|వేడి నీ", "drinking water": r"drinking water|पीने का पानी|తాగే నీ", "bathroom cleaning": r"(?:bathroom|washroom|toilet)s? clean|बाथरूम की सफ|బాత్రూమ్ క్లీ", "housekeeping": r"housekeeping",
+}
+PAID_APART = {k: re.compile(v, re.I) for k, v in PAID_APART.items()}
+
+
+FOOD = Thing("Food", {"hi-IN": "food", "te-IN": "భోజనం", "en-IN": "food"}, ("खान", "भोजन", "फूड", "फ़ूड", "భోజన", "ఫుడ్", "తిండి"))
 GAS = Thing("Gas refill", {"hi-IN": "गैस रिफ़िल", "te-IN": "గ్యాస్ రీఫిల్", "en-IN": "the gas refill"}, ())
 KNOWN = {t.label.lower(): t for t in (ELECTRICITY, WATER, CLEANING, VISIT, WIFI, DELIVERY, FOOD, GAS)}
 
@@ -51,6 +76,12 @@ def known_words(label: str) -> dict:
     name = re.sub(r"^(?:the|a|an) ", "", label.strip().lower())
     thing = KNOWN.get({"visiting charge": "visit charge", "visit charges": "visit charge", "visit fee": "visit charge", "wifi": "wi-fi", "home delivery": "delivery", "current bill": "electricity", "electricity bill": "electricity", "electricity charge": "electricity", "water charges": "water", "water charge": "water", "cleaning charges": "cleaning", "delivery charge": "delivery", "meals": "food"}.get(name, name))
     return thing.say if thing else {}
+
+
+def heard_as(label: str) -> tuple[str, ...]:
+    """What they may call it. We say "food", and they may say "खाना"."""
+    said = known_words(label)
+    return next((t.words for t in KNOWN.values() if t.say is said), ())
 
 
 # what it is about, what the price usually covers, what to ask for when the price will not move
@@ -74,6 +105,12 @@ def _asked_already(brief, thing: Thing) -> bool:
 def usual_for(brief) -> list[Thing]:
     """What we speak of as settled, besides what the user asked for. Nothing the user asks about anyway."""
     return [t for t in _trade(brief)[0] if not _asked_already(brief, t)] if brief.ask_price else []
+
+
+def is_everyday(brief, question) -> bool:
+    """What living there costs besides the rent, and when to come and see it."""
+    text = f"{question.label} {question.ask['en-IN']}".lower()
+    return question.ask["en-IN"] == COME_AND_SEE["en-IN"] or any(w in text for t in _trade(brief)[0] for w in (t.label.lower(), *t.words))
 
 
 def sweetener(brief) -> Thing | None:

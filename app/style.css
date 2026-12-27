@@ -129,7 +129,7 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .people li,.people label { display:flex; align-items:center; gap:12px; min-height:64px; width:100% } .people label { cursor:pointer } .people li + li { border-top:1px solid var(--line) }
 .past li { display:flex; align-items:center; gap:4px; border-top:1px solid var(--line) } .past a { flex:1; min-width:0; display:grid; padding:12px 0; color:inherit; text-decoration:none } .past small { color:var(--mute); font-size:14px } .past a > span { color:var(--mute); font-size:16px } .panel .lines.all { overflow:visible; gap:16px }
 .aimfor { display:flex; justify-content:space-between; align-items:center } .target { font-size:60px; font-weight:700; font-stretch:78%; letter-spacing:-.02em; line-height:1 } .aimfor button { font-size:28px; width:56px; min-height:56px } input[type=range] { appearance:none; width:100%; height:32px; background:none; cursor:pointer } input[type=range]::-webkit-slider-runnable-track { height:8px; border-radius:9px; background:linear-gradient(to right,var(--pink) var(--at),var(--line) var(--at)) } input[type=range]::-moz-range-track { height:8px; border-radius:9px; background:var(--line) } input[type=range]::-webkit-slider-thumb { appearance:none; width:30px; height:30px; margin-top:-11px; border-radius:50%; background:var(--pink); border:4px solid #fff; box-shadow:0 1px 6px #210a1544 }
-#toast { position:fixed; z-index:20; left:50%; bottom:max(24px,env(safe-area-inset-bottom)); transform:translate(-50%,20px); background:var(--ink); color:#fff; padding:12px 20px; border-radius:99px; opacity:0; pointer-events:none; transition:.25s var(--out); max-width:calc(100vw - 32px); width:max-content } #toast.show { opacity:1; transform:translate(-50%,0) }
+#toast { position:fixed; z-index:20; inset:auto auto max(24px,env(safe-area-inset-bottom)) 50%; margin:0; border:0; transform:translate(-50%,20px); background:var(--ink); color:#fff; padding:12px 20px; border-radius:99px; opacity:0; pointer-events:none; transition:.25s var(--out); max-width:calc(100vw - 32px); width:max-content } #toast.show { opacity:1; transform:translate(-50%,0) }
 
 @media (max-width:899px) {
   .head.long { flex-wrap:wrap; gap:0 8px } .head.long .grow { display:contents } .head.long h2 { flex:1 0 100%; font-size:20px } .head.long p { flex:1; min-width:0 } .name { -webkit-line-clamp:3; overflow-wrap:anywhere }
@@ -212,3 +212,8 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .game-say { position:sticky; bottom:0; background:var(--paper); padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper); z-index:2 } .game-lines { padding-bottom:8px; scroll-margin-bottom:96px } .game-lines li { scroll-margin-bottom:96px }
 .game-dock { position:sticky; bottom:0; z-index:2; background:var(--paper); display:grid; gap:8px; padding:10px 0 max(10px,env(safe-area-inset-bottom)); box-shadow:0 -10px 12px -6px var(--paper) }
 .game-dock .game-say { position:static; padding:0; box-shadow:none } .game-dock .chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none } .game-dock .chip { flex:none }
+
+.game-caught { background: var(--sun, #ffd23f); color: #1c0a14; padding: 14px 16px; margin: 0 0 14px; }
+.game-caught p { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+.game-caught p + p { margin-top: 8px; }
+.game-parts { margin: 4px 0 0; font-size: 1rem; opacity: .85; }

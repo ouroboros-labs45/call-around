@@ -36,7 +36,7 @@ def test_by_the_meter_only_when_they_say_so(words, asked, result):
     assert by_the_meter(words, asked) is result
 
 
-@pytest.mark.parametrize("lang, words, said", [("en-IN", RENT, "electricity separate"), ("hi-IN", "9000 खाने के साथ, बिजली अलग, मीटर से", "बिजली अलग"), ("te-IN", "9000 భోజనంతో, కరెంట్ విడిగా, మీటర్ ప్రకారం", "కరెంట్ విడిగా")])
+@pytest.mark.parametrize("lang, words, said", [("en-IN", RENT, "electricity separate"), ("hi-IN", "9000 खाने के साथ, बिजली अलग, मीटर से", "current bill अलग"), ("te-IN", "9000 భోజనంతో, కరెంట్ విడిగా, మీటర్ ప్రకారం", "కరెంట్ విడిగా")])
 def test_she_names_the_rent_and_says_electricity_is_separate(lang, words, said):
     c = metered(words=words, lang=lang)
     assert bargained(c, {"hi-IN": "नहीं", "te-IN": "లేదు"}.get(lang, "No")) and all(said in x for x in offers(c))
@@ -153,7 +153,7 @@ def test_the_answer_says_what_is_not_counted(brief, note):
     c, r = agreed(brief, **note)
     said = answer(brief, [r])
     assert said["title"] == "A Place: ₹7,000 a month, electricity separate." and "Not in that amount: electricity, by use." in said["detail"]
-    for lang, word in (("en-IN", "electricity"), ("hi-IN", "बिजली"), ("te-IN", "కరెంట్")):
+    for lang, word in (("en-IN", "electricity"), ("hi-IN", "current bill"), ("te-IN", "కరెంట్")):
         text = aloud(brief, said | dict(kind="person"), r, dict(covers={}), lang)
         assert text.lower().count(word) == 1, text
 

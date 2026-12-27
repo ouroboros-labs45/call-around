@@ -274,7 +274,7 @@ def test_two_places_are_not_both_left_because_of_each_other():
 def test_no_line_is_a_caricature(lang):
     said = " ".join(t for v in LINES[lang].values() for t in (v if isinstance(v, list) else [v]))
     assert not re.search(r"\bbeta\b|बेटा|అబ్బా|అరే|अरे|ये हुई ना|now we're talking", said, re.I)
-    assert len(re.findall("thank", said, re.I)) <= 2 and "!" not in LINES[lang]["counter"][0]
+    assert len(re.findall("thank", said, re.I)) <= 3 and "!" not in LINES[lang]["counter"][0]
 
 
 def test_four_styles_change_the_order_and_the_words_only():
@@ -576,13 +576,19 @@ def test_whatever_owners_say_every_part_goes_by_the_current_total(seed):
         old, truth[k] = sum(truth[k]), (price, charge)
         now = sum(truth[k])
         c.client.notes = [note]
+        folded = bool(c.facts.folded)
         say = before[k] = hear(c, words)
         what = f"{words!r} after {old} -> {say.text!r}"
+        if note.get("asks_who_is_calling"):
+            assert say.text.startswith("I'm an AI assistant"), what
+        if say.move == "all_in":                # a price without a word about the rest, after one for everything
+            assert folded and "price" in note and "everything" not in words and f"{now:,} a month with everything?" in say.text and c.total is None and not board.latest(k).firm, what
+            c.client.notes = [{}]
+            say = before[k] = hear(c, "Yes, with everything")
+            what += f" -> {say.text!r}"
         assert c.total == now, what
         latest = board.latest(k)
         assert not latest.firm or latest.amount == now, what
-        if note.get("asks_who_is_calling"):
-            assert say.text.startswith("I'm an AI assistant"), what
         assert (say.move == "went_up") == (now > lowest[k] and now > old), what
         lowest[k] = min(lowest[k], now)
         assert row(c)["to_compare"] == now and (row(c)["went_up_from"] is not None) == (now > lowest[k]), what
@@ -779,7 +785,7 @@ def test_within_the_target_one_final_is_enough():
 
 # ---- the read-back names what is extra ----
 
-@pytest.mark.parametrize("lang, name", [("te-IN", "కరెంట్"), ("hi-IN", "बिजली"), ("en-IN", "electricity")])
+@pytest.mark.parametrize("lang, name", [("te-IN", "కరెంట్"), ("hi-IN", "current bill"), ("en-IN", "electricity")])
 @pytest.mark.parametrize("first", ["current bill", "extra charge"])
 def test_yes_nothing_except_the_current_bill_is_a_yes(lang, name, first):
     unclear = lambda name: dict(other_charges=[dict(name=name, amount=None, per="unclear")])

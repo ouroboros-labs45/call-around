@@ -28,7 +28,7 @@ def test_she_bargains_on_the_work_and_says_parts_are_beside_it(lang, words, said
     assert c.outcome == "price agreed" and r["to_compare"] == 1000 and [x["per"] for x in r["separate"]] == ["if"]
     page = answer(FIX, [r])
     assert "parts extra if needed" in page["title"] and "Not in that amount: parts, only if needed" in page["detail"] and "total" not in page["title"] + page["detail"] and "₹1,000 for the work, parts" in page["title"]
-    assert not any(w in h["text"] for h in c.history[2:] if h["who"] == "us" for w in ("in total", "कुल", "మొత్తం"))
+    assert not any(w in h["text"] for h in c.history[2:] if h["who"] == "us" for w in ("in total", "कुल", "మొత్తం", "total ₹"))
     assert any(x in next(h["text"] for h in c.history if h.get("move") == "confirm") for x in ("if needed", "लगे तो", "అవసరమైతే"))
 
 

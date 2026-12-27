@@ -67,8 +67,10 @@ def call(*notes, board=None, firm=0.95, lang="en-IN", **brief):
 
 
 def settled(c):
-    """What the price usually covers is known already, and the other numbers were read back. Both have their own tests, in test_bargaining.py and test_languages.py."""
+    """What the price usually covers is known already, the other numbers were read back, and the questions before the bargaining are over.
+    They have their own tests, in test_bargaining.py, test_languages.py and test_asked_back.py."""
     c.asked["details"] = 1
+    c.asked["everyday"] = 2
     c.facts.usual = dict.fromkeys(c.facts.usual, "included")
     return c
 
@@ -583,7 +585,7 @@ def test_nobody_is_asked_to_drop_a_deposit():
 def test_a_fee_for_handling_the_deposit_stays_a_charge():
     c = call(dict(available="yes", price=7000, item_1="included"), dict(other_charges="deposit 4500; deposit processing fee 300 once", answer_1="4500"), bargain=False, questions=PLAIN.questions[:1])
     hear(c, "Yes, 7000 with food")
-    say = hear(c, "4500 deposit plus 300 deposit processing fee")
+    say = hear(c, "4500 deposit plus 300 deposit processing fee, one time")
     assert [(x.name, x.amount) for x in c.facts.charges] == [("deposit processing fee", 300)] and "300" in say.text and "4,500" not in say.text
 
 

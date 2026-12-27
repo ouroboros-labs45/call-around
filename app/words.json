@@ -36,7 +36,7 @@
   "connection_lost": "Connection lost. Trying again…",
   "listening_stopped": "Listening stopped. Check what was written, or try again.",
   "sound_blocked": "The browser blocked the sound. Tap Listen again.",
-  "no_sound": "Couldn’t play that.",
+  "no_sound": "This clip can’t be played.",
   "no_copy": "Couldn’t copy. Select the text and copy it yourself.",
   "no_share": "Couldn’t share it.",
   "four_people": "Four people at most.",
