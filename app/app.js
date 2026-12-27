@@ -37,6 +37,7 @@ function show(phase, { words, body, bar = [] }) {
 
 async function route() {
   leave?.(); leave = null; hush(); ear.stop();
+  $("news").textContent = "";
   const turn = ++going, [, a, id] = location.hash.split("/");
   try {
     if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); cast(); stage.setMode("peek"); return; }
@@ -172,13 +173,24 @@ function prepare(wait = 700) {
 let skipped = new Set();
 const schoolNote = "Practice schools are AI. Fees are made up.";
 
+async function callFailed(s, error, wrong, go) {
+  if (error.status === 409 && state.search === s) {
+    try {
+      const latest = await api("searches/" + s.id);
+      if (state.search !== s) return;
+      if (latest.rounds.length) { state.search = latest; draw(); return; }
+    } catch (e) { error = e; }
+  }
+  fail(wrong, error.message); go.disabled = false;
+}
+
 function checkSchool(s) {
   const wrong = problem(), go = h("button", { type: "button", class: "main", disabled: !state.status.live, onclick: async () => {
     go.disabled = true;
     try {
       const next = await api(`searches/${s.id}/calls`, "POST", { practice: s.practice.map(p => p.id) });
       if (state.search === s) { state.search = next; draw(); }
-    } catch (e) { fail(wrong, e.message); go.disabled = false; }
+    } catch (e) { await callFailed(s, e, wrong, go); }
   } }, "Call all three schools");
   show("check", { words: [h("h1", {}, "School fees"), h("p", {}, schoolNote)], bar: [historyTool()],
     body: [h("h2", {}, "Class 1 in Kukatpally"), h("p", {}, "We’ll ask each school these questions. No bargaining."),
@@ -210,10 +222,12 @@ function check() {
     go.removeAttribute("aria-busy");
     if (!ok) return check.more();
     if (!seen && state.search.plan.left_out.length) return check.more();       // the user has not seen this yet
+    const current = state.search;
     try {
       const body = { practice: state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.people };
-      state.search = await api(`searches/${state.search.id}/calls`, "POST", body); state.people = []; draw();
-    } catch (error) { check.more(); fail(wrong, error.message); go.disabled = false; }
+      const next = await api(`searches/${current.id}/calls`, "POST", body);
+      if (state.search === current) { state.search = next; state.people = []; draw(); }
+    } catch (error) { if (state.search === current) { check.more(); await callFailed(current, error, wrong, go); } }
   };
 
   // One question at a time, and never in the way

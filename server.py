@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import time
 import unicodedata
 from contextlib import asynccontextmanager
@@ -65,7 +66,7 @@ async def life(app):
             found = Search.load(folder)
             open_searches[found.id] = found
         except (ValueError, KeyError, TypeError) as error:
-            print("could not open", folder, repr(error)[:200], flush=True)
+            print("could not open search", type(error).__name__, flush=True)
     if visitors:
         visitors.recover()
         tidying = asyncio.create_task(tidy())
@@ -136,8 +137,9 @@ SORRY = {
 class Visit:
     """One request or connection: who it is, and what it spends."""
 
-    def __init__(self, visitor: str, network: str, path: str):
+    def __init__(self, visitor: str, network: str, path: str, cookie: str = ""):
         self.visitor, self.network, self.path = visitor, network, path
+        self.cookie = cookie
         self.run: tuple[str, Part] | None = None
 
 
@@ -184,7 +186,7 @@ class Private:
         visitor, new = visitors.session(cookie and cookie.value)
         trusted = setting("IP_HEADER").lower()          # set only if everything that reaches us comes through a proxy that writes it
         came = trusted and head.get(trusted, "").split(",")[-1] or (scope.get("client") or ("",))[0]       # the last one is from that proxy
-        now = Visit(visitor, visitors.network(came), scope["path"])
+        now = Visit(visitor, visitors.network(came), scope["path"], cookie.coded_value if not new else "")
         visit.set(now)
 
         async def kept(message):
@@ -228,7 +230,7 @@ async def tidy() -> None:
                 old = time.time() - visitors.keep
                 await remove([*visitors.sweep(), *(s.id for s in open_searches.values() if s.created <= old)])
         except Exception as error:                  # must never end
-            print("tidying:", repr(error)[:200], flush=True)
+            print("tidying:", type(error).__name__, flush=True)
         n += 1
         await asyncio.sleep(2)
 
@@ -284,8 +286,16 @@ async def forget():
     """Everything of this visitor, now: searches, recordings, the session."""
     if not visitors:
         raise HTTPException(404)
-    await remove(visitors.forget(visit.get().visitor))
-    return JSONResponse(dict(ok=True), headers={"Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"})
+    visitor = visit.get().visitor
+    for key in [k for k, g in games.items() if g.visitor == visitor]:
+        game = games.pop(key)
+        game.hang_up()
+        shutil.rmtree(game.hunt.folder, ignore_errors=True)
+    await remove(visitors.forget(visitor))
+    # Keep the same limits on reload, with the cookie expiring at midnight in India.
+    age = visitors.cookie_seconds(visitor)
+    cookie = visit.get().cookie if age else ""
+    return JSONResponse(dict(ok=True), headers={"Set-Cookie": f"{COOKIE}={cookie}; Path=/; Max-Age={age}; Secure; HttpOnly; SameSite=Lax"})
 
 
 async def asking(work):
@@ -297,7 +307,7 @@ async def asking(work):
     except OverBudget:
         raise HTTPException(402, WORDS["limit"])
     except (RuntimeError, ValueError, KeyError, OSError) as error:
-        print("model trouble", repr(error)[:300], flush=True)
+        print("model trouble", type(error).__name__, flush=True)
         raise HTTPException(502, WORDS["sarvam_wrong"])
     except Exception as error:
         if type(error).__module__.startswith("httpx"):
@@ -596,6 +606,8 @@ async def details(search_id: str, body: Details):
         raise HTTPException(409, "The school example uses a fixed list of questions.")
     if s.rounds:
         raise HTTPException(409, WORDS["calls_started"])
+    s.edit += 1
+    edit = s.edit
     new = body.model_dump(by_alias=True, exclude={"own_quote"}) | dict(kind=s.details["kind"])
     new["must"], new["questions"] = ([t.strip() for t in new[k] if t.strip()] for k in ("must", "questions"))
     if quote := body.own_quote and body.own_quote.model_dump(by_alias=True):
@@ -613,6 +625,8 @@ async def details(search_id: str, body: Details):
     brief, left_out, practice = await asking(work())
     if find(search_id).rounds:                   # deleted, or started from another tab, while the model was working
         raise HTTPException(409, WORDS["calls_started"])
+    if s.edit != edit:
+        raise HTTPException(409, "These details changed while they were being read.")
     s.brief, s.left_out, s.practice = brief, left_out, practice
     s.details = new
     s.save()
@@ -909,7 +923,7 @@ class Reply(BaseModel):
 def a_game(game_id: str) -> Game:
     for key in [k for k, g in games.items() if g.old()]:
         games.pop(key).hang_up()
-    if game_id not in games:
+    if game_id not in games or visitors and games[game_id].visitor != visit.get().visitor:
         raise HTTPException(404, "That game is over. Start a new one.")
     return games[game_id]
 
@@ -922,6 +936,7 @@ async def new_game():
     if not visitors and sum(g.end is None for g in games.values()) >= MAX_AT_ONCE:
         raise HTTPException(429, WORDS["too_many"])
     g = Game(client)
+    g.visitor = visit.get().visitor if visitors else None
     games[g.id] = g
     g.begin()
     if run:
@@ -951,7 +966,7 @@ async def example():
 @app.get("/example/{name:path}")
 async def example_part(name: str):
     path = WEB / name
-    if not re.fullmatch(r"config\.json|replays/[a-z]+/[\w-]+\.(?:mp3|json)", name) or not path.exists():
+    if not re.fullmatch(r"replays/latest/(?:replay\.json|[\w-]+\.mp3)", name) or not path.exists():
         raise HTTPException(404)
     return FileResponse(path)
 
@@ -974,7 +989,7 @@ async def call_info(token: str):
     if not line or line.over or line.gone.is_set():
         raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
-    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+    return JSONResponse(dict(want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
 
 @door.post("/c/{token}/roman")
@@ -1017,7 +1032,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
     try:
         await line.serve(socket)
     except (WebSocketDisconnect, ConnectionError, RuntimeError, OSError) as error:
-        print("call link:", repr(error)[:200], flush=True)
+        print("call link:", type(error).__name__, flush=True)
 
 
 @door.get("/app/{name:path}")

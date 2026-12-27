@@ -41,6 +41,7 @@ class Search:
     def __init__(self, request: str, details: dict):
         self.id, self.created, self.request = secrets.token_urlsafe(9), time.time(), request
         self.details = details
+        self.edit = 0
         self.brief: Brief | None = None
         self.left_out: list[dict] = []
         self.practice: list[PracticePlace] = []
@@ -139,6 +140,8 @@ class Search:
         """`spoken`: the practice owners talk instead of write, which costs about seven times as much."""
         if self.find_out and (people or spoken or self.rounds or sorted(practice) != sorted(p.place.id for p in inquiry.SCHOOLS)):
             raise NeedMore("This example calls all three practice schools together.")
+        if set(practice) - {p.place.id for p in self.practice}:
+            raise NeedMore("Choose practice owners from this search.")
         self.check_names([p["name"] for p in people])
         hunt = self._hunt(client, self.brief, None)
         for who in self.practice:
