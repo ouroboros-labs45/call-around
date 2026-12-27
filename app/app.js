@@ -7,7 +7,7 @@ import { dictation } from "./dictate.js";
 import { sentence, change, unsure, PER, tap } from "./request.js";
 import { result } from "./result.js";
 import { talk, tag, wire } from "./talk.js";
-import { romanise } from "./roman.js";
+import { romanise, rememberLetters } from "./roman.js";
 import { game } from "./game.js";
 
 const $ = id => document.getElementById(id), app = $("app"), say = $("say"), sheet = $("sheet"), tools = $("tools");
@@ -46,6 +46,7 @@ async function route() {
       waitFor("Opening it");
       const got = await api("searches/" + id); if (turn !== going) return;
       state.search = got;
+      rememberLetters(got);
     }
     draw();
   } catch (error) {

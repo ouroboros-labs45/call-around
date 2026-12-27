@@ -49,6 +49,7 @@ class Search:
         self.minds: dict[str, list] = {}     # what each practice owner remembers
         self.hunt: hunts.Hunt | None = None
         self.watchers: set = set()
+        self.romans, self.roman_pending = {}, {}
         self.deleted = False
 
     # ---- on disk ----
@@ -75,7 +76,7 @@ class Search:
         self.folder.mkdir(parents=True, exist_ok=True)
         new = self.folder / "search.new"
         keep = dict(id=self.id, created=self.created, request=self.request, details=self.details, brief=self.brief and asdict(self.brief),
-                    left_out=self.left_out, practice=[asdict(p) for p in self.practice], saved=self.saved, rounds=self.rounds, minds=self.minds)
+                    left_out=self.left_out, practice=[asdict(p) for p in self.practice], saved=self.saved, rounds=self.rounds, minds=self.minds, romans=self.romans)
         new.write_text(json.dumps(keep, ensure_ascii=False))
         new.replace(self.folder / "search.json")
 
@@ -84,6 +85,7 @@ class Search:
         d = json.loads((folder / "search.json").read_text())
         self = cls(d["request"], d["details"])
         self.id, self.created, self.left_out, self.saved, self.rounds, self.minds = (d[k] for k in ("id", "created", "left_out", "saved", "rounds", "minds"))
+        self.romans = d.get("romans", {})
         self.brief = d["brief"] and load_brief(d["brief"])
         self.practice = [PracticePlace(**p | dict(place=Place(**p["place"]))) for p in d["practice"]]
         for r in self.rounds:
@@ -127,6 +129,7 @@ class Search:
         hunt.add_person(place)
         token = secrets.token_urlsafe(24)
         links[token] = hunt.lines[place.id][1]
+        links[token].search = self
         self._card(place, "person", link=token)
 
     def _card(self, place: Place, kind: str, **more) -> None:
@@ -337,7 +340,7 @@ class Search:
         page = None
         if self.brief and self.rounds:
             page = inquiry.school_page(inquiry.SCHOOL, rows, terms_per_year=None) if self.find_out else visit.page(self.brief, rows)
-        return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown, own_quote_note=own and note(replace(self.brief, own_quote=own)),
+        return dict(id=self.id, created=self.created, request=self.request, romans=self.romans, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown, own_quote_note=own and note(replace(self.brief, own_quote=own)),
                     practice=[dict(id=p.place.id, name=p.place.name, language=LANGUAGES[p.place.lang], note=NOTES.get(p.place.id, "")) for p in self.practice],
                     saved=self.saved, rounds=[{k: r[k] for k in ("id", "target", "at", "done")} | dict(calls=list(r["calls"].values())) for r in self.rounds],
                     results=rows, before=page, find_out=self.find_out, best=self.best(), summary=self.summary() if self.rounds else "", minutes=[PICK_UP // 60, LONGEST // 60])
