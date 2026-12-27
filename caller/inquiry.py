@@ -281,7 +281,7 @@ def school_file(find: FindOut, row: dict, *, terms_per_year: int | None = TIMES[
         if c:
             first = reading(a.label, c["before"], c.get("before_english", ""), ask=a)[1]
             last = reading(a.label, c["after"], c.get("after_english", ""), ask=a)[1]
-            if first and last and first[0] != last[0] and value == last and state == "answered":
+            if first and last and first != last and value == last and state == "answered":
                 state = "changed"
             else:
                 state, c = "unclear", None

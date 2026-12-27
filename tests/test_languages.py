@@ -630,3 +630,22 @@ def test_indian_vowel_signs_stay_part_of_the_word_across_patterns():
     assert not brief.UNTIL.search("इस हफ्ते की शामें") and brief.UNTIL.search("హైదరాబాద్‌లో")
     assert not money.tells_money("पैसे के बारे में विचार करेंगे") and 30 not in money.said("అరే") and 30 in money.said("అర గంట")
     assert not switch.ONLY_MARATHI.search("रूमचा")
+
+
+def test_two_language_switch_and_bengali_polite_request():
+    assert Switch("en-IN").hear("No English, speak Tamil") == "ta-IN"
+    assert Switch("hi-IN").hear("Hindi nahi, Telugu mein boliye") == "te-IN"
+    assert Switch("hi-IN").hear("हिंदी नहीं आती, मराठी बोला") == "mr-IN"
+    assert Switch("hi-IN").hear("বাংলায় বলুন না") == "bn-IN"
+    # "I don't speak Hindi" (without naming another language) and bare "no" must not switch
+    assert Switch("en-IN").hear("I don't speak Hindi") is None
+    assert Switch("hi-IN").hear("Hindi nahi aati") is None
+    assert Switch("hi-IN").hear("বাংলা জানি না") is None
+    assert Switch("hi-IN").hear("no") is None and Switch("hi-IN").hear("না") is None
+
+
+def test_geyser_coming_today_read_back_uses_everyday_hindi_and_telugu():
+    from caller.lines import detail_text
+    assert detail_text("hi-IN", "Coming today", "by 6 pm") == "आज 6 pm"
+    assert detail_text("te-IN", "Coming today", "by 5:30 pm") == "ఈరోజు 5:30 pm"
+    assert detail_text("en-IN", "Coming today", "by 7 pm") == "coming today 7 pm"

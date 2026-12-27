@@ -339,3 +339,17 @@ def test_hindi_books_word_pustaken_is_not_treated_as_a_hedge():
     from caller.inquiry import reading
     assert reading("Books and uniform", "पुस्तकें और यूनिफ़ॉर्म साल के 12000 रुपये हैं।",
                    "Books and uniform are 12000 rupees a year.") == ("answered", (12000, "year"))
+
+
+def test_school_fee_period_change_with_same_amount_is_marked_changed():
+    from caller.inquiry import school_file
+    row = dict(
+        place=dict(id="s3", name="Lotus International"),
+        outcome="answered",
+        answers={"Tuition fee": "60000 a term"},
+        changed=[dict(what="Tuition fee", before="60000 a year", after="60000 a term")],
+        moments={},
+    )
+    f = school_file(SCHOOL, row)
+    tuition = next(i for i in f["items"] if i["label"] == "Tuition fee")
+    assert tuition["state"] == "changed" and tuition["first_fee"] == (60000, "year") and tuition["last_fee"] == (60000, "term")

@@ -293,13 +293,14 @@ def together(lang: str, names: list[str]) -> str:
 
 
 ALONE = re.compile(r"₹?(\d[\d,]*\d{3})(?:, (?!.*\d{3})[^₹]*)?$")            # "16000, 2 months", but not "7000 to 10000"
+DETAIL_LABEL = {"coming today": {"hi-IN": "आज", "te-IN": "ఈరోజు"}}
 
 
 def detail_text(lang: str, label: str, answer: str) -> str | None:
     """"warranty 60 दिन": the one number in an answer, to read back. Numbers are misheard most easily. None if there is no single one."""
     if len(label.split()) > 3 or not ALONE.match(answer.strip(" .")) and len(re.findall(r"\d[\d,]*", answer.replace(":", ""))) != 1:
         return None
-    label = label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:]
+    label = DETAIL_LABEL.get(label.lower(), {}).get(lang) or (label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:])
     if m := ALONE.match(answer.strip(" .")):
         return f"{label} ₹{rupees(int(m[1].replace(',', '')))}"
     if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):
