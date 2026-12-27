@@ -35,10 +35,35 @@ def test_no_bookish_word_in_anything_fixed_that_she_says(lang):
 
 
 @pytest.mark.parametrize("lang", list(lines.LINES))
-def test_no_goodbye_thanks_or_says_sorry(lang):
-    for name in ("bye", "too_high", "bye_none", "bye_stop", "bye_ai", "left", "walk_over", "walk_less", "walk_same"):
+def test_goodbye_has_thanks_and_bye_and_no_promises(lang):
+    from caller.lines import PROMISES
+    bye_words = re.compile(r"\bbye\b|नमस्ते|ఉంటాను|பை|ಬೈ|ബൈ|नमस्कार|আসি|નમસ્તે|ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ|ନମସ୍କାର", re.I)
+    for name in ("bye", "too_high", "bye_none", "bye_stop", "bye_ai", "left"):
         for text in texts(lines.LINES[lang][name]):
-            assert not THANKS.search(text) and ("sorry" not in text.lower() or lang == "te-IN" and name == "bye_stop"), text       # the Telugu one waits for a native reader
+            assert THANKS.search(text), (lang, name, text)
+            assert bye_words.search(text), (lang, name, text)
+            assert not PROMISES.search(text) and "visit" not in text.lower() and "sorry" not in text.lower(), (lang, name, text)
+    for name in ("walk_over", "walk_less", "walk_same"):
+        for text in texts(lines.LINES[lang][name]):
+            assert "sorry" not in text.lower(), text
+
+
+def test_goodbye_never_said_twice_and_ends_after_no_or_busy():
+    c = call(ROOM, 9000, lang="en-IN")
+    reply = say(c, "No, full", dict(available="no"))
+    assert reply.done and reply.move == "bye_none" and "thank" in reply.text.lower() and "bye" in reply.text.lower()
+    again = say(c, "Hello?", {})
+    assert again.done and again.text == ""
+
+    c2 = call(ROOM, 9000, lang="en-IN")
+    reply2 = say(c2, "I'm busy, call later", dict(wants_no_calls=True))
+    assert reply2.done and reply2.move == "bye_stop" and "thank" in reply2.text.lower() and "bye" in reply2.text.lower()
+    assert len([h for h in c2.history if h["who"] == "us" and h["move"] == "bye_stop"]) == 1
+
+    c3 = call(ROOM, 9000, lang="en-IN")
+    end = c3.finish()
+    assert end.done and end.move == "bye" and "thank" in end.text.lower() and "bye" in end.text.lower()
+    assert c3.finish().text == ""
 
 
 def test_hindi_second_retry_keeps_the_original_form_of_address():
@@ -49,7 +74,7 @@ def test_hindi_second_retry_keeps_the_original_form_of_address():
 
 
 def test_hindi_stop_and_disclosure_on_the_same_turn():
-    stop = "ठीक है, अब call नहीं आएगा।"
+    stop = "ठीक है, अब call नहीं आएगा। Thank you, नमस्ते।"
     c = call(ROOM, 9000, lang="hi-IN")
     assert say(c, "Stop calling", dict(wants_no_calls=True)).text == stop
     c = call(ROOM, 9000, lang="hi-IN")
