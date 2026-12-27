@@ -1,7 +1,6 @@
 """Find out only, no bargaining: a list of up to 8 things to ask each place, and a page of what each one answered, dodged or changed.
 
-School fees are the first use. Nothing here touches agent.py or answer.py: a find-out brief is an ordinary Brief with
-ask_price and bargain off, so today's no-price path asks the questions. What still needs answer.py is listed in NEEDS_ANSWER."""
+School fees are the first use. A find-out brief asks the questions without bargaining. The page reads only what the schools said."""
 import re
 from dataclasses import dataclass, field
 
@@ -53,7 +52,7 @@ class FindOut:
 
     def brief(self) -> Brief:
         """An ordinary Brief in find-out mode: no price chase, no bargaining, every item asked as a question."""
-        return Brief(want=self.want, area=self.area, per="job",           # per is for a price; fees carry their own per
+        return Brief(want=self.want, area=self.area, per="job", find_out=True,           # per is for a price; fees carry their own per
                       kind="service", place_type=self.place_type, ask_price=False, bargain=False,
                      want_in=self.want_in, area_in=self.area_in,
                      questions=[Question(a.label, a.kind, a.ask) for a in self.asks])
@@ -106,19 +105,24 @@ TRUE_FIRST_YEAR = {"s1": 25000 + 60000 + 12000 + 18000 + 5000, "s3": 30000 + 750
 
 def _amount(text: str | None) -> int | None:
     """'₹60,000 a year' -> 60000. Only a single clear number counts; 'none' or 'no other charges' is 0."""
-    if re.search(r"^\s*(?:none|nil|no(?:thing| other)?(?: charges?)?|0)\b", text or "", re.I):
+    if re.fullmatch(r"\s*(?:none|nil|nothing|no (?:other |extra )?(?:charges?|fees?)|0)\s*[.!]?", text or "", re.I):
         return 0
-    nums = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", text or "") if int(n.replace(",", "")) >= 100]
-    return nums[0] if len(nums) == 1 else None
+    if re.search(r"\b(?:about|around|roughly|approx\w*|maybe|may|might|from|up to|starting|minimum|maximum|at least|or|if|extra|plus|except|excluding|not|no|more|less|between|and above|lakh|crore|thousand|semester|quarter\w*|weekly|daily|installments?)\b"
+                 r"|[?%+~]|[\d]\s*[kK]\b|\d\.\d|लगभग|करीब|हज़ार|हजार|लाख|सालाना से|लगता है कि|సుమారు|వేలు|లక్ష", text or "", re.I):
+        return None
+    nums = re.findall(r"\d+(?:,\d+)*", text or "")
+    if len(nums) != 1 or not re.fullmatch(r"\d{1,8}|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+", nums[0]):
+        return None
+    return int(nums[0].replace(",", ""))
 
 
 def _per(text: str | None, default: str) -> str:
     t = (text or "").lower()
-    return "term" if re.search(r"\b(?:a|per|each) term\b|\bterm(?:ly)?\b", t) else "month" if re.search(r"\b(?:a|per|each) month\b|monthly", t) \
+    return "term" if re.search(r"\bterm(?:ly)?\b|टर्म|టర్మ", t) else "month" if re.search(r"\bmonth(?:ly)?\b|महीन|मासिक|నెల", t) \
         else "once" if re.search(r"\bonce\b|one[- ]time", t) else "year" if re.search(r"\b(?:a|per|each) year\b|yearly|annual", t) else default
 
 
-def school_file(find: FindOut, row: dict) -> dict:
+def school_file(find: FindOut, row: dict, *, terms_per_year: int | None = TIMES["term"]) -> dict:
     """One place: each item answered, dodged or not asked; what changed; a first-year total only when every fee has a clear amount."""
     answers = {k.lower(): v for k, v in (row.get("answers") or {}).items()}
     changed = {c["what"].lower(): c for c in row.get("changed") or ()}
@@ -126,40 +130,40 @@ def school_file(find: FindOut, row: dict) -> dict:
     for a in find.asks:
         text = answers.get(a.label.lower())
         c = changed.get(a.label.lower())
-        state = "changed" if c else "dodged" if text and DODGE.search(text) else "answered" if text else "not said"
+        unclear = "unclear:" + a.label in row.get("moments", {})
+        state = "changed" if c else "dodged" if text and DODGE.search(text) else "answered" if text and not unclear else "not said"
         item = dict(label=a.label, kind=a.kind, state=state, text=text or "")
         if c:
             item |= dict(before=c["before"], after=c["after"])
         if a.kind == "amount":
             n = _amount(text) if state == "answered" else None
             per = _per(text, a.per) if n is not None else a.per
+            if n is not None and (per == "term" and terms_per_year is None or re.search(r"\b(?:per|each|every)\s+(?!year\b|month\b|term\b)", text, re.I)):
+                n = None             # the question fixes the period. Never assume a number of terms.
+            if n is None and state == "answered":
+                item["state"] = "not said"
             item |= dict(amount=n, per=per)
             if n is None:
                 missing.append(a.label)
             else:
-                total += n * TIMES[per]
+                total += n * (terms_per_year if per == "term" else TIMES[per])
         items.append(item)
-    return dict(id=row["place"]["id"], name=row["place"].get("name", ""), items=items,
+    return dict(id=row["place"]["id"], name=row["place"].get("name", ""), outcome=row.get("outcome"), items=items,
                 answered=sum(i["state"] == "answered" for i in items), of=len(items),
                 first_year=total if not missing else None, missing=missing)
 
 
-def school_page(find: FindOut, rows: list[dict]) -> dict:
+def school_page(find: FindOut, rows: list[dict], *, terms_per_year: int | None = TIMES["term"]) -> dict:
     """Every place's file, the fees side by side, and the clear first-year totals, lowest first. No total is guessed."""
-    files = [school_file(find, r) for r in rows]
+    files = [school_file(find, r, terms_per_year=terms_per_year) for r in rows]
     side = [dict(label=a.label, by={f["id"]: next(i for i in f["items"] if i["label"] == a.label) for f in files}) for a in find.asks]
     clear = sorted((f for f in files if f["first_year"] is not None), key=lambda f: f["first_year"])
     return dict(mode="find_out", files=files, side_by_side=side, totals=[dict(id=f["id"], first_year=f["first_year"]) for f in clear],
                 no_total=[dict(id=f["id"], missing=f["missing"]) for f in files if f["first_year"] is None])
 
 
-# Where this stops. These need caller/answer.py (and one line in search.py), which friend-a's lead is in: wait until they are done.
+# Kept for callers that check the integration notes.
 NEEDS_ANSWER = [
-    "answer.py: in find-out mode, the verdict is per place (items answered, dodged, changed, first-year total), not 'X said yes' or the lowest price.",
-    "answer.py: keep every answer's text as said; school_file() reads amounts and per-term/per-month from it. Today shown_answers() only formats bare digits.",
-    "answer.py changes(): a fee said two ways must come through `changed` with what=<the item label>, so the page can show 'first said, later said'.",
-    "search.py results(): call inquiry.school_page() instead of before.page() when the brief came from a FindOut (needs a mode flag on Brief, which lives in agent.py).",
-    "app/result.js: nothing to change if s.before.mode is 'find_out' (before.js handles both the words and the page), but check its 'best' and ring buttons, which assume a price.",
-    "practice.py: practice_places() builds owners from the brief; for a FindOut, use inquiry.SCHOOLS instead (or a one-line switch there).",
-    "brief.py draft(): let the model write a FindOut (up to 8 items) from a request like 'school fees near Kukatpally'. Today questions are capped at 3 and fee-like questions are dropped.",
+    "answer.py keeps the words and corrections for find-out calls.",
+    "search.py builds the school page from the saved calls.",
 ]

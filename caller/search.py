@@ -8,7 +8,7 @@ import time
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from . import before as visit, hunt as hunts
+from . import before as visit, hunt as hunts, inquiry
 from .agent import Brief, Cover, Facts, Item, Place, Question
 from .answer import answer, money, rank, with_separate
 from .board import Quote
@@ -52,6 +52,18 @@ class Search:
         self.deleted = False
 
     # ---- on disk ----
+
+    @classmethod
+    def school(cls) -> "Search":
+        brief = inquiry.SCHOOL.brief()
+        self = cls("School fees", dict(want=brief.want, area=brief.area, place_type=brief.place_type,
+                                       ask_price=False, bargain=False))
+        self.brief, self.practice = brief, list(inquiry.SCHOOLS)
+        return self
+
+    @property
+    def find_out(self) -> bool:
+        return bool(self.brief and self.brief.find_out)
 
     @property
     def folder(self) -> Path:
@@ -122,6 +134,8 @@ class Search:
 
     def start(self, client, practice: list[str], people: list[dict], spoken: bool = False) -> None:
         """`spoken`: the practice owners talk instead of write, which costs about seven times as much."""
+        if self.find_out and (people or spoken or self.rounds or sorted(practice) != sorted(p.place.id for p in inquiry.SCHOOLS)):
+            raise NeedMore("This example calls all three practice schools together.")
         self.check_names([p["name"] for p in people])
         hunt = self._hunt(client, self.brief, None)
         for who in self.practice:
@@ -133,6 +147,8 @@ class Search:
 
     def again(self, client, target: int, places: list[str]) -> None:
         """Ring some of them back and ask for `target`."""
+        if self.find_out:
+            raise NeedMore("Start a new school fees example to ask again.")
         known = {r["place"]["id"]: self.rounds[r["round"]] for r in self.results()}          # the round each one's offer is from
         noted = {r["place"]["id"]: self.rounds[r.get("noted", r["round"])] for r in self.results()}          # and the last one that told us anything
         chosen = [k for k in known if k in places and self.can_ring_back(k)]
@@ -158,7 +174,7 @@ class Search:
             hunt.spoke_before(key, load_facts(noted[key]["facts"][key]), quote and Quote(**quote | dict(covers=tuple(quote["covers"]))))
 
     def can_ring_back(self, key: str) -> bool:
-        return any(r["place"]["id"] == key and r["to_compare"] and r["available"] for r in self.results())
+        return not self.find_out and any(r["place"]["id"] == key and r["to_compare"] and r["available"] for r in self.results())
 
     async def run(self) -> None:
         hunt, now = self.hunt, self.rounds[-1]
@@ -187,6 +203,8 @@ class Search:
 
     async def nudge(self, place_id: str | None, text: str) -> None:
         """The user adds something while calls are going on, for one place or for all of them. Each caller says it at its next turn."""
+        if self.find_out:
+            raise NeedMore("The school example uses a fixed list of questions.")
         hunt, cards = self.hunt, self.rounds[-1]["calls"] if self.rounds else {}
         if not self.busy or not (going := hunt.going(place_id)):
             raise NeedMore("That call is over.")
@@ -269,6 +287,13 @@ class Search:
 
     def results(self) -> list[dict]:
         """The latest word from every place, best first."""
+        if self.find_out:
+            if not self.rounds:
+                return []
+            current = self.rounds[-1]
+            rows = {r["place"]["id"]: r for r in current["results"]}
+            return [rows.get(key, dict(place=dict(id=key, name=card["name"]), kind="practice", answers=card["facts"].get("answers", {}), changed=[]))
+                    | dict(round=0, outcome=card["outcome"]) for key, card in current["calls"].items() if card["state"] == "ended"]
         latest = {}
         for n, r in enumerate(self.rounds):
             for row in r["results"]:
@@ -288,6 +313,8 @@ class Search:
 
     def best(self) -> dict | None:
         """The answer comes from real people when any took a call. A practice price is never set against a real one."""
+        if self.find_out:
+            return None
         rows = self.results()
         if not rows:
             return None
@@ -296,6 +323,8 @@ class Search:
         return answer(replace(self.brief, own_quote=self.details.get("own_quote")), group) | dict(kind=group[0]["kind"], mixed=len({r["kind"] for r in rows}) > 1)
 
     def title(self) -> str:
+        if self.find_out:
+            return "School fees in Kukatpally"
         d = self.details
         return d["want"] + (f" in {d['area']}" if d["area"] and d["area"].lower() not in d["want"].lower() else "")
 
@@ -304,10 +333,14 @@ class Search:
 
     def view(self) -> dict:
         shown, own = self.brief and plan(self.brief, self.left_out), self.brief and self.details.get("own_quote")
+        rows = self.results()
+        page = None
+        if self.brief and self.rounds:
+            page = inquiry.school_page(inquiry.SCHOOL, rows, terms_per_year=None) if self.find_out else visit.page(self.brief, rows)
         return dict(id=self.id, created=self.created, request=self.request, title=self.title(), step=self.step(), busy=self.busy, details=self.details, plan=shown, own_quote_note=own and note(replace(self.brief, own_quote=own)),
                     practice=[dict(id=p.place.id, name=p.place.name, language=LANGUAGES[p.place.lang], note=NOTES.get(p.place.id, "")) for p in self.practice],
                     saved=self.saved, rounds=[{k: r[k] for k in ("id", "target", "at", "done")} | dict(calls=list(r["calls"].values())) for r in self.rounds],
-                    results=self.results(), before=self.brief and self.rounds and visit.page(self.brief, self.results()) or None, best=self.best(), summary=self.summary() if self.rounds else "", minutes=[PICK_UP // 60, LONGEST // 60])
+                    results=rows, before=page, find_out=self.find_out, best=self.best(), summary=self.summary() if self.rounds else "", minutes=[PICK_UP // 60, LONGEST // 60])
 
     def card(self) -> dict:
         """One row of the history."""
