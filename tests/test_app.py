@@ -1182,19 +1182,56 @@ def test_shown_in_english_letters_only_when_the_numbers_still_match():
 
 def test_romanised_lines_are_paid_for_once(monkeypatch):
     calls = []
+    monkeypatch.setattr(server, "SHARED_ROMANS", {})
 
     class Fake:
         async def roman(self, text, lang="auto"):
             calls.append(text)
-            return {"नमस्ते 500": "namaste 500", "बस 700": "bas 800"}[text]
+            return text.replace("नमस्ते 500", "namaste 500").replace("बस 700", "bas 800")
     monkeypatch.setattr(server, "sarvam", lambda: Fake())
     server.LOCAL_ROMANS.clear()
     body = server.Native(texts=["नमस्ते 500", "plain words", "बस 700", "नमस्ते 500"])
     got = asyncio.run(server.romanise(body))["roman"]
     assert got == ["namaste 500", "plain words", None, "namaste 500"]
     asyncio.run(server.romanise(body))
-    assert sorted(calls) == ["नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
+    assert calls == ["नमस्ते 500|बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
 
+
+def test_roman_shared_across_searches_and_simultaneous_taps(monkeypatch):
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            calls.append(text)
+            await asyncio.sleep(0)
+            return text.replace("नमस्ते", "namaste").replace("है", "hai")
+
+    monkeypatch.setattr(server, "sarvam", Fake)
+    monkeypatch.setattr(server, "SHARED_ROMANS", {})
+    texts = ["नमस्ते", "सात हज़ार है", "साढ़े छह हज़ार", "Already English"]
+
+    async def read():
+        return await server._romanise(None, texts, " ".join(texts), {})
+
+    async def run():
+        first, second = await asyncio.gather(read(), read())
+        assert first == second == await read() == dict(roman=["namaste", "Saat hazaar hai", "Saadhe chhah hazaar", "Already English"])
+        assert await server._romanise(None, texts[:1], "unrelated", {}) == dict(roman=[None])
+
+    asyncio.run(run())
+    assert calls == ["नमस्ते|है"]
+
+
+
+def test_roman_limit_keeps_fixed_words_and_never_returns_script(monkeypatch):
+    def stop():
+        raise server.Limited("budget")
+
+    monkeypatch.setattr(server, "sarvam", stop)
+    monkeypatch.setattr(server, "SHARED_ROMANS", {})
+    texts = ["ग्यारह हज़ार", "नमस्ते 500", "Already English"]
+    assert asyncio.run(server._romanise(None, texts, " ".join(texts), {})) == {
+        "roman": ["Gyaarah hazaar", None, "Already English"], "limited": True}
 
 
 def test_roman_only_for_lines_of_your_own_search_and_kept_with_it(monkeypatch):

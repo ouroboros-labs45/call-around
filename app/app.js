@@ -126,7 +126,8 @@ async function home(turn, text = "", trouble = "") {
   show("home", {
     words: [h("h1", {}, "We don’t come down. Your price does."), h("p", {}, "Say what you need once. It calls several places at the same time, asks them all the same questions, and uses each one’s price to bring the others down while the calls are still running.")], bar: [historyTool()],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
-      form, wrong, h("p", { class: "label" }, "Or try one"), examples, h("p", { class: "small mute" }, "Not for medicines or emergencies. ", h("a", { href: "example/" }, "Hear a recorded run"), " · ", h("a", { href: "#/game" }, "Try her yourself: you be the owner"))],
+      form, wrong, h("p", { class: "small mute" }, "Practice owners are AI with made-up prices."),
+      h("p", { class: "label" }, "Or try one"), examples, h("p", { class: "small mute" }, "Not for medicines or emergencies. ", h("a", { href: "example/" }, "Hear a recorded run"), " · ", h("a", { href: "#/game" }, "Try her yourself: you be the owner"))],
   });
   fail(wrong, trouble); cast(); stage.setMode("peek"); grow();
   leave = () => speak.stop();
