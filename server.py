@@ -486,6 +486,16 @@ async def history():
 @app.post("/api/searches")
 async def create(body: Ask):
     s = Search(body.request, await asking(draft(sarvam(), body.request)))
+    return keep_search(s)
+
+
+@app.post("/api/searches/school")
+async def school():
+    sarvam()                    # same availability and visitor checks as other searches
+    return keep_search(Search.school())
+
+
+def keep_search(s: Search):
     if visitors:
         now = visit.get()
         if not visitors.still(now.visitor, now.run[0]):
@@ -515,6 +525,8 @@ async def delete(search_id: str):
 async def details(search_id: str, body: Details):
     """What the user agreed to. Practice owners are made up to match."""
     s = find(search_id)
+    if s.find_out:
+        raise HTTPException(409, "The school example uses a fixed list of questions.")
     if s.rounds:
         raise HTTPException(409, WORDS["calls_started"])
     new = body.model_dump(by_alias=True, exclude={"own_quote"}) | dict(kind=s.details["kind"])
@@ -582,6 +594,8 @@ async def pasted(body: Text):
 @app.put("/api/searches/{search_id}/saved")
 async def save_places(search_id: str, body: Saved):
     s = find(search_id)
+    if s.find_out:
+        raise HTTPException(409, "Only practice schools are available in this example.")
     s.saved = [p.model_dump() for p in body.places]
     s.save()
     return shown(s)
@@ -728,7 +742,7 @@ async def answer_aloud(search_id: str, body: Aloud):
 def shown(s: Search) -> dict:
     """With full addresses for the call links, and what each place said about every must-have."""
     view = s.view()
-    for r in view["results"]:
+    for r in view["results"] if not s.find_out else ():
         r["must"] = must_haves(s.brief, s.rounds[r["round"]]["facts"].get(r["place"]["id"]))
     base = setting("SHARE_URL") or (f"https://{PUBLIC}" if PUBLIC else "") or f"http://localhost:{setting('CALL_PORT', '8001')}"
     for r in view["rounds"]:
