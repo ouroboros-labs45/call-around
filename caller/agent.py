@@ -1030,8 +1030,12 @@ class Call:
             f.moments.pop("unclear:" + label, None)
         if move.startswith("ask:") and move[4:] not in f.answers:
             # Keep the words even when the notes missed the answer.
-            f.answers[move[4:]] = words
-            f.moments["unclear:" + move[4:]] = dict(n=2 * self.heard_turns - 1)
+            label = move[4:]
+            f.answers[label] = words
+            if names_fee(label, words, "", known=False) and reading(label, words, english)[0] == "answered":
+                f.moments["reply:" + label] = dict(n=2 * self.heard_turns - 1, english=english)      # they named the fee and its amount
+            else:
+                f.moments["unclear:" + label] = dict(n=2 * self.heard_turns - 1)
         return self._go_on(prefix)
 
     def _asks_budget(self, words: str, heard: dict) -> bool:

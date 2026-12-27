@@ -353,3 +353,52 @@ def test_school_fee_period_change_with_same_amount_is_marked_changed():
     f = school_file(SCHOOL, row)
     tuition = next(i for i in f["items"] if i["label"] == "Tuition fee")
     assert tuition["state"] == "changed" and tuition["first_fee"] == (60000, "year") and tuition["last_fee"] == (60000, "term")
+
+
+def _heard(label, words, english, noted):
+    """One real reply from 27 December, asked about in a call. `noted`: whether the model's notes had the answer."""
+    from caller.agent import Call
+    from caller.board import Board
+    from tests.test_calls import Fake
+
+    asks = [a.label for a in SCHOOL.asks]
+    notes = [dict(available="yes")] + [{f"answer_{i}": "x", "english": "x"} for i in range(1, asks.index(label) + 1)]
+    notes.append(({f"answer_{asks.index(label) + 1}": words} if noted else {}) | {"english": english})
+    call = Call(Fake(*notes), SCHOOL.brief(), SCHOOLS[0].place, Board(), practice=True)
+    call.start()
+
+    async def go():
+        for said in ["Yes"] + ["x"] * asks.index(label) + [words]:
+            await call.hear(said)
+    asyncio.run(go())
+    row = dict(place=dict(id="s1"), answers=call.facts.answers, moments=call.facts.moments)
+    return next(i for i in school_page(SCHOOL, [row])["files"][0]["items"] if i["label"] == label)
+
+
+BUS = "Transport का साल का 18000 rupees है।"
+
+
+def test_a_clear_fee_the_notes_missed_is_still_read():
+    item = _heard("Transport", BUS, BUS, noted=False)
+    assert (item["state"], item["amount"], item["per"]) == ("answered", 18000, "year")
+
+
+@pytest.mark.parametrize("words, english", [
+    ("साल का 18000 rupees है।", "It is 18000 rupees a year."),                                   # which fee?
+    ("Transport करीब 18000 rupees साल का है।", "Transport is about 18000 rupees a year."),
+    (BUS, "Transport is 8000 rupees a year."),
+    ("Transport route पर depend करता है।", "Transport depends on the route."),
+])
+def test_an_unclear_fee_the_notes_missed_stays_without_an_amount(words, english):
+    assert _heard("Transport", words, english, noted=False)["amount"] is None
+
+
+@pytest.mark.parametrize("words", ["नहीं, कोई और yearly charges नहीं हैं।", "नहीं, और कोई yearly charges नहीं हैं।"])
+def test_no_other_charges_in_hindi_is_nothing_to_pay(words):
+    item = _heard("Other yearly charges", words, "No, there are no other yearly charges.", noted=True)
+    assert (item["state"], item["amount"]) == ("answered", 0)
+
+
+def test_class_size_is_shown_when_the_translation_is_hindi_again():
+    words = "एक class में 30 बच्चे होते हैं।"
+    assert _heard("Class size", words, words, noted=True)["english"] == "30 children"

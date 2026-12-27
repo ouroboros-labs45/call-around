@@ -65,7 +65,7 @@ async def life(app):
         try:
             found = Search.load(folder)
             open_searches[found.id] = found
-        except (ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError) as error:
             print("could not open search", type(error).__name__, flush=True)
     if visitors:
         visitors.recover()

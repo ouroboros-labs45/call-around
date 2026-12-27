@@ -20,7 +20,7 @@ DODGE = re.compile(r"would(?:n't| not) say|did(?:n't| not) say|not sure|don'?t k
                    r"depends|varies|later|no answer|अभी तय नहीं|बत[ा]?ती हूँ|बताएंगे|आकर|निर्भर|पता नहीं|"
                    r"చెప్తా|చెబుతా|ఆఫీసులో|రూట్.*బట్టి|ఆధార|తెలియదు|depend karta|baad mein|aakar|pata nahi", re.I)
 ZERO = re.compile(r"(?:no[, ]+)?(?:there (?:are|is) )?(?:none|nil|nothing|no (?:other |extra |additional )?(?:yearly |annual )?(?:charges?|fees?)|"
-                  r"(?:नहीं[, ]+)?और कोई (?:yearly |annual )?(?:charges?|fees?) नहीं (?:है|हैं)|"
+                  r"(?:नहीं[, ]+)?(?:और कोई|कोई और) (?:yearly |annual |सालाना )?(?:charges?|fees?|चार्ज(?:ेस)?) नहीं (?:है|हैं)|"
                   r"(?:कोई )?(?:और |अन्य |अतिरिक्त )?(?:चार्ज(?:ेस)?|शुल्क|फ़ीस|फीस) नहीं (?:है|हैं)|"
                   r"(?:koi )?(?:aur |extra )?(?:charges?|fees?) nah[ií]n? (?:hai|hain)|"
                   r"(?:ఇంకా |ఇతర )?(?:ఛార్జీలు |చార్జీలు |ఫీజులు )?(?:ఏమీ |ఏమి )?(?:లేవు|లేదు)|"
@@ -240,8 +240,9 @@ FEE_NAMES = {
 }
 
 
-def names_fee(label: str, words: str, english: str) -> bool:
-    return label not in FEE_NAMES or bool(re.search(FEE_NAMES[label], words + " " + english, re.I))
+def names_fee(label: str, words: str, english: str, *, known: bool = True) -> bool:
+    """For anything that is no fee, the answer is `known`."""
+    return known if label not in FEE_NAMES else bool(re.search(FEE_NAMES[label], words + " " + english, re.I))
 
 
 def split_reply(answer: str, words: str, english: str) -> tuple[str, str]:
@@ -288,6 +289,8 @@ def school_file(find: FindOut, row: dict, *, terms_per_year: int | None = TIMES[
         display = gloss or text
         item = dict(label=a.label, kind=a.kind, state=state, text=text or "",
                     english=display if state in ("answered", "dodged") and is_english(display) else "")
+        if a.label == "Class size" and state == "answered" and not item["english"] and len(count := _figures(item["text"])) == 1:
+            item["english"] = f"{count[0]} children"          # the translation was the Hindi again
         if c:
             item |= dict(before=c["before"], after=c["after"], first_fee=first, last_fee=last)
         if a.kind == "amount":
