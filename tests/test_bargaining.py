@@ -618,7 +618,7 @@ def test_with_a_charge_that_stands_a_number_is_either_on_top_or_all_in(words, no
     hear(c, "9000 with food, maintenance 500")
     say = hear(c, words)
     assert c.total == total and (say.move == "went_up") == (total > 9500)
-    assert (c.board.latest("a").amount, c.board.latest("a").firm) == (total, "plus" not in words), "'9500 plus' can also mean 'from 9500'"
+    assert (c.board.latest("a").amount, c.board.latest("a").firm) == (total, total <= 9500 and "plus" not in words), "'9500 plus' can also mean 'from 9500', and a rise is not firm before went_up"
     if note.get("total") or "price" in note and "other_charges" not in note and "plus" not in words:
         say = to_the_end(c)
         assert row(c)["other_charges"] == ("none" if total == 8800 or total == 10000 else "maintenance ₹500 a month") and row(c)["to_compare"] == total

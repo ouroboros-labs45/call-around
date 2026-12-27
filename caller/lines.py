@@ -207,7 +207,7 @@ LINES = {
         "waive": ["Fine, keep the rate. But drop that extra charge.", "The rate is fine. Will you leave out that extra charge?"],
         "ease": "Fine, keep the rate. {less}",
         "confirm": ["So that's {price}, {covers}. Fixed?", "{price}, {covers}. Final?", "So that's {price}, {covers}. Right?"],
-        "confirm_extra": ["So that's {price}, {covers}, plus {extra}. Fixed?"],
+        "confirm_extra": ["So that's {price}, {covers}, and {extra} extra on top. Fixed?"],
         "bye": "Thank you, bye.",
         "too_high": "That's more than we hoped. Thank you, bye.",
         "bye_none": "No problem, thank you. Bye.",

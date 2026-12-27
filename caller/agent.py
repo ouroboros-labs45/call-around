@@ -1537,7 +1537,8 @@ class Call:
         price, total = (None if n in ignore and n != f.price else n for n in (price, total))
         if f.price is not None and (price not in (None, f.price) or total not in (None, self.amount)):
             bare_q = all(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", words.strip()) if s.strip()) and not SAYS_YES.search(words)
-            doubtful = is_range(words) or bool(trust.STARTING.search(words) or NOT_SURE_YET.search(words) or HEDGES.search(words))
+            starting = re.search(r"\b(?:from|starting(?: at| from)?)\s*(?:rs\.?|₹)?\s*\d|\d\s*(?:onwards|and above|se shuru|से शुरू|से ऊपर|నుంచి మొదలు|నుండి మొదలు|పైన)", words, re.I)
+            doubtful = is_range(words) or bool(starting or NOT_SURE_YET.search(words) or HEDGES.search(words))
             if bare_q:
                 price = total = None
             elif doubtful:
