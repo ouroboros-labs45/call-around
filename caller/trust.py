@@ -22,7 +22,7 @@ THRESHOLD = 0.7
 # "from 7000", "starting 7000", "7000 onwards", "7000 से शुरू", "7000 నుంచి మొదలు"
 STARTING = re.compile(r"(?:from|starting(?: at| from)?)\s*(?:rs\.?|₹)?\s*\d|\d\s*(?:onwards|and above|plus|se shuru|से शुरू|से ऊपर|నుంచి మొదలు|నుండి మొదలు|పైన)", re.I)
 # "seven to eight thousand": money.py turns only the second half into digits
-WORD_RANGE = re.compile(rf"{WORD_START}{EDGE}+(?:\s*(?:to|-|se|से|నుంచి|నుండి)\s*|\s+(?:or|या|ya|లేదా)\s+){EDGE}+\s+(?:thousand|hazaa?r|हज़ार|हजार|వేలు|వేల)", re.I)
+WORD_RANGE = re.compile(rf"{WORD_START}{EDGE}+(?:\s*-\s*|\s+(?:to|se|से|నుంచి|నుండి|or|या|ya|లేదా)\s+){EDGE}+\s+(?:thousand|hazaa?r|हज़ार|हजार|వేలు|వేల)", re.I)
 HEDGES = ("around", "about", "approx", "roughly", "lagbhag", "लगभग", "करीब", "क़रीब", "తక్కువలో", "సుమారు", "దాదాపు")
 AFTER_LOOKING = re.compile(
     r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|\binspect first\b|"

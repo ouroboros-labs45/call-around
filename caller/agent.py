@@ -983,9 +983,9 @@ class Call:
             self.history[-1]["en"] = heard["english"]
         if heard["wants_no_calls"] or heard["refuses_ai"] or STOP.search(words):
             self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
-            return self._say("bye_stop", done=True)
+            return self._say("bye_ai" if heard["refuses_ai"] and not heard["wants_no_calls"] and not STOP.search(words) else "bye_stop", done=True)
         move = self._open_line()["move"]
-        if move in ("open_practice", "available"):
+        if move in ("open", "open_practice", "available"):
             self._note_available(heard, words)
         from .inquiry import names_fee, reading, split_reply
 
