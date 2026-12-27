@@ -208,3 +208,25 @@ def rupees(value: int) -> str:
     head, tail = s[:-3], s[-3:]
     head = re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", head)
     return f"{head},{tail}"
+
+
+_DEPOSIT_WORDS = re.compile(r"\b(?:deposit|advance|token)\b|डिपॉ(?:ज|ज़)िट|डिपोजिट|एडवांस|टोकन|డిపాజిట్|అడ్వాన్స్|టోకెన్", re.I)
+_OTHER_PERIOD = re.compile(
+    r"\b(?:yearly|annual(?:ly)?|per year|a year|every year|for (?:a|1|one) year|half[- ]?yearly|quarterly|"
+    r"for (?:\d+|two|three|four|five|six|twelve) months?|(?:\d+|two|three|four|five|six|twelve) months?'? (?:rent|total|advance|together|upfront))\b|"
+    r"सालाना|साल (?:का|भर|के)|(?:दो|तीन|चार|छह|बारह|\d+)\s*महीन[ेों]|సంవత్సరానికి|ఏడాదికి|(?:రెండు|మూడు|నాలుగు|ఆరు|పన్నెండు|\d+)\s*నెలల", re.I)
+
+
+def non_rent_numbers(words: str, per: str = "month") -> set[int]:
+    """Numbers that only appear in a deposit clause or (for monthly rent) a yearly/multi-month clause."""
+    clauses = [c.strip() for c in re.split(r"[.,;!?।\n]+|\b(?:and|but|plus)\b|और|लेकिन|మరియు|కానీ", words, flags=re.I) if c.strip()]
+    other, plain = set(), set()
+    for c in clauses:
+        nums = numbers(c)
+        if not nums:
+            continue
+        if _DEPOSIT_WORDS.search(c) or (per == "month" and _OTHER_PERIOD.search(c)):
+            other |= nums
+        else:
+            plain |= nums
+    return other - plain

@@ -144,6 +144,7 @@ SHORT = re.compile(rf"(?<!{EDGE[:-1]}.:/₹])(?:(?P<part>{'|'.join(HALVES)})\s+)
 
 # a small number next to one of these is that charge, not the rent
 A_CHARGE = re.compile(r"charge|deposit|advance|maintenance|electric|current|bill|water|delivery|extra|separate|token|चार्ज|डिपॉ|डिपो|एडवांस|मेंटे|बिजली|बिल|पानी|अलग|ऊपर से|టోకెన్|ఛార్జ|చార్జ|డిపా|అడ్వాన్స్|మెయింటె|కరెంట్|బిల్|నీళ్|విడిగా|అదనం", re.I)
+BEFORE_TIME = re.compile(r"(?:\b(?:at|by|before|after|till|until|curfew|gate|closing|entry|floor|room|bed)\b|रात|गेट|फ्लोर|గేట్|ఫ్లోర్)\s*$", re.I)
 
 
 def in_full(text: str, near: int | None) -> str:
@@ -153,7 +154,7 @@ def in_full(text: str, near: int | None) -> str:
         return text
 
     def full(m: re.Match) -> str:
-        if AFTER_MONTH.search(m.string[:m.start()]):
+        if AFTER_MONTH.search(m.string[:m.start()]) or BEFORE_TIME.search(m.string[:m.start()]):
             return m[0]
         if A_CHARGE.search(re.split(r"[,.।?!;]", m.string[:m.start()])[-1] + re.split(r"[,.।?!;]", m.string[m.end():])[0]):
             return m[0]

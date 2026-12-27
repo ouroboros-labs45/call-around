@@ -20,12 +20,12 @@ from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
 from .switch import WORD_END, WORD_START, Switch, in_english_letters, language_of, right_language, whole
 from .tongues import TONGUES
-from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
+from .money import has_spelled_amount, is_price_of, is_range, non_rent_numbers, numbers, percents, rupees, said, tells_money
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
 MAX_UNCLEAR = 3       # times in a row we ask again when both were talking
-DEPOSIT = re.compile(r"\b(?:deposit|advance)\b", re.I)
+DEPOSIT = re.compile(r"\b(?:deposit|advance|token)\b|डिपॉ(?:ज|ज़)िट|डिपोजिट|एडवांस|टोकन|డిపాజిట్|అడ్వాన్స్|టోకెన్", re.I)
 HAGGLE = (*MOVES, "confirm")
 RIVALS = ("rival", "why_not", "own_quote", "own_why_not", "own_price", "own_old")
 NO_AI = "did not want to talk to an AI"
@@ -912,7 +912,8 @@ class Call:
             if price_changed or before["move"] == "confirm":
                 # an amount in words, or a range, is not a price we can rely on yet
                 plain = self._without_parts(words, before)
-                unsure = self.switched or only_words or has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(plain) or trust.WORD_RANGE.search(words) or not all_clear(self.standing)
+                big_drop = bool(was and self.so_far and self.so_far < was * 0.5 and (not self.last_amount or self.so_far < self.last_amount * 0.8))
+                unsure = self.switched or only_words or has_spelled_amount(words) or is_range(words) or self.guessed_all_in or trust.STARTING.search(plain) or trust.WORD_RANGE.search(words) or not all_clear(self.standing) or bool(self.raise_to) or bool(NOT_SURE_YET.search(words) or HEDGES.search(words)) or big_drop
                 if before["move"] == "confirm":              # "yes, and 40 for delivery": an amount the notes did not place anywhere
                     unsure = unsure or any(n >= 10 for n in new_numbers - self._placed())
                     hesitates = before.get("in_parts") and self._hesitates(words, heard["english"] or "")       # "maybe 8800", after "8800 plus 1500 for food"
@@ -1239,6 +1240,9 @@ class Call:
             return True                         # "and 50 a day for laundry, extra", and nobody noted it
         if not amounts or DEPOSIT.search(words) or line["move"].startswith(("ask:", "changed:answer:")) and not ON_TOP.search(words) or is_range(words):
             return False
+        amounts -= non_rent_numbers(words, self.brief.per) | self._deposit_sums(words)
+        if not amounts:
+            return False
         if self.so_far in amounts and sum(amounts - {self.so_far}) == self.so_far:
             return False                        # "2200 and 300, so 2500"
         told = self._in_answers(heard) & numbers(words)         # "100 extra on Sunday": they answered our question
@@ -1457,6 +1461,18 @@ class Call:
         """The charges we know of, with what each adds to the total."""
         return {_key(c.name): total(self.amount or 0, [c], self.brief.per).beside for c in self.facts.charges or ()}
 
+    def _deposit_sums(self, words: str) -> set[int]:
+        """Sums of known rent plus a deposit or one-time charge: never the monthly rent."""
+        if not self.facts.price or self.brief.per == "job":
+            return set()
+        extras = {c.amount for c in self.standing if c.amount and (c.deposit or c.clear and c.per == "once")}
+        extras |= {n for q in self.brief.questions if DEPOSIT.search(f"{q.label} {q.ask['en-IN']}") for n in numbers(self.facts.answers.get(q.label, "")) if n >= 100}
+        extras |= non_rent_numbers(words, self.brief.per)
+        if not extras or not (DEPOSIT.search(words) or re.search(r"\bfirst month\b|पहले महीने|మొదటి నెల|\bjoining\b|\bone[- ]time\b", words, re.I) or extras & numbers(words)):
+            return set()
+        bases = {n for n in (self.facts.price, self.amount, self.so_far) if n}
+        return {b + d for b in bases for d in (*extras, sum(extras)) if d}
+
     def _note(self, heard: dict, words: str, whose: str | None = None, either: set[int] = frozenset(), wholes: dict[int, int] = {}) -> bool:
         f, old, move = self.facts, self._deal(), self._open_line()["move"]
         if whose:
@@ -1512,6 +1528,16 @@ class Call:
         if move.startswith(("ease:", "ask:", "details", "changed:answer:")):
             other = set().union(*(numbers(f.answers.get(q.label, "")) for q in self.brief.questions if q.kind == "amount"))
             price, total = (None if n in other and n != f.price else n for n in (price, total))      # a deposit is not the price
+        ignore = non_rent_numbers(words, self.brief.per) | self._deposit_sums(words)
+        price, total = (None if n in ignore and n != f.price else n for n in (price, total))
+        if f.price is not None and (price not in (None, f.price) or total not in (None, self.amount)):
+            bare_q = all(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", words.strip()) if s.strip()) and not SAYS_YES.search(words)
+            doubtful = is_range(words) or bool(trust.STARTING.search(words) or NOT_SURE_YET.search(words) or HEDGES.search(words))
+            if bare_q:
+                price = total = None
+            elif doubtful:
+                price = total = None
+                self.muddled = True
         self.guessed_all_in = False
         price, total, items = self._sort_out(price, total, items, heard, words)
         if move == "covers":                    # "food is included" says nothing about the visit charge we asked about with it
