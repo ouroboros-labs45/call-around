@@ -2,6 +2,8 @@
 import re
 import unicodedata
 
+from .switch import whole
+
 THOUSAND = r"(?:k\b(?!\w)|thousand|hazaa?r|हज़ार|हजार|వేలు|వేల|వెయ్యి)"
 HUNDRED = r"(?:hundred|सौ|sau|వందలు|వందల|వంద)"
 PART = {"साढ़े": 0.5, "साढे": 0.5, "saadhe": 0.5, "sadhe": 0.5, "सवा": 0.25, "sava": 0.25, "पौने": -0.25, "paune": -0.25}
@@ -113,7 +115,7 @@ def reveals(text: str, private: int | None) -> bool:
 
 
 MONEY = re.compile(rf"{RUPEE}|₹|\b(?:pay|paid|paying|spend|spent|spending|afford|money|cash|cost|costs|price|priced|rate|budget|amount|saved|savings|set aside|kept aside|worth|paise|paisa|paisey|grand|bucks)\b|पैस|ख़र्च|खर्च|दाम|क़ीमत|कीमत|డబ్బు|ఖర్చు|ధర", re.I)
-COUNTS = re.compile(r"\d|(?<![^\W\d_])(?:" + "|".join(re.escape(w) for w in sorted({*DIGIT, *SCALE, *FIXED, *PART} - {"do", "o", "oh", "k", "g", "char", "tin", "one", "एक", "ఒక", "ek", "das", "sat", "nau", "saat"}, key=len, reverse=True)) + r")(?![^\W\d_])", re.I)
+COUNTS = re.compile(r"\d|" + whole("|".join(re.escape(w) for w in sorted({*DIGIT, *SCALE, *FIXED, *PART} - {"do", "o", "oh", "k", "g", "char", "tin", "one", "एक", "ఒక", "ek", "das", "sat", "nau", "saat"}, key=len, reverse=True))), re.I)
 
 
 def tells_money(text: str) -> bool:
@@ -132,7 +134,7 @@ def said(text: str) -> set[int]:
     words = re.findall(r"[^\s,.;:!?।()\"']+", plain.lower())
     found = numbers(text) | {round(p) for p in percents(text)}
     found |= {VALUE[w] for w in words if w in VALUE} | {SMALL[w] for w in words if w in SMALL}
-    if "half" in words or any(w in PART and PART[w] == 0.5 for w in words) or re.search(r"న్నర|అర\b", plain):
+    if "half" in words or any(w in PART and PART[w] == 0.5 for w in words) or re.search(rf"న్నర|{whole('అర')}", plain):
         found.add(30)
     if "quarter" in words or "सवा" in words:
         found.add(15)
@@ -149,7 +151,7 @@ def is_price_of(value: int, text: str) -> bool:
 
 def has_spelled_amount(text: str) -> bool:
     """True for 'सात हज़ार' and 'पाँच सौ'."""
-    return has_spelled_thousand(text) or re.search(rf"(?<!\w){HUNDRED}(?!\w)", AMOUNT.sub(" ", _plain(text)), re.I) is not None
+    return has_spelled_thousand(text) or re.search(whole(HUNDRED), AMOUNT.sub(" ", _plain(text)), re.I) is not None
 
 
 def is_range(text: str) -> bool:

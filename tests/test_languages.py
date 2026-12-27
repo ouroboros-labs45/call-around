@@ -594,3 +594,39 @@ def test_a_hindi_reply_does_not_turn_the_call_marathi():
             assert Switch("hi-IN").hear(words, *hint) is None
     assert Switch("hi-IN").hear("नमस्कार, हो मिळेल. तुम्ही कधी येणार आहात?") == "mr-IN"
     assert Switch("mr-IN").hear("नमस्ते, हाँ हो जाएगा। आप कब आना चाहेंगे?") == "hi-IN"
+
+
+def test_indian_vowel_signs_stay_part_of_the_word_across_patterns():
+    from caller import agent, brief, haggle, money, switch
+    from caller.examples import PG, repair
+    # 1. SAYS_YES: "जी" inside "बिजी" must not mark utilities included; real "जी" and "अच्छा" still work
+    c = Call(Fake(dict(available="yes", price=7500), dict(available="yes", price=7500)),
+             PG.brief, Place("p1", "Test PG", "hi-IN"), Board(), practice=True)
+    c.start()
+    assert hear(c, "हाँ, 7500 रुपये महीना है।").move == "covers"
+    hear(c, "मैं अभी बिजी हूँ।")
+    assert c.facts.usual == {"Water": None, "Cleaning": None}
+    assert agent.SAYS_YES.search("हाँ जी।") and agent.STARTS.match("अच्छा, 7500 है।")
+    assert not agent.SAYS_YES.search("मर्जी नहीं है") and not agent.SAYS_YES.search("ఆంధ్ర బ్యాంక్ పక్కన")
+    # 2. AFTER_LOOKING: Telugu "చూసి " matches so an inspection estimate is dropped
+    gy = repair("geyser").brief
+    c2 = Call(Fake(dict(available="yes", price=1300, item_1="included", item_2="included", other_charges="none")),
+              gy, Place("p2", "Test Repair", "te-IN"), Board(), practice=True)
+    c2.start()
+    hear(c2, "అవును, గీజర్ చూసి చెప్తాను, 1300 అవుతుంది.")
+    assert c2.facts.price is None and any("after a look" in d for d in c2.dropped)
+    # 7. OTHER_DAY: "लोकल" does not clear today-availability
+    c3 = Call(Fake(dict(available="yes", price=1100, item_1="included", item_2="included", other_charges="none")),
+              gy, Place("p3", "Local Repair", "hi-IN"), Board(), practice=True)
+    c3.start()
+    hear(c3, "हाँ जी, लोकल से ही हैं, 1100 रुपये लगेंगे।")
+    assert c3.facts.available is True
+    # 12 & 17. haggle, agent, brief, money patterns respect Indian vowel signs and keep real matches
+    assert not haggle.part_of(haggle.FOOD, "ఎలక్ట్రిసిటీ బిల్ వేరే") and not haggle.part_of(haggle.FOOD, "సెక్యూరిటీ డిపాజిట్ వేరే")
+    assert haggle.part_of(haggle.FOOD, "టీ ఇస్తాము")
+    assert not agent.CLEAR_NO.search("कीमत 8000 है") and not agent.CLEAR_NO.search("बसों की सुविधा है") and agent.CLEAR_NO.search("मत करो")
+    assert not agent.SELF.search("हमेशा चालू रहता है") and agent.SELF.search("हम कर देंगे")
+    assert not brief.FROM.search("पैसे 8000 लगेंगे") and brief.FROM.search("5 तारीख से")
+    assert not brief.UNTIL.search("इस हफ्ते की शामें") and brief.UNTIL.search("హైదరాబాద్‌లో")
+    assert not money.tells_money("पैसे के बारे में विचार करेंगे") and 30 not in money.said("అరే") and 30 in money.said("అర గంట")
+    assert not switch.ONLY_MARATHI.search("रूमचा")

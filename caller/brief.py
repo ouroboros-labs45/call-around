@@ -12,7 +12,7 @@ from .lines import A_MONTH_AT_MOST
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
 from .sounds import same_name, spelled_right
-from .switch import SCRIPTS, right_language
+from .switch import SCRIPTS, WORD_END, right_language, whole
 from .tongues import WHEN
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -181,8 +181,8 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
                  _langs(got["want_in"]), area_in, got["ask_price"], got["ask_price"] and got["bargain"], got["place_type"].strip() or "place", limit=limit, who=who, reason=reason, when=got.get("when", "").strip(), when_in=when_in), left_out
 
 
-FROM = re.compile(r"\b(?:from|since|starting|after|onwards?)\b|(?<!\w)(?:से|के बाद)(?!\w)|(?:నుంచి|నుండి|తర్వాత|తరువాత)(?!\w)", re.I)
-UNTIL = re.compile(r"\b(?:by|before|until|till|within|to|in|between)\b|(?<!\w)(?:तक|से पहले|के अंदर|में|के बीच)(?!\w)|లోపు|లోగా|వరకు|ముందు|లో(?!\w)|మధ్య", re.I)
+FROM = re.compile(rf"\b(?:from|since|starting|after|onwards?)\b|{whole('से|के बाद')}|(?:నుంచి|నుండి|తర్వాత|తరువాత){WORD_END}", re.I)
+UNTIL = re.compile(rf"\b(?:by|before|until|till|within|to|in|between)\b|{whole('तक|से पहले|के अंदर|में|के बीच')}|లోపు|లోగా|వరకు|ముందు|లో{WORD_END}|మధ్య", re.I)
 
 
 def _same_time(when_in: dict) -> bool:
