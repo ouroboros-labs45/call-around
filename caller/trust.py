@@ -52,6 +52,12 @@ _INVITE = re.compile(
     rf"(?:\W+(?:sir|madam|ji|जी|అండి))*\W*$", re.I)
 
 
+# "Okay, when are you coming?": they agreed, and ask about the visit. "Okay, how much?" is not that.
+_YES_THEN_PLANS = re.compile(
+    r"^\W*(?:yes|ok|okay|fine|done|haan|han|theek hai|thik hai|हाँ|हां|ठीक है|పక్కా|అవును|సరే|ఓకే)(?:\s+(?:sir|madam|ji|जी|bhai|भाई|అండి))?\s*[,.।]\s*(?:(?:so|then|to|तो|फिर|మరి)\s+)?"
+    r"(?:(?:when|what time) (?:are you|will you|can you|do you want to) (?:coming|come|visit|join|move in)|kab (?:aaoge|aoge|aa rahe|aayenge|aana)|कब (?:आओगे|आ रहे|आएँगे|आएंगे|आना)|ఎప్పుడు (?:వస్తారు|వస్తున్నారు))[^?.,।]*\?\W*$", re.I)
+
+
 def not_a_yes(words: str) -> str | None:
     """Why these words are not a real yes to a read-back, or None if they can be."""
     text = words.strip()
@@ -68,7 +74,7 @@ def not_a_yes(words: str) -> str | None:
         return "busy, no yes"
     if _INVITE.match(text):
         return "only an invitation to speak"
-    if all(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", text)):
+    if all(s.rstrip().endswith("?") for s in re.split(r"(?<=[.?!।])\s+", text)) and not _YES_THEN_PLANS.search(text):
         return "only a question"
     return None
 
