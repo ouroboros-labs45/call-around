@@ -1761,3 +1761,21 @@ def test_home_has_three_examples_and_a_quiet_owner_game_link():
     assert [entry[0] for entry in json.loads(got.stdout)] == ["A PG room", "Geyser repair", "School fees"]
     assert 'href: "#/game" }, "Mummy Mode' in app
     assert "What do you need?" in app
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_late_pickup_focuses_the_person_who_joined():
+    app = (server.APP / "app.js").read_text()
+    script = """
+    const state = { focus: null };
+    const round = () => ({calls: [
+      {id: "second", kind: "person", state: "waiting", link: "abc"},
+      {id: "first", kind: "person", state: "ringing"}
+    ]});
+    const open = c => c.state === "waiting";
+    const drawBoard = () => {}, drawTalk = () => {};
+    """ + app[app.index("function drawLive()"):app.index("function listen()")] + """
+    drawLive();
+    if (state.focus !== "first") throw Error("showing the waiting link");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)

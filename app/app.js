@@ -390,7 +390,11 @@ function drawTalk() {
   talk.draw(c, { heard: ear.id === c.id ? heard : null, listening: ear.id === c.id, behind: ear.queue.length, pinned: state.pinned, name: short(c.name), short, minutes: state.search.minutes });
 }
 function drawLive() {
-  if (!state.focus) { const calls = round().calls, c = calls.find(open) || calls.find(c => c.state === "live") || calls[0]; state.focus = c.id; }
+  if (!state.focus) {
+    const calls = round().calls;
+    const active = calls.find(c => c.kind === "person" && ["ringing", "live"].includes(c.state));
+    state.focus = (active || calls.find(open) || calls.find(c => c.state === "live") || calls[0]).id;
+  }
   drawBoard(); drawTalk();
 }
 
