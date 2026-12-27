@@ -17,8 +17,10 @@ NAMED = {g: re.compile(rf"(?<!\w)(?:{names})", re.I) for g, names in NAMES.items
 TALK = re.compile(r"\b(?:speak|talk|say|tell|know|bol\w*|baat|bata\w*|aat[ai]|pes\w*|matlad\w*|maatad\w*)\b|बोल|बात|बता|आत[ाी]|सांग|మాట్లాడ|చెప్ప|వచ్చా|వస్తుంది|பேச|பேசு|சொல்ல|தெரியு|ಮಾತ|ಹೇಳ|ಬರುತ್ತ|സംസാരി|പറയ|അറിയ|বল|কথা|বোল|બોલ|વાત|કહ|ਬੋਲ|ਗੱਲ|ਦੱਸ|କୁହ|କଥା|କହ", re.I)
 NOT = re.compile(r"\b(?:no|not|don't|dont|do not|can't|cannot|nahi+n?)\b|नहीं|नही|नाही|రాదు|తెలియదు|தெரியாது|வராது|ಬರಲ್ಲ|ಗೊತ್ತಿಲ್ಲ|അറിയില്ല|না|નથી|નહીં|ਨਹੀਂ|ନାହିଁ|ନାଇଁ", re.I)
 ENGLISH = re.compile(r"\b(?:the|is|are|we|you|it|yes|for|have|can|will|this|that|what|and|not|do|don't|i|my|your|in|of|to|how|a)\b", re.I)
-MARATHI = re.compile(r"(?<!\w)(?:आहे\w*|आणि|नाही\w*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल\w*|लागतील|असेल|चालेल)(?!\w)")
-HINDI = re.compile(r"(?<!\w)(?:है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक)(?!\w)")
+# Vowel signs are not letters to Python's \w: that found the Marathi "ते" and "हे" inside "नमस्ते" and "चाहेंगे", and a Hindi call turned Marathi.
+_EDGE = r"[\w\u0900-\u0963\u0970-\u097f]"
+MARATHI = re.compile(rf"(?<!{_EDGE})(?:आहे{_EDGE}*|आणि|नाही{_EDGE}*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल{_EDGE}*|लागतील|असेल|चालेल)(?!{_EDGE})")
+HINDI = re.compile(rf"(?<!{_EDGE})(?:हाँ|हां|जाएगा|जाएगी|जाएंगे|चाहेंगे|सकते|कब|है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक)(?!{_EDGE})")
 # Strict single-word markers for pairs sharing a script (Devanagari boundaries include vowel marks, which Python's \w misses)
 _DEV = SCRIPTS["hi-IN"]
 _DB, _DE = rf"(?<![{_DEV}])", rf"(?![{_DEV}])"
@@ -37,7 +39,7 @@ ONLY_HINDI = re.compile(
     rf"बोलिए|बताइए|बताओ|दीजिए|कीजिए|करो|में|के|ये|वो|लगेगा|लगेंगे|लगेगी|"
     rf"पड़ेगा|पड़ेगी|पड़ेंगे|सकते|सकता|सकती|रहा|रही|रहे|"
     rf"होती|था|थी|थे|कोई|कुछ|कहाँ|कहां|कब|कैसे|कैसा|कैसी|कौन|क्यों|"
-    rf"चाहते|चाहती|लिए|साथ|अंदर|ज़्यादा|ज्यादा|बहुत|थोड़ा|थोड़ी|से|को|ने){_DE}"
+    rf"चाहते|चाहती|लिए|साथ|अंदर|ज़्यादा|ज्यादा|बहुत|थोड़ा|थोड़ी|से|को){_DE}"
 )
 ASSAMESE = re.compile(r"[\u09f0\u09f1]")          # Assamese letters never used in Bengali
 # Unambiguous Romanised Indian-language words: never spoken in English, and in an Indian language must be in its own script
