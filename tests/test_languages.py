@@ -585,3 +585,12 @@ def test_nudge_rejects_marathi_in_hindi_and_retries():
     m = Model()
     got = asyncio.run(understood(m, BRIEFS["pg"], "ask about parking", ["hi-IN"], None))
     assert m.calls == 2 and got["say"]["hi-IN"] == "Parking है क्या?"
+
+
+def test_a_hindi_reply_does_not_turn_the_call_marathi():
+    """Real replies, 27 Dec. "ते" and "हे" were found inside "नमस्ते" and "चाहेंगे", so she went on in Marathi."""
+    for words in ("नमस्ते, हाँ हो जाएगा। आप कब आना चाहेंगे?", "नमस्ते! हाँ, बिल्कुल हो जाएगा। आप कब आना चाहेंगे?"):
+        for hint in ((), ("hi-IN", 0.95)):
+            assert Switch("hi-IN").hear(words, *hint) is None
+    assert Switch("hi-IN").hear("नमस्कार, हो मिळेल. तुम्ही कधी येणार आहात?") == "mr-IN"
+    assert Switch("mr-IN").hear("नमस्ते, हाँ हो जाएगा। आप कब आना चाहेंगे?") == "hi-IN"
