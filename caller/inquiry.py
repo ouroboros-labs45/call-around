@@ -131,6 +131,10 @@ SCHOOLS = [
 TRUE_FIRST_YEAR = {"s1": 25000 + 60000 + 12000 + 18000 + 5000, "s3": 30000 + 75000 + 15000 + 20000 + 0}
 
 
+# "साढ़े पाँच हज़ार" is 5,500. Dropping the first word would read a wrong fee.
+HALVES = [(re.compile(r"सा(?:ढ|ढ़|ढ\u093c)े|sa+(?:dh|rh|d|r)e"), 0.5), (re.compile(r"सवा|sav+a+|sawa+"), 0.25), (re.compile(r"पौने|pau?ne|pone"), -0.25)]
+
+
 def _amount(text: str | None) -> int | None:
     """Read one fee. Keep counts, dates and payment schedules out of the total."""
     t = unicodedata.normalize("NFC", text or "").lower().strip(" .!।")
@@ -154,9 +158,14 @@ def _amount(text: str | None) -> int | None:
         t = re.sub(r"(?<!\S)(?:ఇరవై|ముప్పై|నలభై|యాభై|అరవై|డెబ్బై|ఎనభై|తొంభై) \S+",
                    lambda m: str(WORDS[m[0]]) if m[0] in WORDS else m[0], t)
     tokens = re.findall(r"\d+(?:\.\d+)?|[^\s\d.,!?।₹:;/()\-]+", t)
-    values = []
+    values, half = [], 0
     for i, w in enumerate(tokens):
-        if w in UNITS:
+        if part := next((more for word, more in HALVES if word.fullmatch(w)), 0):
+            # Only before a number with its unit: "सवा लाख" on its own is left unclear.
+            if i + 2 >= len(tokens) or tokens[i + 1] in UNITS or not (tokens[i + 1] in WORDS or tokens[i + 1][0].isdigit()) or tokens[i + 2] not in UNITS:
+                return None
+            half = part
+        elif w in UNITS:
             if not i or tokens[i - 1] in UNITS or not (tokens[i - 1] in WORDS or tokens[i - 1][0].isdigit()):
                 return None
             if UNITS[w] == 100000:
@@ -168,7 +177,8 @@ def _amount(text: str | None) -> int | None:
                     return None
                 values[-1] = found.pop()
         elif w in WORDS or w[0].isdigit():
-            values.append(WORDS[w] if w in WORDS else float(w))
+            values.append((WORDS[w] if w in WORDS else float(w)) + half)
+            half = 0
     if len(values) == 2 and len(tokens) >= 4 and any(
             tokens[i] in UNITS and UNITS[tokens[i]] == 100000 and tokens[i + 2] in UNITS and UNITS[tokens[i + 2]] == 1000
             for i in range(len(tokens) - 2)) and 0 < values[1] < 100000:

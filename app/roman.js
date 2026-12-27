@@ -35,7 +35,7 @@ async function fetchAll() {
 }
 
 function look(el) {
-  if (!el || el.hasAttribute("data-verbatim") || el.dataset.shown === el.textContent) return;
+  if (!el || el.dataset.shown === el.textContent) return;
   const native = el.textContent;
   if (!INDIC.test(native)) return;
   if (el.closest(".partial")) { el.dataset.native = native; el.textContent = "…"; el.dataset.shown = "…"; return; }      // still being heard: wait for the whole line
