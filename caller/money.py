@@ -171,7 +171,8 @@ def is_price_of(value: int, text: str) -> bool:
 
 def has_spelled_amount(text: str) -> bool:
     """True for 'सात हज़ार' and 'पाँच सौ'."""
-    return has_spelled_thousand(text) or re.search(whole(HUNDRED), AMOUNT.sub(" ", _plain(text)), re.I) is not None
+    stripped = re.sub(rf"(?:\d+(?:\.\d+)?|{'|'.join(FIXED)})\s*{HUNDRED}", " ", _plain(text), flags=re.I)
+    return has_spelled_thousand(text) or re.search(whole(HUNDRED), stripped, re.I) is not None
 
 
 def is_range(text: str) -> bool:
