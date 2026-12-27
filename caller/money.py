@@ -230,3 +230,15 @@ def non_rent_numbers(words: str, per: str = "month") -> set[int]:
         else:
             plain |= nums
     return other - plain
+
+
+_NOT_A_MONTH = re.compile(
+    r"(?:\bnot (?:per |a |every )?month(?:ly)?\b|\bnot monthly\b|"
+    r"महीन[ेा] (?:का )?नहीं|नहीं,? (?:महीन[ेा]|rent)|"
+    r"నెల(?:కి|కు) కాదు|నెల అద్దె కాదు)", re.I)
+
+
+def not_a_month_numbers(words: str) -> set[int]:
+    """Numbers the owner explicitly says are a total, not a monthly rent (e.g. '11800 महीना नहीं, total है!')."""
+    clauses = [c.strip() for c in re.split(r"[.,;!?।\n]+", words) if c.strip()]
+    return {n for c in clauses if _NOT_A_MONTH.search(c) for n in numbers(c)}
