@@ -10,7 +10,7 @@ import server
 from caller import search as searches
 from caller.aloud import SAY, aloud, must_haves
 from caller.lines import LANGUAGES
-from test_app import web, called                                      # noqa: F401
+from test_app import folders, web, called                                      # noqa: F401
 from test_visitors import open_app, prepared, visitor                 # noqa: F401
 
 
