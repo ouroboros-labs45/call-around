@@ -12,7 +12,7 @@ from .lines import A_MONTH_AT_MOST
 from .money import has_spelled_amount, numbers, reveals, said, tells_money
 from .private import AFFORD, about_money, odd_amount, sentences
 from .sounds import same_name, spelled_right
-from .switch import SCRIPTS, WORD_END, right_language, whole
+from .switch import EDGE, SCRIPTS, WORD_END, right_language, whole
 from .tongues import WHEN
 
 LANGS = {"hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
@@ -182,7 +182,7 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
 
 
 FROM = re.compile(rf"\b(?:from|since|starting|after|onwards?)\b|{whole('से|के बाद')}|(?:నుంచి|నుండి|తర్వాత|తరువాత){WORD_END}", re.I)
-UNTIL = re.compile(rf"\b(?:by|before|until|till|within|to|in|between)\b|{whole('तक|से पहले|के अंदर|में|के बीच')}|లోపు|లోగా|వరకు|ముందు|లో{WORD_END}|మధ్య", re.I)
+UNTIL = re.compile(rf"\b(?:by|before|until|till|within|to|in|between)\b|{whole('तक|से पहले|के अंदर|में|के बीच')}|లోపు|లోగా|వరకు|ముందు|(?<!{EDGE[:-1]}\u200c\u200d])లో{WORD_END}|మధ్య", re.I)
 
 
 def _same_time(when_in: dict) -> bool:

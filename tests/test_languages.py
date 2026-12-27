@@ -634,7 +634,7 @@ def test_indian_vowel_signs_stay_part_of_the_word_across_patterns():
     assert not agent.CLEAR_NO.search("कीमत 8000 है") and not agent.CLEAR_NO.search("बसों की सुविधा है") and agent.CLEAR_NO.search("मत करो")
     assert not agent.SELF.search("हमेशा चालू रहता है") and agent.SELF.search("हम कर देंगे")
     assert not brief.FROM.search("पैसे 8000 लगेंगे") and brief.FROM.search("5 तारीख से")
-    assert not brief.UNTIL.search("इस हफ्ते की शामें") and brief.UNTIL.search("హైదరాబాద్‌లో")
+    assert not brief.UNTIL.search("इस हफ्ते की शामें") and not brief.UNTIL.search("హైదరాబాద్‌లో") and brief.UNTIL.search("శుక్రవారం లోపు")
     assert not money.tells_money("पैसे के बारे में विचार करेंगे") and 30 not in money.said("అరే") and 30 in money.said("అర గంట")
     assert not switch.ONLY_MARATHI.search("रूमचा")
 

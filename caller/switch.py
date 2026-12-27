@@ -148,6 +148,8 @@ class Switch:
                 return self._to(named[0])
             if named[0] == self.now and lang and lang != self.now:       # "I don't know Hindi", said in Tamil
                 return self._to(lang)
+            if lang == named[0]:
+                return None
         if len(named) == 2 and self.now in named and TALK.search(text) and self._refused(text, named) == self.now:
             return self._to(next(g for g in named if g != self.now))
         if not lang or lang == self.now:

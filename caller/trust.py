@@ -15,15 +15,64 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from .money import has_spelled_thousand, is_range, numbers
-from .switch import EDGE, WORD_START
+from .switch import EDGE, WORD_END, WORD_START, whole
 
 SUPPORTED, NOT_SUPPORTED, NOT_SURE = "supported", "not supported", "not sure"
 THRESHOLD = 0.7
 # "from 7000", "starting 7000", "7000 onwards", "7000 से शुरू", "7000 నుంచి మొదలు"
 STARTING = re.compile(r"(?:from|starting(?: at| from)?)\s*(?:rs\.?|₹)?\s*\d|\d\s*(?:onwards|and above|plus|se shuru|से शुरू|से ऊपर|నుంచి మొదలు|నుండి మొదలు|పైన)", re.I)
 # "seven to eight thousand": money.py turns only the second half into digits
-WORD_RANGE = re.compile(rf"{WORD_START}{EDGE}+\s*(?:to|-|se|से|నుంచి|నుండి)\s*{EDGE}+\s+(?:thousand|hazaa?r|हज़ार|हजार|వేలు|వేల)", re.I)
+WORD_RANGE = re.compile(rf"{WORD_START}{EDGE}+(?:\s*-\s*|\s+(?:to|or|se|से|या|ya|నుంచి|నుండి|లేదా)\s+){EDGE}+\s+(?:thousand|hazaa?r|हज़ार|हजार|వేలు|వేల)", re.I)
 HEDGES = ("around", "about", "approx", "roughly", "lagbhag", "लगभग", "करीब", "क़रीब", "తక్కువలో", "సుమారు", "దాదాపు")
+AFTER_LOOKING = re.compile(
+    r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
+    rf"देख ?(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి{WORD_END}|చూశాక|చూస్తే|చెక్ ?చేస", re.I)
+_DOUBT = re.compile(
+    rf"\b(?:not sure|unsure|uncertain|maybe|perhaps|depends|not fixed|not confirmed|not final|we'?ll see|let me (?:see|check|ask|think)|i'?ll (?:see|check|ask|let you know)|cannot say|can't say|hard to say)\b|"
+    rf"{whole(r'पक्का|फिक्स|फ़िक्स|तय')} {whole(r'नहीं|नही')}|{whole('शायद')}|(?:कह|बता) नहीं सक|देखते हैं|देखेंगे|सोच ?(?:कर|के)|पूछ ?(?:कर|के)|"
+    rf"\b(?:pakka|fix(?:ed)?|confirm(?:ed)?|sure)\s+nahi+n?\b|\b(?:shayad|dekh(?:te|enge|kar))\b|"
+    rf"ఖచ్చితంగా చెప్పలే|చెప్పలే(?:ను|ం|ము)|తెలియదు|తెలీదు|బహుశా|చూద్దాం|ఆలోచించి|అడిగి చెప్త|(?:ఫిక్స్|పక్కా) కాదు", re.I)
+_BENIGN_NO = re.compile(
+    rf"\b(?:no problem|no issues?|no worries|don't worry)\b|कोई (?:दिक्कत|बात|प्रॉब्लम) (?:नहीं|नही)|koi (?:dikkat|baat|problem) nahi+n?|పర్వాలేదు|"
+    rf"\b(?:no|nothing|without any)\s+(?:(?:(?:other|more|hidden|separate|additional|extra|else)\b\s*)+(?:charges?|costs?|fees?|money|payments?)?|(?:charges?|costs?|fees?))\b|"
+    rf"\bnothing (?:else|extra|more)\b|और कुछ (?:नहीं|नही)(?: लगेगा| लगता| है| देना)?|(?:अलग से|ऊपर से|और|कोई|एक्स्ट्रा|extra|अलग) +(?:(?:चार्ज|charges?|पैसा|पैसे|कुछ|भी) )*(?:नहीं|नही)(?: (?:है|लगेगा|लगता|देना))?|"
+    rf"(?:వేరే|విడిగా|అదనంగా|extra|ఎక్స్‌ట్రా|ఇంకేమీ) ?(?:(?:ఛార్జీ\S*|చార్జీ\S*|charges?|ఏమీ|ఏం|ఏవీ) )*(?:లేదు|లేవు|ఉండదు|ఉండవు|అక్కర్లేదు)|"
+    rf"\b(?:not|no|never|won't|will not|can't|cannot)\b[^.,;!?।]{{0,20}}\b(?:less|lower|below|reduce|down|discount)\b|"
+    rf"(?:इससे |उससे |और )?(?:कम|नीचे) (?:नहीं|नही)(?: होगा| हो सकता| कर सकते| करेंगे)?|(?:isse |us ?se |aur )?kam nahi+n?(?: hoga)?|"
+    rf"(?:ఇంతకంటే |అంతకంటే |ఇంకా )?తగ్గ(?:దు|ించలే|ించను|లే)", re.I)
+_DENIAL = re.compile(
+    rf"\b(?:no|nope|nah|never|not|won't|can't|cannot|don't|dont|nahi+n?)\b|"
+    rf"{whole(r'नहीं|नही|ना|मत|కాదు|లేదు|లేవు|వద్దు|కుదరదు')}", re.I)
+_BUSY = re.compile(
+    rf"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|(?:टाइम|time|समय) नहीं|बिज़ी|बिजी|బిజీ", re.I)
+_HAS_YES = re.compile(
+    whole(r"yes|yeah|yep|ok|okay|alright|fine|done|sure|fixed|confirmed|correct|right|pakka|haan|han|ji|theek|thik|sahi|"
+          r"हाँ|हां|जी|हाँजी|पक्का|ठीक|बिल्कुल|बिलकुल|అవును|అవునండి|సరే|ఓకే|అలాగే|డన్|ఖాయం"), re.I)
+_INVITE = re.compile(
+    rf"^\W*(?:(?:hello|hi|hey|yes|yeah|ok|okay|haan|han|ji|sir|madam|हाँ|हां|जी|अरे|हेलो|हैलो|అవును|హలో|అండి)\W+)*"
+    rf"(?:tell me|go ahead|boliye|bataiye|bolo|batao|बोलिए|बताइए|बोलो|बताओ|చెప్పండి|చెప్పు)"
+    rf"(?:\W+(?:sir|madam|ji|जी|అండి))*\W*$", re.I)
+
+
+def not_a_yes(words: str) -> str | None:
+    """Why these words are not a real yes to a read-back, or None if they can be."""
+    text = words.strip()
+    if not text:
+        return "empty reply"
+    if AFTER_LOOKING.search(text):
+        return "only after a look"
+    if _DOUBT.search(text):
+        return "not sure"
+    if _DENIAL.search(_BENIGN_NO.sub(" ", text)):
+        return "said no"
+    if _BUSY.search(text) and not _HAS_YES.search(text):
+        return "busy, no yes"
+    if _INVITE.match(text):
+        return "only an invitation to speak"
+    parts = [s.strip() for s in re.split(r"(?<=[.?!।])\s+", text) if s.strip()]
+    if parts and all(s.endswith("?") for s in parts) and not (_HAS_YES.search(text) and len(parts[-1].split()) > 2):
+        return "only a question"
+    return None
 
 
 @dataclass
@@ -60,12 +109,16 @@ def code_check(value: int, words: str, later: Sequence[str] = (), question: str 
         if numbers(words) or numbers(question) != {value}:
             return "no", ["the amount is not in the owner's words"]
         why_yes = ["owner answered our read-back without repeating the amount"]
+        if reason := not_a_yes(words):
+            return "unsure", why_yes + [reason]
         if any(h in low for h in HEDGES):
             return "unsure", why_yes + ["said as an estimate"]
         for text in later:
             if {n for n in numbers(text) if value / 2 <= n <= value * 2} - {value}:
                 return "unsure", why_yes + ["a different amount came later"]
         return None, why_yes
+    if AFTER_LOOKING.search(words):
+        why.append("only after a look")
     if is_range(words) or WORD_RANGE.search(words):
         why.append("said as a range")
     if STARTING.search(low):
