@@ -348,3 +348,240 @@ def test_everyday_english_names_and_numbers_are_not_blocked():
     assert not right_language("mujhe ajnat nahi andi", "te-IN")
     assert not right_language("mujhe ajnat nahi andi", "en-IN")
     assert c.may_say("5 January నుండి.", "te-IN") and c.may_say("Deposit కోసం అండి.", "te-IN")
+
+
+# ---- pre-call language check across all 11 languages ----
+
+def test_marathi_in_hindi_and_hindi_in_marathi_and_assamese_in_bengali_are_caught():
+    for marathi in (
+        "Admission fee किती आहे, joining ची one-time fee?",
+        "Yearly tuition fee किती आहे?",
+        "Yearly books आणि uniform चे किती पैसे लागतील?",
+        "Parking आहे का?",
+        "Warranty किती?",
+        "Delivery मिळेल?",
+        "Food पाहिजे",
+        "ठीक आहे.",
+    ):
+        assert not right_language(marathi, "hi-IN"), marathi
+        assert right_language(marathi, "mr-IN"), marathi
+    for hindi in ("Parking है?", "Delivery मिलेगा?", "Food चाहिए", "साल की ट्यूशन फ़ीस कितनी है?"):
+        assert not right_language(hindi, "mr-IN"), hindi
+        assert right_language(hindi, "hi-IN"), hindi
+    assert not right_language("ভাড়া কত ৰ?", "bn-IN")
+    assert right_language("Admission fee কত?", "bn-IN")
+    assert right_language("Kukatpally से स्कूल बस का साल का कितना है?", "hi-IN", {"Kukatpally"})
+    assert right_language("Blue Door AC Repair से delivery मिलेगी?", "hi-IN", {"Blue", "Door", "AC", "Repair"})
+    for lang in LANGUAGES:
+        assert not right_language("", lang)
+        if lang != "en-IN":
+            assert not right_language("What is the admission fee?", lang)
+            other = "te-IN" if lang != "te-IN" else "ta-IN"
+            sample = "అడ్మిషన్ ఫీజు ఎంత?" if other == "te-IN" else "கட்டணம் எவ்வளவு?"
+            assert not right_language(sample, lang), (lang, sample)
+
+
+def test_every_fixed_line_and_example_question_in_caller_passes():
+    from caller import group, haggle
+    from caller.brief import brief_in_language
+    from caller.examples import MACHINES, repair
+    from caller.inquiry import SCHOOL
+    from caller.lines import A_MONTH_AT_MOST, CAN_YOU, CHARGE_PER, COME_AND_SEE, HOW_MUCH, IS_IT_ALL, IS_IT_WITH, SOMEONE, WITH_ALL
+    from caller.tongues import WHEN
+
+    def walk(obj, lang=None):
+        if isinstance(obj, str):
+            yield lang, obj
+        elif isinstance(obj, (list, tuple)):
+            for x in obj:
+                yield from walk(x, lang)
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                yield from walk(v, k if k in LANGUAGES else lang)
+
+    for table in (LINES, CAN_YOU, HOW_MUCH, CHARGE_PER, SOMEONE, A_MONTH_AT_MOST, IS_IT_ALL, IS_IT_WITH, WITH_ALL, COME_AND_SEE, WHEN, group.MANY, group.EACH, group.HOW_MANY, group.ALL):
+        for lang, text in walk(table):
+            if lang and text.strip():
+                plain = re.sub(r"\{\w+\}", "", text).strip()
+                if plain:
+                    assert right_language(plain, lang, phrase=True), (lang, text)
+    for _, usual, extra in haggle.TRADES:
+        for thing in (*usual, *([extra] if extra else [])):
+            for lang, text in thing.say.items():
+                assert right_language(text, lang, phrase=True), (lang, text)
+    for ex in (PG, AC, *(repair(m) for m in MACHINES)):
+        for lang in ("hi-IN", "te-IN", "en-IN"):
+            assert brief_in_language(ex.brief, lang), (ex.id, lang)
+    school = SCHOOL.brief()
+    for lang in ("hi-IN", "te-IN", "en-IN"):
+        assert brief_in_language(school, lang), ("school", lang)
+    for lang in NEW:
+        for kind in ("pg", "ac"):
+            assert brief_in_language(in_(kind, lang), lang), (kind, lang)
+
+
+def test_marathi_in_from_model_is_refused():
+    from caller.brief import NeedMore, from_model
+    from tests.test_tasks import ASK, CAKE, question
+    import copy
+
+    brief, left_out = from_model(copy.deepcopy(CAKE) | dict(questions=[question("What is the fee?", hi="Admission fee किती आहे?")]), ASK)
+    assert not brief.questions and "language" in left_out[0]["why"]
+    brief, _ = from_model(copy.deepcopy(CAKE) | dict(area_in=dict(hi="माधापूर मध्ये", te="మాధాపూర్", en="Madhapur")), ASK)
+    assert brief.area_in["hi-IN"] == "Madhapur"
+    with pytest.raises(NeedMore):
+        from_model(copy.deepcopy(CAKE) | dict(want_in=dict(hi="केक आणि डिलिव्हरी", te="చాక్లెట్ కేక్", en="a chocolate cake")), ASK)
+
+
+def test_pre_call_check_retries_once_and_falls_back_safely():
+    from caller.brief import brief_in_language
+    from caller.inquiry import SCHOOL
+
+    good_school = SCHOOL.brief()
+    bad_questions = list(good_school.questions)
+    bad_questions[0] = replace(bad_questions[0], ask=bad_questions[0].ask | {"hi-IN": "Admission fee किती आहे, joining ची one-time fee?"})
+    bad_questions[2] = replace(bad_questions[2], ask=bad_questions[2].ask | {"hi-IN": "Yearly books आणि uniform चे किती पैसे लागतील?"})
+    bad_brief = replace(good_school, questions=bad_questions)
+    assert not brief_in_language(bad_brief, "hi-IN")
+
+    class RetryModel:
+        def __init__(self, reply, fail=False):
+            self.reply, self.fail, self.calls, self.asked = reply, fail, 0, []
+
+        async def chat(self, messages, schema=None, **_):
+            self.calls += 1
+            self.asked.append(sorted((schema or {}).get("properties", {})))
+            if self.fail:
+                raise RuntimeError("offline")
+            return self.reply
+
+    # Retry succeeds with good Hindi: only the 2 bad questions are asked, untouched ones stay the same
+    fixed_reply = json.dumps(dict(question_1="एडमिशन फ़ीस कितनी है, जो जॉइन करते वक़्त एक बार देनी होती है?", question_3="किताबें और यूनिफ़ॉर्म साल में कितने के आते हैं?"), ensure_ascii=False)
+    m = RetryModel(fixed_reply)
+    fixed = asyncio.run(in_language(m, bad_brief, "hi-IN"))
+    assert m.calls == 1 and m.asked == [["question_1", "question_3"]]
+    assert fixed.questions[0].ask["hi-IN"] == "एडमिशन फ़ीस कितनी है, जो जॉइन करते वक़्त एक बार देनी होती है?"
+    assert fixed.questions[1].ask["hi-IN"] == good_school.questions[1].ask["hi-IN"]
+
+    # Retry answers in Marathi again, gives nothing, gives English, or errors: safe English fallback, never Marathi, never dropped
+    for reply, fail in (
+        (json.dumps(dict(question_1="Admission fee किती आहे?", question_3="Books आणि uniform किती?"), ensure_ascii=False), False),
+        (json.dumps(dict(question_1="", question_3="")), False),
+        ("", False),
+        (json.dumps(dict(question_1="What is the admission fee?", question_3="How much are books and uniform?")), False),
+        ("", True),
+    ):
+        m = RetryModel(reply, fail=fail)
+        safe = asyncio.run(in_language(m, bad_brief, "hi-IN"))
+        assert m.calls == 1 and len(safe.questions) == len(bad_brief.questions)
+        assert safe.questions[0].ask["hi-IN"] == bad_brief.questions[0].ask["en-IN"]
+        assert safe.questions[2].ask["hi-IN"] == bad_brief.questions[2].ask["en-IN"]
+        assert safe.questions[3].ask["hi-IN"] == good_school.questions[3].ask["hi-IN"]
+
+    # Wrong want, area, first_ask also retry once and fall back safely
+    bad_pg = replace(BRIEFS["pg"], want_in=BRIEFS["pg"].want_in | {"hi-IN": "PG room आणि food"}, area_in=BRIEFS["pg"].area_in | {"hi-IN": "अमीरपेट मध्ये"}, first_ask=BRIEFS["pg"].first_ask | {"hi-IN": "बेड खाली आहे का?"})
+    m = RetryModel(json.dumps(dict(want="PG room आणि food", area="अमीरपेट मध्ये", first_question="बेड आहे का?"), ensure_ascii=False))
+    safe_pg = asyncio.run(in_language(m, bad_pg, "hi-IN"))
+    assert m.calls == 1
+    assert safe_pg.want_in["hi-IN"] == BRIEFS["pg"].want_in["en-IN"]
+    assert safe_pg.area_in["hi-IN"] == BRIEFS["pg"].area
+    assert "hi-IN" not in safe_pg.first_ask
+
+
+def test_good_brief_makes_zero_model_calls_before_a_call():
+    from caller.inquiry import SCHOOL
+
+    class NeverCalled:
+        async def chat(self, *a, **k):
+            raise AssertionError("model should not be called when the brief is already in the right language")
+
+    for brief in (SCHOOL.brief(), BRIEFS["pg"], BRIEFS["ac"]):
+        for lang in ("hi-IN", "te-IN", "en-IN"):
+            assert asyncio.run(in_language(NeverCalled(), brief, lang)) is brief
+    for lang in NEW:
+        b = in_("pg", lang)
+        assert asyncio.run(in_language(NeverCalled(), b, lang)) is b
+
+
+def test_hunt_checks_and_fixes_wrong_language_before_starting_calls(tmp_path, monkeypatch):
+    from caller import hunt as hunts
+    from caller.inquiry import SCHOOL
+
+    monkeypatch.setattr(hunts, "RUNS", tmp_path)
+    good = SCHOOL.brief()
+    bad_qs = list(good.questions)
+    bad_qs[0] = replace(bad_qs[0], ask=bad_qs[0].ask | {"hi-IN": "Admission fee किती आहे, joining ची one-time fee?"})
+    bad_brief = replace(good, questions=bad_qs)
+
+    class Model(Fake):
+        spent = 0.0
+
+        def __init__(self):
+            super().__init__()
+            self.fix_calls = 0
+
+        async def chat(self, messages, schema=None, **_):
+            if schema and "question_1" in schema.get("properties", {}):
+                self.fix_calls += 1
+                return json.dumps(dict(question_1="एडमिशन फ़ीस कितनी है, एक बार वाली?"), ensure_ascii=False)
+            return await super().chat(messages, schema=schema)
+
+    class OneTurnLine:
+        kind, knows_ai, timing = "practice", True, []
+
+        def __init__(self, place):
+            self.place, self.said = place, []
+
+        async def connect(self): pass
+        async def close(self): pass
+
+        async def say(self, text):
+            self.said.append(text)
+            return None
+
+        async def hear(self):
+            raise ConnectionError("done")
+
+    client = Model()
+    h = hunts.Hunt(client, bad_brief)
+    p1, p2 = Place("s1", "School 1", "hi-IN"), Place("s2", "School 2", "hi-IN")
+    h.lines["s1"], h.lines["s2"] = (p1, OneTurnLine(p1)), (p2, OneTurnLine(p2))
+    asyncio.run(h.run())
+    assert client.fix_calls == 1
+    assert h.calls["s1"].brief.questions[0].ask["hi-IN"] == "एडमिशन फ़ीस कितनी है, एक बार वाली?"
+    assert h.calls["s2"].brief.questions[0].ask["hi-IN"] == "एडमिशन फ़ीस कितनी है, एक बार वाली?"
+
+
+def test_new_language_translation_rejects_hindi_for_marathi():
+    own = SAVED["ac:mr-IN"]
+
+    class Model:
+        def __init__(self): self.calls = 0
+
+        async def chat(self, *a, **k):
+            self.calls += 1
+            q1 = "आज कितने बजे तक आ जाओगे?" if self.calls == 1 else own["ask"][0]
+            return json.dumps(dict(want=own["want"], area=own["area"], thing_1=own["must"][0], thing_2=own["must"][1], question_1=q1, question_2=own["ask"][1]), ensure_ascii=False)
+
+    m = Model()
+    got = asyncio.run(in_language(m, BRIEFS["ac"], "mr-IN"))
+    assert m.calls == 2 and got.questions[0].ask["mr-IN"] == own["ask"][0]
+
+
+def test_nudge_rejects_marathi_in_hindi_and_retries():
+    from caller.nudge import understood
+
+    class Model:
+        def __init__(self): self.calls = 0
+
+        async def chat(self, *a, **k):
+            self.calls += 1
+            hi = "Parking आहे का?" if self.calls == 1 else "Parking है क्या?"
+            return json.dumps(dict(kind="ask", english="Is there parking?", label="Parking", answer="yes_no", hi=hi), ensure_ascii=False)
+
+        async def decide(self, state, questions):
+            return {k: {"probabilities": {"same": 0.9, "nothing": 0.9}} for k in questions}
+
+    m = Model()
+    got = asyncio.run(understood(m, BRIEFS["pg"], "ask about parking", ["hi-IN"], None))
+    assert m.calls == 2 and got["say"]["hi-IN"] == "Parking है क्या?"
