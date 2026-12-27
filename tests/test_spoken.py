@@ -109,32 +109,20 @@ def test_hindi_amounts_in_english_letters_come_from_the_number():
         assert [r for *_, r in hindi_number_runs(line)] == [roman]
 
 
-def test_roman_line_never_sends_an_amount_to_transliteration():
-    import asyncio
-    import server
-
-    class Fake:
-        sent = []
-        async def roman(self, text, lang="auto"):
-            self.sent.append(text)
-            return "<" + text.strip() + ">"
-
-    fake = Fake()
-    got = asyncio.run(server.roman_line(fake, "चलो, साढ़े छह हज़ार महीना। पक्का?"))
-    assert "saadhe chhah hazaar" in got and not any("छह" in t for t in fake.sent)
-
-
 def test_roman_line_keeps_spaces_and_capitals():
     import asyncio
     import server
 
     class Fake:
         async def roman(self, text, lang="auto"):
-            return {"चलो,": "Chalo,", "महीना। पक्का?": "Mahina. Pakka?", "। अरे बाप रे।": ". Are baap re."}.get(text.strip(), text)
+            return {"चलो, saadhe chhah hazaar महीना। पक्का?": "Chalo, saadhe chhah hazaar mahina. Pakka?",
+                    "dedh hazaar। अरे बाप रे।": "Dedh hazaar. Are baap re."}[text]
 
-    got = asyncio.run(server.roman_line(Fake(), "चलो, साढ़े छह हज़ार महीना। पक्का?"))
-    assert got == "Chalo, saadhe chhah hazaar mahina. Pakka?"
-    assert asyncio.run(server.roman_line(Fake(), "डेढ़ हज़ार। अरे बाप रे।")) == "Dedh hazaar. Are baap re."
+    def read(text):
+        return asyncio.run(server._romanise(Fake(), [text], text, {}))["roman"][0]
+
+    assert read("चलो, साढ़े छह हज़ार महीना। पक्का?") == "Chalo, saadhe chhah hazaar mahina. Pakka?"
+    assert read("डेढ़ हज़ार। अरे बाप रे।") == "Dedh hazaar. Are baap re."
 
 
 def test_roman_line_passes_the_scripts_language_and_drops_hindi_for_telugu():
