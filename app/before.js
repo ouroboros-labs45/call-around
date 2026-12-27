@@ -34,6 +34,7 @@ export function verdictWords(s, short, slot) {
     top && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top && top.count > 1 && top.for_all_text && h("p", { class: "below" }, `That is ${top.for_all_text}.`),
     top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
+    top && s.best?.lower && h("p", { class: "below lower-note" }, s.best.lower),
     h("p", { class: "below" }, "Hate calling? Good. We called."), b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
 }
 

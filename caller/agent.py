@@ -18,7 +18,7 @@ from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
-from .switch import Switch, in_english_letters, language_of
+from .switch import Switch, in_english_letters, language_of, right_language
 from .tongues import TONGUES
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
 
@@ -1077,6 +1077,8 @@ class Call:
         spoken, english = sentences(heard["our_answer"] or ""), sentences(heard["our_answer_in_english"] or "")
         if IDENTITY.search(heard["our_answer"] or ""):
             return False
+        if (ans := (heard["our_answer"] or "").strip()) and not right_language(ans, self.place.lang, self._allowed_words()):
+            return False
         stems = lambda text: {w[:3] for w in _content(text)}
         if stems(heard["our_answer_in_english"] or "") & stems(f"{words} {heard['english'] or ''}") - stems(self.brief.told):
             return False                        # "single or sharing?" is not answered with "single or sharing"
@@ -2001,13 +2003,13 @@ class Call:
         if heard["wants_booking_or_advance"] and not self.asked_for_booking:
             self.asked_for_booking = True
             return self._fixed("no_booking")
-        if for_whom and not (heard["asked_us_something"] and self.may_say(heard["our_answer"] or "I")):
+        if for_whom and not (heard["asked_us_something"] and self.may_say(heard["our_answer"] or "I", self.place.lang)):
             return self._fixed("for_who")
         if not heard["asked_us_something"]:
             return "", ""
         answer = (heard["our_answer"] or "").strip()
         english = answer if self.place.lang == "en-IN" else (heard["our_answer_in_english"] or "").strip()
-        if self.may_say(answer) and self.may_say(english):
+        if self.may_say(answer, self.place.lang) and self.may_say(english, "en-IN"):
             if self.brief.when_in.get(self.place.lang) and answer.lower().strip(" .।") == self.brief.when.lower():
                 answer = self.brief.when_in[self.place.lang]
             when, stems = self.brief.when, lambda text: {w[:3] for w in _content(text)}
@@ -2051,9 +2053,12 @@ class Call:
     def _both(a: tuple[str, str], b: tuple[str, str]) -> tuple[str, str]:
         return tuple(f"{x} {y}".strip() for x, y in zip(a, b))
 
-    def may_say(self, text: str) -> bool:
+    def _allowed_words(self) -> set[str]:
+        return set(re.findall(r"[A-Za-z]+", f"{self.brief.who} {self.brief.area} {self.place.name}"))
+
+    def may_say(self, text: str, lang: str | None = None) -> bool:
         """The only free-written words we speak without showing them first must pass this."""
-        return not SELF.search(text) and not tells_money(text) and unsafe(text, numbers(self.brief.told)) is None
+        return not SELF.search(text) and not tells_money(text) and unsafe(text, numbers(self.brief.told)) is None and (lang is None or right_language(text, lang, self._allowed_words()))
 
     # ---- choosing the next move ----------------------------------------
 

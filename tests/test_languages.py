@@ -14,7 +14,7 @@ from caller.brief import in_language
 from caller.examples import AC, PG
 from caller.lines import LANGUAGES, LINES, NEW, VOICES
 from caller.spoken import aloud, in_digits
-from caller.switch import SCRIPTS, Switch, language_of, likely
+from caller.switch import SCRIPTS, Switch, language_of, likely, right_language
 from tests.test_calls import Fake, settled
 
 SAVED = json.loads((Path(__file__).parent / "languages.json").read_text())       # what the model wrote once, for both examples
@@ -308,3 +308,43 @@ def test_no_line_assumes_who_is_on_the_phone():
     from caller.lines import LINES
     said = str({g: LINES[g] for g in ("hi-IN", "te-IN", "en-IN")})
     assert not re.search(r"भैया|भाई|साहब|सर(?![\u0900-\u097f])|दोगे|करोगे|సార్|అన్నయ్య|అన్న(?![\u0c00-\u0c7f])|బాబు|\bsir\b|\bbhaiya\b|\bbrother\b", said, re.I)
+
+
+@pytest.mark.parametrize("lang", list(LANGUAGES))
+def test_every_fixed_line_in_every_language_is_in_that_language(lang):
+    brief = BRIEFS["pg"] if lang not in NEW else in_("pg", lang)
+    c = Call(Fake(), replace(brief, count=3), Place("a", "A PG", lang), Board())
+    ids = tuple(i.id for i in brief.must_include)
+    for move, own in LINES[lang].items():
+        if move in ("item", "cost", "ease", "confirm_extra", "changed", "details", "went_up"):
+            continue
+        for pick in range(len(own) if isinstance(own, list) else 1):
+            text = c._words(lang, move, 7500, ids, pick)
+            assert right_language(text, lang), (lang, move, pick, text)
+
+
+@pytest.mark.parametrize("lang", list(LANGUAGES))
+def test_wrong_language_model_text_falls_back_to_the_calls_own_fixed_line(lang):
+    wrong = {
+        "te-IN": ("mujhe ajnat nahi andi", "5 जनवरी से", "mujhe ajnat nahi అండి", "They are a student."),
+        "hi-IN": ("ते माहीत नाही, विचारावं लागेल.", "అది నాకు తెలియదు అండి", "mujhe ajnat nahi andi"),
+        "mr-IN": ("ये नहीं पता, पूछना पड़ेगा।", "అది నాకు తెలియదు అండి", "mujhe ajnat nahi andi"),
+        "en-IN": ("mujhe ajnat nahi andi", "ये नहीं पता, पूछना पड़ेगा।", "అది నాకు తెలియదు అండి"),
+    }.get(lang, ("mujhe ajnat nahi andi", "5 जनवरी से", "అది నాకు తెలియదు అండి"))
+    for bad in wrong:
+        c = pg(lang, dict(available="yes", asked_us_something=True, our_answer=bad, our_answer_in_english="Will have to ask", english="Yes. When?"))
+        say = hear(c, "Yes. When?")
+        assert bad.lower() not in say.text.lower() and LINES[lang]["dont_know"] in say.text, (lang, bad, say.text)
+
+
+def test_everyday_english_names_and_numbers_are_not_blocked():
+    c = pg("te-IN", dict(available="yes", asked_us_something=True, our_answer="5 January నుండి, price ₹7,500 deposit", our_answer_in_english="From 5 January", english="Yes. When?"))
+    assert right_language("Deposit ₹5,000 అండి.", "te-IN")
+    assert right_language("Price ₹7,500 అండి.", "te-IN")
+    assert right_language("Rahul కోసం, 5 January నుండి.", "te-IN")
+    assert right_language("Rahul", "te-IN", {"rahul"})
+    assert right_language("5000", "te-IN")
+    assert right_language("Deposit is ₹5,000 for Rahul.", "en-IN")
+    assert not right_language("mujhe ajnat nahi andi", "te-IN")
+    assert not right_language("mujhe ajnat nahi andi", "en-IN")
+    assert c.may_say("5 January నుండి.", "te-IN") and c.may_say("Deposit కోసం అండి.", "te-IN")

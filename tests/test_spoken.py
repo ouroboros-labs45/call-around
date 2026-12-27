@@ -135,3 +135,22 @@ def test_roman_line_keeps_spaces_and_capitals():
     got = asyncio.run(server.roman_line(Fake(), "चलो, साढ़े छह हज़ार महीना। पक्का?"))
     assert got == "Chalo, saadhe chhah hazaar mahina. Pakka?"
     assert asyncio.run(server.roman_line(Fake(), "डेढ़ हज़ार। अरे बाप रे।")) == "Dedh hazaar. Are baap re."
+
+
+def test_roman_line_passes_the_scripts_language_and_drops_hindi_for_telugu():
+    import asyncio
+    import server
+
+    seen = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            seen.append((text, lang))
+            return "mujhe ajnat nahi andi"
+
+    line = "అది నాకు తెలియదు అండి, అడగాలి."
+    got = asyncio.run(server._romanise(Fake(), [line], server._flat(line), {}))
+    assert seen == [(line, "te-IN")]
+    assert got == dict(roman=[None]), "Hindi transliteration for a Telugu line is dropped so the English line shows instead"
+    assert server.roman_ok(line, "adi naaku teliyadu andi, adagaali.")
+    assert server.roman_ok("ये नहीं पता, पूछना पड़ेगा।", "ye nahi pata, poochna padega.")

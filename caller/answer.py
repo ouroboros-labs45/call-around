@@ -4,7 +4,7 @@ import re
 from . import changed, group
 from .agent import NOT_ALL_KNOWN, RIVALS, Brief, Call
 from .charges import Charge, beside_it
-from .lines import covers_text, not_total, price_text
+from .lines import covers_text, not_total, price_text, together
 from .money import rupees
 from .own import as_quote
 
@@ -115,6 +115,47 @@ def with_separate(text: str, r: dict) -> str:
     return beside_it(text, [Charge(x["name"], x["amount"], x["per"]) for x in r["separate"]], "en-IN") if r.get("separate") else text
 
 
+def why_not_lower(brief: Brief, best: dict, rows: list[dict]) -> str | None:
+    """One plain line when another place had a lower price than `best`, using the true reason it wasn't picked."""
+    top = best.get("to_compare")
+    if top is None:
+        return None
+    found = []
+    for r in rows:
+        if r is best:
+            continue
+        name, low = r["place"]["name"], r.get("to_compare")
+        if low is not None and low < top:
+            price = f"₹{rupees(low)}"
+            if not r.get("suits", True):
+                found.append((low, f"{name} said {price}, but said no to what you asked."))
+            elif not r["covers_all"]:
+                missing = [i.say["en-IN"] for i in brief.must_include if i.id not in (r.get("covers") or ())]
+                found.append((low, f"{name} said {price}, but without {together('en-IN', missing)}." if missing else f"{name} said {price}, but not for everything you asked for."))
+            elif not r["firm"]:
+                if r.get("outcome") == "they hung up":
+                    found.append((low, f"{name} said {price} but hung up before confirming it."))
+                elif r.get("outcome") == NOT_ALL_KNOWN:
+                    found.append((low, f"{name} said {price}, but not everything is counted."))
+                else:
+                    found.append((low, f"{name} said {price} but didn't confirm it."))
+            elif not r.get("charges_clear", True):
+                found.append((low, f"{name} said {price}, plus an extra charge with no amount."))
+        elif low is not None and low >= top:
+            if r.get("amount") is not None and r["amount"] < top:
+                extra = f"{r['extra_text']} extra" if r.get("extra_text") else "extra charges"
+                found.append((r["amount"], f"{name} said ₹{rupees(r['amount'])}, but it comes to ₹{rupees(low)} with {extra}."))
+            elif r.get("first_amount") is not None and r["first_amount"] < top and r.get("went_up_from"):
+                found.append((r["first_amount"], f"{name} first said ₹{rupees(r['first_amount'])}, then raised it to ₹{rupees(low)}."))
+        elif low is None and r.get("first_amount") is not None and r["first_amount"] < top:
+            first = f"₹{rupees(r['first_amount'])}"
+            if r.get("available") is False:
+                found.append((r["first_amount"], f"{name} said {first}, then said they can't do it."))
+            else:
+                found.append((r["first_amount"], f"{name} said {first}, but didn't give a clear final price."))
+    return min(found, key=lambda x: x[0])[1] if found else None
+
+
 def answer(brief: Brief, rows: list[dict]) -> dict:
     """title and detail for the top of the page. rows must be ranked."""
     can, total = [r for r in rows if r["available"]], len(rows)
@@ -175,10 +216,13 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         detail.append(f"{other['place']['name']} agreed to {other['total_text']}" + (f", and separate there: {beside(other)}." if beside(other) else ", with electricity in it." if power else ", and named nothing separate."))
     if not best["covers_all"]:
         detail.append("No one covered everything you asked for.")
+    lower = why_not_lower(brief, best, rows)
+    if lower:
+        detail.append(lower)
     if brief.budget and best["to_compare"] > (brief.limit or brief.budget):
         # the limit itself is private, and this text can be copied and sent
         detail.append("That is over your upper limit." if brief.limit else f"That is over your budget of {money(brief, brief.budget)}.")
-    return dict(title=title + ("" if title.endswith(".") else "."), detail=" ".join(detail), place=best["place"]["id"])
+    return dict(title=title + ("" if title.endswith(".") else "."), detail=" ".join(detail), place=best["place"]["id"], lower=lower)
 
 
 def best_moment(brief: Brief, calls: list[Call]) -> dict | None:
