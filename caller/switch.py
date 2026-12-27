@@ -126,6 +126,18 @@ class Switch:
         self.leaning = lang if lang != self.now else None
         return None
 
+    @staticmethod
+    def _refused(text: str, named: list[str]) -> str | None:
+        """Which of the two languages the "no" is about: the nearest name. As near on both sides, English puts it after, the others before."""
+        if not (no := NOT.search(text)):
+            return None
+        after = re.match(r"[a-z]", no[0], re.I) and not no[0].lower().startswith("nah")
+        gaps = []
+        for g in named:
+            for m in NAMED[g].finditer(text):
+                gaps.append((m.start() - no.end(), not after, g) if m.start() >= no.end() else (no.start() - m.end(), bool(after), g))
+        return min(gaps)[2]
+
     def hear(self, text: str, hint: str | None = None, sure: float | None = None) -> str | None:
         """The language to change to before the next line, or None. `hint` and `sure` come from the transcription."""
         hint = code(hint)
@@ -136,7 +148,7 @@ class Switch:
                 return self._to(named[0])
             if named[0] == self.now and lang and lang != self.now:       # "I don't know Hindi", said in Tamil
                 return self._to(lang)
-        if len(named) == 2 and self.now in named and NOT.search(text) and TALK.search(text):
+        if len(named) == 2 and self.now in named and TALK.search(text) and self._refused(text, named) == self.now:
             return self._to(next(g for g in named if g != self.now))
         if not lang or lang == self.now:
             if len(words) > 1:

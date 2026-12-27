@@ -25,12 +25,16 @@ SMALL |= {"ఒక": 1, "రెండున్నర": 2, "పదిహేను"
 _UNIT_WORDS = {**{w: v for w, v in SMALL.items() if v and w != "రెండున్నర"}, **FIXED}
 _UNIT_PAT = "|".join(re.escape(w) for w in sorted(_UNIT_WORDS, key=len, reverse=True))
 _PART_PAT = "|".join(PART)
+_ONE_TO_NINE = {w: v for w, v in SMALL.items() if 0 < v < 10 and w in _UNIT_WORDS}
+_TAIL_PAT = "|".join(re.escape(w) for w in sorted(_ONE_TO_NINE, key=len, reverse=True))
 _QTY = lambda p, n, h: rf"(?:(?P<{p}>{_PART_PAT})\s+)?(?P<{n}>\d+(?:\.\d+)?|{WORD_START}(?:{_UNIT_PAT}))(?P<{h}>\s+and a half|న్నర)?"
 AMOUNT = re.compile(
     rf"(?:{_QTY('lpart', 'low', 'lhalf')}\s*(?:-|to|से|నుంచి|నుండి)\s*)?"       # "7 to 8 thousand", "साढ़े सात से आठ हज़ार", "7న్నర నుంచి 8 వేలు"
+    rf"(?:(?P<near>{WORD_START}(?:{_UNIT_PAT}))\s+(?={_UNIT_PAT}))?"          # "तीन चार हज़ार" is 3000 or 4000
     rf"{_QTY('part', 'n', 'half')}\s*"
-    rf"(?:{THOUSAND}(?:\s*(?:(?P<rest>[1-9]\d\d)(?!\d)|(?P<tail>[1-9])\s*{HUNDRED}))?|(?P<hundred>{HUNDRED}))", re.I)
-_EN_HALF = re.compile(rf"\b(\d+|{'|'.join(ONES[1:])})\s+and a half\b", re.I)
+    rf"(?:{THOUSAND}(?:\s*(?:(?P<rest>[1-9]\d\d)(?!\d)|(?P<tail>[1-9]|{_TAIL_PAT})\s*{HUNDRED}))?|(?P<hundred>{HUNDRED}))", re.I)
+_AFTER_THOUSAND = re.compile(rf"{THOUSAND}\s*$", re.I)
+_EN_HALF = re.compile(rf"\b(\d{{1,2}}|{'|'.join(ONES[1:])})\s+and a half\b", re.I)
 _EN_RANGE = re.compile(rf"\b(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})\s*(?:-|to)\s*(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})\s+(thousand|hundred)\b", re.I)
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b|प्रतिशत|परसेंट|पर्सेंट|శాతం|పర్సెంట్)", re.I)
 RUPEE = r"(?:₹|\brs\.?|\binr\b|rupees?|रुपय[ेो]|रुपए|रू\.?|रु\.?|రూపాయ\w*|రూ\.?)"
@@ -74,14 +78,23 @@ def _qty(n: str, part: str | None, half: str | None) -> float:
     return value + PART.get((part or "").lower(), 0) + (0.5 if half else 0)
 
 
+def _near(match: re.Match) -> bool:
+    """Two amounts side by side, the smaller first: "three four thousand" is a range."""
+    return bool(match["near"]) and _UNIT_WORDS[match["near"].lower()] < _qty(match["n"], match["part"], match["half"])
+
+
 def numbers(text: str) -> set[int]:
     """'7,500', '७५००', '7.5 हज़ार', 'साढ़े 7 हज़ार' and '7 వేల 500' all give 7500."""
     found: set[int] = set()
 
     def take(match: re.Match) -> str:
         unit = 100 if match["hundred"] else 1000
+        if match["hundred"] and not match["n"][0].isdigit() and _AFTER_THOUSAND.search(match.string[:match.start()]):
+            return " "                       # "पच्चीस हज़ार पाँच सौ" with a first word we do not know: 500 alone would be wrong
         value = _qty(match["n"], match["part"], match["half"])
-        found.add(round(value * unit) + int(match["rest"] or 0) + 100 * int(match["tail"] or 0))
+        found.add(round(value * unit) + int(match["rest"] or 0) + 100 * int(_ONE_TO_NINE.get(match["tail"], match["tail"]) or 0))
+        if _near(match):
+            found.add(round(_UNIT_WORDS[match["near"].lower()] * unit))
         if match["low"]:
             found.add(round(_qty(match["low"], match["lpart"], match["lhalf"]) * unit))
         return " "
@@ -178,7 +191,7 @@ def has_spelled_amount(text: str) -> bool:
 def is_range(text: str) -> bool:
     """'7 to 8 thousand' or '7000-8000' is not one price."""
     text = PHONE.sub(" ", _plain(text))
-    return any(m["low"] for m in AMOUNT.finditer(text)) or re.search(r"(?<!\d)\d{3,}\s*(?:-|to|से|నుంచి|నుండి)\s*\d{3,}", text) is not None
+    return any(m["low"] or _near(m) for m in AMOUNT.finditer(text)) or re.search(r"(?<!\d)\d{3,}\s*(?:-|to|से|నుంచి|నుండి)\s*\d{3,}", text) is not None
 
 
 def has_spelled_thousand(text: str) -> bool:

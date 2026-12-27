@@ -174,3 +174,12 @@ def test_half_words_with_unit_without_unit_and_in_a_range():
         ("seven and a half to eight thousand", {7500, 8000}),
     ):
         assert numbers(text) == expected and is_range(text), text
+
+
+@pytest.mark.parametrize("words, amounts, a_range", [
+    ("दो हज़ार पाँच सौ", {2500}, False), ("आठ हज़ार आठ सौ", {8800}, False), ("ఐదు వేల ఐదు వందలు", {5500}, False), ("8 हज़ार पाँच सौ", {8500}, False),
+    ("तीन चार हज़ार", {3000, 4000}, True), ("सात आठ हज़ार", {7000, 8000}, True), ("पच्चीस हज़ार पाँच सौ", set(), False),
+    ("9000 and a half month deposit", {9000}, False)])
+def test_thousands_and_hundreds_in_words_are_one_amount(words, amounts, a_range):
+    from caller.money import is_range, numbers
+    assert numbers(words) == amounts and is_range(words) == a_range
