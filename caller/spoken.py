@@ -138,7 +138,7 @@ MONTHS = (r"(?:january|february|march|april|may|june|july|august|september|octob
          rf"జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జూలై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్){WORD_END}")
 AFTER_MONTH = re.compile(rf"{WORD_START}{MONTHS}\s*$", re.I)       # "January 5"
 # what makes a small number something else: a time, a date, a count, or a thousand said in full
-NOT_SHORT = (r"(?!\s*-?\s*(?:%|per ?cent|and (?:a )?half\b|న్నర|बजे|तारी|दिन|महीन|साल|घंट|मिनट|मंज़िल|लोग|किलो|जन|बार|नंबर|हज़ार|हजार|सौ|लाख|k\b|am\b|pm\b|o'clock|days?\b|months?\b|years?\b|hours?\b|minutes?\b|th\b|st\b|nd\b|rd\b|people|persons?\b|box(?:es)?\b|trips?\b|pieces?\b|sharing|times?\b|km\b|floors?\b|beds?\b|rooms?\b|thousand|hundred|"
+NOT_SHORT = (r"(?!\s*-?\s*(?:%|(?:to|or) \d+ hundred\b|per ?cent|and (?:a )?half\b|న్నర|बजे|तारी|दिन|महीन|साल|घंट|मिनट|मंज़िल|लोग|किलो|जन|बार|नंबर|हज़ार|हजार|सौ|लाख|k\b|am\b|pm\b|o'clock|days?\b|months?\b|years?\b|hours?\b|minutes?\b|th\b|st\b|nd\b|rd\b|people|persons?\b|box(?:es)?\b|trips?\b|pieces?\b|sharing|times?\b|km\b|kgs?\b|weeks?\b|floors?\b|beds?\b|rooms?\b|thousand|hundred|"
              r"గంట|తారీ|రోజు|నెల|ఏళ్|సంవత్స|మంది|వేల|వెయ్యి|వంద|" + MONTHS + r"|[:/]\d|तारख|वाज|दिवस|वर्ष|तास|मिनिट|माणस|[\u0980-\u0bff\u0c80-\u0d7f]))")      # in the newer languages a word after it could be any of these: then it stays as it is
 SHORT = re.compile(rf"(?<!{EDGE[:-1]}.:/₹])(?:(?P<part>{'|'.join(HALVES)})\s+)?(?:(?P<digits>\d{{1,2}}(?:\.5)?)|(?P<word>{_SMALL}))(?P<half>న్నర|\s+and (?:a )?half)?(?!{EDGE[:-1]}.:/]|\.\d)(?:\s+(?P<tail>\d00|[1-9]\s*(?:सौ|hundred|వందల?)|(?P<tw>{_SMALL})\s+(?:सौ|hundred|వందల?)))?{NOT_SHORT}", re.I)
 

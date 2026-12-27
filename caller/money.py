@@ -29,13 +29,13 @@ _ONE_TO_NINE = {w: v for w, v in SMALL.items() if 0 < v < 10 and w in _UNIT_WORD
 _TAIL_PAT = "|".join(re.escape(w) for w in sorted(_ONE_TO_NINE, key=len, reverse=True))
 _QTY = lambda p, n, h: rf"(?:(?P<{p}>{_PART_PAT})\s+)?(?P<{n}>\d+(?:\.\d+)?|{WORD_START}(?:{_UNIT_PAT}))(?P<{h}>\s+and (?:a )?half|న్నర)?"
 AMOUNT = re.compile(
-    rf"(?:{_QTY('lpart', 'low', 'lhalf')}(?:\s*-\s*|\s+(?:to|or|से|या|ya|నుంచి|నుండి|లేదా)\s+))?"       # "7 to 8 thousand", "साढ़े सात से आठ हज़ार", "7న్నర నుంచి 8 వేలు"
+    rf"(?:{_QTY('lpart', 'low', 'lhalf')}(?:\s*(?:-|to|से|నుంచి|నుండి)\s*|\s+(?:or|या|ya|లేదా)\s+))?"       # "7 to 8 thousand", "साढ़े सात से आठ हज़ार", "7న్నర నుంచి 8 వేలు"
     rf"(?:(?P<near>{WORD_START}(?:{_UNIT_PAT}))\s+(?={_UNIT_PAT}))?"          # "तीन चार हज़ार" is 3000 or 4000
     rf"{_QTY('part', 'n', 'half')}\s*"
     rf"(?:{THOUSAND}(?:\s*(?:(?P<rest>[1-9]\d\d)(?!\d)|(?P<tail>[1-9]|{_TAIL_PAT})\s*{HUNDRED}))?|(?P<hundred>{HUNDRED}))", re.I)
 _AFTER_THOUSAND = re.compile(rf"{THOUSAND}\s*$", re.I)
 _EN_HALF = re.compile(rf"\b(\d{{1,2}}|{'|'.join(ONES[1:])})\s+and (?:a )?half\b", re.I)
-_EN_RANGE = re.compile(rf"\b(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})(?:\s*-\s*|\s+(?:to|or)\s+)(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})\s+(thousand|hundred)\b", re.I)
+_EN_RANGE = re.compile(rf"\b(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})(?:\s*(?:-|to)\s*|\s+or\s+)(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})\s+(thousand|hundred)\b", re.I)
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b|प्रतिशत|परसेंट|पर्सेंट|శాతం|పర్సెంట్)", re.I)
 RUPEE = r"(?:₹|\brs\.?|\binr\b|rupees?|रुपय[ेो]|रुपए|रू\.?|रु\.?|రూపాయ\w*|రూ\.?)"
 
@@ -191,7 +191,7 @@ def has_spelled_amount(text: str) -> bool:
 def is_range(text: str) -> bool:
     """'7 to 8 thousand' or '7000-8000' is not one price."""
     text = PHONE.sub(" ", _plain(text))
-    return any(m["low"] or _near(m) for m in AMOUNT.finditer(text)) or re.search(r"(?<!\d)\d{3,}(?:\s*-\s*|\s+(?:to|or|से|या|ya|నుంచి|నుండి|లేదా)\s+)\d{3,}", text, re.I) is not None
+    return any(m["low"] or _near(m) for m in AMOUNT.finditer(text)) or re.search(r"(?<!\d)\d{3,}(?:\s*(?:-|to|से|నుంచి|నుండి)\s*|\s+(?:or|या|ya|లేదా)\s+)\d{3,}", text, re.I) is not None
 
 
 def has_spelled_thousand(text: str) -> bool:

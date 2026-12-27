@@ -216,3 +216,52 @@ def test_telugu_until_ignores_location_and_matches_time_phrases():
     assert not brief.UNTIL.search("హైదరాబాద్లో")
     for phrase in ("శుక్రవారం లోపు", "5 గంటల లో", "శుక్రవారం వరకు", "by Friday", "शुक्रवार तक"):
         assert brief.UNTIL.search(phrase), phrase
+
+
+# ---- The same rule in both directions: a clear yes beside a "no" is still a yes ----
+
+def _lang(reply):
+    return "te-IN" if any("\u0c00" <= ch <= "\u0c7f" for ch in reply) else "hi-IN" if any("\u0900" <= ch <= "\u097f" for ch in reply) else "en-IN"
+
+
+@pytest.mark.parametrize("reply", [
+    "no problem, final", "नहीं नहीं, पक्का है", "nahi nahi pakka hai", "No, no, that is final", "No, no, that's correct", "हाँ, और कुछ नहीं",
+    "no extra, 7500 final", "जी, busy हूँ पर final है", "busy but final", "busy unna kani final", "avunu, busy ga unna", "అవును, ఇంకేమీ లేదు", "అవును, ఇంకేం లేదు",
+    "అవును, అదనపు ఖర్చు లేదు", "Yes, no change", "Final, no increase", "Yes, not a penny more", "हाँ, बढ़ेगा नहीं", "जी, दाम नहीं बदलेगा",
+    "haan aur kuch nahi", "ठीक है ना", "पक्का है ना", "हाँ, जाँच भी शामिल है", "जी, देख के भी यही रहेगा"])
+def test_a_clear_yes_beside_a_no_still_agrees(reply):
+    note = dict(available="yes", agreed_to_our_amount=True)
+    c = _confirm_call(_lang(reply), 7500, [note, note])
+    end = hear(c, reply)
+    assert end.done and c.outcome == "price agreed" and c.amount == 7500
+
+
+@pytest.mark.parametrize("reply", [
+    "ji nahi", "kaadu", "जी नहीं, नहीं", "okay, no", "yes, but no", "हाँ, पर पक्का नहीं", "no, it's not final", "haan, final nahi hai",
+    "Is it fixed for a month?", "Would that be right?", "I must inspect first", "chusi chepta", "nenu chusi cheptha", "सोचूँगा",
+    "abhi dekhta hu", "phir bataunga", "ఇంకా నిర్ణయించలేదు", "I am tied up"])
+def test_a_no_a_doubt_or_a_question_never_agrees(reply):
+    note = dict(available="yes", agreed_to_our_amount=True)
+    c = _confirm_call(_lang(reply), 7500, [note, note])
+    assert hear(c, reply).move == "confirm"
+    assert hear(c, reply).done and c.outcome == "price not fixed"
+
+
+@pytest.mark.parametrize("text", ["7से8 हजार", "7నుంచి8 వేలు", "7to8 thousand", "7000to8000"])
+def test_a_range_without_spaces_is_still_a_range(text):
+    assert is_range(text) and numbers(text) == {7000, 8000}
+
+
+def test_short_forms_beside_a_count_or_hundreds_stay_as_they_are():
+    for text in ("7 and half kg", "7 and half weeks"):
+        assert in_full(text, 7500) == text
+    assert "7000" not in in_full("7 or 8 hundred", 7500)
+
+
+def test_a_place_is_no_deadline_but_a_day_is():
+    assert brief.UNTIL.search("శుక్రవారంలో") and brief.UNTIL.search("2 గంటల్లో") and brief.UNTIL.search("3 రోజుల్లో") and not brief.UNTIL.search("హైదరాబాద్‌లో")
+
+
+def test_the_same_price_after_a_look_is_a_price():
+    assert not trust.AFTER_LOOKING.search("हाँ, 1300 रुपये, देख के भी यही रहेगा")
+    assert trust.AFTER_LOOKING.search("हाँ, 1300 रुपये, देख के बताऊंगा")
