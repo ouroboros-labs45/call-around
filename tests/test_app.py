@@ -1613,6 +1613,42 @@ def test_roman_call_and_search_share_one_saved_line(monkeypatch, tmp_path):
     assert calls == ["नमस्ते"]
 
 
+def test_a_link_of_a_deleted_search_pays_for_nothing(monkeypatch):
+    monkeypatch.setattr(server, "live", lambda: True)
+    search = Search("नमस्ते", dict(want="PG", area=""))
+    hunt = type("Hunt", (), dict(client=None, tape=[dict(type="line", who="us", place="you", text="नमस्ते")]))
+    line = person.PersonLine(hunt, Place("you", "You", "hi-IN"))
+    monkeypatch.setitem(links, "mine", line)
+    for owner in (None, search):
+        if owner:
+            line.search, owner.deleted = owner, True
+        assert asyncio.run(server.call_roman("mine", server.Native(texts=["नमस्ते"]))) == dict(roman=[None])
+    assert not search.romans
+
+
+def test_refused_english_letters_cost_nothing():
+    from caller.sarvam import Part, Sarvam
+    whole = Sarvam.__new__(Sarvam)
+    whole.spent, whole.max_rupees, whole._headers, whole.made = 0.0, 5.0, {}, {}
+
+    class Pace:
+        async def wait(self): pass
+
+    class Http:
+        status = 429
+
+        async def post(self, *_, **__):
+            return type("R", (), dict(status_code=self.status, text="busy", json=lambda _: dict(transliterated_text="namaste")))()
+
+    whole.pace, whole.http = {"transliterate": Pace()}, Http()
+    part = Part(whole, 1.0)
+    with pytest.raises(RuntimeError):
+        asyncio.run(part.roman("नमस्ते"))
+    assert part.spent == whole.spent == 0
+    Http.status = 200
+    assert asyncio.run(part.roman("नमस्ते")) == "namaste" and part.spent == whole.spent > 0
+
+
 def test_call_link_roman_needs_the_link(monkeypatch):
     monkeypatch.setattr(server, "live", lambda: True)
     assert asyncio.run(server.call_roman("nope", server.Native(texts=["नमस्ते"])))["roman"] == [None]
