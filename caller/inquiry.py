@@ -1,18 +1,46 @@
-"""Find out only, no bargaining: a list of up to 8 things to ask each place, and a page of what each one answered, dodged or changed.
+"""Find out only, no bargaining: a list of up to 8 things to ask each place, and a page of what each one answered, put off or changed.
 
 School fees are the first use. A find-out brief asks the questions without bargaining. The page reads only what the schools said."""
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from .agent import Brief, Place, Question
+from .money import DIGIT, FIXED, RUPEE, SCALE, _plain, numbers
 from .practice import PracticePlace
+from .numerals import ONES
+from .spoken import HINDI_ROMAN, MONTHS, NUMBER
 
 MAX_ITEMS = 8
 KINDS = ("amount", "text", "yes_no")
 PER = ("year", "once", "month", "term")          # how often a fee is paid
 TIMES = {"year": 1, "once": 1, "month": 12, "term": 3}    # to a year: "once" counts in the first year
-DODGE = re.compile(r"\b(?:would(?:n'?t| not) say|did(?:n'?t| not) say|not sure|don'?t know|will tell (?:you )?(?:at|when|on)|come (?:and|to) (?:see|visit)|"
-                   r"at the (?:school|office|visit)|depends|varies|later|no answer)\b", re.I)
+DODGE = re.compile(r"would(?:n't| not) say|did(?:n't| not) say|not sure|don'?t know|will tell|come (?:and|to) (?:see|visit|the school)|"
+                   r"depends|varies|later|no answer|अभी तय नहीं|बत[ा]?ती हूँ|बताएंगे|आकर|निर्भर|पता नहीं|"
+                   r"చెప్తా|చెబుతా|ఆఫీసులో|రూట్.*బట్టి|ఆధార|తెలియదు|depend karta|baad mein|aakar|pata nahi", re.I)
+ZERO = re.compile(r"(?:no[, ]+)?(?:there (?:are|is) )?(?:none|nil|nothing|no (?:other |extra |additional )?(?:yearly |annual )?(?:charges?|fees?)|"
+                  r"(?:कोई )?(?:और |अन्य |अतिरिक्त )?(?:चार्ज(?:ेस)?|शुल्क|फ़ीस|फीस) नहीं (?:है|हैं)|"
+                  r"(?:koi )?(?:aur |extra )?(?:charges?|fees?) nah[ií]n? (?:hai|hain)|"
+                  r"(?:ఇంకా |ఇతర )?(?:ఛార్జీలు |చార్జీలు |ఫీజులు )?(?:ఏమీ |ఏమి )?(?:లేవు|లేదు)|"
+                  r"(?:inka |vere )?(?:charges |fees )?(?:emi |evi )?levu|0)", re.I)
+HEDGE = re.compile(r"\b(?:about|around|roughly|approx\w*|maybe|may|might|from|up to|upto|starting|minimum|maximum|at least|or|if|extra|plus|except|excluding|not|no|more|less|between|and above|"
+                   r"lagbhag|lag bag|takriban|andazan|aas paas|kareeb|karib|tak|se|shuru|alag|zyada|sumaru|daadaapu|dadapu|nunchi|nundi|varaku|adananga|ekkuva|madhya|"
+                   r"semesters?|quarters?|weeks?|weekly|daily|days?|installments?|instalments?|trips?|rides?|hours?|fortnightly|"
+                   r"per (?!annum\b|year\b|month\b|term\b)|(?:each|every) (?!year\b|month\b|term\b))\b"
+                   r"|[?%+~]|[-–—]\s*\d|\d\s*[-–—/]\s*\d|\d\s+to\s+\d|लगभग|तकरीबन|आसपास|करीब|अंदाज़|तक|शुरू|ज़्यादा|अधिक|अलग|अतिरिक्त|प्लस|एक्स्ट्रा|के बीच|से लेकर|से अधिक|से कम|से शुरू|नहीं|"
+                   r"సుమారు|దాదాపు|వరకు|నుండి|నుంచి|ప్లస్|ఎక్స్ట్రా|అదన|మధ్య|కంటే|వారానికి|రోజుకి|రోజుకు|సెమిస్టర్|सप्ताह|हफ्त|हफ़्त|किस्त|(?<!\S)से(?!\S)", re.I)
+PERIOD = {
+    "term": r"\bterm(?:ly)?\b|टर्म|టర్మ",
+    "month": r"\bmonth(?:ly)?\b|महीन|मासिक|నెల|\b(?:mahin[ae]|maheen[ae]|masik|nel[al]\w*)\b",
+    "once": r"\bonce\b|one[- ]time|एक बार|ek baar|ఒక్కసారి|ఒకసారి",
+    "year": r"\byear(?:ly)?\b|annual|annum|साल|वर्ष|సంవత్సర|ఏడాది|\b(?:saal|salana|samvatsaram\w*)\b",
+}
+WORDS = {**DIGIT, **NUMBER, **FIXED, **{w: i for i, w in enumerate(HINDI_ROMAN)},
+         **{unicodedata.normalize("NFC", w): i for i, w in enumerate(ONES["te-IN"])},
+         "ఒక": 1, "సున్నా": 0,
+         "iravai": 20, "iravayi": 20, "muppai": 30, "nalabhai": 40, "yabhai": 50, "aravai": 60, "debbai": 70, "enabhai": 80, "tombhai": 90,
+         "sath": 60, "pachis": 25, "pachchis": 25, "pachpan": 55, "sattar": 70}
+UNITS = {**SCALE, "laakh": 100000, "lakhs": 100000, "lacs": 100000, "velu": 1000, "vela": 1000, "vellu": 1000, "laksha": 100000, "lakshalu": 100000}
 
 
 @dataclass
@@ -104,44 +132,131 @@ TRUE_FIRST_YEAR = {"s1": 25000 + 60000 + 12000 + 18000 + 5000, "s3": 30000 + 750
 
 
 def _amount(text: str | None) -> int | None:
-    """'₹60,000 a year' -> 60000. Only a single clear number counts; 'none' or 'no other charges' is 0."""
-    if re.fullmatch(r"\s*(?:none|nil|nothing|no (?:other |extra )?(?:charges?|fees?)|0)\s*[.!]?", text or "", re.I):
+    """Read one fee. Keep counts, dates and payment schedules out of the total."""
+    t = unicodedata.normalize("NFC", text or "").lower().strip(" .!।")
+    if ZERO.fullmatch(t):
         return 0
-    if re.search(r"\b(?:about|around|roughly|approx\w*|maybe|may|might|from|up to|starting|minimum|maximum|at least|or|if|extra|plus|except|excluding|not|no|more|less|between|and above|lakh|crore|thousand|semester|quarter\w*|weekly|daily|installments?)\b"
-                 r"|[?%+~]|[\d]\s*[kK]\b|\d\.\d|लगभग|करीब|हज़ार|हजार|लाख|सालाना से|लगता है कि|సుమారు|వేలు|లక్ష", text or "", re.I):
+    if HEDGE.search(t) or re.search(r"\b(?:for|over) \w+ months?\b|\d\s*(?:months?|महीने|నెలలు)|तिमाही|త్రైమాసిక|timahi|traimasik|"
+                                  r"\b(?:class|grade|std|standard|year|batch)\s*(?:\d|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen)|(?:क्लास|कक्षा|తరగతి|క్లాస్|సంవత్సరం)\s*\d|"
+                                  r"\d\s*(?:children|kids|students|pupils|buses|people|years?|seats|बच्च|छात्र|लोग|మంది|పిల్ల|బస్సులు)|"
+                                  r"\b(?:children|kids|students|buses|seats|route|date|age|number|count|child|student|bus no|class size|years|days|hours|km|kilometres|kilometers)\b|"
+                                  r"क्लास|कक्षा|बच्च|छात्र|बजे|तारीख|తేదీ|తరగతి|క్లాస్|మంది|పిల్ల|గంట|\b(?:bacche|bachche|bache|mandi|pillalu)\b|" + MONTHS, t, re.I):
         return None
-    nums = re.findall(r"\d+(?:,\d+)*", text or "")
-    if len(nums) != 1 or not re.fullmatch(r"\d{1,8}|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+", nums[0]):
+    if any(not re.fullmatch(r"\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+", n) for n in re.findall(r"\d+(?:,\d+)+", t)):
         return None
-    return int(nums[0].replace(",", ""))
+    if re.search(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) months?\b|\d[ -]\d|\d\s*(?:st|nd|rd|th)\b|\d\s*[:/]\s*\d|\d\s*(?:बार|times|terms)|\b(?:per|a) (?:child|student|person)\b", t):
+        return None
+    t = re.sub(r"one[- ]time|एक बार|ek baar|ఒక్కసారి|ఒకసారి", " ", t)
+    t = re.sub(r"(?<=\d)(?=[^\W\d_])", " ", t)
+    t = re.sub(r"(?<!\S)a\s+(?=lakh|laakh)", "1 ", t)
+    t = _plain(t)
+    if re.search(r"[ఀ-౿]", t):
+        t = re.sub(r"(?<!\S)(?:ఇరవై|ముప్పై|నలభై|యాభై|అరవై|డెబ్బై|ఎనభై|తొంభై) \S+",
+                   lambda m: str(WORDS[m[0]]) if m[0] in WORDS else m[0], t)
+    tokens = re.findall(r"\d+(?:\.\d+)?|[^\s\d.,!?।₹:;/()\-]+", t)
+    values = []
+    for i, w in enumerate(tokens):
+        if w in UNITS:
+            if not i or tokens[i - 1] in UNITS or not (tokens[i - 1] in WORDS or tokens[i - 1][0].isdigit()):
+                return None
+            if UNITS[w] == 100000:
+                values[-1] *= 100000
+            else:
+                unit = "thousand" if UNITS[w] == 1000 else "hundred"
+                found = numbers(f"{values[-1]} {unit}")
+                if len(found) != 1:
+                    return None
+                values[-1] = found.pop()
+        elif w in WORDS or w[0].isdigit():
+            values.append(WORDS[w] if w in WORDS else float(w))
+    if len(values) == 2 and len(tokens) >= 4 and any(
+            tokens[i] in UNITS and UNITS[tokens[i]] == 100000 and tokens[i + 2] in UNITS and UNITS[tokens[i + 2]] == 1000
+            for i in range(len(tokens) - 2)) and 0 < values[1] < 100000:
+        values = [sum(values)]
+    if len(values) != 1 or not 0 <= values[0] <= 99999999 or int(values[0]) != values[0]:
+        return None
+    n = int(values[0])
+    if 1900 <= n <= 2100 and not re.search(RUPEE, t, re.I):
+        return None
+    return n
 
 
 def _per(text: str | None, default: str) -> str:
-    t = (text or "").lower()
-    return "term" if re.search(r"\bterm(?:ly)?\b|टर्म|టర్మ", t) else "month" if re.search(r"\bmonth(?:ly)?\b|महीन|मासिक|నెల", t) \
-        else "once" if re.search(r"\bonce\b|one[- ]time", t) else "year" if re.search(r"\b(?:a|per|each) year\b|yearly|annual", t) else default
+    periods = [per for per, pattern in PERIOD.items() if re.search(pattern, text or "", re.I)]
+    return periods[0] if len(periods) == 1 else default if not periods else ""
+
+
+def reading(label: str, text: str, english: str = "", *, ask: Ask | None = None) -> tuple[str, object]:
+    """The same reading drives the page and comparisons across turns."""
+    if not text.strip():
+        return "not said", None
+    ask = ask or next((a for a in SCHOOL.asks if a.label == label), None)
+    if not ask or ask.kind != "amount":
+        if label == "Board" and (board := re.search(r"cbse|icse|state board|सीबीएसई|आईसीएसई|స్టేట్ బోర్డు", text + " " + english, re.I)):
+            return "answered", {"सीबीएसई": "cbse", "आईसीएसई": "icse", "స్టేట్ బోర్డు": "state board"}.get(board[0], board[0].lower())
+        if DODGE.search(text) or DODGE.search(english):
+            return "dodged", None
+        return "answered", (english or text).lower().replace("’", "'").strip(" .!।")
+    n, translated = _amount(text), _amount(english)
+    if n is None and translated is None and (DODGE.search(text) or DODGE.search(english)):
+        return "dodged", None
+    if (n is None and translated is not None and not re.search(r"\d|[a-z]", text, re.I)
+            and not HEDGE.search(text) and not any(w in WORDS for w in text.lower().split())
+            and re.search(r"हज़ार|हजार|लाख|వేల|లక్ష|రూపాయ|रुपये", text)):
+        n = translated
+    per = _per(text, "")
+    other = _per(english, "")
+    if (n is None or translated is not None and n != translated or per and other and per != other
+            or translated is None and numbers(english)
+            or not _per(text, ask.per) or not _per(english, ask.per)
+            or HEDGE.search(english) and not ZERO.fullmatch(english.strip(" .!"))):
+        return "unclear", None
+    if n == 0 and label != "Other yearly charges":
+        return "unclear", None
+    return "answered", (n, per or other or ask.per)
+
+
+def split_reply(answer: str, words: str, english: str) -> tuple[str, str]:
+    """Use a whole clause from the call, including its conditions. A note only points to it."""
+    amount = _amount(answer)
+
+    def clauses_of(text):
+        clauses = re.split(r"[,;।](?!\d)|(?<!\d),|(?<=[.!])\s+", text)
+        if len(clauses) == 1:
+            clauses = re.split(r"\s+(?:and|और|మరియు)\s+(?=\S+\s+\d)", text)
+        return [re.sub(r"^(?:and|और|మరియు)\s+", "", part.strip()) for part in clauses]
+
+    clauses = clauses_of(words)
+    hits = [i for i, part in enumerate(clauses) if amount is not None and _amount(part) == amount
+            or answer.casefold().replace("’", "'") in part.casefold().replace("’", "'")]
+    if len(hits) != 1:
+        return words, english
+    translated = clauses_of(english)
+    return clauses[hits[0]], translated[hits[0]] if len(translated) == len(clauses) else english
 
 
 def school_file(find: FindOut, row: dict, *, terms_per_year: int | None = TIMES["term"]) -> dict:
-    """One place: each item answered, dodged or not asked; what changed; a first-year total only when every fee has a clear amount."""
+    """One place: each item answered, put off or not asked; what changed; a first-year total only when every fee has a clear amount."""
     answers = {k.lower(): v for k, v in (row.get("answers") or {}).items()}
     changed = {c["what"].lower(): c for c in row.get("changed") or ()}
+    moments = row.get("moments", {})
     items, total, missing = [], 0, []
     for a in find.asks:
         text = answers.get(a.label.lower())
         c = changed.get(a.label.lower())
-        unclear = "unclear:" + a.label in row.get("moments", {})
-        state = "changed" if c else "dodged" if text and DODGE.search(text) else "answered" if text and not unclear else "not said"
+        state, value = reading(a.label, text or "", moments.get("reply:" + a.label, {}).get("english", ""), ask=a)
+        if text and "unclear:" + a.label in moments and state == "answered":
+            state = "unclear"
+        if c:
+            state = "changed"
         item = dict(label=a.label, kind=a.kind, state=state, text=text or "")
         if c:
             item |= dict(before=c["before"], after=c["after"])
         if a.kind == "amount":
-            n = _amount(text) if state == "answered" else None
-            per = _per(text, a.per) if n is not None else a.per
-            if n is not None and (per == "term" and terms_per_year is None or re.search(r"\b(?:per|each|every)\s+(?!year\b|month\b|term\b)", text, re.I)):
-                n = None             # the question fixes the period. Never assume a number of terms.
-            if n is None and state == "answered":
-                item["state"] = "not said"
+            n, per = value if state == "answered" else (None, a.per)
+            if per == "term" and terms_per_year is None and n is not None:
+                n = None
+                item["state"] = "unclear"
             item |= dict(amount=n, per=per)
             if n is None:
                 missing.append(a.label)

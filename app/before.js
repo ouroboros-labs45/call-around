@@ -116,8 +116,8 @@ function mine(s, r) {
   return h("div", { class: "mine" }, h("p", { class: "kick" }, "Only you see this"), h("p", { class: "line" }, h("span", {}, "Start at"), h("b", {}, rupees(aim))));
 }
 
-/** Find out only (school fees): what each place answered, dodged or changed. A yearly total only when every fee was said clearly. */
-const STATE = { answered: "", dodged: "Didn't say", changed: "Changed", "not said": "Didn't say" };
+/** Find out only (school fees): what each place answered, put off or changed. A yearly total only when every fee was said clearly. */
+const STATE = { answered: "", dodged: "Didn't say", changed: "Changed", unclear: "Not clear", "not said": "Didn't say" };
 export function findOut(s, { acts, extra = [] }) {
   const b = s.before, names = Object.fromEntries(b.files.map(f => [f.id, f.name])), box = h("div", { class: "byg-flow school" });
   const open = (screen, ...a) => {
@@ -126,11 +126,15 @@ export function findOut(s, { acts, extra = [] }) {
     box.scrollIntoView({ block: "start" });
   };
   const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
-  const said = i => i.state === "changed" ? `First said ${i.before}, later said ${i.after}` : i.text;
+  const said = i => {
+    const words = i.state === "changed" ? `First said ${i.before}, later said ${i.after}` : i.text;
+    const period = { once: "once", year: "a year", month: "a month", term: "a term" };
+    return h("b", { "data-verbatim": "" }, i.amount != null && `${rupees(i.amount)} ${period[i.per]} · `, words);
+  };
   const outcomes = { "in progress": "Call cut off", "the call broke": "Call failed", "they hung up": "They hung up",
     "the app was closed during this call": "Call cut off when the app closed", "would not say": "Didn't say" };
   const status = f => f.outcome && f.outcome !== "answered" && h("small", {}, outcomes[f.outcome] || cap(f.outcome));
-  const item = i => h("li", {}, h("span", {}, i.label), STATE[i.state] && h("span", { class: "lv" + (i.state === "not said" ? " none" : "") }, STATE[i.state]), h("b", {}, said(i)));
+  const item = i => h("li", {}, h("span", {}, i.label), STATE[i.state] && h("span", { class: "lv" + (i.state === "not said" ? " none" : "") }, STATE[i.state]), said(i));
   const home = () => [
     b.totals.length > 0 && h("section", { class: "byg ink" }, h("p", { class: "kick" }, "First year, every fee said"),
       b.totals.map(t => h("button", { type: "button", class: "pick", onclick: () => open(file, t.id) }, h("span", { class: "grow" }, h("b", {}, names[t.id]), status(b.files.find(f => f.id === t.id))), h("span", { class: "num" }, rupees(t.first_year))))),
@@ -144,7 +148,7 @@ export function findOut(s, { acts, extra = [] }) {
       h("section", { class: "byg" }, h("ul", { class: "tea" }, f.items.map(item))),
       f.missing.length > 0 && h("section", { class: "byg sun" }, h("p", { class: "kick" }, "Ask at the visit"), h("ul", { class: "tea" }, f.missing.map(m => h("li", {}, h("span", {}, m)))))]; };
   const side = () => [back(), ...b.side_by_side.map(row => h("section", { class: "byg" }, h("p", { class: "kick" }, row.label),
-    h("ul", { class: "tea" }, Object.entries(row.by).map(([id, i]) => h("li", {}, h("span", {}, names[id]), STATE[i.state] && h("span", { class: "lv" }, STATE[i.state]), h("b", {}, said(i)))))))];
+    h("ul", { class: "tea" }, Object.entries(row.by).map(([id, i]) => h("li", {}, h("span", {}, names[id]), STATE[i.state] && h("span", { class: "lv" }, STATE[i.state]), said(i))))))];
   open(home);
   return box;
 }

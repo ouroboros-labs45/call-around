@@ -114,3 +114,33 @@ def test_todays_no_price_path_asks_all_eight_and_never_bargains():
     assert not re.search(r"\b(?:discount|less|lower|reduce|best price|final price|kam)\b", text, re.I), text
     asked = [a.label for a in SCHOOL.asks if a.ask["en-IN"].split(",")[0].rstrip("?").lower()[:25] in text.lower()]
     assert len(asked) == 8, (asked, said)
+
+
+@pytest.mark.parametrize("words, amount", [
+    ("साठ हज़ार रुपये", 60000), ("60 हज़ार", 60000), ("అరవై వేల రూపాయలు", 60000),
+    ("Sixty thousand a year", 60000), ("25 hazaar", 25000), ("₹1,20,000", 120000),
+    ("1.2 lakh", 120000), ("pachees hazaar", 25000), ("aravai vela", 60000),
+    ("₹60,000 per annum", 60000), ("₹25,000 once, payable at the school office", 25000),
+])
+def test_fee_words(words, amount):
+    assert q._amount(words) == amount
+
+
+@pytest.mark.parametrize("words", [
+    "Class 1 के लिए अभी तय नहीं है", "క్లాస్ 1 బస్సు ఫీజు ఆఫీసులో చెప్తాము", "Class 1 bus fee route par depend karta hai",
+    "We have 3 buses for Kukatpally", "2026", "5 January", "30 children", "25000 तिमाही", "25000 ప్రతి త్రైమాసికానికి",
+    "500 a week", "₹1,500 per month for ten months", "18000 से शुरू", "18000 तक", "18000 నుండి", "18000 ప్లస్",
+    "lagbhag 18000", "సుమారు 18000", "18000 varaku", "18000 extra", "18000 से 20000",
+])
+def test_no_guessed_amount(words):
+    assert q._amount(words) is None
+
+
+def test_monthly_and_zero_and_translation():
+    for words in ("1500 mahine ka", "1500 nelaki"):
+        assert q.reading("Transport", words) == ("answered", (1500, "month"))
+    for words in ("कोई और चार्ज नहीं है", "ఏమీ లేవు", "Koi aur charge nahi hai", "No, there are no other charges.", "No other yearly charges"):
+        assert q.reading("Other yearly charges", words) == ("answered", (0, "year"))
+        assert q.reading("Transport", words) == ("unclear", None)
+    assert q.reading("Board", "Board is CBSE, come and visit")[0] == "answered"
+    assert q.reading("Tuition fee", "साठ हज़ार रुपये", "55000 a year") == ("unclear", None)
