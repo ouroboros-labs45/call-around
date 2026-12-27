@@ -17,8 +17,31 @@ NAMED = {g: re.compile(rf"(?<!\w)(?:{names})", re.I) for g, names in NAMES.items
 TALK = re.compile(r"\b(?:speak|talk|say|tell|know|bol\w*|baat|bata\w*|aat[ai]|pes\w*|matlad\w*|maatad\w*)\b|बोल|बात|बता|आत[ाी]|सांग|మాట్లాడ|చెప్ప|వచ్చా|వస్తుంది|பேச|பேசு|சொல்ல|தெரியு|ಮಾತ|ಹೇಳ|ಬರುತ್ತ|സംസാരി|പറയ|അറിയ|বল|কথা|বোল|બોલ|વાત|કહ|ਬੋਲ|ਗੱਲ|ਦੱਸ|କୁହ|କଥା|କହ", re.I)
 NOT = re.compile(r"\b(?:no|not|don't|dont|do not|can't|cannot|nahi+n?)\b|नहीं|नही|नाही|రాదు|తెలియదు|தெரியாது|வராது|ಬರಲ್ಲ|ಗೊತ್ತಿಲ್ಲ|അറിയില്ല|না|નથી|નહીં|ਨਹੀਂ|ନାହିଁ|ନାଇଁ", re.I)
 ENGLISH = re.compile(r"\b(?:the|is|are|we|you|it|yes|for|have|can|will|this|that|what|and|not|do|don't|i|my|your|in|of|to|how|a)\b", re.I)
-MARATHI = re.compile(r"(?<!\w)(?:आहे\w*|आणि|नाही\w*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल\w*|लागतील|असेल|चालेल)(?!\w)")
-HINDI = re.compile(r"(?<!\w)(?:है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक)(?!\w)")
+# Vowel signs are not letters to Python's \w: that found the Marathi "ते" and "हे" inside "नमस्ते" and "चाहेंगे", and a Hindi call turned Marathi.
+_EDGE = r"[\w\u0900-\u0963\u0970-\u097f]"
+MARATHI = re.compile(rf"(?<!{_EDGE})(?:आहे{_EDGE}*|आणि|नाही{_EDGE}*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल{_EDGE}*|लागतील|असेल|चालेल)(?!{_EDGE})")
+HINDI = re.compile(rf"(?<!{_EDGE})(?:हाँ|हां|जाएगा|जाएगी|जाएंगे|चाहेंगे|सकते|कब|है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक)(?!{_EDGE})")
+# Strict single-word markers for pairs sharing a script (Devanagari boundaries include vowel marks, which Python's \w misses)
+_DEV = SCRIPTS["hi-IN"]
+_DB, _DE = rf"(?<![{_DEV}])", rf"(?![{_DEV}])"
+ONLY_MARATHI = re.compile(
+    rf"ळ|{_DB}(?:आहे[{_DEV}]*|आहात|आणि|नाही[{_DEV}]*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|आम्हाला|"
+    rf"होईल|होतील|होतं|किती|पाहिजे[{_DEV}]*|मिळेल|मिळतील|मिळतो|मिळते|मिळतात|"
+    rf"झालं|झाले|झाला|झाली|येतो|येते|येईल|येतात|सांगा|द्या|पण|मध्ये|"
+    rf"लागेल[{_DEV}]*|लागतील|लागतो|लागते|लागतात|असेल|असतात|असते|असतो|चालेल|"
+    rf"शकता|शकतो|शकते|ची|चे|चा|च्या|साठी|पासून|पर्यंत|किंवा|कोणत[ाीे]|कुठे|कधी|केव्हा|"
+    rf"तुमच[ाीे]|आमच[ाीे]|माझ[ाीे]|करतात|करू|देऊ|घ्या|बघा|वाजता|तारखे[{_DEV}]*|महिन्या[{_DEV}]*|वर्षा[{_DEV}]*|दिवसा[{_DEV}]*){_DE}"
+)
+ONLY_HINDI = re.compile(
+    rf"{_DB}(?:है|हैं|हूँ|हूं|और|नहीं|नही|क्या|मुझे|आप|आपको|आपका|आपकी|आपके|"
+    rf"हम|हमें|हमारा|हमारी|हमारे|मेरा|मेरी|मेरे|तुम्हारा|होगा|होंगे|होगी|"
+    rf"कितना|कितने|कितनी|चाहिए|मिलेगा|मिलेंगे|मिलेगी|आएगा|आएंगे|आएगी|"
+    rf"बोलिए|बताइए|बताओ|दीजिए|कीजिए|करो|में|के|ये|वो|लगेगा|लगेंगे|लगेगी|"
+    rf"पड़ेगा|पड़ेगी|पड़ेंगे|सकते|सकता|सकती|रहा|रही|रहे|"
+    rf"होती|था|थी|थे|कोई|कुछ|कहाँ|कहां|कब|कैसे|कैसा|कैसी|कौन|क्यों|"
+    rf"चाहते|चाहती|लिए|साथ|अंदर|ज़्यादा|ज्यादा|बहुत|थोड़ा|थोड़ी|से|को){_DE}"
+)
+ASSAMESE = re.compile(r"[\u09f0\u09f1]")          # Assamese letters never used in Bengali
 # Unambiguous Romanised Indian-language words: never spoken in English, and in an Indian language must be in its own script
 ROMAN_HINDI = re.compile(r"\b(?:mujhe|nahi+n?|hain|hoon|aapko|humein|maloom|malum|chahiye|kitna|kitne|bohot|bahut|theek|accha|achha|batao|bataiye|karenge|milega|lagega|ajnat|poochna|puchna|padega|kyunki|zyada|jyada|rupaye|mahine)\b", re.I)
 ROMAN_INDIC = re.compile(ROMAN_HINDI.pattern + r"|\b(?:teliyadu|adagali|cheppandi|kavali|entha|teriyala|teriyadu|irukku|gottilla|ariyilla|maahit)\b", re.I)
@@ -50,26 +73,30 @@ def in_english_letters(text: str) -> bool:
     return len(_words(text)) > 1 and not re.search("[\u0900-\u0d7f]", text) and language_of(text, None, "hi-IN") is None
 
 
-def right_language(text: str, lang: str, allowed: set[str] | None = None) -> bool:
+def right_language(text: str, lang: str, allowed: set[str] | None = None, *, phrase: bool = False) -> bool:
     """May this model-written line be spoken in `lang`?
     Everyday English words, names and numbers are fine inside an Indian language, and names/numbers on their own;
-    another language's script, Hindi/Marathi mix-ups, Romanised Indian phrases, or an all-English sentence in an Indian call are not."""
+    another language's script, Hindi/Marathi mix-ups, Assamese letters in Bengali, Romanised Indian phrases, or an all-English sentence in an Indian call are not."""
     text = text.strip()
     if not text:
         return False
     own = None if lang == "en-IN" else SCRIPTS["hi-IN" if lang == "mr-IN" else lang]
     if any(re.search(f"[{letters}]", text) for letters in SCRIPTS.values() if letters != own):
         return False
-    if lang in SAME_LETTERS:
-        marathi, hindi = len(MARATHI.findall(text)), len(HINDI.findall(text))
-        if max(marathi, hindi) > 1 and marathi != hindi and ("mr-IN" if marathi > hindi else "hi-IN") != lang:
-            return False
+    if lang == "bn-IN" and ASSAMESE.search(text):
+        return False
+    if lang == "hi-IN" and ONLY_MARATHI.search(text):
+        return False
+    if lang == "mr-IN" and ONLY_HINDI.search(text):
+        return False
     keep = {w.lower() for w in (allowed or ())}
     if any(m[0].lower() not in keep for m in ROMAN_INDIC.finditer(text)):
         return False
     if own and not re.search(f"[{own}]", text):
         latin = re.findall(r"[A-Za-z]+", text)
-        return not latin or all(w.lower() in keep for w in latin)
+        return not latin or all(w.lower() in keep for w in latin) or (phrase and len(text.split()) <= 5)
+    if lang == "en-IN" and not re.search(r"[A-Za-z\d]", text):
+        return False
     return True
 
 

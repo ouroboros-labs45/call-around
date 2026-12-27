@@ -10,7 +10,7 @@ from pathlib import Path
 from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
-from .brief import in_language
+from .brief import brief_in_language, in_language
 from .charges import Charge, beside_it
 from .haggle import OFFERS, STYLES
 from .lines import VOICES
@@ -309,9 +309,9 @@ class Hunt:
             if place.id in self.stopped:
                 raise asyncio.CancelledError
             await asyncio.sleep(delay if self.real_time else 0)
-            if place.lang not in self.brief.want_in:
+            if not brief_in_language(self.brief, place.lang):
                 await call.speak_in(place.lang)
-                if not call.switched:                # better a language everyone here knows than half a sentence
+                if not call.switched and place.lang not in self.brief.want_in:                # better a language everyone here knows than half a sentence
                     call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
             call.practice = line.knows_ai            # a person's page says whether they had read it
