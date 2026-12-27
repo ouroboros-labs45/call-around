@@ -247,3 +247,21 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 .invitations .tag { font-size:15px }
 .invitations .quiet { min-height:40px }
 .panel .line select { flex:1; min-width:0 }
+
+.ask textarea:focus-visible, .panel textarea:focus-visible, input[type=text]:focus-visible, input[type=number]:focus-visible {
+  outline:2px solid var(--deep); outline-offset:2px
+}
+.ask textarea { overflow-y:auto }
+.panel :is(input,button,select,textarea) { scroll-margin-top:75px }
+.script .original { font-size:15px }
+#say, #sheet, .who, .past a, .people .grow, .head, .words { overflow-wrap:anywhere }
+
+#board:not([data-mode=board]) :is(.off,.carry,.ours) { display:none }
+.game, .game-dock, .game-lines { min-width:0; overflow-wrap:anywhere }
+.game-dock .chips { flex-wrap:wrap }
+.game-dock .chip { max-width:100%; white-space:normal }
+[data-phase=game] #say { padding-bottom:24px }
+
+#say .kick + .who { margin-top:12px }
+.byg .tea li { grid-template-columns:40px minmax(0,1fr) minmax(0,1fr); overflow-wrap:anywhere }
+.byg .tea .dot { width:8px }

@@ -47,7 +47,7 @@ export function verdictWords(s, short, slot) {
     top && top.count > 1 && top.for_all_text && h("p", { class: "below" }, `That is ${top.for_all_text}.`),
     top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
     top && s.best?.lower && h("p", { class: "below lower-note" }, s.best.lower),
-    h("p", { class: "below" }, "Hate calling? Good. We called."), b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
+    b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
 }
 
 export function beforeYouGo(s, { short, callOf, acts, extra }) {
@@ -57,7 +57,11 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
   const box = h("div", { class: "byg-flow" });
   const open = (screen, ...args) => { document.getElementById("say")?.classList.toggle("byg-small", screen !== home); box.replaceChildren(...screen(...args).filter(Boolean)); box.scrollIntoView({ block: "start" }); };
   const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
-  const voice = r => r.came_down ? `Said ${rupees(r.first_amount)}, took ${rupees(price(r))}.` : r.firm ? "Their first price, agreed." : "Named, not promised.";
+  const voice = r => {
+    if (!r.came_down) return r.firm ? "Their first price, agreed." : "Named, not promised.";
+    const last = r.firm ? "agreed" : "offered";
+    return `Started at ${rupees(r.first_amount)}, ${last} ${rupees(price(r))}.` + (r.firm ? "" : " Not promised.");
+  };
   const placeRow = id => { const r = rows[id]; return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
     h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, voice(r)), beside(r) && h("small", {}, `Not in it: ${beside(r)}`)), h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")), h("span", { "aria-hidden": "true" }, "›")); };
 
