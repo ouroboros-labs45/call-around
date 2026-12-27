@@ -28,11 +28,20 @@ export function verdictWords(s, short, slot) {
   if (s.before?.mode === "find_out")
     return [h("h1", {}, "School fees"), h("p", {}, "Practice schools are AI. Fees are made up."),
       h("p", { class: "below" }, "Class 1 in Kukatpally")];
-  const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
-  const lines = !b.see.length ? [`${n} ${n === 1 ? "place" : "places"}.`, "None is worth the trip yet."]
-    : go ? [`${n} places. We know.`, `See ${b.see.length}.`] : [`${n} ${n === 1 ? "shop" : "shops"}. We know.`, `Book ${short(rows[b.see[0]].place.name)}.`];
+  const b = s.before, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
+  const replied = new Set(s.rounds.flatMap(r => r.calls.filter(c => c.lines.some(l => l.who === "them" && l.text?.trim())).map(c => c.id)));
+  const group = b.places.filter(p => rows[p.id].kind === (b.practice ? "practice" : "person"));
+  const n = group.length, count = b.see.length;
+  const heard = group.filter(p => {
+    const r = rows[p.id];
+    return replied.has(p.id) && (r.amount || r.available != null || r.learned ||
+      !["they hung up", "did not want to talk to an AI", "asked us to stop"].includes(r.outcome));
+  }).length;
+  const noun = go ? "place" : "shop", action = go ? "a visit" : "booking";
+  const heading = heard ? `${heard === n ? heard : heard + " of " + n} ${noun}${n === 1 ? "" : "s"} replied.` : "Nobody replied.";
+  const verdict = count ? `${count} ${count === 1 ? "is" : "are"} worth ${action}.` : `None is worth ${action} yet.`;
   const top = rows[b.see[0]];
-  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, lines[0])), h("p", { class: "verdict" }, lines[1]),
+  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, heading)), h("p", { class: "verdict" }, verdict),
     top && h("p", { class: "total" }, rupees(top.to_compare ?? top.amount), h("small", {}, per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : ""))),
     top && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top && top.count > 1 && top.for_all_text && h("p", { class: "below" }, `That is ${top.for_all_text}.`),

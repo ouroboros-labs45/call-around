@@ -1186,15 +1186,187 @@ def test_romanised_lines_are_paid_for_once(monkeypatch):
     class Fake:
         async def roman(self, text, lang="auto"):
             calls.append(text)
-            return {"नमस्ते 500": "namaste 500", "बस 700": "bas 800"}[text]
+            return text.replace("नमस्ते 500", "namaste 500").replace("बस 700", "bas 800")
     monkeypatch.setattr(server, "sarvam", lambda: Fake())
-    server.LOCAL_ROMANS.clear()
     body = server.Native(texts=["नमस्ते 500", "plain words", "बस 700", "नमस्ते 500"])
-    got = asyncio.run(server.romanise(body))["roman"]
+    cache = {}
+    got = asyncio.run(server._romanise(None, body.texts, " ".join(body.texts), cache))["roman"]
     assert got == ["namaste 500", "plain words", None, "namaste 500"]
-    asyncio.run(server.romanise(body))
-    assert sorted(calls) == ["नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
+    asyncio.run(server._romanise(None, body.texts, " ".join(body.texts), cache))
+    assert calls == ["नमस्ते 500|1 बस 700", "नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
 
+
+def test_roman_shared_only_within_one_search_and_simultaneous_taps(monkeypatch):
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            calls.append(text)
+            await asyncio.sleep(0)
+            return text.replace("नमस्ते", "namaste").replace("है", "hai")
+
+    monkeypatch.setattr(server, "sarvam", Fake)
+    texts = ["नमस्ते", "सात हज़ार है", "साढ़े छह हज़ार", "Already English"]
+
+    cache, pending = {}, {}
+    hints = {t: "hi-IN" for t in texts}
+
+    async def read():
+        return await server._romanise(None, texts, " ".join(texts), cache, pending=pending, hints=hints)
+
+    async def run():
+        first, second = await asyncio.gather(read(), read())
+        assert first == second == await read() == dict(roman=["namaste", "Saat hazaar hai", "Saadhe chhah hazaar", "Already English"])
+        assert await server._romanise(None, texts[:1], "unrelated", {}) == dict(roman=[None])
+
+    asyncio.run(run())
+    assert calls == ["नमस्ते|1 है"]
+
+
+
+@pytest.mark.parametrize("bad", [
+    "namaste theek hai", "namaste theek hai|2 thanks", "namaste theek|1 hai|2 thanks", "namaste|1 theek|hai",
+    "namaste||1 theek hai", "namaste/1 theek hai", "namaste|1 theek hai|",
+    "namaste|1 theek hai|2 thanks|3 extra", "namaste theek hai|1 thanks|2 ",
+])
+def test_roman_rejects_whole_batch_on_bad_boundary(bad):
+    texts = ["नमस्ते", "ठीक है", "धन्यवाद"]
+    singles = dict(zip(texts, ["namaste", "theek hai", "thanks"]))
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append(text)
+            return singles.get(text, bad)
+
+    got = asyncio.run(server._romanise(Fake(), texts, " ".join(texts), {}, hints=dict.fromkeys(texts, "hi-IN")))
+    assert got["roman"] == list(singles.values())
+    assert calls == ["नमस्ते|1 ठीक है|2 धन्यवाद", *texts]
+
+
+def test_roman_equal_lengths_and_separator_in_input():
+    texts = ["नमस्ते", "धन्यवाद", "नमस्ते|2"]
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append(text)
+            return {"नमस्ते": "namaste", "धन्यवाद": "thanks", "नमस्ते|2": "namaste|2"}.get(text, "namaste|thanks")
+
+    got = asyncio.run(server._romanise(Fake(), texts, " ".join(texts), {}))
+    assert got["roman"] == ["namaste", "thanks", "namaste|2"]
+    assert calls == ["नमस्ते|2", "नमस्ते|1 धन्यवाद", "नमस्ते", "धन्यवाद"]
+
+
+def test_roman_partial_and_private():
+    text = "नमस्ते सात हज़ार बस 700"
+    calls = []
+
+    class Fake:
+        async def roman(self, word, lang):
+            calls.append(word)
+            return word.replace("नमस्ते", "namaste").replace("बस 700", "bas 800")
+
+    cache = {}
+    for own in (cache, cache, {}):
+        assert asyncio.run(server._romanise(Fake(), [text], text, own))["roman"] == [None]
+    assert calls == ["नमस्ते|1 बस 700", "नमस्ते", "बस 700", "बस 700", "नमस्ते|1 बस 700", "नमस्ते", "बस 700"]
+
+
+def test_roman_fallback_stops_at_hold():
+    texts = ["न" * 47, "म" * 350]
+    calls = []
+
+    class Fake:
+        async def roman(self, word, lang):
+            calls.append(word)
+            return "bad" if "|" in word else "good"
+
+    got = asyncio.run(server._romanise(Fake(), texts, " ".join(texts), {}))
+    assert got == dict(roman=["good", None], limited=True)
+    assert sum(map(len, calls)) == 447
+
+
+def test_roman_429_stops_all_batches(monkeypatch):
+    calls = []
+    texts = ["नमस्ते|1", "ठीक|2", "నమస్కారం"]
+
+    class Fake:
+        async def roman(self, word, lang):
+            calls.append((word, lang))
+            raise RuntimeError("Sarvam /transliterate 429: busy")
+
+    async def wait(seconds):
+        assert seconds > 0
+    monkeypatch.setattr(asyncio, "sleep", wait)
+    got = asyncio.run(server._romanise(Fake(), texts, " ".join(texts), {}))
+    assert got == dict(roman=[None] * 3, retry=True)
+    assert calls == [("नमस्ते|1", "auto")] * 2
+
+
+def test_roman_five_places_and_reload(monkeypatch):
+    calls = []
+    texts = ["नमस्ते", "धन्यवाद", "ठीक है", "चलो", "बस"]
+    translations = ["namaste", "thanks", "theek hai", "chalo", "bas"]
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append((text, lang))
+            for native, roman in zip(texts, translations):
+                text = text.replace(native, roman)
+            return text
+
+    class Search:
+        request, details = "PG", {}
+
+        def view(self):
+            calls = [dict(lang="hi-IN", lines=[dict(text=t)]) for t in texts]
+            return dict(rounds=[dict(calls=calls)])
+
+    search = Search()
+    monkeypatch.setattr(server, "find", lambda i: search)
+    monkeypatch.setattr(server, "sarvam", Fake)
+    body = server.Native(texts=texts, search="mine")
+    assert not calls
+    assert asyncio.run(server.romanise(body))["roman"] == translations
+    assert len(calls) == 1
+    assert asyncio.run(server.romanise(body))["roman"] == translations
+    assert len(calls) == 1
+
+
+def test_roman_visitor_limits_and_language_are_separate():
+    calls = []
+    texts = ["నమస్కారం", "தமிழ்", "हॅलो"]
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append(lang)
+            return "hello"
+
+    class Limited:
+        async def roman(self, text, lang):
+            await asyncio.sleep(0)
+            raise server.Limited("share")
+
+    async def run():
+        async def read(client):
+            return await server._romanise(client, texts, " ".join(texts), {}, hints={"हॅलो": "mr-IN"})
+        first, second = await asyncio.gather(read(Limited()), read(Fake()))
+        assert first == dict(roman=[None] * 3, limited=True)
+        assert second == dict(roman=["hello"] * 3)
+
+    asyncio.run(run())
+    assert calls == ["te-IN", "ta-IN", "mr-IN"]
+
+
+def test_roman_limit_keeps_fixed_words_and_never_returns_script(monkeypatch):
+    def stop():
+        raise server.Limited("budget")
+
+    monkeypatch.setattr(server, "sarvam", stop)
+    texts = ["ग्यारह हज़ार", "नमस्ते 500", "Already English"]
+    assert asyncio.run(server._romanise(None, texts, " ".join(texts), {})) == {
+        "roman": ["Gyaarah hazaar", None, "Already English"], "limited": True}
 
 
 def test_roman_only_for_lines_of_your_own_search_and_kept_with_it(monkeypatch):
@@ -1210,12 +1382,11 @@ def test_roman_only_for_lines_of_your_own_search_and_kept_with_it(monkeypatch):
         def view(self):
             return dict(rounds=[dict(lines=["नमस्ते 500"])])
     s = S()
-    server.LOCAL_ROMANS.clear()
     monkeypatch.setattr(server, "sarvam", lambda: Fake())
     monkeypatch.setattr(server, "find", lambda i: s if i == "mine" else (_ for _ in ()).throw(server.HTTPException(404)))
     got = asyncio.run(server.romanise(server.Native(texts=["नमस्ते 500", "कुछ भी 900"], search="mine")))["roman"]
     assert got == ["namaste 500", None] and calls == ["नमस्ते 500"]          # a line nobody said is not sent anywhere
-    assert s.romans == {"नमस्ते 500": "namaste 500"} and not server.LOCAL_ROMANS
+    assert s.romans == {"नमस्ते 500": "namaste 500"}
     with pytest.raises(server.HTTPException):
         asyncio.run(server.romanise(server.Native(texts=["नमस्ते 500"], search="someone-else")))
 
