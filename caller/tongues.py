@@ -452,6 +452,16 @@ UNITS = {
     "en-IN": "days weeks months years hours",
 }
 UNITS = {g: [u.replace("_", " ") for u in us.split()] for g, us in UNITS.items()}
+UNITS_ONE = {
+    "hi-IN": "दिन हफ़्ता महीना साल घंटा",
+    "te-IN": "రోజు వారం నెల సంవత్సరం గంట",
+    "mr-IN": "दिवस आठवडा महिना वर्ष तास",
+    "gu-IN": "દિવસ અઠવાડિયું મહિનો વર્ષ કલાક",
+    "pa-IN": "ਦਿਨ ਹਫ਼ਤਾ ਮਹੀਨਾ ਸਾਲ ਘੰਟਾ",
+    "en-IN": "day week month year hour",
+}
+UNITS_ONE = {g: us.split() for g, us in UNITS_ONE.items()}
+ONE_BEFORE = {"te-IN": "ఒక", "ta-IN": "ஒரு", "ml-IN": "ഒരു"}
 
 # What the lines above say, in English, for the caption: they have one wording each, and it is not always the first English one
 CAPTIONS = {

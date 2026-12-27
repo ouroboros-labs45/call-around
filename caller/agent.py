@@ -13,7 +13,7 @@ from .board import Board, Quote
 from .charges import BY_USE, OWN_METER, PARTS, PER, SAME, THE_DEPOSIT, WAITS, Charge, Total, _key, all_clear, as_text, beside_it, by_name, by_the_meter, estimates, heard_charges, in_unit, is_electricity, merged, meter_of, metered, own_meters, same_charge, shown_total, spoken, total
 from . import asked_back, changed, group
 from .haggle import MOVES, OFFERS, PAID_APART, STYLES, first_offer, first_share, is_everyday, next_offer, part_of, rounded, sweetener, usual_for
-from .lines import IS_IT_ALL, IS_IT_WITH, WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
+from .lines import IS_IT_ALL, IS_IT_WITH, WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, telugu_visit, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
@@ -567,10 +567,10 @@ class Call:
         b = self.brief
         if move.startswith("ask:"):
             return next(q.ask[lang] for q in b.questions if q.label == move[4:])
-        blanks = dict(want=b.want_in.get(lang) or b.want, in_area=in_area(lang, b.area_in.get(lang) or b.area, b.area.lower() not in b.want.lower()), how_much=group.asking(lang, b, HOW_MUCH[lang][b.per]), charge_per=CHARGE_PER[lang][b.per])
+        blanks = dict(want=b.want_in.get(lang) or b.want, in_area=in_area(lang, b.area_in.get(lang) or b.area, b.area.lower() not in b.want.lower()), how_much=group.asking(lang, b, telugu_visit(HOW_MUCH[lang][b.per], lang, f"{b.want} {b.want_in.get(lang, '')}")), charge_per=CHARGE_PER[lang][b.per])
         blanks |= dict(can_you=b.first_ask.get(lang) or CAN_YOU[lang][b.kind], who=b.who or SOMEONE[lang], reason=b.reason.get(lang, ""), when="".join(f", {x}" for x in (group.how_many(lang, b), b.when_in.get(lang)) if x), **group.blanks(lang, b))
         if amount is not None:
-            blanks["price"], blanks["amount"] = price_text(lang, amount, b.per), f"₹{rupees(amount)}" if move == "for_one" else price_text(lang, amount, b.per) if lang == "en-IN" else f"₹{rupees(amount)}"
+            blanks["price"], blanks["amount"] = price_text(lang, amount, b.per, f"{b.want} {b.want_in.get(lang, '')}"), f"₹{rupees(amount)}" if move == "for_one" else price_text(lang, amount, b.per, f"{b.want} {b.want_in.get(lang, '')}") if lang == "en-IN" else f"₹{rupees(amount)}"
             if b.count and move != "for_one":
                 blanks["price"] = group.price_for_one(lang, b, blanks["price"])
                 blanks["amount"] = blanks["price"] if lang == "en-IN" or b.per == "piece" and move in OFFERS else group.price_for_one(lang, b, blanks["amount"]) if move in OFFERS else blanks["amount"]

@@ -7,7 +7,7 @@ from functools import cache, partial
 from .money import _plain, numbers
 from .numerals import ONES, THOUSANDS
 from .switch import EDGE, WORD_END, WORD_START
-from .tongues import TONGUES
+from .tongues import ONE_BEFORE, TONGUES
 
 HINDI = ("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस "
          "तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास "
@@ -137,7 +137,12 @@ def aloud(text: str, lang: str, per: str = "job") -> str:
         text = re.sub(rf"(వే|వంద)లు కి{WORD_END}", r"\1లకి", text)
     if lang == "en-IN":
         return text
-    return re.sub(r"(?<![\d:.,-])(\d{1,2})(?![\d:.,-]*\d|:|\s*(?:am|pm)\b)", lambda m: words(int(m[1])), text)
+    def small(m: re.Match) -> str:
+        n = int(m[1])
+        if n == 1 and lang in ONE_BEFORE and re.match(r"\s+[^\s\d.,!?।]", text[m.end():]):
+            return ONE_BEFORE[lang]
+        return words(n)
+    return re.sub(r"(?<![\d:.,-])(\d{1,2})(?![\d:.,-]*\d|:|\s*(?:am|pm)\b)", small, text)
 
 
 # ---- the other way: what they mean by "eight" ----
