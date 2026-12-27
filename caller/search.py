@@ -218,7 +218,7 @@ class Search:
         card = self.rounds[-1]["calls"][key]
         if token := card.get("link"):
             links.pop(token, None)
-            card["link"] = None
+        card["link"] = None
 
     def pickup(self, line):
         if not line.expiry:
