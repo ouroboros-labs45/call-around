@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from .agent import Place
 from .lines import VOICES
 from .sarvam import RATE, LostLine, OverBudget
-from .sounds import FILLER, alike, echo_of, not_ours, tokens
+from .sounds import DECIDES, FILLER, NO, alike, echo_of, not_ours, tokens
 from .spoken import aloud
 
 CLOSED = (RuntimeError, WebSocketDisconnect, OSError)      # what sending to a page that is gone can raise
@@ -174,9 +174,26 @@ class PersonLine:
                 self.unsure = True
                 return "", False
             if self.interrupted.is_set() and len(real := [w for w in theirs if not FILLER.fullmatch(w)]) >= CLEAR and len(real) * 2 >= len(tokens(text)):
-                return " ".join(theirs), False         # they cut in and stopped us, in mostly new words: that is their answer, not an echo
+                return self._past_echo(text), False         # they cut in and stopped us, in mostly new words: that is their answer, not an echo
             return text, True
         return text, "all" in (echo_of(text, self.saying), echo_of(text, self.words or self.saying)) and len(tokens(text)) > 3
+
+    def _past_echo(self, text: str) -> str:
+        """Their own words as they said them, with at most a clean start of our line coming back cut off the front.
+        The tokens only decide; what is kept is the original text, so "7.5", "7000-8000", "food" and "?" survive."""
+        raw = text.split()
+        best = 0
+        for line in {self.saying, self.words or self.saying}:
+            ours = tokens(line)
+            for start in range(len(ours)):
+                k, i = 0, 0                     # k raw words of theirs that are, token for token, our line from `start`
+                while k < len(raw) and (got := tokens(raw[k])) and all(start + i + j < len(ours) and alike(w, ours[start + i + j]) for j, w in enumerate(got)):
+                    i += len(got)
+                    k += 1
+                if k == 1 and (NO.fullmatch(tokens(raw[0])[0]) or DECIDES.fullmatch(tokens(raw[0])[0]) or any(c.isdigit() for c in raw[0])):
+                    k = 0                       # one "no", "yes" or number alone is theirs, even if our line has it
+                best = max(best, k)
+        return " ".join(raw[best:]) if best < len(raw) else text
 
     def _during_ours(self, words: list[dict]) -> bool:
         """Did any of it begin before our line was over? Also words from before it: they do not answer it."""

@@ -16,7 +16,7 @@ from .haggle import MOVES, OFFERS, PAID_APART, STYLES, first_offer, first_share,
 from .lines import IS_IT_ALL, IS_IT_WITH, WITH_ALL, ASKS_RECORDED, ASKS_WHO, CAN_YOU, CHARGE_PER, FOR_WHOM, HOW_MUCH, IDENTITY, LANGUAGES, LINES, SOMEONE, covers_text, detail_text, in_area, in_parts, line, not_total, price_text, together, unsafe
 from .own import OWN, to_mention
 from .private import sentences
-from .sounds import not_ours
+from .sounds import not_ours, tokens
 from .spoken import aloud, in_digits, in_full
 from .switch import WORD_END, WORD_START, Switch, in_english_letters, language_of, right_language, whole
 from .tongues import TONGUES
@@ -286,8 +286,14 @@ KEEPS = re.compile(r"\bmandatory\b|\bcompulsory\b|\bmust\b|\b(?:can't|cannot|can
 # Numbers that are not money: a time, a size, a count
 NOT_MONEY = re.compile(r"(?!\d[\d,]{2,}\s*(?:month|महीन|నెల|day\b|दिन|రోజు))\d[\d,.]*\s*(?:%|percent|(?:st|nd|rd|th)\b|:\d|am\b|pm\b|o'clock|बजे|గంట|days?\b|दिन|రోజు|months?\b|महीने|నెలలు|years?\b|साल|సంవత్స|hours?\b|घंट|minutes?\b|मिनट|నిమిష|km\b|sq|feet\b|ft\b|watts?\b|tons?\b|टन|litres?\b|people\b|लोग|floors?\b|मंज़िल|units?\b|यूनिट)", re.I)
 # A time of day in the words: their small numbers are hours, not thousands
-CLOCK = re.compile(r"\b\d{1,2}[:.]\d{2}\b|\d{1,2}\s*(?:बजे|baje|am\b|pm\b|o'?clock|గంట|ganta)|\b(?:night|morning|evening|curfew|gate|raat|raatri|subah|shaam)\b|रात|सुबह|शाम|गेट|कर्फ्यू|రాత్రి|ఉదయం|సాయంత్రం|గేట్", re.I)
-ASKS_WHY = re.compile(r"\bwhy\b|\bkyon?\b|\bkyu\b|क्यों|क्यूँ|ఎందుకు", re.I)
+END = r"(?=$|[\s,.;:?!।'\"-])"
+# A time of day: "9:45", "10 बजे", "7 pm". Only a clock number makes a part of a sentence about time; a word like "night" never does
+CLOCK = re.compile(rf"\b(\d{{1,2}})[:.]([0-5]\d)\b|\b(\d{{1,2}})\s*(?:बजे|baje|am|pm|a\.m\.|p\.m\.|o'?clock|గంటలకు|గంటల|గంటకు|ganta\w*){END}", re.I)
+# "before 10", "10 तक", "10 లోపు": an hour, when it stands next to a clock number or in the part right after one
+BY = r"(?:before|by|latest|within|till|until|tak|तक|से पहले|se pehle|లోపు|లోపల|లోపట్లో|lopu|lopala)"
+BY_HOUR = re.compile(rf"\b(?:before|by|latest|within|till|until)\s+(\d{{1,2}})\b|\b(\d{{1,2}})\s*{BY}{END}", re.I)
+CUTS = re.compile(r"(?:(?<!\d),|,(?!\d)|[;?!।])+|\.(?=\s|$)|\band\b|\baur\b|और")
+ASKS_WHY = re.compile(rf"\b(?:why|kyon?|kyu)\b|(?:क्यों|क्यूँ|ఎందుకు){END}", re.I)
 NOT_PRICES = frozenset(range(100))
 # "2200 plus 200 visit": the 2200 is without it
 ON_TOP = re.compile(r"\bplus\b|\+|\bextra\b|\bseparate(?:ly)?\b|\bon top\b|प्लस|ऊपर से|अलग|एक्स्ट्रा|ప్లస్|అదనం|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా", re.I)
@@ -375,6 +381,39 @@ def _early(ask: dict) -> str:
     """Two questions are the same if every word in them is."""
     return json.dumps(ask, ensure_ascii=False, sort_keys=True)
 
+
+
+def clauses(text: str) -> list[tuple[int, int]]:
+    """Where each part of a sentence starts and ends: "home by 9:45, latest 10" is two."""
+    cuts = [0] + [x for m in CUTS.finditer(text) for x in (m.start(), m.end())] + [len(text)]
+    return [(cuts[i], cuts[i + 1]) for i in range(0, len(cuts), 2) if cuts[i] < cuts[i + 1]]
+
+
+def clock_hours(text: str) -> list[tuple[int, int]]:
+    """Where the hours of a time of day are: the numbers of a clock time, and a "before 10" in the same part or the next one."""
+    found, timed = set(), set()
+    pieces = clauses(text)
+    for n, (a, b) in enumerate(pieces):
+        for m in CLOCK.finditer(text, a, b):
+            timed |= {n, n + 1}
+            found |= {m.span(g) for g in (1, 2, 3) if m.group(g)}
+    for n in timed & set(range(len(pieces))):
+        a, b = pieces[n]
+        found |= {m.span(g) for m in BY_HOUR.finditer(text, a, b) for g in (1, 2) if m.group(g)}
+    return sorted(found)
+
+
+def asks_why_of(text: str, amount: int) -> bool:
+    """ "Why 12000?" asks about that amount. "Why? 8000 is final" and "क्यों भाई, 8000 से कम नहीं" name it."""
+    pieces = [numbers(text[a:b]) for a, b in clauses(text)]
+    why = {i for i, (a, b) in enumerate(clauses(text)) if ASKS_WHY.search(text[a:b])}
+    return any(amount in pieces[i] for i in why) and not any(amount in p for i, p in enumerate(pieces) if i not in why)
+
+
+def says_name(name, text: str) -> bool:
+    """Did they say the charge's name, or a word of it?"""
+    said = set(tokens(text))
+    return any(w in said for w in tokens(str(name or "")) if len(w) > 2)
 
 class Call:
     def __init__(self, client, brief: Brief, place: Place, board: Board, practice: bool = False, too_much=None, translate=None):
@@ -758,7 +797,7 @@ class Call:
             return words, set(), {}
         if b.count:
             words = group.mark(words, b.count)
-        words = self._in_full(words, near) if b.per == "month" and not self._a_time(words) else words       # "be in by 11" is an hour
+        words = self._in_full_but_hours(words, near) if b.per == "month" else words       # "home by 9:45, latest 10": the 10 is an hour
         if not b.count:
             return words, set(), {}
         known, move = None if self.whose else self.facts.price and self.amount, self._open_line()["move"]
@@ -766,10 +805,16 @@ class Call:
             known = group.each(self.facts.price, b.count) if answer == "all" else self.facts.price
         return group.for_one(words, b.count, known, move == "for_one" or move == "price" and self.place.lang in group.EACH)
 
-    @staticmethod
-    def _a_time(words: str) -> bool:
-        """A time of day, and no amount spelled out beside it."""
-        return bool(CLOCK.search(words)) and not has_spelled_amount(words)
+    def _in_full_but_hours(self, words: str, near: int | None) -> str:
+        """Short amounts filled out, and the hours of a time of day left as they are."""
+        spans = clock_hours(words)
+        if not spans:
+            return self._in_full(words, near)
+        out, at = [], 0
+        for start, end in spans:
+            out += [self._in_full(words[at:start], near), words[start:end]]
+            at = end
+        return "".join(out + [self._in_full(words[at:], near)])
 
     def _in_full(self, words: str, near: int | None) -> str:
         """The number of people is never short for thousands: "for all three" stays that."""
@@ -860,12 +905,13 @@ class Call:
             return self._find_out(heard, original)
         if for_all and self.place.lang != "en-IN":
             heard["english"] = await self._in_english(self.history[-1]["text"])      # the caption is what they said, with their amount
-        if before["move"] in OFFERS and (ours := {self.last_amount, self.offer, (self.offer or 0) + self.extra} - {None, 0}) and isinstance(heard.get("other_charges"), list):
-            heard["other_charges"] = [x for x in heard["other_charges"] if not (isinstance(x, dict) and x.get("amount") in ours)] or None       # "5500 is too low" is about our offer: never a charge of theirs
-        if heard["price"] and heard["price"] not in numbers(original) and self._a_time(original):
+        if (ours := {self.last_amount, self.offer, (self.offer or 0) + self.extra} - {None, 0}) and isinstance(heard.get("other_charges"), list) and \
+                (kept := [x for x in heard["other_charges"] if not (isinstance(x, dict) and x.get("amount") in ours and not says_name(x.get("name"), original))]) != heard["other_charges"]:
+            heard["other_charges"] = kept or None       # "5500 is too low" is about our offer, not a charge; "5500 is the joining fee" is one
+        if heard["price"] and heard["price"] not in numbers(original) and heard["price"] % 1000 == 0 and heard["price"] // 1000 in {int(original[a:b]) for a, b in clock_hours(original)}:
             heard["price"] = None               # "home by 9:45, latest 10": an hour, never ₹10,000
-        if heard["price"] and ASKS_WHY.search(words) and numbers(words) - NOT_PRICES <= {heard["price"]} and heard["price"] != self.amount:
-            heard["price"] = None               # "why 9000?" asks about an amount, it does not name theirs
+        if heard["price"] and heard["price"] != self.amount and asks_why_of(words, heard["price"]):
+            heard["price"] = None               # "why 12000?" asks about an amount, it does not name theirs
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := self._in_full(words, heard["price"])):
             words = short                       # their first price: "आठ" was noted as 8000
         only_words = False
