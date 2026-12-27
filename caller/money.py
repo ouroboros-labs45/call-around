@@ -2,17 +2,13 @@
 import re
 import unicodedata
 
-from .switch import whole
+from .switch import WORD_START, whole
 
 THOUSAND = r"(?:k\b(?!\w)|thousand|hazaa?r|हज़ार|हजार|వేలు|వేల|వెయ్యి)"
 HUNDRED = r"(?:hundred|सौ|sau|వందలు|వందల|వంద)"
 PART = {"साढ़े": 0.5, "साढे": 0.5, "saadhe": 0.5, "sadhe": 0.5, "सवा": 0.25, "sava": 0.25, "पौने": -0.25, "paune": -0.25}
 FIXED = {"डेढ़": 1.5, "डेढ": 1.5, "dedh": 1.5, "ढाई": 2.5, "dhai": 2.5}
 PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
-AMOUNT = re.compile(
-    rf"(?:(?P<low>\d+(?:\.\d+)?)\s*(?:-|to|से|నుంచి|నుండి)\s*)?"       # "7 to 8 thousand" is 7000 and 8000
-    rf"(?:(?P<part>{'|'.join(PART)})\s*)?(?P<n>\d+(?:\.\d+)?|{'|'.join(FIXED)})\s*"
-    rf"(?:{THOUSAND}(?:\s*(?:(?P<rest>[1-9]\d\d)(?!\d)|(?P<tail>[1-9])\s*{HUNDRED}))?|(?P<hundred>{HUNDRED}))", re.I)
 
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
@@ -26,6 +22,16 @@ SMALL = {w: i for i, w in enumerate("शून्य एक दो तीन च
 SMALL |= {"पांच": 5, "पाच": 5, "छः": 6, "छे": 6, "पंद्रह": 15, "बीस": 20, "तीस": 30, "पैंतालीस": 45, "साठ": 60, "नब्बे": 90}
 SMALL |= {w: i for i, w in enumerate("సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది పదకొండు పన్నెండు".split())}
 SMALL |= {"ఒక": 1, "రెండున్నర": 2, "పదిహేను": 15, "ఇరవై": 20, "ముప్పై": 30, "అరవై": 60}
+_UNIT_WORDS = {**{w: v for w, v in SMALL.items() if v and w != "రెండున్నర"}, **FIXED}
+_UNIT_PAT = "|".join(re.escape(w) for w in sorted(_UNIT_WORDS, key=len, reverse=True))
+_PART_PAT = "|".join(PART)
+_QTY = lambda p, n, h: rf"(?:(?P<{p}>{_PART_PAT})\s+)?(?P<{n}>\d+(?:\.\d+)?|{WORD_START}(?:{_UNIT_PAT}))(?P<{h}>\s+and a half|న్నర)?"
+AMOUNT = re.compile(
+    rf"(?:{_QTY('lpart', 'low', 'lhalf')}\s*(?:-|to|से|నుంచి|నుండి)\s*)?"       # "7 to 8 thousand", "साढ़े सात से आठ हज़ार", "7న్నర నుంచి 8 వేలు"
+    rf"{_QTY('part', 'n', 'half')}\s*"
+    rf"(?:{THOUSAND}(?:\s*(?:(?P<rest>[1-9]\d\d)(?!\d)|(?P<tail>[1-9])\s*{HUNDRED}))?|(?P<hundred>{HUNDRED}))", re.I)
+_EN_HALF = re.compile(rf"\b(\d+|{'|'.join(ONES[1:])})\s+and a half\b", re.I)
+_EN_RANGE = re.compile(rf"\b(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})\s*(?:-|to)\s*(\d+(?:\.\d+)?|{'|'.join(ONES[1:])})\s+(thousand|hundred)\b", re.I)
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b|प्रतिशत|परसेंट|पर्सेंट|శాతం|పర్సెంట్)", re.I)
 RUPEE = r"(?:₹|\brs\.?|\binr\b|rupees?|रुपय[ेो]|रुपए|रू\.?|रु\.?|రూపాయ\w*|రూ\.?)"
 
@@ -46,11 +52,26 @@ def _english(match: re.Match) -> str:
     return str(total + part)
 
 
-def _plain(text: str) -> str:
+def _digits(text: str) -> str:
     text = unicodedata.normalize("NFC", text).replace("ज़", "ज़").replace("ढ़", "ढ़")
     text = "".join(str(unicodedata.digit(c)) if c.isdigit() and unicodedata.digit(c, None) is not None else c for c in text)
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
-    return SPOKEN.sub(_english, re.sub(r"(?<![\d.])(\d+)\.0{1,2}(?![\d.])", r"\1", text))      # "1500.00" is 1500
+    return re.sub(r"(?<![\d.])(\d+)\.0{1,2}(?![\d.])", r"\1", text)      # "1500.00" is 1500
+
+
+def _plain(text: str) -> str:
+    text = _digits(text)
+    val = lambda s: str(VALUE[s.lower()]) if s.lower() in VALUE else s
+    text = _EN_HALF.sub(lambda m: f"{float(val(m[1])) + 0.5:g}", text)
+    text = _EN_RANGE.sub(lambda m: f"{val(m[1])} to {val(m[2])} {m[3]}", text)
+    return SPOKEN.sub(_english, text)
+
+
+def _qty(n: str, part: str | None, half: str | None) -> float:
+    value = _UNIT_WORDS.get(n.lower())
+    if value is None:
+        value = float(n)
+    return value + PART.get((part or "").lower(), 0) + (0.5 if half else 0)
 
 
 def numbers(text: str) -> set[int]:
@@ -59,11 +80,10 @@ def numbers(text: str) -> set[int]:
 
     def take(match: re.Match) -> str:
         unit = 100 if match["hundred"] else 1000
-        value = FIXED.get(match["n"].lower()) or float(match["n"])
-        value += PART.get((match["part"] or "").lower(), 0)
+        value = _qty(match["n"], match["part"], match["half"])
         found.add(round(value * unit) + int(match["rest"] or 0) + 100 * int(match["tail"] or 0))
         if match["low"]:
-            found.add(round(float(match["low"]) * unit))
+            found.add(round(_qty(match["low"], match["lpart"], match["lhalf"]) * unit))
         return " "
 
     rest = AMOUNT.sub(take, PHONE.sub(" ", PERCENT.sub(" ", _plain(text))))
@@ -162,7 +182,9 @@ def is_range(text: str) -> bool:
 
 def has_spelled_thousand(text: str) -> bool:
     """True for 'सात हज़ार': an amount we cannot check digit by digit."""
-    return re.search(THOUSAND.replace(r"k\b(?!\w)|", ""), AMOUNT.sub(" ", _plain(text)), re.I) is not None
+    word_k = THOUSAND.replace(r"k\b(?!\w)|", "")
+    stripped = re.sub(rf"(?:\d+(?:\.\d+)?|{'|'.join(FIXED)})\s*{word_k}", " ", _plain(text), flags=re.I)
+    return re.search(word_k, stripped, re.I) is not None
 
 
 def rupees(value: int) -> str:
