@@ -1,71 +1,58 @@
 // Keep the original words for the voice. Only a tap asks for English letters.
-const INDIC = /[\u0900-\u0DFF]/, lines = new WeakMap();
+const INDIC = /[\u0900-\u0DFF]/, saved = new Map();
 let where = "api/roman";
 
+export function rememberLetters(search) {
+  const cache = saved.get(search.id) || new Map();
+  for (const [key, value] of Object.entries(search.romans || {})) cache.set(key, value);
+  saved.set(search.id, cache);
+}
+
 function show(el, text) {
+  const [, page, id] = location.hash.split("/");
+  const search = page === "s" ? id : "";
+  const key = text.normalize("NFC").trim().replace(/\s+/g, " ");
+  const cache = saved.get(search) || new Map();
+  saved.set(search, cache);
+  if (cache.has(key)) {
+    el.textContent = cache.get(key);
+    return;
+  }
   const button = document.createElement("button");
   button.type = "button";
   button.className = "quiet letters";
   button.textContent = "Show in English letters";
-  button.onclick = () => read(el);
-  lines.set(button, text);
+  button.onclick = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = "Getting English letters…";
+    let failure = "Couldn’t show this in English letters.";
+    try {
+      const body = { texts: [text] };
+      if (!where.includes("/c/")) body.search = search;
+      const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) {
+        const data = await r.json();
+        const value = data.roman?.[0];
+        if (typeof value === "string" && value.trim() && !INDIC.test(value)) {
+          cache.set(key, value);
+          button.replaceWith(value);
+          return;
+        }
+        if (data.limited) failure = "The spending limit is reached.";
+        else if (data.retry) failure = "Busy. Try again later.";
+      }
+    } catch { /* Keep the original line visible. */ }
+    const original = document.createElement("span");
+    original.className = "original";
+    original.textContent = text;
+    button.replaceWith(original, " " + failure);
+  };
   el.replaceChildren(button);
 }
 
-async function read(el) {
-  const scope = el.closest(".lines, .script, #words") || el;
-  const waiting = new Map();
-  for (const button of scope.querySelectorAll("button.letters:enabled")) {
-    const text = lines.get(button);
-    if (!waiting.has(text)) waiting.set(text, []);
-    waiting.get(text).push(button);
-    button.disabled = true;
-    button.textContent = "Getting English letters…";
-  }
-  const [, page, search = ""] = location.hash.split("/");
-  while (waiting.size) {
-    const texts = [];
-    let size = 0;
-    for (const text of waiting.keys()) {
-      if (texts.length === 20) break;
-      if (texts.length && size + text.length > 400) continue;
-      texts.push(text);
-      size += text.length;
-    }
-    let roman = [], failure = "Couldn’t show this in English letters.";
-    let stop = false, retry = false;
-    try {
-      const body = where.includes("/c/") ? { texts } : { texts, search: page === "s" ? search : "" };
-      const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      if (r.status === 429) stop = retry = true;
-      if (r.ok) {
-        const data = await r.json();
-        roman = data.roman || [];
-        if (data.retry) stop = retry = true;
-        if (data.limited) {
-          stop = true;
-          failure = "The spending limit is reached. English letters are unavailable.";
-        }
-      }
-    } catch { /* the English caption stays on screen */ }
-    for (const [text, buttons] of waiting) {
-      const i = texts.indexOf(text);
-      if (i < 0 && !stop) continue;
-      const value = roman[i];
-      for (const button of buttons) {
-        if (typeof value === "string" && value.trim() && !INDIC.test(value)) button.replaceWith(value);
-        else if (retry) {
-          button.disabled = false;
-          button.textContent = "Try English letters again";
-        } else button.replaceWith(failure);
-      }
-      waiting.delete(text);
-    }
-  }
-}
-
 function look(node) {
-  if (!INDIC.test(node.data)) return;
+  if (!INDIC.test(node.data) || node.parentElement?.closest(".original")) return;
   const el = node.parentElement?.closest("p[lang]:not([lang^=en]), .script p, #words p");
   if (el?.closest(".partial")) el.textContent = "…";
   else if (el) show(el, el.textContent);

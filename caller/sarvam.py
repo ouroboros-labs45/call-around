@@ -130,9 +130,10 @@ class Sarvam:
 
     async def roman(self, text: str, lang: str = "auto") -> str:
         """Indian script in English letters (Hinglish, Romanised Telugu). Digits stay digits, so prices read the same."""
-        self._check(len(text) * ROMAN_PER_CHAR)
-        self.spent += len(text) * ROMAN_PER_CHAR
         await self.pace["transliterate"].wait()
+        cost = len(text) * ROMAN_PER_CHAR
+        self._check(cost)
+        self.spent += cost
         r = await self.http.post("/transliterate", json=dict(input=text, source_language_code=lang, target_language_code="en-IN", numerals_format="international"))
         if r.status_code != 200:
             raise RuntimeError(f"Sarvam /transliterate {r.status_code}: {r.text[:300]}")

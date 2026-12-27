@@ -237,14 +237,15 @@ app.add_middleware(Private)
 app.add_middleware(OnlyHere)
 
 
-def sarvam() -> Sarvam:
+def sarvam(rupees=None) -> Sarvam:
     if not live():
         raise HTTPException(403, WORDS["calls_off"])
     if not visitors:
         return app.state.sarvam
     now = visit.get()
     if not now.run:
-        _, prepares, rupees = next(h for h in HOLDS if h[0].search(now.path))
+        _, prepares, maximum = next(h for h in HOLDS if h[0].search(now.path))
+        rupees = maximum if rupees is None else min(rupees, maximum)
         now.run = hold(rupees, prepares=prepares)
     return now.run[1]
 
@@ -387,36 +388,13 @@ INDIC = re.compile(r"[\u0900-\u0DFF]")
 
 
 def roman_parts(text: str) -> list[str]:
-    """Keep spoken Hindi amounts out of the request. Odd parts already have their English letters."""
+    """Keep spoken Hindi amounts in their known spelling inside the single request."""
     text = unicodedata.normalize("NFC", text)
     parts, at = [], 0
     for start, end, roman in hindi_number_runs(text):
         parts += [text[at:start], roman]
         at = end
     return parts + [text[at:]]
-
-
-def join_parts(parts: list[str], words: dict[str, str]) -> str:
-    joined = parts.copy()
-    for n in range(0, len(parts), 2):
-        p = parts[n]
-        if not INDIC.search(p):
-            continue
-        got = words[p.strip()]
-        if n and got[:1].isupper() and not re.search(r"[.?!।]\s*$", parts[n - 2]):
-            got = got[0].lower() + got[1:]
-        joined[n] = p[:len(p) - len(p.lstrip())] + got + p[len(p.rstrip()):]
-    for i in range(1, len(joined), 2):
-        if not "".join(joined[:i]).strip() or re.search(r"[.?!।]\s*$", joined[i - 1]):
-            joined[i] = joined[i][:1].upper() + joined[i][1:]
-    return "".join(joined)
-
-
-async def roman_line(client, text: str) -> str:
-    parts = roman_parts(text)
-    words = {p.strip(): await client.roman(p.strip(), "hi-IN" if len(parts) > 1 else "auto")
-             for p in parts[::2] if INDIC.search(p)}
-    return join_parts(parts, words)
 
 
 def same_numbers(native: str, roman: str) -> bool:
@@ -427,10 +405,24 @@ def same_numbers(native: str, roman: str) -> bool:
 
 def roman_ok(native: str, roman: str) -> bool:
     """Drop broken transliterations (wrong numbers, leftover script, or Hindi words for a non-Devanagari line) so the English line shows instead."""
-    if not same_numbers(native, roman) or INDIC.search(roman):
+    if not isinstance(roman, str) or not roman.strip() or len(roman) > 1000 or not same_numbers(native, roman):
+        return False
+    if "|" in roman and "|" not in native:
+        return False
+    if any(c.isalpha() and not unicodedata.name(c, "").startswith("LATIN ") for c in roman) or INDIC.search(roman):
+        return False
+    if not any(c.isalpha() for c in roman) and any(c.isalpha() for c in native):
+        return False
+
+    def sentences(text):
+        return sum(bool(part.strip()) for part in re.split(r"(?<!\d)\.|\.(?!\d)|[!?।॥]", text))
+
+    if sentences(native) != sentences(roman):
         return False
     lang = language_of(native, None, "hi-IN")
-    return lang in (None, "hi-IN", "mr-IN") or not ROMAN_HINDI.search(roman)
+    if lang not in (None, "hi-IN", "mr-IN") and (ROMAN_HINDI.search(roman) or re.search(r"\btumne\b", roman, re.I)):
+        return False
+    return lang != "te-IN" or not re.search(r"\birikkum\b", roman, re.I)
 
 
 DIGITS = str.maketrans({chr(zero + i): str(i) for zero in (0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66) for i in range(10)})      # every Indian script's digits
@@ -448,136 +440,80 @@ def _flat(text: str) -> str:
 ROMAN_CHARS = int(0.9 / ROMAN_PER_CHAR)
 
 
-def batches(parts, words, hints):
-    groups = {}
-    for text, line in parts.items():
-        for part in line[::2]:
-            word = part.strip()
-            if word in words or not INDIC.search(word):
-                continue
-            hint = hints.get(_flat(text)) or ("hi-IN" if len(line) > 1 else None)
-            lang = language_of(word, hint, "auto") or "auto"
-            if lang == "hi-IN" and hint not in ("hi-IN", "mr-IN"):
-                tokens = re.split(r"[\s.,!?।;:…|=-]+", word)
-                if any(MARATHI.fullmatch(token) for token in tokens):
-                    lang = "mr-IN"
-                elif not any(HINDI.fullmatch(token) for token in tokens):
-                    lang = "auto"
-            if "|" in text:
-                yield lang, [word]
-            else:
-                groups.setdefault(lang, {})[word] = None
-    for lang, group in groups.items():
-        batch, size = [], 0
-        for word in group:
-            extra = len(f"|{len(batch)} ") if batch else 0
-            if size + extra + len(word) > ROMAN_CHARS:
-                yield lang, batch
-                batch, size, extra = [], 0, 0
-            batch.append(word)
-            size += extra + len(word)
-        if batch:
-            yield lang, batch
+def roman_language(word, hint):
+    lang = language_of(word, hint, "auto") or "auto"
+    if lang == "hi-IN" and hint not in ("hi-IN", "mr-IN"):
+        tokens = re.split(r"[\s.,!?।;:…|=-]+", word)
+        if any(MARATHI.fullmatch(token) for token in tokens):
+            return "mr-IN"
+        if not any(HINDI.fullmatch(token) for token in tokens):
+            return "auto"
+    return lang
 
 
-def accepted(batch, got):
-    if not isinstance(got, str):
-        return {}
-    values = got.split("|") if len(batch) > 1 else [got]
-    if len(values) != len(batch):
-        return {}
-    result = {}
-    for i, (original, value) in enumerate(zip(batch, values)):
-        if i:
-            marker = f"{i} "
-            if not value.startswith(marker):
-                return {}
-            value = value[len(marker):]
-        value = value.strip()
-        if (not value or ("|" in value and "|" not in original) or len(value) > 1000 or INDIC.search(value)
-                or len(value.split()) != len(original.split()) or not roman_ok(original, value)):
-            return {}
-        result[original] = value
-    return result
-
-
-async def convert(client, parts, words, hints, *, link):
-    # Every attempt, including a retry, draws from the same ₹0.90 request allowance.
-    room = ROMAN_CHARS
-    retried = False
-    for lang, batch in batches(parts, words, hints):
-        if client is None and link:
-            break
-        requests = [batch]
-        for items in requests:
-            items = [word for word in items if word not in words]
-            if not items:
-                continue
-            text = items[0] + "".join(f"|{i} {word}" for i, word in enumerate(items[1:], 1))
-            while True:
-                if len(text) > room:
-                    return "limited"
-                room -= len(text)
-                try:
-                    if client is None:
-                        client = sarvam()
-                    got = await client.roman(text, lang)
-                except (Limited, OverBudget) as error:
-                    if isinstance(error, OverBudget) or error.why in ("share", "network", "budget"):
-                        return "limited"
-                    return None
-                except HTTPException:
-                    return None
-                except Exception as error:
-                    if str(error).startswith("Sarvam /transliterate 429:"):
-                        if retried:
-                            return "retry"
-                        retried = True
-                        await asyncio.sleep(1.5)
-                        continue
-                    got = None
-                break
-            if valid := accepted(items, got):
-                words.update(valid)
-            elif len(items) > 1:
-                requests.extend([word] for word in items)
-    return None
-
-
-async def _romanise(client, texts, said, cache, *, link=False, pending=None, hints=None):
-    """Only this search or call owns the paid parts and the requests in flight."""
+async def _romanise(client, texts, said, cache, *, link=False, pending=None, hints=None, save=None):
+    """One request per line. Share a tap in flight and save each success before moving on."""
     pending = pending if pending is not None else {}
-    result, parts, waiting, stopped = {}, {}, {}, None
-    room = 400
+    result, stopped = {}, None
+    room = ROMAN_CHARS
     for t in dict.fromkeys(texts):
         if not INDIC.search(t):
             result[t] = t
-        elif len(t) > 400 or _flat(t) not in said:
             continue
-        elif t in pending:
-            waiting[t] = pending[t]
-        elif len(t) <= room:
-            room -= len(t)
-            parts[t] = roman_parts(t)
-            pending[t] = asyncio.get_running_loop().create_future()
-    if parts:
-        try:
-            stopped = await convert(client, parts, cache, hints or {}, link=link)
-            for t, line in parts.items():
-                if all(not INDIC.search(w) or w.strip() in cache for w in line[::2]):
-                    result[t] = join_parts(line, cache)
-        finally:
-            for t in parts:
-                pending.pop(t).set_result((result.get(t), stopped))
-    for t, future in waiting.items():
-        value, reason = await asyncio.shield(future)
-        stopped = stopped or reason
-        if value:
+        key = _flat(t)
+        if len(t) > 400 or key not in said:
+            continue
+        if key in cache:
+            result[t] = cache[key]
+            continue
+        if key in pending:
+            value, reason = await asyncio.shield(pending[key])
             result[t] = value
+            stopped = stopped or reason
+            continue
+        parts = roman_parts(key)
+        word = "".join(parts)
+        if not INDIC.search(word):
+            result[t] = word[:1].upper() + word[1:]
+            continue
+        if stopped or (link and client is None):
+            continue
+        if len(word) > room:
+            stopped = "limited"
+            continue
+        pending[key] = asyncio.get_running_loop().create_future()
+        try:
+            if client is None:
+                # For a single tap reserve only the characters we will send.
+                client = sarvam(len(word) * ROMAN_PER_CHAR) if visitors and len(texts) == 1 else sarvam()
+            lang = roman_language(key, (hints or {}).get(key) or ("hi-IN" if len(parts) > 1 else None))
+            room -= len(word)
+            got = await client.roman(word, lang)
+        except OverBudget:
+            stopped = "limited"
+        except Limited as error:
+            if error.why in ("share", "network", "budget"):
+                stopped = "limited"
+        except Exception as error:
+            if str(error).startswith("Sarvam /transliterate 429:"):
+                stopped = "retry"
+        else:
+            if roman_ok(key, got) and all(amount in got.lower() for amount in parts[1::2]):
+                got = got.strip()
+                if not parts[0]:
+                    got = got[:1].upper() + got[1:]
+                result[t] = cache[key] = got
+                if save:
+                    save()
+        finally:
+            pending.pop(key).set_result((result.get(t), stopped))
     response = dict(roman=[result.get(t) for t in texts])
     if stopped:
         response[stopped] = True
     return response
+
+
+local_romans, local_pending = {}, {}
 
 
 @app.post("/api/roman")
@@ -586,14 +522,14 @@ async def romanise(body: Native):
     if not body.search:
         if visitors:
             raise HTTPException(404)
-        return await _romanise(None, body.texts, _flat(" ".join(body.texts)), {})      # on your own computer
+        return await _romanise(None, body.texts, _flat(" ".join(body.texts)), local_romans, pending=local_pending)      # on your own computer
     s = find(body.search)
     view = s.view()
+    view.pop("romans", None)
     said = _flat(json.dumps(dict(view=view, request=s.request, details=s.details), ensure_ascii=False))
     hints = {_flat(line["text"]): line.get("lang", call.get("lang"))
              for r in view.get("rounds", []) for call in r.get("calls", []) for line in call["lines"]}
-    return await _romanise(None, body.texts, said, s.__dict__.setdefault("romans", {}),
-                           pending=s.__dict__.setdefault("roman_pending", {}), hints=hints)
+    return await _romanise(None, body.texts, said, s.romans, pending=s.roman_pending, hints=hints, save=s.save)
 
 
 @app.get("/api/status")
@@ -1048,8 +984,9 @@ async def call_roman(token: str, body: Native):
     if not line or not live():
         return dict(roman=[None] * len(body.texts))
     said = _flat(json.dumps([e["text"] for e in line.hunt.tape if e.get("place") == line.place.id and e.get("type") == "line" and e.get("who") == "us"], ensure_ascii=False))
-    return await _romanise(line.hunt.client, body.texts, said, line.__dict__.setdefault("romans", {}), link=True,
-                           pending=line.__dict__.setdefault("roman_pending", {}),
+    owner = line.search
+    return await _romanise(line.hunt.client, body.texts, said, owner.romans, link=True,
+                           pending=owner.roman_pending, save=owner.save,
                            hints={_flat(t): line.place.lang for t in body.texts})
 
 
