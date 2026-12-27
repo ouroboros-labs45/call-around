@@ -45,6 +45,11 @@ def test_code_check_cases():
     assert code_check(7500, "Yes, fixed.", later=["no wait, 8000"], question=q)[0] == "unsure"
 
 
+def test_hindi_and_telugu_word_ranges_with_vowel_signs_are_flagged():
+    assert code_check(3000, "दो से 3 हजार")[0] == "unsure"
+    assert code_check(6000, "ఐదు నుంచి 6 వేలు")[0] == "unsure"
+
+
 def test_prism_never_lifts_a_code_no():
     assert decide({"yes": 0.99, "no": 0.01, "hedged": 0.0}, "no") == (NOT_SUPPORTED, 0.99)
     assert decide({"yes": 0.99, "no": 0.01, "hedged": 0.0}, "unsure")[0] == NOT_SURE

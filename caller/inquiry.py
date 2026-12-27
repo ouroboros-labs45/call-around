@@ -10,6 +10,7 @@ from .money import DIGIT, FIXED, RUPEE, SCALE, _plain, numbers
 from .practice import PracticePlace
 from .numerals import ONES
 from .spoken import HINDI_ROMAN, MONTHS, NUMBER
+from .switch import whole
 
 MAX_ITEMS = 8
 KINDS = ("amount", "text", "yes_no")
@@ -28,8 +29,8 @@ HEDGE = re.compile(r"\b(?:about|around|roughly|approx\w*|maybe|may|might|from|up
                    r"lagbhag|lag bag|takriban|andazan|aas paas|kareeb|karib|tak|se|shuru|alag|zyada|sumaru|daadaapu|dadapu|nunchi|nundi|varaku|adananga|ekkuva|madhya|"
                    r"semesters?|quarters?|weeks?|weekly|daily|days?|installments?|instalments?|trips?|rides?|hours?|fortnightly|"
                    r"per (?!annum\b|year\b|month\b|term\b)|(?:each|every) (?!year\b|month\b|term\b))\b"
-                   r"|[?%+~]|[-–—]\s*\d|\d\s*[-–—/]\s*\d|\d\s+to\s+\d|लगभग|तकरीबन|आसपास|करीब|अंदाज़|तक|शुरू|ज़्यादा|अधिक|अलग|अतिरिक्त|प्लस|एक्स्ट्रा|के बीच|से लेकर|से अधिक|से कम|से शुरू|नहीं|"
-                   r"సుమారు|దాదాపు|వరకు|నుండి|నుంచి|ప్లస్|ఎక్స్ట్రా|అదన|మధ్య|కంటే|వారానికి|రోజుకి|రోజుకు|సెమిస్టర్|सप्ताह|हफ्त|हफ़्त|किस्त|(?<!\S)से(?!\S)", re.I)
+                   rf"|[?%+~]|[-–—]\s*\d|\d\s*[-–—/]\s*\d|\d\s+to\s+\d|लगभग|तकरीबन|आसपास|करीब|अंदाज़|{whole('तक|अलग|नहीं')}|शुरू|ज़्यादा|अधिक|अतिरिक्त|प्लस|एक्स्ट्रा|के बीच|से लेकर|से अधिक|से कम|से शुरू|"
+                   rf"సుమారు|దాదాపు|వరకు|నుండి|నుంచి|ప్లస్|ఎక్స్ట్రా|అదన|{whole('మధ్య')}|కంటే|వారానికి|రోజుకి|రోజుకు|సెమిస్టర్|सप्ताह|हफ्त|हफ़्त|किस्त|{whole('से')}", re.I)
 PERIOD = {
     "term": r"\bterm(?:ly)?\b|टर्म|టర్మ",
     "month": r"\bmonth(?:ly)?\b|महीन|मासिक|నెల|\b(?:mahin[ae]|maheen[ae]|masik|nel[al]\w*)\b",
@@ -280,7 +281,7 @@ def school_file(find: FindOut, row: dict, *, terms_per_year: int | None = TIMES[
         if c:
             first = reading(a.label, c["before"], c.get("before_english", ""), ask=a)[1]
             last = reading(a.label, c["after"], c.get("after_english", ""), ask=a)[1]
-            if first and last and first[0] != last[0] and value == last and state == "answered":
+            if first and last and first != last and value == last and state == "answered":
                 state = "changed"
             else:
                 state, c = "unclear", None
