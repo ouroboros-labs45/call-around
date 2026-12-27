@@ -144,3 +144,11 @@ def test_monthly_and_zero_and_translation():
         assert q.reading("Transport", words) == ("unclear", None)
     assert q.reading("Board", "Board is CBSE, come and visit")[0] == "answered"
     assert q.reading("Tuition fee", "साठ हज़ार रुपये", "55000 a year") == ("unclear", None)
+
+
+@pytest.mark.parametrize("words, fee", [
+    ("साढ़े पाँच हज़ार", 5500), ("साढ़े 5 हज़ार रुपये", 5500), ("saadhe paanch hazaar", 5500), ("सवा दो लाख", 225000), ("पौने दो लाख", 175000),
+    ("सवा लाख", None), ("साढ़े", None), ("డెబ్బై ఐదు వేలు", 75000), ("ఐదున్నర వేలు", None),
+])
+def test_a_half_in_a_spoken_fee_is_never_dropped(words, fee):
+    assert q._amount(words) == fee
