@@ -178,7 +178,7 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     if reason and not keep_item("Why they are a good customer", reason):
         reason = {}
     return Brief(got["want"].strip(), area, budget, got["per"], got["kind"], about, items if got["ask_price"] else [], questions,
-                 _langs(got["want_in"]), area_in, got["ask_price"], got["ask_price"] and got["bargain"], got["place_type"].strip() or "place", limit=limit, who=who, reason=reason, when=got.get("when", "").strip(), when_in=when_in), left_out
+                 _langs(got["want_in"]), area_in, got["ask_price"], got["ask_price"] and (got["bargain"] or not NO_BARGAIN.search(request)), got["place_type"].strip() or "place", limit=limit, who=who, reason=reason, when=got.get("when", "").strip(), when_in=when_in), left_out
 
 
 FROM = re.compile(rf"\b(?:from|since|starting|after|onwards?)\b|{whole('से|के बाद')}|(?:నుంచి|నుండి|తర్వాత|తరువాత){WORD_END}", re.I)
@@ -318,6 +318,10 @@ def _again(question: str, before: list[str]) -> bool:
 TO_SEE_IT = re.compile(r"\b(?:visit(?!ors?|ing)|tour)\b|\b(?:see|look at|show)\s+(?:(?:me|us|them|the|a|your|this|my|around|actual)\s+)*(?:room|place|pg|it|property|flat|house|bed|hostel|space)\b(?!'s)|\b(?:room|place|pg|it|flat|house|bed)\s+be\s+(?:seen|shown)\b", re.I)
 NOT_THE_PLACE = re.compile(r"\b(?:photos?|pics?|pictures?|images?|videos?|menu|bills?|agreement|papers|documents?|receipts?|location|map|visit charges?)\b", re.I)
 
+# Bargaining is off only when the request itself has words about it: the model has switched it off for a plain "around 7500 a month".
+NO_BARGAIN = re.compile(r"bargain|negotiat|haggl|discount|\bfixed\b|\b(?:just|only|simply)\b|mol[- ]?(?:bhav|tol|jol)|bhav[- ]?tav|\bberam|\bsirf\b|\bbas\b|"
+                        r"मोल|भाव|बार्गेन|सिर्फ|केवल|बस|घासाघीस|బేరం|బేరాలు|మాత్రమే|பேரம்|மட்டும்|ಚೌಕಾಸಿ|ಮಾತ್ರ|വിലപേശ|മാത്രം|দরদাম|দরাদরি|শুধু|ભાવતાલ|ફક્ત|ਮੁੱਲ|ਸਿਰਫ਼?|ମୂଲଚାଲ|କେବଳ", re.I)
+
 
 async def draft(client, request: str) -> dict:
     """What the model made of a request, for the user to change."""
@@ -379,7 +383,7 @@ async def draft(client, request: str) -> dict:
     return dict(
         count=count, for_one=one, budget_for_all=for_all, want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
-        ask_price=got["ask_price"], bargain=got["ask_price"] and got["bargain"], about=about[:200],
+        ask_price=got["ask_price"], bargain=got["ask_price"] and (got["bargain"] or not NO_BARGAIN.search(request)), about=about[:200],
         must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=questions,
         basics=[dict(label=_label(b["label"]), ask=b["ask"].strip()[:200], answer="") for b in got["basics"] if b["ask"].strip() and not ADDRESS.search(b["ask"] + " " + b["label"]) and new(b["ask"], said_)])
 
