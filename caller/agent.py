@@ -20,7 +20,7 @@ from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
 from .switch import WORD_END, WORD_START, Switch, in_english_letters, language_of, right_language, whole
 from .tongues import TONGUES
-from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
+from .money import has_spelled_amount, is_price_of, is_range, number_mentions, numbers, percents, rupees, said, tells_money
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
@@ -284,6 +284,13 @@ KEEPS = re.compile(r"\bmandatory\b|\bcompulsory\b|\bmust\b|\b(?:can't|cannot|can
                    r"फ्री (?:में )?नहीं|माफ (?:नहीं)|(?:देना|लगता|लगेगा) (?:ही|तो)|ज़रूरी|जरूरी|पड़ेगा|తప్పనిసరి|తప్పదు|కట్టాలి|ఇవ్వాలి|ఉచితం కాదు", re.I)
 # Numbers that are not money: a time, a size, a count
 NOT_MONEY = re.compile(r"(?!\d[\d,]{2,}\s*(?:month|महीन|నెల|day\b|दिन|రోజు))\d[\d,.]*\s*(?:%|percent|(?:st|nd|rd|th)\b|:\d|am\b|pm\b|o'clock|बजे|గంట|days?\b|दिन|రోజు|months?\b|महीने|నెలలు|years?\b|साल|సంవత్స|hours?\b|घंट|minutes?\b|मिनट|నిమిష|km\b|sq|feet\b|ft\b|watts?\b|tons?\b|टन|litres?\b|people\b|लोग|floors?\b|मंज़िल|units?\b|यूनिट)", re.I)
+# A number that is itself a clock time: "9:45", "10 बजे", "7 pm". Never a bare dot ("8.00"), never "तक" or "within"
+END = r"(?=$|[\s,.;:?!।'\"-])"
+CLOCK = re.compile(rf"\b\d{{1,2}}:[0-5]\d\b|\b\d{{1,2}}\s*(?:बजे|baje|am|pm|o'?clock|గంటలకు){END}", re.I)
+# "why 12000?", "12000 क्यों?": the why touches the number
+WHY_OF = re.compile(rf"\bwhy\s+(?:₹\s*)?(\d[\d,]*)|(\d[\d,]*)\s*(?:क्यों|क्यूँ|ఎందుకు){END}|(\d[\d,]*)\s+(?:why|kyon?|kyu)\b", re.I)
+# A charge named in the words: then an amount equal to our offer is that charge, not a comment on our offer
+NAMES_CHARGE = re.compile(r"\b(?:advance|deposit|ac|a\.c\.|electricity|current|bill|maintenance|fee|charges?|food|mess|wifi|laundry|token|booking)\b|एडवांस|डिपॉज़िट|डिपॉजिट|बिजली|मेंटेनेंस|फीस|चार्ज|खाना|एसी|అడ్వాన్స్|డిపాజిట్|కరెంట్|ఫీజు|ఛార్జ్|భోజనం|ఏసీ", re.I)
 # "2200 plus 200 visit": the 2200 is without it
 ON_TOP = re.compile(r"\bplus\b|\+|\bextra\b|\bseparate(?:ly)?\b|\bon top\b|प्लस|ऊपर से|अलग|एक्स्ट्रा|ప్లస్|అదనం|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా", re.I)
 # Questions whose answer is no standing charge, whatever amount is in it. And the ones that are about one
@@ -637,7 +644,7 @@ class Call:
         if prefix == self.reacted[1] and (self.reacted[0] == "down" and move not in MOVES or self.reacted[0] == "good" and move in MOVES):
             prefix = "", ""                     # "a bit more" before we settle, or "that's fine" before we ask for less
         for m in moves:
-            pick = self.style + self.asked.get(m, 0)       # places hear different wordings, and so does a second try
+            pick = self.style + self.asked.get(m, 0) if m != "again" else min(self.asked.get(m, 0), 1)       # places hear different wordings, and so does a second try. "Your voice cut out" once a call at most
             if m == move:
                 pick = self._another_start(m, pick, self.truth[0] or prefix[0], lambda n: self._words(lang, m, amount, covers, n, separate=separate))
             for part, g in zip(texts, (lang, "en-IN")):
@@ -753,13 +760,24 @@ class Call:
             return words, set(), {}
         if b.count:
             words = group.mark(words, b.count)
-        words = self._in_full(words, near) if b.per == "month" else words
+        words = self._in_full_but_hours(words, near) if b.per == "month" else words       # "come by 9:45, gate shuts 10 baje": the 10 is an hour
         if not b.count:
             return words, set(), {}
         known, move = None if self.whose else self.facts.price and self.amount, self._open_line()["move"]
         if self.whose and move == "for_one" and (answer := group.answered(words, b.count, self.facts.price)):
             known = group.each(self.facts.price, b.count) if answer == "all" else self.facts.price
         return group.for_one(words, b.count, known, move == "for_one" or move == "price" and self.place.lang in group.EACH)
+
+    def _in_full_but_hours(self, words: str, near: int | None) -> str:
+        """Short amounts filled out, except a number that is itself a clock time: "9:45", "10 baje", "7 pm"."""
+        full = self._in_full(words, near)
+        if full == words or CLOCK.findall(words) == CLOCK.findall(full):
+            return full
+        out, at = [], 0
+        for m in CLOCK.finditer(words):
+            out += [self._in_full(words[at:m.start()], near), m.group()]
+            at = m.end()
+        return "".join(out + [self._in_full(words[at:], near)])
 
     def _in_full(self, words: str, near: int | None) -> str:
         """The number of people is never short for thousands: "for all three" stays that."""
@@ -850,6 +868,14 @@ class Call:
             return self._find_out(heard, original)
         if for_all and self.place.lang != "en-IN":
             heard["english"] = await self._in_english(self.history[-1]["text"])      # the caption is what they said, with their amount
+        if before["move"] in OFFERS and (ours := {self.last_amount, self.offer} - {None, 0}) and isinstance(heard.get("other_charges"), list) \
+                and (TOO_LOW.search(words) or TOO_LOW.search(heard["english"] or "")) and not (NAMES_CHARGE.search(original) or NAMES_CHARGE.search(heard["english"] or "")):
+            mentions = number_mentions(words)
+            comments = {amount for amount in ours if mentions.count(amount) == 1}
+            heard["other_charges"] = [x for x in heard["other_charges"] if not (isinstance(x, dict) and x.get("amount") in comments)] or None
+        if heard["price"] and heard["price"] != self.amount and heard["price"] in {int(n.replace(",", "")) for m in WHY_OF.finditer(words) for n in m.groups() if n}:
+            if number_mentions(words).count(heard["price"]) == 1:
+                heard["price"] = None           # "why 12000?" alone does not name their price
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := self._in_full(words, heard["price"])):
             words = short                       # their first price: "आठ" was noted as 8000
         only_words = False

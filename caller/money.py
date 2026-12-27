@@ -85,22 +85,27 @@ def _near(match: re.Match) -> bool:
 
 def numbers(text: str) -> set[int]:
     """'7,500', '७५००', '7.5 हज़ार', 'साढ़े 7 हज़ार' and '7 వేల 500' all give 7500."""
-    found: set[int] = set()
+    return set(number_mentions(text))
+
+
+def number_mentions(text: str) -> list[int]:
+    """Keep repeated mentions, using the same reading as numbers()."""
+    found: list[int] = []
 
     def take(match: re.Match) -> str:
         unit = 100 if match["hundred"] else 1000
         if match["hundred"] and not match["n"][0].isdigit() and _AFTER_THOUSAND.search(match.string[:match.start()]):
             return " "                       # "पच्चीस हज़ार पाँच सौ" with a first word we do not know: 500 alone would be wrong
         value = _qty(match["n"], match["part"], match["half"])
-        found.add(round(value * unit) + int(match["rest"] or 0) + 100 * int(_ONE_TO_NINE.get(match["tail"], match["tail"]) or 0))
+        found.append(round(value * unit) + int(match["rest"] or 0) + 100 * int(_ONE_TO_NINE.get(match["tail"], match["tail"]) or 0))
         if _near(match):
-            found.add(round(_UNIT_WORDS[match["near"].lower()] * unit))
+            found.append(round(_UNIT_WORDS[match["near"].lower()] * unit))
         if match["low"]:
-            found.add(round(_qty(match["low"], match["lpart"], match["lhalf"]) * unit))
+            found.append(round(_qty(match["low"], match["lpart"], match["lhalf"]) * unit))
         return " "
 
     rest = AMOUNT.sub(take, PHONE.sub(" ", PERCENT.sub(" ", _plain(text))))
-    found.update(int(n) for n in re.findall(r"(?<!\d)(?<!\d\.)\d+(?!\d|\.\d)", rest))
+    found.extend(int(n) for n in re.findall(r"(?<!\d)(?<!\d\.)\d+(?!\d|\.\d)", rest))
     return found
 
 
