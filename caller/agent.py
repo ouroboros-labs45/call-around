@@ -981,39 +981,46 @@ class Call:
         move = self._open_line()["move"]
         if move in ("open_practice", "available"):
             self._note_available(heard, words)
+        from .inquiry import reading, split_reply
+
+        english = heard["english"] or ""
+        prefix = self._who_we_are(heard, words)
         replies = {}
         for i, q in enumerate(self.brief.questions, 1):
             answer = heard[f"answer_{i}"]
             if not isinstance(answer, str) or not answer.strip() or not self.asked.get(f"ask:{q.label}"):
                 continue
-            if asked_back.is_theirs(answer, words, heard["english"]):
-                continue
-            if answer.casefold() not in words.casefold() and not (numbers(answer) and numbers(answer) <= numbers(words)):
-                continue
-            replies[q.label] = answer
-        for q in self.brief.questions:
-            if q.label not in replies:
-                continue
-            answer = replies[q.label]
-            # Only split a reply where the school answered several questions and the quoted words match.
-            text = words
-            if len(replies) > 1 and (quote := re.search(re.escape(answer), words, re.I)):
-                text = quote[0]
-            old = f.answers.get(q.label)
+            if not asked_back.is_theirs(answer, words, english):
+                replies[q.label] = answer
+        if move.startswith("ask:") and move[4:] not in replies and (any(prefix) or heard["asked_us_something"]
+                or asked_back.only_asks(words) or asked_back.only_asks(english)):
+            self.asked_back.add(move)
+            return self._go_on(prefix)
+        for label, answer in replies.items():
+            text, gloss = split_reply(answer, words, english) if len(replies) > 1 else (words, english)
+            old = f.answers.get(label)
             if old and answer.strip(" .").lower() in ("yes", "correct", "right", "same"):
                 continue
-            if old and old != text:
-                change = next((c for c in f.changed if c["what"] == q.label), None)
-                if not change:
-                    change = dict(what=q.label, before=old, r_before=None, r_after=None)
-                    f.changed.append(change)
-                change["after"] = text
-            f.answers[q.label] = text
-        if move.startswith("ask:") and move[4:] not in f.answers and not asked_back.only_asks(words):
-            # Keep an unclassified reply for the page, without treating it as a clear answer.
+            state, value = reading(label, text, gloss)
+            key = "reply:" + label
+            if old and "unclear:" + label not in f.moments:
+                before, previous = reading(label, old, f.moments.get(key, {}).get("english", ""))
+                if before == "answered":
+                    if state != "answered" or value == previous:
+                        continue
+                    change = next((c for c in f.changed if c["what"] == label), None)
+                    if not change:
+                        change = dict(what=label, before=old, r_before=None, r_after=None)
+                        f.changed.append(change)
+                    change["after"] = text
+            f.answers[label] = text
+            f.moments[key] = dict(n=2 * self.heard_turns - 1, english=gloss)
+            f.moments.pop("unclear:" + label, None)
+        if move.startswith("ask:") and move[4:] not in f.answers:
+            # Keep the words even when the notes missed the answer.
             f.answers[move[4:]] = words
             f.moments["unclear:" + move[4:]] = dict(n=2 * self.heard_turns - 1)
-        return self._go_on(("", ""))
+        return self._go_on(prefix)
 
     def _asks_budget(self, words: str, heard: dict) -> bool:
         """"What is your budget?", in their words or in the translation."""

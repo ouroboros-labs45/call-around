@@ -24,6 +24,16 @@ def test_first_two_examples_still_send_the_same_requests():
     ]
 
 
+REPLIES = {
+    "s1": ["एडमिशन के लिए पच्चीस हज़ार रुपये एक बार", "साठ हज़ार रुपये सालाना", "किताबें और यूनिफ़ॉर्म बारह हज़ार साल का",
+           "बस का अठारह हज़ार रुपये साल का", "एक्टिविटी के लिए पाँच हज़ार रुपये सालाना", "सीबीएसई बोर्ड है", "तीस बच्चे", "लगभग आठ प्रतिशत"],
+    "s2": ["ఒక్కసారి ఇరవై వేల రూపాయలు", "సంవత్సరానికి యాభై ఐదు వేల రూపాయలు", "పుస్తకాలు, యూనిఫామ్ పది వేల రూపాయలు",
+           "రూట్ బట్టి ఉంటుంది, స్కూలుకి రండి", "చిన్న ఛార్జీలు ఉంటాయి, అడ్మిషన్ సమయంలో చెప్తాము", "స్టేట్ బోర్డు", "ముప్పై ఐదు మంది పిల్లలు", "పది శాతం"],
+    "s3": ["तीस हज़ार रुपये एक बार", "सत्तर हज़ार रुपये सालाना", "किताबें और यूनिफ़ॉर्म 15000 साल का, और ट्यूशन 25000 प्रति टर्म",
+           "बीस हज़ार रुपये सालाना", "कोई और चार्ज नहीं है", "आईसीएसई बोर्ड है", "पच्चीस बच्चे", "लगभग दस प्रतिशत"],
+}
+
+
 class Schools(Pretend):
     """Each practice school must reach its first reply before any can carry on."""
     def __init__(self):
@@ -38,25 +48,22 @@ class Schools(Pretend):
             for i, question in enumerate(SCHOOL.asks, 1):
                 if state["Assistant's last line"] in question.ask.values():
                     note[f"answer_{i}"] = words
-            if "later" in words:
-                note["answer_2"] = "25000 a term"
-                note["answer_3"] = "12000 a year"
+            if "प्रति टर्म" in words:
+                note["answer_2"] = "25000 per term"
+                note["answer_3"] = "15000 a year"
+            if "सीबीएसई" in words:
+                note["answer_6"] = "CBSE"
+                note["english"] = "It is CBSE"
+            if "యాభై" in words:
+                note["english"] = "55000 a year"
             return json.dumps(note)
         assert "You never give a price on the phone." not in messages[0]["content"]
         school = next(s for s in SCHOOLS if s.place.name in messages[0]["content"])
         turn = len(messages) // 2
         if turn == 1:
             await asyncio.wait_for(self.first.wait(), 3)
-            return "Yes, admissions are open"
-        reply = list(CLEAR.values())[turn - 2]
-        if school.place.id == "s2" and turn == 5:
-            return "It depends on the route"
-        if school.place.id == "s3":
-            if turn == 3:
-                return "70000 a year"
-            if turn == 4:
-                return "12000 a year, later tuition is 25000 a term"
-        return reply
+            return "అవును, అడ్మిషన్లు ఉన్నాయి" if school.place.id == "s2" else "हाँ, एडमिशन खुले हैं"
+        return REPLIES[school.place.id][turn - 2]
 
 
 def test_school_calls_and_reload(web, monkeypatch):
@@ -88,9 +95,13 @@ def test_school_calls_and_reload(web, monkeypatch):
     page = result["before"]
     assert page["mode"] == "find_out"
     assert [f["first_year"] for f in page["files"]] == [120000, None, None]
+    for file, fees in zip(page["files"], [[25000, 60000, 12000, 18000, 5000], [20000, 55000, 10000, None, None], [30000, None, 15000, 20000, 0]]):
+        assert [i["amount"] for i in file["items"][:5]] == fees
+        assert all(i["state"] == "answered" for i in file["items"][5:])
+    assert page["files"][1]["missing"] == ["Transport", "Other yearly charges"]
     assert page["files"][1]["items"][3]["state"] == "dodged"
     tuition = page["files"][2]["items"][1]
-    assert tuition["state"] == "changed" and tuition["before"] == "70000 a year" and tuition["after"] == "25000 a term"
+    assert tuition["state"] == "changed" and tuition["before"] == REPLIES["s3"][1] and tuition["after"] == "ट्यूशन 25000 प्रति टर्म"
     server.open_searches[first["id"]] = Search.load(server.open_searches[first["id"]].folder)
     assert web.get(url).json() == result
     assert web.post(url + "/again", json=dict(target=500, places=ids)).status_code == 422
@@ -112,7 +123,7 @@ def test_browser_cannot_switch_a_normal_search(web):
 def test_unclear_fee_keeps_the_words_without_a_total(words):
     row = dict(place=dict(id="s1"), answers=CLEAR | {"Transport": words})
     f = school_page(SCHOOL, [row], terms_per_year=None)["files"][0]
-    assert f["first_year"] is None and f["items"][3]["state"] == "not said" and f["items"][3]["text"] == words
+    assert f["first_year"] is None and f["items"][3]["state"] == ("unclear" if words else "not said") and f["items"][3]["text"] == words
 
 
 def test_restart_while_ringing_keeps_all_three_schools():
@@ -139,3 +150,29 @@ def test_a_broken_call_still_has_a_page(monkeypatch):
         assert files[1]["outcome"] == "the call broke" and files[1]["first_year"] is None
         assert files[0]["first_year"] == 120000 and files[2]["items"][1]["state"] == "changed"
     asyncio.run(go())
+
+@pytest.mark.parametrize("first, amount", [("एडमिशन फ़ीस 25000 एक बार है", 25000), ("रजिस्टर देखकर बताती हूँ", 20000)])
+@pytest.mark.parametrize("question", ["कौन सी क्लास?", "Which class?", "Who is calling?"])
+def test_repeat_or_clarification_and_question_back(first, amount, question):
+    from caller.agent import Call, Place
+    from caller.board import Board
+    from tests.test_calls import Fake
+
+    c = Call(Fake(dict(available="yes"), dict(answer_1=first), dict(answer_1=str(amount), answer_2="60000"),
+                  dict(answer_3="12000"), {}, dict(answer_4="18000")),
+             SCHOOL.brief(), Place("s1", "Sunrise", "hi-IN"), Board(), practice=True)
+    c.start()
+
+    async def go():
+        for reply in ["Yes", first, f"एडमिशन {amount} और ट्यूशन 60000 साल की है", "12000"]:
+            await c.hear(reply)
+        line = await c.hear(question)
+        assert c.history[-1]["move"] == "ask:Transport"
+        if question == "Who is calling?":
+            assert line.text != SCHOOL.asks[3].ask["hi-IN"]
+        await c.hear("18000")
+    asyncio.run(go())
+    assert not c.facts.changed
+    assert c.facts.answers["Transport"] == "18000"
+    from caller.inquiry import reading
+    assert reading("Admission fee", c.facts.answers["Admission fee"]) == ("answered", (amount, "once"))
