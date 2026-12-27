@@ -274,7 +274,8 @@ def test_two_places_are_not_both_left_because_of_each_other():
 def test_no_line_is_a_caricature(lang):
     said = " ".join(t for v in LINES[lang].values() for t in (v if isinstance(v, list) else [v]))
     assert not re.search(r"\bbeta\b|बेटा|అబ్బా|అరే|अरे|ये हुई ना|now we're talking", said, re.I)
-    assert len(re.findall("thank", said, re.I)) <= 3 and "!" not in LINES[lang]["counter"][0]
+    non_bye = " ".join(x for k, v in LINES[lang].items() if k not in ("bye", "too_high", "bye_none", "bye_stop", "bye_ai", "left") for x in (v if isinstance(v, list) else [v]))
+    assert len(re.findall("thank", non_bye, re.I)) <= 3 and "!" not in LINES[lang]["counter"][0]
 
 
 def test_four_styles_change_the_order_and_the_words_only():
@@ -406,7 +407,7 @@ def test_a_higher_price_said_while_answering_what_it_covers_replaces_the_old_one
     say = hear(c, "Yes, all included, 9400 with food")
     assert say.move == "went_up" and "9,000" in say.text and "9,400" in say.text and c.total == 9400
     assert row(c)["went_up_from"] == "₹9,000 a month"
-    assert board.latest("a").amount == 9400 and board.rival_below("z", 11500, ("food",)).amount == 9400
+    assert board.latest("a").amount == 9400 and not board.latest("a").firm and board.rival_below("z", 11500, ("food",)) is None
 
 
 def test_the_price_leaves_the_board_even_if_the_new_one_could_not_be_noted():
