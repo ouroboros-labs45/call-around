@@ -223,8 +223,7 @@ TAKES_BACK = re.compile(r"no longer|not valid|any ?more|\bmistake\b|forget (?:th
 BASE_ONLY = re.compile(r"\brent\b|\broom\b|\bservice\b|\brepair\b|\bonly the\b|किराय|रूम|कमर|सर्विस|रिपेयर|అద్దె|రూమ్|సర్వీస్|రిపేర్", re.I)
 OTHER_DAY = re.compile(rf"\btomorrow\b|day after|next week|\bkal\b|{whole('कल')}|परसों|रविवार|सोमवार|రేపు|ఎల్లుండి", re.I)
 TODAY = re.compile(r"\btoday\b|\btonight\b|\baaj\b|आज|ఈరోజు|ఈ రోజు|ఇవాళ|ఇవ్వాళ", re.I)
-AFTER_LOOKING = re.compile(r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
-                           rf"देख(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి{WORD_END}|చూశాక|చూస్తే|చెక్ చేస", re.I)
+AFTER_LOOKING = trust.AFTER_LOOKING
 SAYS_YES = re.compile(whole(r"yes|yeah|yep|correct|right|of course|included|हाँ|हां|जी|बिल्कुल|बिलकुल|हाँजी|అవును|అవునండి|ఆ|హా|ఉంటుంది|ఉన్నాయి|కలిపే"), re.I)
 NO_PROBLEM = re.compile(r"\bno problem\b|कोई बात नहीं|कोई दिक्कत नहीं|పర్వాలేదు", re.I)
 BUSY = re.compile(r"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|త్వరగా|(?:टाइम|time|समय) नहीं|जल्दी (?:बोल|बता|कर)|बिज़ी|बिजी|బిజీ", re.I)
@@ -317,7 +316,7 @@ THAT_IS_IT = re.compile(rf"(?:\W*(?:(?:it(?:'s| is)|that is|sir|madam|bhai|price
                         rf"(?:fixed|fix|final|confirm(?:ed)?|pakka|sure|definite(?:ly)?|exactly|settled|that(?:'s| is) (?:all|it|final)|only that|पक्का|पक्की|पक्के|फिक्स|फ़िक्स|फिक्स्ड|फ़िक्स्ड|फाइनल|फ़ाइनल|बस इतना(?: ही)?|इतना ही|ఖాయం|అంతే|ఫిక్స్|ఫిక్స్‌డ్|ఫిక్స్డ్|ఫైనల్|పక్కా|కన్ఫర్మ్){WORD_END}"
                         rf"\W*(?:(?:sir|madam|bhai|price|rate|hai|है|हैं|जी|सर|मैडम|भाई|रेट|समझो|అండి|అండీ|రేటు|సార్|మేడం|అమ్మా|అనుకోండి){WORD_END}\W*)*)+", re.I)
 ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|सब ?से(?= )|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
-EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
+EVERYTHING = re.compile(rf"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|{whole('सब')}|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
 
 # "Be quick, I have other calls". Not "no hurry", "a busy road" or "come quickly"
@@ -903,7 +902,7 @@ class Call:
         self.learned |= changed.told(self.facts, self.brief) != said_before or self.muddled or self.whose
         self.news |= price_changed or self.terms != terms_before or before["move"] == "confirm" or self.facts.available is False or TAKES_BACK.search(words) is not None
 
-        mood, hesitates = None, False
+        mood, hesitates, not_yes = None, False, False
         if price_changed:
             self.board.withdraw(self.place.id)       # the old price is gone. The new one goes up below, once we know how sure they are
         if self.facts.available is False or (price_changed and not self.price_is_clear):
@@ -917,7 +916,8 @@ class Call:
                 if before["move"] == "confirm":              # "yes, and 40 for delivery": an amount the notes did not place anywhere
                     unsure = unsure or any(n >= 10 for n in new_numbers - self._placed())
                     hesitates = before.get("in_parts") and self._hesitates(words, heard["english"] or "")       # "maybe 8800", after "8800 plus 1500 for food"
-                    unsure = unsure or hesitates
+                    not_yes = bool(trust.not_a_yes(words))
+                    unsure = unsure or hesitates or not_yes
                 self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
             elif mood in ("vague", "withdrawn") or TAKES_BACK.search(words):
                 self.board.withdraw(self.place.id)
@@ -926,7 +926,7 @@ class Call:
 
         self.truth = self._who_we_are(heard, words)
         # "yes, fixed, I have other calls", "7200, now let me work" and "fine, leave it" after we said so are not requests never to call
-        settled = before["move"] == "confirm" and mood == "firm" or bool(heard["price"] or heard["total"]) and bool(numbers(words)) or MORE.search(words) is not None or before["move"] in HAGGLE and (numbers(words) or before["move"].startswith("walk"))
+        settled = before["move"] == "confirm" and mood == "firm" and not not_yes or bool(heard["price"] or heard["total"]) and bool(numbers(words)) or MORE.search(words) is not None or before["move"] in HAGGLE and (numbers(words) or before["move"].startswith("walk"))
         if heard["wants_no_calls"] and (not (price_changed or settled) or STOP.search(words)):       # "8200, and not a word more!" is bargaining
             self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
             return self._say("bye_stop", done=True)
@@ -967,7 +967,7 @@ class Call:
         if self._would_agree():
             await self._check_price()
         else:       # "before that, where are you calling from?": or "the deposit is 8500": the price still needs its yes
-            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(hesitates or heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
+            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(hesitates or not_yes or heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
         return self._next(prefix)
 
     def _find_out(self, heard: dict, words: str) -> Say:
@@ -2337,7 +2337,8 @@ class Call:
 
     def _would_agree(self) -> bool:
         return (self.facts.available is True and self.price_is_clear and all_clear(self.standing) and self._firm_now()
-                and self._open_line()["move"] == "confirm" and self.terms == self.confirmed)
+                and self._open_line()["move"] == "confirm" and self.terms == self.confirmed
+                and not trust.not_a_yes(self._their_words()))
 
     def _bargain(self, prefix: tuple[str, str]) -> Say | None:
         """The next thing to try, or None when it is time to stop. We start low and go up only after they have come down.
