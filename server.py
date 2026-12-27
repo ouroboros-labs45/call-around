@@ -38,6 +38,7 @@ from caller.lines import LANGUAGES, NEW, VOICES
 from caller.person import save_wav
 from caller.practice import OWNERS, invent_places
 from caller.sarvam import RATE, OverBudget, Part, Sarvam, setting
+from caller.switch import ROMAN_HINDI, language_of
 from caller.game import Game
 from caller.search import Search, links
 
@@ -394,7 +395,7 @@ async def roman_line(client, text: str) -> str:
         at = end
     parts.append(text[at:])
     if not runs:
-        return await client.roman(text)
+        return await client.roman(text, language_of(text, None, "hi-IN") or "auto")
 
     async def piece(p: str, n: int) -> str:
         if not INDIC.search(p):
@@ -415,6 +416,14 @@ def same_numbers(native: str, roman: str) -> bool:
     """A price must read the same in both: if any number changed, show only the English line."""
     digits = lambda t: sorted(re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", t.translate(DIGITS))))
     return digits(native) == digits(roman)
+
+
+def roman_ok(native: str, roman: str) -> bool:
+    """Drop broken transliterations (wrong numbers, leftover script, or Hindi words for a non-Devanagari line) so the English line shows instead."""
+    if not same_numbers(native, roman) or INDIC.search(roman):
+        return False
+    lang = language_of(native, None, "hi-IN")
+    return lang in (None, "hi-IN", "mr-IN") or not ROMAN_HINDI.search(roman)
 
 
 DIGITS = str.maketrans({chr(zero + i): str(i) for zero in (0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66) for i in range(10)})      # every Indian script's digits
@@ -440,7 +449,7 @@ async def _romanise(client, texts: list[str], said: str, cache: dict) -> dict:
         got = await asyncio.gather(*(roman_line(client, t) for t in todo), return_exceptions=True)
         if len(cache) > 2000:
             cache.clear()
-        cache.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
+        cache.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and roman_ok(t, g)})
     return dict(roman=[cache.get(t, t if not INDIC.search(t) else None) for t in texts])
 
 

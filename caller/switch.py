@@ -19,6 +19,9 @@ NOT = re.compile(r"\b(?:no|not|don't|dont|do not|can't|cannot|nahi+n?)\b|नह�
 ENGLISH = re.compile(r"\b(?:the|is|are|we|you|it|yes|for|have|can|will|this|that|what|and|not|do|don't|i|my|your|in|of|to|how|a)\b", re.I)
 MARATHI = re.compile(r"(?<!\w)(?:आहे\w*|आणि|नाही\w*|नको|काय|मला|तुम्ही|तुम्हाला|आम्ही|होईल|होतील|किती|पाहिजे|मिळेल|झालं|येतो|येईल|बोला|सांगा|करा|द्या|पण|हे|ते|मध्ये|लागेल\w*|लागतील|असेल|चालेल)(?!\w)")
 HINDI = re.compile(r"(?<!\w)(?:है|हैं|और|नहीं|क्या|मुझे|आप|आपको|हम|होगा|होंगे|कितना|कितने|चाहिए|मिलेगा|हो गया|आता|आएगा|बोलिए|बताइए|करो|दो|में|का|की|के|ये|वो|लगेगा|लगेंगे|ठीक)(?!\w)")
+# Unambiguous Romanised Indian-language words: never spoken in English, and in an Indian language must be in its own script
+ROMAN_HINDI = re.compile(r"\b(?:mujhe|nahi+n?|hain|hoon|aapko|humein|maloom|malum|chahiye|kitna|kitne|bohot|bahut|theek|accha|achha|batao|bataiye|karenge|milega|lagega|ajnat|poochna|puchna|padega|kyunki|zyada|jyada|rupaye|mahine)\b", re.I)
+ROMAN_INDIC = re.compile(ROMAN_HINDI.pattern + r"|\b(?:teliyadu|adagali|cheppandi|kavali|entha|teriyala|teriyadu|irukku|gottilla|ariyilla|maahit)\b", re.I)
 SURE = 0.8               # how sure the transcription has to be about one long sentence
 LONG = 4                 # words
 
@@ -45,6 +48,29 @@ def language_of(text: str, hint: str | None, now: str) -> str | None:
 def in_english_letters(text: str) -> bool:
     """An Indian language written down in English letters, like "Irukku, maasam 9000"?"""
     return len(_words(text)) > 1 and not re.search("[\u0900-\u0d7f]", text) and language_of(text, None, "hi-IN") is None
+
+
+def right_language(text: str, lang: str, allowed: set[str] | None = None) -> bool:
+    """May this model-written line be spoken in `lang`?
+    Everyday English words, names and numbers are fine inside an Indian language, and names/numbers on their own;
+    another language's script, Hindi/Marathi mix-ups, Romanised Indian phrases, or an all-English sentence in an Indian call are not."""
+    text = text.strip()
+    if not text:
+        return False
+    own = None if lang == "en-IN" else SCRIPTS["hi-IN" if lang == "mr-IN" else lang]
+    if any(re.search(f"[{letters}]", text) for letters in SCRIPTS.values() if letters != own):
+        return False
+    if lang in SAME_LETTERS:
+        marathi, hindi = len(MARATHI.findall(text)), len(HINDI.findall(text))
+        if max(marathi, hindi) > 1 and marathi != hindi and ("mr-IN" if marathi > hindi else "hi-IN") != lang:
+            return False
+    keep = {w.lower() for w in (allowed or ())}
+    if any(m[0].lower() not in keep for m in ROMAN_INDIC.finditer(text)):
+        return False
+    if own and not re.search(f"[{own}]", text):
+        latin = re.findall(r"[A-Za-z]+", text)
+        return not latin or all(w.lower() in keep for w in latin)
+    return True
 
 
 def _words(text: str) -> list[str]:
