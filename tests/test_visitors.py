@@ -144,7 +144,8 @@ def test_new_cookies_from_one_network_cannot_use_up_the_day(tmp_path):
     assert "network" in got and 14 < v.spent_today() <= 15
     assert v.start(person(v, "z"), "x", "home", searches=1, rupees=4) == "network" and v.start(person(v, "y"), "y", "other", searches=1, rupees=4) is None
     v.forget(person(v, "a"))
-    assert v.start(person(v, "a"), "w", "home", prepares=1, rupees=.7) == "network", "deleting does not give the network a new share"
+    assert v.start(person(v, "a"), "w", "home", prepares=1, rupees=.7) == "daily_prepares"
+    assert v.start(person(v, "a"), "w", "home", rupees=.7) == "network", "deleting does not give the network a new share"
 
 
 def test_after_a_restart_what_was_held_counts_as_spent(tmp_path):
@@ -156,13 +157,23 @@ def test_after_a_restart_what_was_held_counts_as_spent(tmp_path):
     assert again.spent_today() == 4 and again.start(a, "2", "n", searches=1, rupees=4) is None, "and nobody stays busy"
 
 
-def test_forgetting_keeps_only_what_everyone_together_spent(tmp_path):
-    v, _ = crowd(tmp_path)
+def test_forgetting_keeps_todays_limits_until_midnight(tmp_path):
+    v, clock = crowd(tmp_path)
     a = person(v)
     v.add(a, "s1")
-    v.start(a, "1", "n", searches=1, rupees=4)
+    v.start(a, "1", "n", searches=1, links=1, rupees=4)
     v.finished("1", 2)
-    assert v.forget(a) == ["s1"] and not v.owns(a, "s1") and not v.is_human(a) and v.spent_today() == 2
+    v.start(a, "2", "n", prepares=1, rupees=.7)
+    assert v.forget(a) == ["s1"] and not v.owns(a, "s1") and not v.is_human(a) and v.spent_today() == 2.7
+    assert person(v) == a and not v.still(a, "2")
+    assert v.start(a, "3", "n", links=1, rupees=4) == "daily_links"
+    assert v._used(a) == dict(searches=1, links=1, prepares=1, rupees=2.7)
+    v.finished("2", .1)
+    assert v.spent_today() == 2.1
+    v.forget(a)
+    clock.t = v.usage(a)["resets_at"]
+    v.sweep()
+    assert v.usage(a)["links_left"] == 1
     v.db.execute("pragma wal_checkpoint(truncate)")
     assert a not in str(list(v.db.iterdump()))
 
@@ -308,12 +319,31 @@ def test_a_run_can_spend_only_what_was_held(open_app):
     asyncio.run(whole.http.aclose())
 
 
+def test_only_the_player_can_read_or_change_a_game(open_app, monkeypatch):
+    monkeypatch.setattr(server, "games", {})
+    player, other = visitor(open_app), visitor(open_app)
+    key = player.post("/api/games").json()["id"]
+    path = f"/api/games/{key}"
+    folder = server.games[key].hunt.folder
+    assert player.get(path).status_code == 200
+    assert other.get(path).status_code == 404
+    assert other.post(path, json=dict(words="hello")).status_code == 404
+    assert other.post(path, json=dict(hang_up=True)).status_code == 404
+    assert player.delete("/api/me").status_code == 200
+    assert key not in server.games and not folder.exists()
+
+
 def test_delete_everything_now(open_app, tmp_path):
     web = visitor(open_app)
     key = prepared(web)["id"]
+    cookie = web.cookies[server.COOKIE]
+    who = server.visitors.session(cookie)[0]
+    server.visitors._do("update runs set links=1 where visitor=?", who)
     assert (tmp_path / "searches" / key).exists()
     r = web.delete("/api/me")
-    assert r.status_code == 200 and "Max-Age=0" in r.headers["set-cookie"]
+    assert r.status_code == 200 and web.cookies[server.COOKIE] == cookie
+    assert web.get("/api/status").json()["public"]["links_left"] == 0
+    assert not web.get("/api/status").json()["public"]["human"]
     assert not (tmp_path / "searches" / key).exists() and key not in server.open_searches
 
 

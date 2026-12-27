@@ -364,7 +364,7 @@ class Hunt:
             call.outcome = str(error)
         except Exception as error:  # one bad call must not end the others
             call.outcome = "the call broke"
-            print("call failed", place.id, repr(error)[:400], flush=True)
+            print("call failed", place.id, type(error).__name__, flush=True)
         finally:
             if call.outcome != "price agreed":
                 board.withdraw(place.id)       # a call that broke or never settled backs no quote

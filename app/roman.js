@@ -22,11 +22,12 @@ function show(el, text) {
   button.type = "button";
   button.className = "quiet letters";
   button.textContent = "Show in English letters";
+  let tried = false;
   button.onclick = async () => {
     if (button.disabled) return;
     button.disabled = true;
     button.textContent = "Getting English letters…";
-    let failure = "Couldn’t show this in English letters.";
+    let failure = "Couldn’t show this in English letters.", retry = false;
     try {
       const body = { texts: [text] };
       if (!where.includes("/c/")) body.search = search;
@@ -36,17 +37,24 @@ function show(el, text) {
         const value = data.roman?.[0];
         if (typeof value === "string" && value.trim() && !INDIC.test(value)) {
           cache.set(key, value);
-          button.replaceWith(value);
+          if (tried) el.replaceChildren(value);
+          else button.replaceWith(value);
           return;
         }
         if (data.limited) failure = "The spending limit is reached.";
-        else if (data.retry) failure = "Busy. Try again later.";
-      }
-    } catch { /* Keep the original line visible. */ }
+        else if (data.retry) { failure = "Busy. Try again later."; retry = true; }
+      } else retry = true;
+    } catch { retry = true; }
     const original = document.createElement("span");
     original.className = "original";
     original.textContent = text;
-    button.replaceWith(original, " " + failure);
+    if (retry) {
+      tried = true;
+      button.disabled = false;
+      button.textContent = "Try again";
+      el.replaceChildren(original, " " + failure + " ", button);
+    } else if (tried) el.replaceChildren(original, " " + failure);
+    else button.replaceWith(original, " " + failure);
   };
   el.replaceChildren(button);
 }

@@ -32,6 +32,16 @@ def site(tmp_path):
     return tmp_path / "site"
 
 
+def test_the_readme_matches_the_current_example_and_buttons():
+    readme = (ROOT / "README.md").read_text()
+    recording = json.loads((LATEST / "replay.json").read_text())
+    count = len(recording["search"]["rounds"][0]["calls"])
+    assert f"{count} practice calls" in readme
+    for file, label in (("app.js", "Hear a recorded run"), ("roman.js", "Show in English letters")):
+        assert label in (ROOT / "app" / file).read_text() and label in readme
+    assert not re.search(r"pytest.*\d[\d,]* tests", readme)
+
+
 def test_the_published_recording_has_nothing_private():
     data = json.loads((LATEST / "replay.json").read_text())
     assert make.problems(data) == []
