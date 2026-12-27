@@ -1,6 +1,6 @@
 // The conversation of the call being watched, as it is spoken: the newest line is large, the ones before it step back.
 import { words as message } from "./words.js";
-import { h, icon, toast, panel, code, spoken, fresh as isNew } from "./ui.js";
+import { h, icon, toast, panel, caption, code, spoken, fresh as isNew } from "./ui.js";
 import { play } from "./sound.js";
 
 export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "Practice"));
@@ -15,11 +15,9 @@ export const wire = {
 
 /** One line. `fresh`: its words arrive one after the other, as if spoken. */
 function said(l, name, fresh, short = x => x) {
-  const words = l.text.split(/(\s+)/), pace = Math.min(90, 1500 / words.length);
   return h("li", { class: "line-" + l.who + (fresh ? " fresh" : "") + (l.n === "partial" ? " partial" : "") }, l.turned && h("p", { class: "turned" }, h("span", {}, `Switched to ${l.turned}`)),
     h("p", { class: "by" }, l.who === "us" ? "Your caller" : name, l.rival && h("span", { class: "used" }, `Uses ${l.rival.amount_text} from ${short(l.rival.name)}`), l.asked && h("span", { class: "used" }, "You asked for this")),
-    h("p", { class: "words", lang: l.code }, fresh ? words.map((w, i) => /\S/.test(w) ? h("span", { style: `--d:${Math.round(i * pace)}ms` }, w) : w) : l.text),
-    l.en && l.en.trim() !== l.text.trim() && h("p", { class: "en" + (l.en === "(could not be translated)" ? " lost" : ""), lang: "en" }, l.en));
+    caption(l));
 }
 
 let parts, last = "", stick = true;
@@ -49,12 +47,10 @@ export const talk = {
     const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = spoken(upto, c.lang).map(l => ({ ...l, asked: l.who === "us" && (c.nudges || []).some(n => l.move === `ask:${n.label}`) }));
     if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial", code: code(c.lang) });
     const key = `${c.id}/${rows.at(-1)?.n}`, fresh = key !== last && last.startsWith(c.id + "/") && rows.at(-1)?.n !== "partial" && !last.endsWith("/partial");
-    const same = key === last && parts.shown === rows.map(l => l.text.length + (l.en || "").length).join();
-    parts.shown = rows.map(l => l.text.length + (l.en || "").length).join();
+    const same = key === last && parts.shown === JSON.stringify(rows);
+    parts.shown = JSON.stringify(rows);
     if (!same) {
-      const still = key === last;                // only the English arrived: do not say the words again
-      if (still && parts.list.lastChild?.classList.contains("fresh") && rows.at(-1).en && !parts.list.lastChild.querySelector(".en")) parts.list.lastChild.append(...said(rows.at(-1), name).querySelectorAll(".en"));
-      else parts.list.replaceChildren(...(rows.length ? rows.map((l, i) => said(l, name, fresh && i === rows.length - 1, short)) : [h("li", { class: "quietly" }, c.state === "ended" ? "Nothing was said." : c.link || c.state === "waiting" ? "" : "Ringing…")]));
+      parts.list.replaceChildren(...(rows.length ? rows.map((l, i) => said(l, name, fresh && i === rows.length - 1, short)) : [h("li", { class: "quietly" }, c.state === "ended" ? "Nothing was said." : c.link || c.state === "waiting" ? "" : "Ringing…")]));
     }
     last = key;
 

@@ -46,6 +46,12 @@ function show(el, text) {
       } else if (r.status === 429) { failure = "Busy. Try again later."; retry = true; }
       else if (r.status >= 500) retry = true;
     } catch { retry = true; }
+    if (el.classList?.contains("letters-box")) {
+      button.disabled = false;
+      button.textContent = "Try again";
+      el.replaceChildren(failure, ...(retry ? [button] : []));
+      return;
+    }
     const original = document.createElement("span");
     original.className = "original";
     original.textContent = text;
@@ -61,7 +67,13 @@ function show(el, text) {
 }
 
 function look(node) {
-  if (!INDIC.test(node.data) || node.parentElement?.closest(".original")) return;
+  if (!INDIC.test(node.data)) return;
+  const original = node.parentElement?.closest(".original");
+  if (original) {
+    const box = original.nextElementSibling;
+    if (box?.classList.contains("letters-box") && !box.hasChildNodes()) show(box, original.textContent);
+    return;
+  }
   const el = node.parentElement?.closest("p[lang]:not([lang^=en]), .script p, #words p");
   if (el?.closest(".partial")) el.textContent = "…";
   else if (el) show(el, el.textContent);

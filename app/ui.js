@@ -113,6 +113,17 @@ export const code = lang => lang === "od-IN" ? "or" : lang.slice(0, 2);
 export const unchecked = lang => languages.unchecked.includes(lang);
 export const fresh = lang => unchecked(lang) && h("span", { class: "tag new", title: "Nobody who grew up speaking it has checked it yet" }, "New");
 /** Each line with the language it is in, for a screen reader, and `turned`: the caller goes on in a new one here. */
+export function caption({ text, en, code, n }) {
+  const native = /[\u0900-\u0DFF]/.test(text);
+  const translated = en?.trim() && en.trim() !== text.trim();
+  if (!native && !translated) return h("p", { class: "words", lang: code }, text);
+  const meaning = translated ? en : n === "partial" ? "Listening…" : "English unavailable";
+  return h("div", { class: "caption-line" },
+    h("p", { class: "words", lang: "en" }, meaning),
+    h("p", { class: "original", lang: code }, text),
+    native && n !== "partial" && h("span", { class: "letters-box", lang: "en" }));
+}
+
 export function spoken(lines, known) {
   let now = "";
   return lines.map(l => { const own = l.lang || known, turned = l.who === "us" && now && own !== now ? languages.names[own] : ""; if (l.who === "us") now = own; return { ...l, code: code(own), turned }; });

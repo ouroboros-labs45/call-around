@@ -50,6 +50,7 @@ class PersonLine:
         self.mixed = False                   # the same for the whole of their last turn
         self.interrupted = asyncio.Event()
         self.speaking = self.over = self.talking = False
+        self.english = ""
         self.words = ""                      # our line as it is spoken
         self.saying = ""                     # our line, to tell its echo in their microphone from their own words
         self.ends_at = 0.0
@@ -240,7 +241,7 @@ class PersonLine:
             await self._back()
             self.speaking = self.loud = True
             try:
-                await self.send(type="say", text=self.words)
+                await self.send(type="say", text=self.words, en=self.english, lang=self.place.lang)
                 if await self._play(sound, voice):
                     break
             finally:

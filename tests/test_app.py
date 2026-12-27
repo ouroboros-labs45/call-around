@@ -1656,3 +1656,26 @@ def test_call_link_roman_needs_the_link(monkeypatch):
 
 def test_same_numbers_knows_every_script():
     assert server.same_numbers("৫০০ টাকা", "500 taka") and server.same_numbers("೫೦೦", "500") and not server.same_numbers("௫௦௦", "600")
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_caption_keeps_english_and_original_when_letters_are_requested():
+    ui = (server.APP / "ui.js").read_text()
+    script = ui[ui.index("export function h("):ui.index("const PATHS")]
+    script += ui[ui.index("export function caption"):ui.index("export function spoken")]
+    script += (server.APP / "roman.js").read_text() + """
+    globalThis.document = { createElement: () => ({
+        append(...kids) { this.kids = kids; },
+        setAttribute(k,v) { this[k] = v; },
+        replaceChildren(...kids) { this.kids = kids; },
+        replaceWith(value) { this.value = value; }
+    }) };
+    globalThis.location = { hash: "#/s/mine" };
+    let count = 0;
+    globalThis.fetch = async () => { count++; return { ok: true, json: async () => ({roman: ["namaste"]}) }; };
+    const [meaning, original, box] = caption({ text: "नमस्ते", en: "Hello", code: "hi" }).kids;
+    show(box, original.kids[0]);
+    if (count || meaning.kids[0] !== "Hello" || original.kids[0] !== "नमस्ते") throw Error("caption");
+    await box.kids[0].onclick();
+    if (count !== 1 || meaning.kids[0] !== "Hello" || original.kids[0] !== "नमस्ते") throw Error("tap");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)

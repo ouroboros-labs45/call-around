@@ -1,5 +1,5 @@
 // One answer first. Everything else comes after it.
-import { h, icon, api, panel, copy, rupees, languages, spoken, unchecked } from "./ui.js";
+import { h, icon, api, panel, copy, rupees, languages, caption, spoken, unchecked } from "./ui.js";
 import { face } from "./faces.js";
 import { realPlaces } from "./places.js";
 import { sharing } from "./card.js";
@@ -64,7 +64,7 @@ function range(rows, won, end, name) {
 
 /** They said one thing first and another later: both moments, to read and to hear. */
 function changes(s, r) {
-  const moment = (when, n, round = r.round) => { const call = s.rounds[round]?.calls.find(c => c.id === r.place.id), lines = call ? spoken(call.lines, call.lang) : [], l = lines.find(l => l.n === n); return l && h("div", { class: "moment" }, h("p", { class: "mute small" }, when), h("p", { lang: l.code }, l.text), l.en && l.en.trim() !== l.text.trim() && h("p", { class: "mute", lang: "en" }, l.en),
+  const moment = (when, n, round = r.round) => { const call = s.rounds[round]?.calls.find(c => c.id === r.place.id), lines = call ? spoken(call.lines, call.lang) : [], l = lines.find(l => l.n === n); return l && h("div", { class: "moment" }, h("p", { class: "mute small" }, when), caption(l),
     (l.clip || r.kind === "practice") && hear(async () => l.clip || (await api(`searches/${s.id}/speech/${round}/${r.place.id}/${n}`, "POST")).clip)); };
   return (r.changed || []).map(c => h("details", { class: "changed" }, h("summary", {}, h("span", {}, h("b", {}, plain(c.what)), `First said ${c.before}, later said ${c.after}`), icon("next")), moment("First", c.n_before, c.r_before ?? r.round), moment("Later", c.n_after, c.r_after ?? r.round)));
 }
@@ -120,7 +120,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
     won && factList(facts(s, won)),
     won && changes(s, won),
     priced && range(rows, won, total(won), name),
-    reply && h("blockquote", {}, h("p", { lang: "mul" }, `“${reply.said}”`), reply.en && reply.en !== reply.said && h("p", { class: "en" }, reply.en), h("footer", {}, `${name}, when the price was read back `, reply.clip && hear(async () => reply.clip))),
+    reply && h("blockquote", {}, caption({ text: reply.said, en: reply.en, code: "mul" }), h("footer", {}, `${name}, when the price was read back `, reply.clip && hear(async () => reply.clip))),
     h("div", { class: "acts" }, best?.place && h("button", { type: "button", class: "main", onclick: async e => { const b = e.currentTarget; b.setAttribute("aria-busy", "true"); await share(); b.removeAttribute("aria-busy"); } }, icon("share"), "Share"), live && again.length > 0 && s.rounds.length < 5 && h("button", { type: "button", onclick: () => bargain(s, again, total, short, onCalls) }, "Bargain again"), won && h("button", { type: "button", class: "quiet", onclick: callOf(won) }, "Read the call"),
       !rows.some(r => r.available) && h("a", { class: "button main", href: "#/" }, "Try another request")),
     best?.kind === "practice" && h("p", { class: "small mute" }, "Practice owners are AI and their prices are made up. This is not a real offer."),
