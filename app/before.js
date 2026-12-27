@@ -136,13 +136,12 @@ export function findOut(s, { acts, extra = [] }) {
     box.scrollIntoView({ block: "start" });
   };
   const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
+  const period = { once: "once", year: "a year", month: "a month", term: "a term" };
+  const fee = (amount, per) => amount ? `${rupees(amount)} ${period[per]}` : "None";
   const said = i => {
-    const words = i.state === "changed" ? `First said ${i.before}, later said ${i.after}` : i.text;
-    const period = { once: "once", year: "a year", month: "a month", term: "a term" };
-    if (i.amount != null) return h("b", {}, i.amount ? `${rupees(i.amount)} ${period[i.per]}` : "None");
-    // Their own words, marked with their language so they are shown in English letters like every other line.
-    const lang = /[\u0C00-\u0C7F]/.test(words) ? "te-IN" : /[\u0900-\u097F]/.test(words) ? "hi-IN" : null;
-    return h("b", {}, lang ? h("p", { lang }, words) : words);
+    if (i.state === "changed") return h("b", {}, `First said ${fee(...i.first_fee)}, later said ${fee(...i.last_fee)}`);
+    if (i.amount != null) return h("b", {}, fee(i.amount, i.per));
+    return h("b", {}, i.english || "");
   };
   const outcomes = { "in progress": "Call cut off", "the call broke": "Call failed", "they hung up": "They hung up",
     "the app was closed during this call": "Call cut off when the app closed", "would not say": "Didn't say" };
