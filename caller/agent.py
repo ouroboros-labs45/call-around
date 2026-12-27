@@ -18,7 +18,7 @@ from .own import OWN, to_mention
 from .private import sentences
 from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
-from .switch import Switch, in_english_letters, language_of
+from .switch import WORD_END, WORD_START, Switch, in_english_letters, language_of, right_language, whole
 from .tongues import TONGUES
 from .money import has_spelled_amount, is_price_of, is_range, numbers, percents, rupees, said, tells_money
 
@@ -73,6 +73,7 @@ class Brief:
     own_quote: dict | None = None                   # a price the user already has, as they confirmed it: amount, what, covers, from, date. See own.py
     count: int | None = None                        # for so many people or jobs, if the user gave a number. Every price is then for one. See group.py
     reason: dict = field(default_factory=dict)      # why a place should want this customer, from the request: a full sentence
+    find_out: bool = False                         # set only by a ready-made FindOut
 
     @property
     def shared(self) -> str:
@@ -199,6 +200,8 @@ def listen_prompt(brief: Brief, lang: str) -> str:
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
     items += "".join(f'- usual_{i}: about "{x.label}": "included", "extra" or "none" in the same way, only if they say so. An amount for it goes in other_charges.\n' for i, x in enumerate(usual_for(brief), 1))
     kinds = {"yes_no": "yes or no, with any number or condition they add, like \"yes, 30 days\"", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
+    if brief.find_out:
+        kinds = dict.fromkeys(kinds, "copy their exact words from this reply, including units and conditions. Include corrections to earlier answers. Never infer or convert a fee")
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
     return (LISTEN.replace("{without}", f", leaving aside {together('en-IN', [x.label for x in brief.must_include])}" if brief.must_include else "").replace("{place_type}", brief.place_type).replace("{want}", brief.need)
             .replace("{per}", {"month": " per month", "day": " per day", "visit": " per visit", "piece": " for one"}.get(brief.per, "") + (" for one of them" if brief.count and brief.per != "piece" else ""))
@@ -207,7 +210,7 @@ def listen_prompt(brief: Brief, lang: str) -> str:
 
 
 # The small words she begins with. The same one twice in a row sounds like a machine
-STARTS = re.compile(r"\W*(चलो|ठीक है|अच्छा|मतलब|तो|हाँ|नहीं|और|సరే|అయితే|అంటే|మరి|ఆ(?=,)|లేదండి|okay|alright|fine|so|yes|no)(?!\w)", re.I)
+STARTS = re.compile(rf"\W*(चलो|ठीक है|अच्छा|मतलब|तो|हाँ|नहीं|और|సరే|అయితే|అంటే|మరి|ఆ(?=,)|లేదండి|okay|alright|fine|so|yes|no){WORD_END}", re.I)
 # Words that make a late "no" really mean "not available", even when we did not just ask.
 NOT_ALL_KNOWN = "Full total not known"          # a firm price, with something beside it that has no amount
 AS_SAID = re.compile(r"\bas (?:i|we) (?:said|told)\b|\b(?:same|as) (?:as )?(?:before|earlier)\b|जैसा (?:बोला|बताया|कहा)|(?:बोला|बताया) था|చెప్పినట్టు|చెప్పాను కదా", re.I)
@@ -218,22 +221,22 @@ NOT_TODAY = re.compile(r"\bnot (?:possible )?(?:today|now)\b|आज (?:तो )?
 CANNOT_COME = re.compile(r"\b(?:can't|cannot|can not|won't|not able to|unable to) (?:come|send|make it|visit)\b|no ?one (?:can|to) (?:come|send)|नहीं (?:आ|भेज) (?:पा|सक)|రాలే|పంపలే", re.I)
 TAKES_BACK = re.compile(r"no longer|not valid|any ?more|\bmistake\b|forget (?:that|the) price|अब नहीं|गलती|ग़लती|పొరపాటు|ఇప్పుడు లేదు", re.I)
 BASE_ONLY = re.compile(r"\brent\b|\broom\b|\bservice\b|\brepair\b|\bonly the\b|किराय|रूम|कमर|सर्विस|रिपेयर|అద్దె|రూమ్|సర్వీస్|రిపేర్", re.I)
-OTHER_DAY = re.compile(r"\btomorrow\b|day after|next week|\bkal\b|(?<!\w)कल(?!\w)|परसों|रविवार|सोमवार|రేపు|ఎల్లుండి", re.I)
+OTHER_DAY = re.compile(rf"\btomorrow\b|day after|next week|\bkal\b|{whole('कल')}|परसों|रविवार|सोमवार|రేపు|ఎల్లుండి", re.I)
 TODAY = re.compile(r"\btoday\b|\btonight\b|\baaj\b|आज|ఈరోజు|ఈ రోజు|ఇవాళ|ఇవ్వాళ", re.I)
 AFTER_LOOKING = re.compile(r"(?:only |tell |know |say |price )?after (?:the |an? |we |i |he |our )?(?:man |technician )?(?:inspect|check|see|look|visit)|on inspection|depends on (?:the )?(?:inspection|problem|fault)|"
-                           r"देख(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి\b|చూశాక|చూస్తే|చెక్ చేస", re.I)
-SAYS_YES = re.compile(r"(?<!\w)(?:yes|yeah|yep|correct|right|of course|included|हाँ|हां|जी|बिल्कुल|बिलकुल|हाँजी|అవును|అవునండి|ఆ|హా|ఉంటుంది|ఉన్నాయి|కలిపే)(?!\w)", re.I)
+                           rf"देख(?:ने|कर|के)|चेक (?:करने|करके)|जाँच|जांच|చూసిన|చూసి{WORD_END}|చూశాక|చూస్తే|చెక్ చేస", re.I)
+SAYS_YES = re.compile(whole(r"yes|yeah|yep|correct|right|of course|included|हाँ|हां|जी|बिल्कुल|बिलकुल|हाँजी|అవును|అవునండి|ఆ|హా|ఉంటుంది|ఉన్నాయి|కలిపే"), re.I)
 NO_PROBLEM = re.compile(r"\bno problem\b|कोई बात नहीं|कोई दिक्कत नहीं|పర్వాలేదు", re.I)
 BUSY = re.compile(r"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|త్వరగా|(?:टाइम|time|समय) नहीं|जल्दी (?:बोल|बता|कर)|बिज़ी|बिजी|బిజీ", re.I)
 NO_ANSWER = ("none", "null", "n/a", "na", "unknown", "not mentioned", "not said", "not specified")
 STOP = re.compile(r"(?:don't|do not|stop|never) call|(?<!will )(?<!'ll )hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
-CLEAR_NO = re.compile(r"(?<!\w)(?:no|nope|stop|nahi+n?|नहीं|नही|मत|बस|బస్|లేదు|వద్దు|చాలు|ఆపండి)(?!\w)", re.I)
+CLEAR_NO = re.compile(whole(r"no|nope|stop|nahi+n?|नहीं|नही|मत|बस|బస్|లేదు|వద్దు|చాలు|ఆపండి"), re.I)
 NOTHING_ELSE = re.compile(r"\b(?:nothing (?:else|extra|more)|no (?:other|extra|more|additional) (?:charge|cost|fee)|that's all)|और कुछ नहीं|कुछ और नहीं|(?:कोई|कुछ) (?:(?:और|एक्स्ट्रा|extra|अलग) )?(?:(?:चार्ज|charge) )?नहीं|बस इतना|सब (?:कुछ )?(?:इसी में|included|मिला)|ఇంకేమీ (?:ఛార్జీ\S* |చార్జీ\S* |charges? )?లే|(?:వేరే|ఇంకా|ఇంక) (?:ఎటువంటి |ఏ )?(?:ఛార్జీ|చార్జీ|charge)\S* (?:ఏమీ |ఏవీ )?(?:లే|ఉండవ)|ఇంకేం లే|(?:charges?|ఛార్జీ\S*|చార్జీ\S*) (?:ఏమీ |ఏవీ |అస్సలు )?(?:లేవు|ఉండవు)|(?:ఏమీ|అస్సలు) (?:లేవు|ఉండవు|ఉండదు)|వేరే ఛార్జీ\w* (?:ఏమీ )?లే|(?:వేరే|ఇంకా|ఇంక) (?:ఏమీ|ఏం|ఏవీ) లే", re.I)
 # The same after a question about something else: "nothing" alone may be the answer to that
 NO_OTHER = re.compile(r"\bnothing (?:else|extra|more)|\bno (?:other|extra|more|additional) (?:charge|cost|fee)|और कुछ नहीं|कुछ और नहीं|(?:charge|चार्ज)\w* नहीं|ఇంకేమీ (?:charges? |ఛార్జీ\S* |చార్జీ\S* )?లే|(?:charges?|ఛార్జీ\S*|చార్జీ\S*) (?:ఏమీ |ఏవీ )?(?:లేవు|ఉండవు)", re.I)
 # Without one of these, talk about the food ("where will you get food like this?") does not mean it is no longer in the price.
 NOT_IN_IT = re.compile(r"\b(?:without|extra|separate|separately|not includ\w*|no longer|excluding|only)\b|\bno (?:food|meals?)\b|बिना|(?:शामिल|included) नहीं|छोड़|अलग|सिर्फ़|सिर्फ|ऊपर से|లేకుండా|కాకుండా|విడి|మాత్రమే", re.I)
-SELF = re.compile(r"\b(?:we|us|our|I|I'm|me|my)\b|(?<!\w)(?:हम|हमें|हमारे?|मैं|मुझे|मेर[ाेी])(?!\w)|(?<!\w)(?:మేము|మేం|మనం|నేను|నాకు|మాకు|నా)(?!\w)", re.I)
+SELF = re.compile(rf"\b(?:we|us|our|I|I'm|me|my)\b|{whole('हम|हमें|हमारे?|मैं|मुझे|मेर[ाेी]')}|{whole('మేము|మేం|మనం|నేను|నాకు|మాకు|నా')}", re.I)
 # They have said this is as far as they go: cheering or thanking them for "a start" would sound deaf.
 LAST_WORD = re.compile(r"\b(?:last|lowest|final|fixed|impossible|(?:can't|cannot|can not|won't|will not|not possible to|unable to|never)\b.{0,30}\b(?:less|lower|below|reduce|further|down)|not (?:one|a|even)\b.{0,20}\b(?:less|lower|rupee|word)|can't go|no less|rob(?:bing)?|loot)\b|आख़िरी|आखिरी|नामुमकिन|फ़ाइनल|फाइनल|लास्ट|(?:कम|नीचे) (?:नहीं|में नहीं|ना)|और (?:मत|कम मत)|लूट|"
                        r"చివరి|ఫైనల్|లాస్ట్|తగ్గ(?:దు|ించలే|ించను|లే)|ఇంక అడగ|దోచ", re.I)
@@ -248,19 +251,19 @@ NO_EXTRA = re.compile(r"\b(?:there(?:'s| is| are) )?(?:no|nothing|without any)\s
                       r"(?:(?:अलग से|ऊपर से|और|कोई|एक्स्ट्रा|extra|अलग) )+(?:(?:चार्ज|charges?|पैसा|पैसे|कुछ|भी) )*नहीं(?: (?:है|लगेगा|लगता|देना))?|"
                       r"(?:వేరే|విడిగా|అదనంగా|extra|ఎక్స్‌ట్రా|ఇంకేమీ) ?(?:(?:ఛార్జీ\S*|చార్జీ\S*|charges?|ఏమీ|ఏం|ఏవీ) )*(?:లేదు|లేవు|ఉండదు|ఉండవు|అక్కర్లేదు)", re.I)
 WITH_IT = re.compile(r"\b(?:with|includ\w*|along with|in it|in this|in that)\b|के साथ|इसी में|मिला ?(?:के|कर)|समेत|शामिल|కలిపి|తో (?:సహా|కలిపి|పాటు)|ఇందులో", re.I)
-JOINED = re.compile(r"\W*(?:plus|and|और|aur|\+|प्लस|ప్లస్|మరియు)(?!\w)", re.I)
+JOINED = re.compile(rf"\W*(?:plus|and|और|aur|\+|प्लस|ప్లస్|మరియు){WORD_END}", re.I)
 REPEATS = {"plus", "and", "each", "every", "one", "time", "month", "day", "visit", "और", "aur", "प्लस", "final", "last", "fixed", "nothing", "less", "lower"}
-ALSO = re.compile(r"\b(?:also|too|as well)\b|(?<!\w)भी(?!\w)|కూడా|(?<!\w)(?:ఇంకా|అదనంగా)(?!\w)", re.I)
+ALSO = re.compile(rf"\b(?:also|too|as well)\b|{whole('भी')}|కూడా|{whole('ఇంకా|అదనంగా')}", re.I)
 MONEY = re.compile(r"₹|\brs\b|rupees?|\bextra\b|\bfixed\b|रुपये|रुपए|రూపాయ", re.I)
 UNITS = {"month": r"month|महीन|నెల", "day": r"\ba day\b|\bper day|\bdaily|रोज़|रोज|हर दिन|రోజు", "visit": r"\b(?:a|per|each|every) visit|हर विज़िट|ప్రతి విజిట్", "once": r"\bone[- ]time\b|\bonce\b|एक बार|ఒకసారి"}
 ALL_TOLD = re.compile(r"\b(?:in )?total\b|कुल|टोटल|పూర్తిగా|టోటల్", re.I)
 MONTHS = re.compile(r"\b(?:\d{1,2}|one|two|three|half a) months?\b(?:'s? rent)?", re.I)
 PENALTY = re.compile(r"\blate (?:fees?|fines?|entry|coming|charges?|night)\b|penalt|\bfines?\b|damage(?! (?:waiver|cover|insurance|protection))|cancel", re.I)
 OTHERWISE = re.compile(r"(?:quality|क्वालिटी|बात|मामला|चीज़|విషయం|క్వాలిటీ) ?(?:तो |ही |एकदम )?(?:अलग|వేరే)|\bis (?:something )?(?:different|separate) (?:thing|quality|matter)", re.I)      # "my quality is another thing" is no charge
-OKAY_THEN = re.compile(r"\W*(?:(?:okay|ok|alright|fine|done|yes,? (?:okay|ok|done|fine))(?!\w)|(?:ठीक है|चलो ठीक|चलिए ठीक|हाँ ठीक|हो जाएगा|డన్|సరే|ఓకే|అలాగే)(?!\w))", re.I)
+OKAY_THEN = re.compile(rf"\W*(?:(?:okay|ok|alright|fine|done|yes,? (?:okay|ok|done|fine)){WORD_END}|(?:ठीक है|चलो ठीक|चलिए ठीक|हाँ ठीक|हो जाएगा|డన్|సరే|ఓకే|అలాగే){WORD_END})", re.I)
 NOT_YET = re.compile(r"\b(?:talk|see|check|think|look|leave|if|less|lower|more|reduce|final|last|rate|price)\b|देख|सोच|बात|कम|रहने|फिर|మాట్లాడ|చూ|ఆలోచ|తగ్గ|వద్దు|వదిలే|అయితే", re.I)
 CLAUSES = re.compile(r"[.,;!?।\n]+|\s(?=(?:but|only|except|just)\b)|\s(?=(?:लेकिन|मगर|पर|सिर्फ़|सिर्फ|बस|కానీ|కాని)(?:\s|$))", re.I)
-PLAIN_NO = re.compile(r"\b(?:no|not|but|only|sir|madam)\b|(?<!\w)(?:नहीं|नही|जी|లేదు|కాదు|అండి)(?!\w)", re.I)
+PLAIN_NO = re.compile(rf"\b(?:no|not|but|only|sir|madam)\b|{whole('नहीं|नही|जी|లేదు|కాదు|అండి')}", re.I)
 VERE = re.compile(r"వేరే|వేరు|విడిగా")
 APART = re.compile(r"\bpaid\b|\bcharge(?:d|able)?\b|\bon your own\b|\byourself\b|\boutside\b|బయట|వేరే|వేరు|ఇవ్వ|बाहर|खुद|ख़ुद", re.I)
 THE_REST = re.compile(r"\b(?:the )?(?:rest|remaining)\b|\b(?:everything|all) else\b|\ball (?:the )?other\b|\b(?:the )?others\b|बाकी|बाक़ी|మిగతా|మిగిలిన", re.I)
@@ -300,19 +303,19 @@ DEPENDS = re.compile(r"\bdepend|\bafter (?:check|see|look|open)|\bif needed\b|\b
 # "All meals", "both times", "सबसे कम": all of one thing, not all there is to pay
 # "That's all", "the lowest of all", "for all my tenants", "not with everything": an "all" that says nothing about the charges
 OTHER_ALL = re.compile(r"\b(?:that(?:'s| is| will be)|at|after|above|of|for|to|from) (?:all|everyone|everybody|both)\b(?: (?:my|our|the))?|\ball (?:my|our|the) (?:other )?(?:tenants|guests|customers|people|boys|girls|students)\b|\bnot (?:with |for )?(?:everything|all)\b|"
-                       r"सब ?(?:से|को|के लिए)(?!\w)|सब (?:कुछ )?(?:मिला ?(?:के|कर) )?(?:नहीं|नही)|पूर[ाे] (?:महीन|साल|दिन)|(?:అందరి|అన్నిటి|అన్నింటి)\S*|అన్నీ (?:కలిపి )?(?:కాదు|లేదు)|మొత్తం (?:నెల|మీద తక్కువ)", re.I)
+                       rf"{WORD_START}सब ?(?:से|को|के लिए){WORD_END}|सब (?:कुछ )?(?:मिला ?(?:के|कर) )?(?:नहीं|नही)|पूर[ाे] (?:महीन|साल|दिन)|(?:అందరి|అన్నిటి|అన్నింటి)\S*|అన్నీ (?:కలిపి )?(?:కాదు|లేదు)|మొత్తం (?:నెల|మీద తక్కువ)", re.I)
 # "All right, 5500", "सब ठीक है, 5500", "అన్నీ చెప్పాను, 5500": the same beside an amount
 ALL_BUT_NOT_IT = re.compile(r"\ball ?right\b|\ball (?:okay|ok|good|fine|set|done|over|the best|the (?:time|year|month)|year|month|day)\b|\b(?:we|you|they|us|them) all\b|\ball (?:pay|give|take|stay)\b|"
                             r"\b(?:all|both)(?: (?:of )?(?:the|my|our|your|these|those|of|two|three))* (?:rooms?|beds?|floors?|places?|houses?|flats?|shops?|areas?|people|persons?|boys?|girls?|guys|men|women|students?|tenants?|guests?|customers?|others?|them|us|you)\b(?! included)|"
                             r"\b(?:told|tell|telling|said|explained|know|knows|finished|sold|see|saw|leave|forget) (?:(?:you|him|her|them|me|already) )*(?:everything|all|both)\b|\beverything(?: (?:is|has|was|got|gets|are)|'s) (?:(?:been|become|gone|very|so|too|really|just|now|already) )*(?:costly|expensive|dear|high|up|fine|okay|ok|good|clean|new|ready|settled|clear|told|finished|over|gone|booked)\b|"
                             r"\btotal (?:rent|room rent)\b|"
-                            r"सब ?(?:का|की|के)(?!\w)|सब(?: कुछ)? (?:लोग|लड|बंदे|जगह|रूम|कमर|ठीक|बढ|अच्छा|सही|छोड|बता|बोल|कह|समझा|महंगा|महँगा|देते|यही|पता|हो गया)\S*|"
+                            rf"{WORD_START}सब ?(?:का|की|के){WORD_END}|सब(?: कुछ)? (?:लोग|लड|बंदे|जगह|रूम|कमर|ठीक|बढ|अच्छा|सही|छोड|बता|बोल|कह|समझा|महंगा|महँगा|देते|यही|पता|हो गया)\S*|"
                             r"दोनों (?:के लिए|का|की|के|को|लोग|लड|बंदे|जन|रूम|कमर)\S*|पूरा (?:पक्का|फिक्स|फ़िक्स|भरोसा|किराया|रेंट)|(?:किराया|रेंट) (?:₹?[\d,]+ )?पूरा(?! मिला)|(?:कुल|टोटल) (?:किराया|रेंट)|"
                             r"అంతా (?:అయి|బాగ|ఓకే|సరే|చెప్ప|ఖరీదు|రెడీ)\S*|అన్నీ (?:చెప్ప|బాగ|అయి|తెలుసు|ఖరీదు|రూమ|రూమ్|రూము|గదు)\S*|రెండూ (?:రూమ|రూమ్|రూము|గదు)\S*|(?:సంవత్సరం|నెల|రోజు|ఏడాది) అంతా|(?:మొత్తం|టోటల్) (?:అద్దె|రెంట్)", re.I)
 # The whole answer to "is that with everything?"
-THAT_IS_IT = re.compile(r"(?:\W*(?:(?:it(?:'s| is)|that is|sir|madam|bhai|price|rate|is|hai|जी|है|हैं|एकदम|बिल्कुल|बिलकुल|सर|मैडम|भाई|रेट|अंडी|అండి|రేటు|సార్|మేడం|అమ్మా)(?!\w)\W*)*"
-                        r"(?:fixed|fix|final|confirm(?:ed)?|pakka|sure|definite(?:ly)?|exactly|settled|that(?:'s| is) (?:all|it|final)|only that|पक्का|पक्की|पक्के|फिक्स|फ़िक्स|फिक्स्ड|फ़िक्स्ड|फाइनल|फ़ाइनल|बस इतना(?: ही)?|इतना ही|ఖాయం|అంతే|ఫిక్స్|ఫిక్స్‌డ్|ఫిక్స్డ్|ఫైనల్|పక్కా|కన్ఫర్మ్)(?!\w)"
-                        r"\W*(?:(?:sir|madam|bhai|price|rate|hai|है|हैं|जी|सर|मैडम|भाई|रेट|समझो|అండి|అండీ|రేటు|సార్|మేడం|అమ్మా|అనుకోండి)(?!\w)\W*)*)+", re.I)
+THAT_IS_IT = re.compile(rf"(?:\W*(?:(?:it(?:'s| is)|that is|sir|madam|bhai|price|rate|is|hai|जी|है|हैं|एकदम|बिल्कुल|बिलकुल|सर|मैडम|भाई|रेट|अंडी|అండి|రేటు|సార్|మేడం|అమ్మా){WORD_END}\W*)*"
+                        rf"(?:fixed|fix|final|confirm(?:ed)?|pakka|sure|definite(?:ly)?|exactly|settled|that(?:'s| is) (?:all|it|final)|only that|पक्का|पक्की|पक्के|फिक्स|फ़िक्स|फिक्स्ड|फ़िक्स्ड|फाइनल|फ़ाइनल|बस इतना(?: ही)?|इतना ही|ఖాయం|అంతే|ఫిక్స్|ఫిక్స్‌డ్|ఫిక్స్డ్|ఫైనల్|పక్కా|కన్ఫర్మ్){WORD_END}"
+                        rf"\W*(?:(?:sir|madam|bhai|price|rate|hai|है|हैं|जी|सर|मैडम|भाई|रेट|समझो|అండి|అండీ|రేటు|సార్|మేడం|అమ్మా|అనుకోండి){WORD_END}\W*)*)+", re.I)
 ALL_OF_ONE = re.compile(r"\b(?:all|both)\s+(?:(?:the|your|of|three|two|[23])\s+)*(?:meals?|foods?|times?|days?|persons?)\b|सब ?से(?= )|(?:सब|दोनों|तीनों) (?:टाइम|वक़्त|वक्त|समय|खाना|खाने)(?: का)?|(?:అన్ని|రెండు|మూడు) (?:పూటలా?|భోజనా\w*)", re.I)
 EVERYTHING = re.compile(r"\ball(?:[- ]in|[- ]inclusive| included)?\b|everything|both|सब|पूरा|दोनों|అన్నీ|అంతా|మొత్తం|రెండూ", re.I)
 
@@ -803,7 +806,7 @@ class Call:
         try:
             self.brief = await self.translate(self.brief, lang)
         except (RuntimeError, ValueError, KeyError) as error:
-            print("could not change to", lang, repr(error)[:200], flush=True)
+            print("could not change to", lang, type(error).__name__, flush=True)
             self.switch.now = self.place.lang
             return
         self.place, self.switched = replace(self.place, lang=lang), True
@@ -815,7 +818,8 @@ class Call:
         return next((h.get("check") or h["text"] for h in reversed(self.history) if h["who"] == "them"), "")
 
     async def _hear(self, words: str, clip: str | None, timing: list[dict] | None, mixed: bool) -> Say:
-        words = words.strip().replace("’", "'")
+        original = words.strip()
+        words = original.replace("’", "'")
         if not words:
             if self.asked.get("again", 0) >= MAX_ASKS:
                 self.outcome = "could not hear them"
@@ -843,6 +847,8 @@ class Call:
         if self.price_is_clear:
             self._soon(self._mood_question(before["line"], words), self.client.decide)       # asked now, used only if the price is still the same afterwards
         heard = await self._listen(words)
+        if self.brief.find_out:
+            return self._find_out(heard, original)
         if for_all and self.place.lang != "en-IN":
             heard["english"] = await self._in_english(self.history[-1]["text"])      # the caption is what they said, with their amount
         if self.brief.per == "month" and heard["price"] and heard["price"] not in numbers(words) and heard["price"] in numbers(short := self._in_full(words, heard["price"])):
@@ -964,6 +970,74 @@ class Call:
             self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(hesitates or heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
         return self._next(prefix)
 
+    def _find_out(self, heard: dict, words: str) -> Say:
+        """Keep the reply itself. The notes identify the question, never supply a fee."""
+        f = self.facts
+        if self.place.lang != "en-IN" and heard["english"]:
+            self.history[-1]["en"] = heard["english"]
+        if heard["wants_no_calls"] or heard["refuses_ai"] or STOP.search(words):
+            self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
+            return self._say("bye_stop", done=True)
+        move = self._open_line()["move"]
+        if move in ("open_practice", "available"):
+            self._note_available(heard, words)
+        from .inquiry import names_fee, reading, split_reply
+
+        english = heard["english"] or ""
+        prefix = self._who_we_are(heard, words)
+        replies = {}
+        for i, q in enumerate(self.brief.questions, 1):
+            answer = heard[f"answer_{i}"]
+            if not isinstance(answer, str) or not answer.strip() or not self.asked.get(f"ask:{q.label}"):
+                continue
+            # The model can repeat an old answer from "Known so far".
+            # A correction needs evidence in this turn.
+            if q.label in f.answers and move != "ask:" + q.label:
+                if q.kind == "amount":
+                    _, noted = reading(q.label, answer)
+                    if not noted or not names_fee(q.label, words, english):
+                        continue
+                    if noted[0] not in numbers(words) and reading(q.label, words)[1] != noted:
+                        continue
+                elif answer.casefold() not in (words + " " + english).casefold():
+                    continue
+            if not asked_back.is_theirs(answer, words, english):
+                replies[q.label] = answer
+        if move.startswith("ask:") and move[4:] not in replies and (any(prefix) or heard["asked_us_something"]
+                or asked_back.only_asks(words) or asked_back.only_asks(english)):
+            self.asked_back.add(move)
+            return self._go_on(prefix)
+        for label, answer in replies.items():
+            text, gloss = split_reply(answer, words, english) if len(replies) > 1 else (words, english)
+            old = f.answers.get(label)
+            if old and answer.strip(" .").lower() in ("yes", "correct", "right", "same"):
+                continue
+            state, value = reading(label, text, gloss)
+            key = "reply:" + label
+            if old and "unclear:" + label not in f.moments:
+                before, previous = reading(label, old, f.moments.get(key, {}).get("english", ""))
+                if before == "answered":
+                    if state != "answered" or not isinstance(value, tuple) or value[0] == previous[0]:
+                        continue
+                    change = next((c for c in f.changed if c["what"] == label), None)
+                    if not change:
+                        change = dict(what=label, before=old, before_english=f.moments.get(key, {}).get("english", ""), r_before=None, r_after=None)
+                        f.changed.append(change)
+                    change["after"] = text
+                    change["after_english"] = gloss
+            f.answers[label] = text
+            f.moments[key] = dict(n=2 * self.heard_turns - 1, english=gloss)
+            f.moments.pop("unclear:" + label, None)
+        if move.startswith("ask:") and move[4:] not in f.answers:
+            # Keep the words even when the notes missed the answer.
+            label = move[4:]
+            f.answers[label] = words
+            if names_fee(label, words, "", known=False) and reading(label, words, english)[0] == "answered":
+                f.moments["reply:" + label] = dict(n=2 * self.heard_turns - 1, english=english)      # they named the fee and its amount
+            else:
+                f.moments["unclear:" + label] = dict(n=2 * self.heard_turns - 1)
+        return self._go_on(prefix)
+
     def _asks_budget(self, words: str, heard: dict) -> bool:
         """"What is your budget?", in their words or in the translation."""
         english = heard["english"] if is_english(heard["english"]) else ""
@@ -1076,6 +1150,8 @@ class Call:
         """Every sentence, in their language and in English, has to be in the facts by itself, and one has to answer them."""
         spoken, english = sentences(heard["our_answer"] or ""), sentences(heard["our_answer_in_english"] or "")
         if IDENTITY.search(heard["our_answer"] or ""):
+            return False
+        if (ans := (heard["our_answer"] or "").strip()) and not right_language(ans, self.place.lang, self._allowed_words()):
             return False
         stems = lambda text: {w[:3] for w in _content(text)}
         if stems(heard["our_answer_in_english"] or "") & stems(f"{words} {heard['english'] or ''}") - stems(self.brief.told):
@@ -1805,7 +1881,7 @@ class Call:
             return
         if key == "charges":
             gone = [x for x in self.facts.charges or () if tuple((x.name, x.amount, x.per)) not in list(map(tuple, old)) and any(changed.taken_back(t, x.name) for t in (words, heard["english"] or "")) and not KEEPS.search(words) and not self._amounts(words)]
-            if not gone and not old and heard["other_charges"] == [] and (DENIES.search(words) or NOTHING_ELSE.search(words)) and not (KEEPS.search(words) or changed.OPEN.search(words) or self._amounts(words) or any(re.search(rf"(?<!\w){re.escape(x.name)}", t, re.I) for x in self.facts.charges or () for t in (words, heard["english"] or "")) and not re.search(r"\b(?:don't|do not|won't|not) (?:take|charge|have|ask)\b", words, re.I)):
+            if not gone and not old and heard["other_charges"] == [] and (DENIES.search(words) or NOTHING_ELSE.search(words)) and not (KEEPS.search(words) or changed.OPEN.search(words) or self._amounts(words) or any(re.search(rf"{WORD_START}{re.escape(x.name)}", t, re.I) for x in self.facts.charges or () for t in (words, heard["english"] or "")) and not re.search(r"\b(?:don't|do not|won't|not) (?:take|charge|have|ask)\b", words, re.I)):
                 gone = list(self.facts.charges or ())
             if gone:
                 return self.facts.note_charges([x for x in self.facts.charges if x not in gone], self.brief.per)
@@ -2001,13 +2077,13 @@ class Call:
         if heard["wants_booking_or_advance"] and not self.asked_for_booking:
             self.asked_for_booking = True
             return self._fixed("no_booking")
-        if for_whom and not (heard["asked_us_something"] and self.may_say(heard["our_answer"] or "I")):
+        if for_whom and not (heard["asked_us_something"] and self.may_say(heard["our_answer"] or "I", self.place.lang)):
             return self._fixed("for_who")
         if not heard["asked_us_something"]:
             return "", ""
         answer = (heard["our_answer"] or "").strip()
         english = answer if self.place.lang == "en-IN" else (heard["our_answer_in_english"] or "").strip()
-        if self.may_say(answer) and self.may_say(english):
+        if self.may_say(answer, self.place.lang) and self.may_say(english, "en-IN"):
             if self.brief.when_in.get(self.place.lang) and answer.lower().strip(" .।") == self.brief.when.lower():
                 answer = self.brief.when_in[self.place.lang]
             when, stems = self.brief.when, lambda text: {w[:3] for w in _content(text)}
@@ -2051,9 +2127,12 @@ class Call:
     def _both(a: tuple[str, str], b: tuple[str, str]) -> tuple[str, str]:
         return tuple(f"{x} {y}".strip() for x, y in zip(a, b))
 
-    def may_say(self, text: str) -> bool:
+    def _allowed_words(self) -> set[str]:
+        return set(re.findall(r"[A-Za-z]+", f"{self.brief.who} {self.brief.area} {self.place.name}"))
+
+    def may_say(self, text: str, lang: str | None = None) -> bool:
         """The only free-written words we speak without showing them first must pass this."""
-        return not SELF.search(text) and not tells_money(text) and unsafe(text, numbers(self.brief.told)) is None
+        return not SELF.search(text) and not tells_money(text) and unsafe(text, numbers(self.brief.told)) is None and (lang is None or right_language(text, lang, self._allowed_words()))
 
     # ---- choosing the next move ----------------------------------------
 
@@ -2089,7 +2168,7 @@ class Call:
         """What the user wants to know: one thing, or two that go together. `last_try`: a deposit they have not named yet."""
         if last_try:
             return [m for m in self._unanswered() if DEPOSIT.search(m) and self.asked[m] < MAX_ASKS + 1][:1]
-        return self._worth_asking()[:2]
+        return self._worth_asking()[:1 if self.brief.find_out else 2]
 
     def _unanswered(self) -> list[str]:
         return [f"ask:{q.label}" for q in self.brief.questions if q.label not in self.facts.answers]
@@ -2201,7 +2280,7 @@ class Call:
             return self._leave(prefix)
         if moves := self._questions():
             return self._say(*moves, prefix=prefix)
-        if not b.ask_price and self._check_details():
+        if not b.ask_price and not b.find_out and self._check_details():
             return self._say("details", prefix=prefix)
         if not b.ask_price:
             self.outcome = "answered"

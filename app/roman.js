@@ -1,67 +1,88 @@
-// No Indian script on screen: every Hindi or Telugu line is shown in English letters (Hinglish, Romanised Telugu),
-// made by Sarvam's transliteration. The data and the voice keep their own script; only what is shown changes.
-const INDIC = /[\u0900-\u0DFF]/, done = new Map(), asked = new Set(), waiting = new Map();
-let timer = 0, where = "api/roman";
+// Keep the original words for the voice. Only a tap asks for English letters.
+const INDIC = /[\u0900-\u0DFF]/, saved = new Map();
+let where = "api/roman";
 
-/** The element that holds one whole line: the nearest one marked with a language, else the text's own parent. */
-const unit = node => node.parentElement?.closest("[lang]:not([lang^=en])") || node.parentElement;
-
-function show(el, native) {
-  const roman = done.get(native);
-  el.dataset.native = native;
-  el.textContent = roman === undefined ? "…" : roman || native;      // no English letters: the line itself, never an empty gap
-  el.classList.toggle("noroman", roman === null);
-  el.dataset.shown = el.textContent;
+export function rememberLetters(search) {
+  const cache = saved.get(search.id) || new Map();
+  for (const [key, value] of Object.entries(search.romans || {})) cache.set(key, value);
+  saved.set(search.id, cache);
 }
 
-async function fetchAll() {
-  timer = 0;
-  let room = 400;                                              // letters in one request: what the server sets money aside for
-  const texts = [...waiting.keys()].filter(t => !asked.has(t)).slice(0, 20).filter((t, i) => (room -= Math.min(t.length, 400)) >= 0 || !i);
-  if (!texts.length) return;
-  texts.forEach(t => asked.add(t));
-  let roman = [];
-  try {
-    const [, page, search = ""] = location.hash.split("/");      // the search on screen: only its own lines are turned
-    const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(where.includes("/c/") ? { texts } : { texts, search: page === "s" ? search : "" }) });
-    roman = r.ok ? (await r.json()).roman : [];
-  } catch { /* shown as nothing; the English line under it stays */ }
-  texts.forEach((t, i) => {
-    done.set(t, roman[i] ?? null);
-    for (const el of waiting.get(t) || []) if (el.isConnected && el.dataset.native === t) show(el, t);
-    waiting.delete(t);
-  });
-  if (waiting.size) timer = setTimeout(fetchAll, 30);
-}
-
-function look(el) {
-  if (!el || el.dataset.shown === el.textContent) return;
-  const native = el.textContent;
-  if (!INDIC.test(native)) return;
-  if (el.closest(".partial")) { el.dataset.native = native; el.textContent = "…"; el.dataset.shown = "…"; return; }      // still being heard: wait for the whole line
-  if (!done.has(native)) {
-    if (!waiting.has(native)) waiting.set(native, new Set());
-    waiting.get(native).add(el);
-    timer ||= setTimeout(fetchAll, 120);
+function show(el, text) {
+  const [, page, id] = location.hash.split("/");
+  const search = page === "s" ? id : "";
+  const key = text.normalize("NFC").trim().replace(/\s+/g, " ");
+  const cache = saved.get(search) || new Map();
+  saved.set(search, cache);
+  if (cache.has(key)) {
+    el.textContent = cache.get(key);
+    return;
   }
-  show(el, native);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quiet letters";
+  button.textContent = "Show in English letters";
+  let tried = false;
+  button.onclick = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = "Getting English letters…";
+    let failure = "Couldn’t show this in English letters.", retry = false;
+    try {
+      const body = { texts: [text] };
+      if (!where.includes("/c/")) body.search = search;
+      const r = await fetch(where, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) {
+        const data = await r.json();
+        const value = data.roman?.[0];
+        if (typeof value === "string" && value.trim() && !INDIC.test(value)) {
+          cache.set(key, value);
+          if (tried) el.replaceChildren(value);
+          else button.replaceWith(value);
+          return;
+        }
+        if (data.limited) failure = "The spending limit is reached.";
+        else if (data.retry) { failure = "Busy. Try again later."; retry = true; }
+      } else if (r.status === 429) { failure = "Busy. Try again later."; retry = true; }
+      else if (r.status >= 500) retry = true;
+    } catch { retry = true; }
+    const original = document.createElement("span");
+    original.className = "original";
+    original.textContent = text;
+    if (retry) {
+      tried = true;
+      button.disabled = false;
+      button.textContent = "Try again";
+      el.replaceChildren(original, " " + failure + " ", button);
+    } else if (tried) el.replaceChildren(original, " " + failure);
+    else button.replaceWith(original, " " + failure);
+  };
+  el.replaceChildren(button);
+}
+
+function look(node) {
+  if (!INDIC.test(node.data) || node.parentElement?.closest(".original")) return;
+  const el = node.parentElement?.closest("p[lang]:not([lang^=en]), .script p, #words p");
+  if (el?.closest(".partial")) el.textContent = "…";
+  else if (el) show(el, el.textContent);
+  else node.data = node.data.replace(/[\u0900-\u0DFF]+/g, "…");
 }
 
 function sweep(root) {
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => INDIC.test(n.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
-  const found = new Set();
-  while (walk.nextNode()) found.add(unit(walk.currentNode));
+  if (root.nodeType === 3) return look(root);
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const found = [];
+  while (walk.nextNode()) if (INDIC.test(walk.currentNode.data)) found.push(walk.currentNode);
   found.forEach(look);
 }
 
-/** Watches the whole page from now on. Words that appear one by one are shown as one line once they are all in. */
 export function romanise(root = document.body, url = "api/roman") {
   where = url;
   sweep(root);
   new MutationObserver(changes => {
     for (const c of changes) {
-      if (c.type === "characterData") look(unit(c.target));
-      else c.addedNodes.forEach(n => n.nodeType === 3 ? look(unit(n)) : n.nodeType === 1 && sweep(n));
+      if (c.type === "characterData") look(c.target);
+      else c.addedNodes.forEach(sweep);
     }
   }).observe(root, { subtree: true, childList: true, characterData: true });
 }

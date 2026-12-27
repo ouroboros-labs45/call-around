@@ -45,7 +45,7 @@ def test_hindi_second_retry_keeps_the_original_form_of_address():
     c = call(ROOM, 9000, lang="hi-IN")
     c.style = 0
     assert hear(c, "").move == "again"
-    assert hear(c, "").text == "ठीक से सुनाई नहीं दिया। फिर से बताओ?"
+    assert hear(c, "").text == "ठीक से सुनाई नहीं दिया। फिर से बताइए?"
 
 
 def test_hindi_stop_and_disclosure_on_the_same_turn():

@@ -7,7 +7,7 @@ import { dictation } from "./dictate.js";
 import { sentence, change, unsure, PER, tap } from "./request.js";
 import { result } from "./result.js";
 import { talk, tag, wire } from "./talk.js";
-import { romanise } from "./roman.js";
+import { romanise, rememberLetters } from "./roman.js";
 import { game } from "./game.js";
 
 const $ = id => document.getElementById(id), app = $("app"), say = $("say"), sheet = $("sheet"), tools = $("tools");
@@ -37,6 +37,7 @@ function show(phase, { words, body, bar = [] }) {
 
 async function route() {
   leave?.(); leave = null; hush(); ear.stop();
+  $("news").textContent = "";
   const turn = ++going, [, a, id] = location.hash.split("/");
   try {
     if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); cast(); stage.setMode("peek"); return; }
@@ -46,6 +47,7 @@ async function route() {
       waitFor("Opening it");
       const got = await api("searches/" + id); if (turn !== going) return;
       state.search = got;
+      rememberLetters(got);
     }
     draw();
   } catch (error) {
@@ -107,6 +109,7 @@ function lost(yes) { app.classList.toggle("lost", yes); }
 const TRY = [
   ["A PG room", " in Ameerpet with food from 5 January, around ₹7,500 a month. Ask about the deposit and night timing."],
   ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
+  ["School fees", " for class 1 in Kukatpally. Three AI practice schools with made-up fees.", "school"],
   ["Packers and movers", " for a 1BHK from Kondapur to Miyapur on Saturday, around ₹6,000 with packing."],
   ["Two blouses", " stitched in Kondapur by Friday, with lining, around ₹1,200."],
   ["A 1 kg cake", ", eggless chocolate, in Madhapur for Sunday, around ₹900. Ask if they deliver."],
@@ -121,12 +124,13 @@ async function home(turn, text = "", trouble = "") {
   const speak = dictation({ box, languages: state.status.languages, onText: grow, onTrouble: t => fail(wrong, t) });
   const form = h("form", { class: "ask", onsubmit: e => { e.preventDefault(); speak.stop(); box.value.trim().length < 3 ? box.focus() : submit(box.value.trim()); } }, box, h("div", { class: "keys" }, speak.pick, speak.button, send));
   box.oninput = grow; box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
-  const examples = h("ul", { class: "try" }, TRY.map(([a, b]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b) }, h("span", {}, h("b", {}, a), b), icon("next")))));
+  const examples = h("ul", { class: "try" }, TRY.map(([a, b, example]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b, example) }, h("span", {}, h("b", {}, a), b), icon("next")))));
   speak.button.disabled = send.disabled = !on;
   show("home", {
     words: [h("h1", {}, "We don’t come down. Your price does."), h("p", {}, "Say what you need once. It calls several places at the same time, asks them all the same questions, and uses each one’s price to bring the others down while the calls are still running.")], bar: [historyTool()],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
-      form, wrong, h("p", { class: "label" }, "Or try one"), examples, h("p", { class: "small mute" }, "Not for medicines or emergencies. ", h("a", { href: "example/" }, "Hear a recorded run"), " · ", h("a", { href: "#/game" }, "Try her yourself: you be the owner"))],
+      form, wrong, h("p", { class: "small mute" }, "Practice owners are AI with made-up prices."),
+      h("p", { class: "label" }, "Or try one"), examples, h("p", { class: "small mute" }, "Not for medicines or emergencies. ", h("a", { href: "example/" }, "Hear a recorded run"), " · ", h("a", { href: "#/game" }, "Try her yourself: you be the owner"))],
   });
   fail(wrong, trouble); cast(); stage.setMode("peek"); grow();
   leave = () => speak.stop();
@@ -135,13 +139,14 @@ async function home(turn, text = "", trouble = "") {
   if (fresh && turn === going && fresh.live !== state.status.live) { state.status = fresh; home(turn, box.value); } else if (fresh) state.status = fresh;
 }
 
-async function submit(request) {
+async function submit(request, example) {
   leave?.(); leave = null;
   const turn = ++going;
   show("wait", { words: h("p", { class: "reading", role: "status", "aria-label": "Reading your request" }, h("span", {}, request)), body: h("p", { class: "mute" }, "Working out what to ask…"), bar: [] });
   stage.setMode("peek");
   try {
-    const got = await api("searches", "POST", { request }); if (turn !== going) return;
+    const got = example === "school" ? await api("searches/school", "POST") : await api("searches", "POST", { request });
+    if (turn !== going) return;
     state.people = []; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false; state.search = got;
     history.pushState(null, "", "#/s/" + got.id); check();
   } catch (error) { if (turn === going) home(turn, request, error.message || "Something went wrong. Please try again."); }
@@ -166,7 +171,36 @@ function prepare(wait = 700) {
 }
 
 let skipped = new Set();
+const schoolNote = "Practice schools are AI. Fees are made up.";
+
+async function callFailed(s, error, wrong, go) {
+  if (error.status === 409 && state.search === s) {
+    try {
+      const latest = await api("searches/" + s.id);
+      if (state.search !== s) return;
+      if (latest.rounds.length) { state.search = latest; draw(); return; }
+    } catch (e) { error = e; }
+  }
+  fail(wrong, error.message); go.disabled = false;
+}
+
+function checkSchool(s) {
+  const wrong = problem(), go = h("button", { type: "button", class: "main", disabled: !state.status.live, onclick: async () => {
+    go.disabled = true;
+    try {
+      const next = await api(`searches/${s.id}/calls`, "POST", { practice: s.practice.map(p => p.id) });
+      if (state.search === s) { state.search = next; draw(); }
+    } catch (e) { await callFailed(s, e, wrong, go); }
+  } }, "Call all three schools");
+  show("check", { words: [h("h1", {}, "School fees"), h("p", {}, schoolNote)], bar: [historyTool()],
+    body: [h("h2", {}, "Class 1 in Kukatpally"), h("p", {}, "We’ll ask each school these questions. No bargaining."),
+      h("ol", { class: "stack school-asks" }, s.plan.asks.map(a => h("li", {}, a.text["en-IN"]))),
+      wrong, h("div", { class: "dock" }, go)] });
+  cast(); stage.setMode("peek");
+}
+
 function check() {
+  if (state.search.find_out) return checkSchool(state.search);
   const s = state.search, d = s.details, edit = key => change(key, state.search.details, next => { Object.assign(state.search.details, next); prepare(); check(); });
   const go = h("button", { type: "button", class: "main big", id: "go" }), wrong = problem(), more = h("div", { class: "more" });
   const count = () => (s.practice.length || state.status.owners.length) - state.off.size + state.people.length;
@@ -188,10 +222,12 @@ function check() {
     go.removeAttribute("aria-busy");
     if (!ok) return check.more();
     if (!seen && state.search.plan.left_out.length) return check.more();       // the user has not seen this yet
+    const current = state.search;
     try {
       const body = { practice: state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.people };
-      state.search = await api(`searches/${state.search.id}/calls`, "POST", body); state.people = []; draw();
-    } catch (error) { check.more(); fail(wrong, error.message); go.disabled = false; }
+      const next = await api(`searches/${current.id}/calls`, "POST", body);
+      if (state.search === current) { state.search = next; state.people = []; draw(); }
+    } catch (error) { if (state.search === current) { check.more(); await callFailed(current, error, wrong, go); } }
   };
 
   // One question at a time, and never in the way
@@ -251,7 +287,7 @@ function who() {
 
 const settled = c => c.facts?.available !== false && (c.facts?.to_compare ?? c.facts?.amount) || null;
 /** While a total is being asked about again, the last one they gave stays on the board, marked as not sure. */
-const cost = c => settled(c) || c.state === "live" && c.facts?.available !== false && c.lines.findLast(l => l.price)?.price || null;
+const cost = c => state.search.find_out ? null : settled(c) || c.state === "live" && c.facts?.available !== false && c.lines.findLast(l => l.price)?.price || null;
 const first = c => cost(c) ? Math.max(c.facts.first_amount || 0, cost(c) || 0) : null;
 const round = () => state.search.rounds.at(-1);
 const reacting = new Map();              // a face that just heard something: until when, and how it looks
@@ -262,7 +298,7 @@ function live() {
   if (!round().calls.some(c => c.id === state.focus)) state.focus = null;
   const stop = h("button", { type: "button", class: "tool", onclick: async () => { if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all")) api(`searches/${state.search.id}/stop`, "POST", {}).catch(e => toast(e.message)); } }, "Stop all");
   show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: talk.shell() });
-  talk.open({ onListen: listen, onNudge: nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
+  talk.open({ onListen: listen, onNudge: state.search.find_out ? null : nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
   cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.plan?.budget ?? state.search.details.budget : null); stage.setMode("board");
   const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); }
     if (over && performance.now() - over.at > 3500 && !(ear.id === over.id && ear.now) && round().calls.some(c => c.state === "live")) { over = null; state.pinned = false; ear.stop(); look(round().calls.find(c => c.state === "live").id, false, 9); drawLive(); } }, 300);
@@ -305,15 +341,20 @@ function mood(c) {
 }
 
 function drawBoard() {
-  const calls = round().calls, priced = calls.filter(cost), real = priced.filter(c => c.kind === "person"), set = real.length ? real : priced;      // a practice price never competes with a real one
+  const calls = round().calls, priced = state.search.find_out ? [] : calls.filter(cost), real = priced.filter(c => c.kind === "person"), set = real.length ? real : priced;      // a practice price never competes with a real one
   const best = [...set].sort((a, b) => cost(a) - cost(b))[0];
   for (const c of calls) {
     const last = ear.id === c.id && heard ? heard : c.lines.at(-1);
-    stage.set(c.id, { mood: mood(c), price: cost(c), unsure: !!cost(c) && !settled(c), first: first(c), talk: c.state !== "live" ? "" : c.partial ? "them" : last?.who || "", offer: c.state === "live" ? c.lines.findLast(l => l.offer)?.offer : null, chosen: c.id === state.focus, low: c === best, says: wire.state(c) });
+    stage.set(c.id, { mood: mood(c), price: cost(c), unsure: !!cost(c) && !settled(c), first: first(c), talk: c.state !== "live" ? "" : c.partial ? "them" : last?.who || "", offer: !state.search.find_out && c.state === "live" ? c.lines.findLast(l => l.offer)?.offer : null, chosen: c.id === state.focus, low: c === best, says: wire.state(c) });
   }
   stage.place();
   const lead = $("lead"), line = $("leadline"); if (!lead) return;
   const left = calls.filter(c => c.state !== "ended").length;
+  if (state.search.find_out) {
+    line.textContent = schoolNote;
+    lead.textContent = left === calls.length ? "School fees" : `${calls.length - left} of ${calls.length} finished`;
+    return;
+  }
   if (best) { if (+lead.dataset.n !== cost(best)) { lead.textContent = rupees(cost(best)); lead.dataset.n = cost(best); } line.replaceChildren("Lowest so far, ", h("b", {}, short(best.name)), " ", tag(best.kind)); }
   else { lead.textContent = calls.some(c => c.state === "live") ? "On the line" : calls.every(c => c.state === "waiting") ? "Waiting for them" : `Calling ${calls.length} place${calls.length > 1 ? "s" : ""}`; line.textContent = left < calls.length ? `${calls.length - left} of ${calls.length} finished` : state.search.title; }
 }

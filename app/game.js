@@ -13,9 +13,17 @@ export function game(show, alive) {
   const box = h("input", { type: "text", maxlength: 300, placeholder: "Say something as the owner", "aria-label": "Your reply", enterkeyhint: "send" });
   const send = async words => {
     words = (words ?? box.value).trim();
-    if (!words || over || !id) return;
-    box.value = ""; lines.append(h("li", { class: "you" }, h("span", { class: "who" }, "You"), h("p", {}, words))); latest();
-    await api("games/" + id, "POST", { words }).catch(() => {});
+    if (!words || over || !id || box.readOnly) return;
+    box.readOnly = true;
+    const before = status.textContent;
+    try {
+      await api("games/" + id, "POST", { words });
+      if (status.textContent === before) status.textContent = "On the call. Your turn after each line.";
+      box.value = ""; lines.append(h("li", { class: "you" }, h("span", { class: "who" }, "You"), h("p", {}, words))); latest();
+    } catch (error) {
+      if (!box.value) box.value = words;
+      status.textContent = error.message;
+    } finally { box.readOnly = false; }
   };
   const form = h("form", { class: "game-say", onsubmit: e => { e.preventDefault(); send(); } }, box, h("button", { type: "submit", class: "button main" }, "Say"));
   const quick = h("div", { class: "chips" }, QUICK.map(q => h("button", { type: "button", class: "chip", onclick: () => send(q) }, q)));

@@ -94,7 +94,7 @@ LINES = {
         "bye_stop": "ठीक है, अब call नहीं आएगा।",
         "bye_ai": "कोई बात नहीं, समझ गई।",
         "ai_reason": "मैं AI ही हूँ, और call record हो रही है। {reason} बस दो minute लगेंगे। चलेगा?",
-        "again": ["आवाज़ कट गई। एक बार फिर बोलना?", "ठीक से सुनाई नहीं दिया। फिर से बताओ?"],
+        "again": ["आवाज़ कट गई। एक बार फिर बोलना?", "ठीक से सुनाई नहीं दिया। फिर से बताइए?"],
         "am_ai": "मैं AI assistant हूँ, {who} के लिए call कर रही हूँ, और ये call record हो रही है।",
         "for_who": "{who} के लिए है।",
         "dont_know": "ये नहीं पता, पूछना पड़ेगा।",
@@ -151,7 +151,7 @@ LINES = {
         "bye": "సరే అండి, చెప్తాను మీకు.",
         "too_high": "మేము అనుకున్న దానికన్నా ఎక్కువ అండి.",
         "bye_none": "పర్వాలేదు అండి.",
-        "bye_stop": "Sorry అండి, ఇబ్బంది పెట్టాను. మళ్ళీ call చేయము.",
+        "bye_stop": "సరే అండి, మళ్ళీ call చేయము.",
         "bye_ai": "పర్వాలేదు అండి, అర్థమైంది.",
         "ai_reason": "అవునండి, నేను AI-నే, call record అవుతోంది. {reason} రెండు నిమిషాలే పడుతుంది. పర్వాలేదా?",
         "again": ["Voice కట్ అయింది. ఇంకోసారి చెప్తారా?", "Sorry అండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి?"],
@@ -293,13 +293,14 @@ def together(lang: str, names: list[str]) -> str:
 
 
 ALONE = re.compile(r"₹?(\d[\d,]*\d{3})(?:, (?!.*\d{3})[^₹]*)?$")            # "16000, 2 months", but not "7000 to 10000"
+DETAIL_LABEL = {"coming today": {"hi-IN": "आज", "te-IN": "ఈరోజు"}}
 
 
 def detail_text(lang: str, label: str, answer: str) -> str | None:
     """"warranty 60 दिन": the one number in an answer, to read back. Numbers are misheard most easily. None if there is no single one."""
     if len(label.split()) > 3 or not ALONE.match(answer.strip(" .")) and len(re.findall(r"\d[\d,]*", answer.replace(":", ""))) != 1:
         return None
-    label = label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:]
+    label = DETAIL_LABEL.get(label.lower(), {}).get(lang) or (label if re.match(r"[A-Z]{2}", label) else label[:1].lower() + label[1:])
     if m := ALONE.match(answer.strip(" .")):
         return f"{label} ₹{rupees(int(m[1].replace(',', '')))}"
     if m := re.search(r"\b(\d+)[ -](day|week|month|year|hour)s?\b", answer, re.I):

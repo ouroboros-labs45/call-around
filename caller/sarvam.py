@@ -130,18 +130,15 @@ class Sarvam:
 
     async def roman(self, text: str, lang: str = "auto") -> str:
         """Indian script in English letters (Hinglish, Romanised Telugu). Digits stay digits, so prices read the same."""
-        self._check(len(text) * ROMAN_PER_CHAR)
-        self.spent += len(text) * ROMAN_PER_CHAR
-        for attempt in range(4):
-            await self.pace["transliterate"].wait()
-            r = await self.http.post("/transliterate", json=dict(input=text, source_language_code=lang, target_language_code="en-IN", numerals_format="international"))
-            if r.status_code in (429, 500, 503) and attempt < 3:
-                await asyncio.sleep(1.5 * 2**attempt)
-                continue
-            if r.status_code != 200:
-                raise RuntimeError(f"Sarvam /transliterate {r.status_code}: {r.text[:300]}")
-            return r.json()["transliterated_text"]
-        raise AssertionError
+        await self.pace["transliterate"].wait()
+        cost = len(text) * ROMAN_PER_CHAR
+        self._check(cost)
+        self.spent += cost
+        r = await self.http.post("/transliterate", json=dict(input=text, source_language_code=lang, target_language_code="en-IN", numerals_format="international"))
+        if r.status_code != 200:
+            self.spent -= cost               # refused, so nothing was made
+            raise RuntimeError(f"Sarvam /transliterate {r.status_code}: {r.text[:300]}")
+        return r.json()["transliterated_text"]
 
     async def speak(self, text: str, lang: str, voice: str):
         """Yield PCM as it is made. The same line in the same voice is made, and paid for, once."""

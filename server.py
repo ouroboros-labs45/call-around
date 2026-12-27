@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import time
 import unicodedata
 from contextlib import asynccontextmanager
@@ -38,7 +39,8 @@ from caller.hunt import RUNS
 from caller.lines import LANGUAGES, NEW, VOICES
 from caller.person import save_wav
 from caller.practice import OWNERS, invent_places
-from caller.sarvam import RATE, OverBudget, Part, Sarvam, setting
+from caller.switch import HINDI, MARATHI, ROMAN_HINDI, language_of
+from caller.sarvam import RATE, ROMAN_PER_CHAR, OverBudget, Part, Sarvam, setting
 from caller.game import Game
 from caller.search import Search, links
 
@@ -64,8 +66,8 @@ async def life(app):
         try:
             found = Search.load(folder)
             open_searches[found.id] = found
-        except (ValueError, KeyError, TypeError) as error:
-            print("could not open", folder, repr(error)[:200], flush=True)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print("could not open search", type(error).__name__, flush=True)
     if visitors:
         visitors.recover()
         tidying = asyncio.create_task(tidy())
@@ -136,8 +138,9 @@ SORRY = {
 class Visit:
     """One request or connection: who it is, and what it spends."""
 
-    def __init__(self, visitor: str, network: str, path: str):
+    def __init__(self, visitor: str, network: str, path: str, cookie: str = ""):
         self.visitor, self.network, self.path = visitor, network, path
+        self.cookie = cookie
         self.run: tuple[str, Part] | None = None
 
 
@@ -196,7 +199,7 @@ class Private:
         visitor, new = visitors.session(cookie and cookie.value)
         trusted = setting("IP_HEADER").lower()          # set only if everything that reaches us comes through a proxy that writes it
         came = trusted and head.get(trusted, "").split(",")[-1] or (scope.get("client") or ("",))[0]       # the last one is from that proxy
-        now = Visit(visitor, visitors.network(came), scope["path"])
+        now = Visit(visitor, visitors.network(came), scope["path"], cookie.coded_value if not new else "")
         visit.set(now)
 
         async def kept(message):
@@ -240,7 +243,7 @@ async def tidy() -> None:
                 old = time.time() - visitors.keep
                 await remove([*visitors.sweep(), *(s.id for s in open_searches.values() if s.created <= old)])
         except Exception as error:                  # must never end
-            print("tidying:", repr(error)[:200], flush=True)
+            print("tidying:", type(error).__name__, flush=True)
         n += 1
         await asyncio.sleep(2)
 
@@ -249,14 +252,15 @@ app.add_middleware(Private)
 app.add_middleware(OnlyHere)
 
 
-def sarvam() -> Sarvam:
+def sarvam(rupees=None) -> Sarvam:
     if not live():
         raise HTTPException(403, WORDS["calls_off"])
     if not visitors:
         return app.state.sarvam
     now = visit.get()
     if not now.run:
-        _, prepares, rupees = next(h for h in HOLDS if h[0].search(now.path))
+        _, prepares, maximum = next(h for h in HOLDS if h[0].search(now.path))
+        rupees = maximum if rupees is None else min(rupees, maximum)
         now.run = hold(rupees, prepares=prepares)
     return now.run[1]
 
@@ -292,11 +296,21 @@ async def prove(body: Proof):
 
 @app.delete("/api/me")
 async def forget():
-    """Everything of this visitor, now: searches, recordings, the session."""
+    """Everything of this visitor, now: searches, recordings, games. Today's limits stay, with their cookie, until midnight."""
     if not visitors:
         raise HTTPException(404)
-    await remove(visitors.forget(visit.get().visitor))
-    return JSONResponse(dict(ok=True), headers={"Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"})
+    visitor = visit.get().visitor
+    for key in [k for k, g in games.items() if g.visitor == visitor]:
+        game = games.pop(key)
+        game.hang_up()
+        if game.task:
+            await asyncio.wait({game.task}, timeout=5)
+        shutil.rmtree(game.hunt.folder, ignore_errors=True)
+    await remove(visitors.forget(visitor))
+    # Keep the same limits on reload, with the cookie expiring at midnight in India.
+    age = visitors.cookie_seconds(visitor)
+    cookie = visit.get().cookie if age else ""
+    return JSONResponse(dict(ok=True), headers={"Set-Cookie": f"{COOKIE}={cookie}; Path=/; Max-Age={age}; Secure; HttpOnly; SameSite=Lax"})
 
 
 async def asking(work):
@@ -308,7 +322,7 @@ async def asking(work):
     except OverBudget:
         raise HTTPException(402, WORDS["limit"])
     except (RuntimeError, ValueError, KeyError, OSError) as error:
-        print("model trouble", repr(error)[:300], flush=True)
+        print("model trouble", type(error).__name__, flush=True)
         raise HTTPException(502, WORDS["sarvam_wrong"])
     except Exception as error:
         if type(error).__module__.startswith("httpx"):
@@ -398,30 +412,14 @@ class Text(BaseModel):
 INDIC = re.compile(r"[\u0900-\u0DFF]")
 
 
-async def roman_line(client, text: str) -> str:
-    """Transliterate the words, but spell each amount ourselves from the number: "साढ़े छह हज़ार" is always "saadhe chhah hazaar"."""
-    runs, parts, at = hindi_number_runs(text), [], 0
+def roman_parts(text: str) -> list[str]:
+    """Keep spoken Hindi amounts in their known spelling inside the single request."""
     text = unicodedata.normalize("NFC", text)
-    for start, end, roman in runs:
+    parts, at = [], 0
+    for start, end, roman in hindi_number_runs(text):
         parts += [text[at:start], roman]
         at = end
-    parts.append(text[at:])
-    if not runs:
-        return await client.roman(text)
-
-    async def piece(p: str, n: int) -> str:
-        if not INDIC.search(p):
-            return p
-        got = (await client.roman(p.strip(), "hi-IN")).strip()        # a short piece is too little to guess its language
-        if n and got[:1].isupper() and not re.search(r"[.?!।]\s*$", parts[n - 2] if n >= 2 else ""):
-            got = got[0].lower() + got[1:]                             # the middle of a sentence
-        return p[:len(p) - len(p.lstrip())] + got + p[len(p.rstrip()):]
-    done = await asyncio.gather(*(piece(p, i) for i, p in enumerate(parts) if i % 2 == 0))
-    joined = [done[i // 2] if i % 2 == 0 else p for i, p in enumerate(parts)]
-    for i in range(1, len(joined), 2):                                 # an amount that begins a sentence
-        if not "".join(joined[:i]).strip() or re.search(r"[.?!।]\s*$", joined[i - 1]):
-            joined[i] = joined[i][:1].upper() + joined[i][1:]
-    return "".join(joined)
+    return parts + [text[at:]]
 
 
 def same_numbers(native: str, roman: str) -> bool:
@@ -430,10 +428,29 @@ def same_numbers(native: str, roman: str) -> bool:
     return digits(native) == digits(roman)
 
 
+def roman_ok(native: str, roman: str) -> bool:
+    """Drop broken transliterations (wrong numbers, leftover script, or Hindi words for a non-Devanagari line) so the English line shows instead."""
+    if not isinstance(roman, str) or not roman.strip() or len(roman) > 1000 or not same_numbers(native, roman):
+        return False
+    if "|" in roman and "|" not in native:
+        return False
+    if any(c.isalpha() and not unicodedata.name(c, "").startswith("LATIN ") for c in roman) or INDIC.search(roman):
+        return False
+    if not any(c.isalpha() for c in roman) and any(c.isalpha() for c in native):
+        return False
+
+    def sentences(text):
+        return sum(bool(part.strip()) for part in re.split(r"(?<!\d)\.|\.(?!\d)|[!?।॥]", text))
+
+    if sentences(native) != sentences(roman):
+        return False
+    lang = language_of(native, None, "hi-IN")
+    if lang not in (None, "hi-IN", "mr-IN") and (ROMAN_HINDI.search(roman) or re.search(r"\btumne\b", roman, re.I)):
+        return False
+    return lang != "te-IN" or not re.search(r"\birikkum\b", roman, re.I)
+
+
 DIGITS = str.maketrans({chr(zero + i): str(i) for zero in (0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66) for i in range(10)})      # every Indian script's digits
-
-
-LOCAL_ROMANS: dict[str, str] = {}      # only when there are no visitors: your own computer
 
 
 class Native(BaseModel):
@@ -445,16 +462,83 @@ def _flat(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
-async def _romanise(client, texts: list[str], said: str, cache: dict) -> dict:
-    """Only lines that were really said or shown in this search or call; kept with it, so they go when it goes."""
-    texts = [t[:400] for t in texts]
-    todo = sorted({t for t in texts if INDIC.search(t) and t not in cache and _flat(t) in said})
-    if todo and client:
-        got = await asyncio.gather(*(roman_line(client, t) for t in todo), return_exceptions=True)
-        if len(cache) > 2000:
-            cache.clear()
-        cache.update({t: g for t, g in zip(todo, got) if isinstance(g, str) and same_numbers(t, g)})
-    return dict(roman=[cache.get(t, t if not INDIC.search(t) else None) for t in texts])
+ROMAN_CHARS = int(0.9 / ROMAN_PER_CHAR)
+
+
+def roman_language(word, hint):
+    lang = language_of(word, hint, "auto") or "auto"
+    if lang == "hi-IN" and hint not in ("hi-IN", "mr-IN"):
+        tokens = re.split(r"[\s.,!?।;:…|=-]+", word)
+        if any(MARATHI.fullmatch(token) for token in tokens):
+            return "mr-IN"
+        if not any(HINDI.fullmatch(token) for token in tokens):
+            return "auto"
+    return lang
+
+
+async def _romanise(client, texts, said, cache, *, link=False, pending=None, hints=None, save=None):
+    """One request per line. Share a tap in flight and save each success before moving on."""
+    pending = pending if pending is not None else {}
+    result, stopped = {}, None
+    room = ROMAN_CHARS
+    for t in dict.fromkeys(texts):
+        if not INDIC.search(t):
+            result[t] = t
+            continue
+        key = _flat(t)
+        if len(t) > 400 or key not in said:
+            continue
+        if key in cache:
+            result[t] = cache[key]
+            continue
+        if key in pending:
+            value, reason = await asyncio.shield(pending[key])
+            result[t] = value
+            stopped = stopped or reason
+            continue
+        parts = roman_parts(key)
+        word = "".join(parts)
+        if not INDIC.search(word):
+            result[t] = word[:1].upper() + word[1:]
+            continue
+        if stopped or (link and client is None):
+            continue
+        if len(word) > room:
+            stopped = "limited"
+            continue
+        pending[key] = asyncio.get_running_loop().create_future()
+        try:
+            if client is None:
+                # For a single tap reserve only the characters we will send.
+                client = sarvam(len(word) * ROMAN_PER_CHAR) if visitors and len(texts) == 1 else sarvam()
+            lang = roman_language(key, (hints or {}).get(key) or ("hi-IN" if len(parts) > 1 else None))
+            room -= len(word)
+            got = await client.roman(word, lang)
+        except OverBudget:
+            stopped = "limited"
+        except Limited as error:
+            if error.why in ("share", "network", "budget"):
+                stopped = "limited"
+        except Exception as error:
+            if str(error).startswith("Sarvam /transliterate 429:"):
+                stopped = "retry"
+        else:
+            if roman_ok(key, got) and all(amount in got.lower() for amount in parts[1::2]):
+                got = got.strip()
+                if not parts[0]:
+                    got = got[:1].upper() + got[1:]
+                result[t] = cache[key] = got
+                if save:
+                    save()
+        finally:
+            pending.pop(key).set_result((result.get(t), stopped))
+    response = dict(roman=[result.get(t) for t in texts])
+    if stopped:
+        response[stopped] = True
+    return response
+
+
+local_romans, local_pending = {}, {}
 
 
 @app.post("/api/roman")
@@ -463,10 +547,14 @@ async def romanise(body: Native):
     if not body.search:
         if visitors:
             raise HTTPException(404)
-        return await _romanise(sarvam(), body.texts, _flat(" ".join(body.texts)), LOCAL_ROMANS)      # on your own computer
+        return await _romanise(None, body.texts, _flat(" ".join(body.texts)), local_romans, pending=local_pending)      # on your own computer
     s = find(body.search)
-    said = _flat(json.dumps(dict(view=s.view(), request=s.request, details=s.details), ensure_ascii=False))
-    return await _romanise(sarvam(), body.texts, said, s.__dict__.setdefault("romans", {}))
+    view = s.view()
+    view.pop("romans", None)
+    said = _flat(json.dumps(dict(view=view, request=s.request, details=s.details), ensure_ascii=False))
+    hints = {_flat(line["text"]): line.get("lang", call.get("lang"))
+             for r in view.get("rounds", []) for call in r.get("calls", []) for line in call["lines"]}
+    return await _romanise(None, body.texts, said, s.romans, pending=s.roman_pending, hints=hints, save=s.save)
 
 
 @app.get("/api/status")
@@ -490,6 +578,16 @@ async def history():
 @app.post("/api/searches")
 async def create(body: Ask):
     s = Search(body.request, await asking(draft(sarvam(), body.request)))
+    return keep_search(s)
+
+
+@app.post("/api/searches/school")
+async def school():
+    sarvam()                    # same availability and visitor checks as other searches
+    return keep_search(Search.school())
+
+
+def keep_search(s: Search):
     if visitors:
         now = visit.get()
         if not visitors.still(now.visitor, now.run[0]):
@@ -519,8 +617,12 @@ async def delete(search_id: str):
 async def details(search_id: str, body: Details):
     """What the user agreed to. Practice owners are made up to match."""
     s = find(search_id)
+    if s.find_out:
+        raise HTTPException(409, "The school example uses a fixed list of questions.")
     if s.rounds:
         raise HTTPException(409, WORDS["calls_started"])
+    s.edit += 1
+    edit = s.edit
     new = body.model_dump(by_alias=True, exclude={"own_quote"}) | dict(kind=s.details["kind"])
     new["must"], new["questions"] = ([t.strip() for t in new[k] if t.strip()] for k in ("must", "questions"))
     if quote := body.own_quote and body.own_quote.model_dump(by_alias=True):
@@ -538,6 +640,8 @@ async def details(search_id: str, body: Details):
     brief, left_out, practice = await asking(work())
     if find(search_id).rounds:                   # deleted, or started from another tab, while the model was working
         raise HTTPException(409, WORDS["calls_started"])
+    if s.edit != edit:
+        raise HTTPException(409, "These details changed while they were being read.")
     s.brief, s.left_out, s.practice = brief, left_out, practice
     s.details = new
     s.save()
@@ -586,6 +690,8 @@ async def pasted(body: Text):
 @app.put("/api/searches/{search_id}/saved")
 async def save_places(search_id: str, body: Saved):
     s = find(search_id)
+    if s.find_out:
+        raise HTTPException(409, "Only practice schools are available in this example.")
     s.saved = [p.model_dump() for p in body.places]
     s.save()
     return shown(s)
@@ -732,7 +838,7 @@ async def answer_aloud(search_id: str, body: Aloud):
 def shown(s: Search) -> dict:
     """With full addresses for the call links, and what each place said about every must-have."""
     view = s.view()
-    for r in view["results"]:
+    for r in view["results"] if not s.find_out else ():
         r["must"] = must_haves(s.brief, s.rounds[r["round"]]["facts"].get(r["place"]["id"]))
     base = setting("SHARE_URL") or (f"https://{PUBLIC}" if PUBLIC else "") or f"http://localhost:{setting('CALL_PORT', '8001')}"
     for r in view["rounds"]:
@@ -832,7 +938,7 @@ class Reply(BaseModel):
 def a_game(game_id: str) -> Game:
     for key in [k for k, g in games.items() if g.old()]:
         games.pop(key).hang_up()
-    if game_id not in games:
+    if game_id not in games or visitors and games[game_id].visitor != visit.get().visitor:
         raise HTTPException(404, "That game is over. Start a new one.")
     return games[game_id]
 
@@ -845,6 +951,7 @@ async def new_game():
     if not visitors and sum(g.end is None for g in games.values()) >= MAX_AT_ONCE:
         raise HTTPException(429, WORDS["too_many"])
     g = Game(client)
+    g.visitor = visit.get().visitor if visitors else None
     games[g.id] = g
     g.begin()
     if run:
@@ -874,7 +981,7 @@ async def example():
 @app.get("/example/{name:path}")
 async def example_part(name: str):
     path = WEB / name
-    if not re.fullmatch(r"config\.json|replays/[a-z]+/[\w-]+\.(?:mp3|json)", name) or not path.exists():
+    if not re.fullmatch(r"replays/latest/(?:replay\.json|[\w-]+\.mp3)", name) or not path.exists():
         raise HTTPException(404)
     return FileResponse(path)
 
@@ -897,7 +1004,7 @@ async def call_info(token: str):
     if not line or line.over or line.gone.is_set():
         raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
-    return JSONResponse(dict(who=b.who, want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+    return JSONResponse(dict(want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
 
 
 @door.post("/c/{token}/roman")
@@ -906,8 +1013,13 @@ async def call_roman(token: str, body: Native):
     line = links.get(token)
     if not line or not live():
         return dict(roman=[None] * len(body.texts))
-    said = _flat(json.dumps(line.hunt.tape, ensure_ascii=False))
-    return await _romanise(line.hunt.client, body.texts, said, line.__dict__.setdefault("romans", {}))
+    said = _flat(json.dumps([e["text"] for e in line.hunt.tape if e.get("place") == line.place.id and e.get("type") == "line" and e.get("who") == "us"], ensure_ascii=False))
+    owner = getattr(line, "search", None)
+    if not owner or owner.deleted:
+        return dict(roman=[None] * len(body.texts))
+    return await _romanise(line.hunt.client, body.texts, said, owner.romans, link=True,
+                           pending=owner.roman_pending, save=owner.save,
+                           hints={_flat(t): line.place.lang for t in body.texts})
 
 
 @door.post("/c/{token}/decline")
@@ -937,7 +1049,7 @@ async def call_socket(socket: WebSocket, token: str, seat: str = "", told: str =
     try:
         await line.serve(socket)
     except (WebSocketDisconnect, ConnectionError, RuntimeError, OSError) as error:
-        print("call link:", repr(error)[:200], flush=True)
+        print("call link:", type(error).__name__, flush=True)
 
 
 @door.get("/app/{name:path}")

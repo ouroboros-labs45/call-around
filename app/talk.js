@@ -73,7 +73,7 @@ export const talk = {
       parts.foot.replaceChildren(...[
         (pinned || listening && behind > 1) && h("div", { class: "row" }, pinned && h("button", { type: "button", class: "chip", onclick: () => talk.on.onFollow() }, "Follow all calls"), listening && behind > 1 && h("button", { type: "button", class: "chip", onclick: () => talk.on.onSkip?.() }, `${behind} lines behind, skip`)),
         h("ul", { class: "notes", "aria-live": "polite" }), talk.why && h("p", { class: "error", role: "alert" }, talk.why),
-        live && h("form", { class: "tell", onsubmit: async e => { e.preventDefault(); const v = box.value.trim(); if (v.length < 2) return box.focus();
+        live && talk.on.onNudge && h("form", { class: "tell", onsubmit: async e => { e.preventDefault(); const v = box.value.trim(); if (v.length < 2) return box.focus();
           send.disabled = true; send.setAttribute("aria-busy", "true"); let why = "";
           try { await talk.on.onNudge(v, talk.everyone); } catch (x) { why = x.message; }
           const now = parts?.foot.querySelector(".tell input"); if (now && !why && now.value.trim() === v) now.value = "";

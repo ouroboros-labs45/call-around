@@ -5,6 +5,7 @@ import re
 from math import ceil
 
 from .money import AMOUNT, _plain, numbers, rupees
+from .switch import WORD_END, WORD_START, whole
 
 MOST = 50
 # Off: the calls ask for one person or one job, whatever the number in the request. GROUP_DEALS=on brings it back.
@@ -48,17 +49,17 @@ def counted(request: str) -> int | None:
 
 
 ONE = re.compile(r"\beach\b|\bapiece\b|\bper (?:person|head|piece|bed|unit|student|ac|machine|room|one)\b|\b(?:for|of) one\b|\bone (?:person|ac|piece|bed)\b|\b(?:ek|har ek|hare?k|ek ek) (?:(?:jan|jane|bande|aadmi|ladke|ladki|ac|bed) )?(?:ka|ke|ko)\b|"
-                 r"एक[- ]एक|हर ?एक|(?<!\w)(?:एक|हर) (?:(?:जन|जने|बंदे|बन्दे|आदमी|लड़के|लड़की|बच्चे|व्यक्ति|बेड|एसी|ए सी|AC|बेड|पीस|मशीन) )?(?:का|के|की|को|पर)(?!\w)|प्रति|"
+                 rf"एक[- ]एक|हर ?एक|{WORD_START}(?:एक|हर) (?:(?:जन|जने|बंदे|बन्दे|आदमी|लड़के|लड़की|बच्चे|व्यक्ति|बेड|एसी|ए सी|AC|बेड|पीस|मशीन) )?(?:का|के|की|को|पर){WORD_END}|प्रति|"
                  r"ఒక్కరికి|ఒక్కొక్క|ఒక్కోటి|ఒక్కో|ఒక్కదానికి|ఒక దానికి|ఒకరికి|మనిషికి|తలకి", re.I)
 TOGETHER = re.compile(r"\btotal(?:ly)?\b|\b(?:al)?together\b|\bin all\b|\b(?:whole|entire) (?:group|lot)\b|\b(?:for|between|among) the (?:group|lot)\b|\bevery(?:one|body)\b|\b(?:for|of) all\b|\ball of (?:them|you)\b|\bkul\b|\bsab(?:ka| ka|ke| ke)\b|"
-                      r"(?<!\w)कुल|टोटल|मिला ?(?:के|कर)|सब ?(?:का|के|को)(?!\w)|सभी|मिलाके|మొత్తం|అందరిక[ిీ]|అన్నిటిక[ిీ]|అన్నింటిక[ిీ]|కలిపి|టోటల్", re.I)
+                      rf"{WORD_START}कुल|टोटल|मिला ?(?:के|कर)|{WORD_START}सब ?(?:का|के|को){WORD_END}|सभी|मिलाके|మొత్తం|అందరిక[ిీ]|అన్నిటిక[ిీ]|అన్నింటిక[ిీ]|కలిపి|టోటల్", re.I)
 _BOTH = {2: r"दोनों|\bdono\b|\bboth\b|ఇద్దరిక[ిీ]|రెండిటిక[ిీ]|రెండింటిక[ిీ]|రెండూ", 3: r"तीनों|\bteeno\b|ముగ్గురిక[ిీ]|మూడిటిక[ిీ]|మూడింటిక[ిీ]|మూడూ", 4: r"चारों|\bchaaro\b|నలుగురిక[ిీ]|నాలుగింటిక[ిీ]", 5: r"पाँचों|पांचों|ఐదుగురిక[ిీ]|ఐదింటిక[ిీ]", 6: r"छहों|ఆరుగురిక[ిీ]"}
 
 
 def _for_all(n: int) -> re.Pattern:
     word = lambda words: words[n] if n < len(words) else str(n)
     return re.compile(rf"\b(?:for|of|between|among|across)\s+(?:all\s+|the\s+)*(?:{n}|{word(_EN)})\b(?!\s*(?:months?|days?|years?|hours?|%))|\ball\s+(?:the\s+)?(?:{n}|{word(_EN)})\b|"
-                      rf"(?<![\d.,\w])(?:{n}|{word(_HI)}|{word(_ROMAN)})\s+(?:(?:लोगों|लोग|जनों|जन|जने|बेड|AC|एसी|log|logon|jan)\s+)?(?:का|के लिए|के|को|ka|ke|ko)(?!\w)|(?<![\d.,\w]){n}\s*(?:మందికి|మందికీ|కి)"
+                      rf"(?<![\d.,]){WORD_START}(?:{n}|{word(_HI)}|{word(_ROMAN)})\s+(?:(?:लोगों|लोग|जनों|जन|जने|बेड|AC|एसी|log|logon|jan)\s+)?(?:का|के लिए|के|को|ka|ke|ko){WORD_END}|(?<![\d.,]){WORD_START}{n}\s*(?:మందికి|మందికీ|కి)"
                       + (f"|{_BOTH[n]}" if n in _BOTH else ""), re.I)
 
 
@@ -114,7 +115,7 @@ def mark(words: str, n: int) -> str:
 def _strongly(n: int) -> re.Pattern:
     """Nobody says these about a price for one. "Total" may be the room and the food, and "for 3" only repeats the number."""
     word = _EN[n] if n < len(_EN) else str(n)
-    both = (r"\b(?:for|of) both\b|\bboth (?:of (?:them|us|you)|acs?|people|persons?|units?|machines?)\b|(?<!\w)(?:दोनों|dono)\s*(?:का|के|को|लोग|जन|ac|एसी|ka|ke|ko)(?!\w)|ఇద్దరిక[ిీ]|రెండిటిక[ిీ]|రెండింటిక[ిీ]" if n == 2 else _BOTH.get(n))
+    both = (rf"\b(?:for|of) both\b|\bboth (?:of (?:them|us|you)|acs?|people|persons?|units?|machines?)\b|{WORD_START}(?:दोनों|dono)\s*(?:का|के|को|लोग|जन|ac|एसी|ka|ke|ko){WORD_END}|ఇద్దరిక[ిీ]|రెండిటిక[ిీ]|రెండింటిక[ిీ]" if n == 2 else _BOTH.get(n))
     return re.compile(rf"\ball\s+(?:the\s+|of\s+)?(?:{n}|{word})\b|\bfor all\b(?! (?:months?|days?|meals?))|\ball of (?:them|you)\b" + (f"|{both}" if both else ""), re.I)
 
 
@@ -122,7 +123,7 @@ EACH_AFTER = re.compile(r"^\s*(?:/-|rupees|rs\.?|₹|रुपये|रुप�
 JOINS = re.compile(r"\s(?=(?:plus|and|और|aur|with|\+|प्लस|ప్లస్|మరియు)\s)", re.I)
 WITH_WHAT = re.compile(r"\b(?:with|includ\w*|food|charges?|extra|everything|plus)\b|के साथ|समेत|शामिल|खान|सब कुछ|ఇందులో|భోజన|సహా|అన్నీ", re.I)
 A_CHARGE = re.compile(r"\b(?:maintenance|deposit|advance|electricity|current bill|water|cleaning|visit|delivery|gst|(?:other|extra|service) charges?|fees?)\b|मेंटेनेंस|मेंटेनेन्स|डिपॉजिट|डिपॉज़िट|एडवांस|बिजली|మెయింటెనెన్స్|డిపాజిట్|అడ్వాన్స్|కరెంట్", re.I)
-BESIDE = re.compile(r"(?<!\w)(?:plus|and|also|और|aur|भी|ఇంకా|\+|प्लस|ప్లస్|మరియు|కూడా)\s+₹?\d[\d,]*\s+(?!(?:is|for|total|each|final|last|in|with|all|both|a|per|only|rupees|together|fixed|का|के|में|कुल|टोटल|आख़िरी|మొత్తం|ఫైనల్|రూపాయలు|रुपये)(?!\w))[^\W\d]{3,}", re.I)      # "plus 3600 parts": not their price
+BESIDE = re.compile(rf"{WORD_START}(?:plus|and|also|और|aur|भी|ఇంకా|\+|प्लस|ప్లస్|మరియు|కూడా)\s+₹?\d[\d,]*\s+(?!(?:is|for|total|each|final|last|in|with|all|both|a|per|only|rupees|together|fixed|का|के|में|कुल|टोटल|आख़िरी|మొత్తం|ఫైనల్|రూపాయలు|रुपये){WORD_END})[^\W\d]{{3,}}", re.I)      # "plus 3600 parts": not their price
 FILLER = re.compile(r"\b(?:yes|no|that's|that is|it's|it is|is|the|price|rate|rent|rupees|only|just|for|of|a|month|per|okay|ok)\b|हाँ|हां|जी|है|हैं|होगा|लगेगा|किराया|महीने|అవును|అండి|అవుతుంది|నెలకి|[\W_]+", re.I)
 
 
@@ -219,15 +220,15 @@ def divide(words: str, n: int, only: set[int]) -> str:
 def answered(words: str, n: int, price: int | None = None) -> str | None:
     """After "is that for one, or for all?": "one", "all", or None if it is not plain."""
     words = " ".join(p for p in re.split(r"(?<=[.?!।])\s+", words) if not p.endswith("?"))
-    one, whole = marks(words, n)
-    if one and whole and price:                 # "8000 for one, 24000 for all"
+    one, all_of = marks(words, n)
+    if one and all_of and price:                 # "8000 for one, 24000 for all"
         return "all" if each(price, n) in numbers(words) else "one" if price * n in numbers(words) else None
-    if one or whole:
-        return None if one and whole else "one" if one else "all"
+    if one or all_of:
+        return None if one and all_of else "one" if one else "all"
     if re.search(r"\bnot\b|n't\b|नहीं|नही|కాదు", words, re.I):
         return None
-    one, whole = (re.search(p, words, re.I) for p in (r"(?<!\w)(?:one|single|एक|ek|ఒక్కటి|ఒకటి)(?!\w)", r"\ball\b|(?<!\w)सब(?!\w)"))
-    return None if bool(one) == bool(whole) else "one" if one else "all"
+    one, all_of = (re.search(p, words, re.I) for p in (whole(r"one|single|एक|ek|ఒక్కటి|ఒకటి"), rf"\ball\b|{whole('सब')}"))
+    return None if bool(one) == bool(all_of) else "one" if one else "all"
 
 
 # ---- what we say ----

@@ -25,19 +25,33 @@ function play(s, at) {
 
 /** The words at the top: the verdict, said once. */
 export function verdictWords(s, short, slot) {
-  const b = s.before, n = b.places.length, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
-  const lines = !b.see.length ? [`${n} ${n === 1 ? "place" : "places"}.`, "None is worth the trip yet."]
-    : go ? [`${n} places. We know.`, `See ${b.see.length}.`] : [`${n} ${n === 1 ? "shop" : "shops"}. We know.`, `Book ${short(rows[b.see[0]].place.name)}.`];
+  if (s.before?.mode === "find_out")
+    return [h("h1", {}, "School fees"), h("p", {}, "Practice schools are AI. Fees are made up."),
+      h("p", { class: "below" }, "Class 1 in Kukatpally")];
+  const b = s.before, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
+  const replied = new Set(s.rounds.flatMap(r => r.calls.filter(c => c.lines.some(l => l.who === "them" && l.text?.trim())).map(c => c.id)));
+  const group = b.places.filter(p => rows[p.id].kind === (b.practice ? "practice" : "person"));
+  const n = group.length, count = b.see.length;
+  const heard = group.filter(p => {
+    const r = rows[p.id];
+    return replied.has(p.id) && (r.amount || r.available != null || r.learned ||
+      !["they hung up", "did not want to talk to an AI", "asked us to stop"].includes(r.outcome));
+  }).length;
+  const noun = go ? "place" : "shop", action = go ? "a visit" : "booking";
+  const heading = heard ? `${heard === n ? heard : heard + " of " + n} ${noun}${n === 1 ? "" : "s"} replied.` : "Nobody replied.";
+  const verdict = count ? `${count} ${count === 1 ? "is" : "are"} worth ${action}.` : `None is worth ${action} yet.`;
   const top = rows[b.see[0]];
-  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, lines[0])), h("p", { class: "verdict" }, lines[1]),
+  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, heading)), h("p", { class: "verdict" }, verdict),
     top && h("p", { class: "total" }, rupees(top.to_compare ?? top.amount), h("small", {}, per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : ""))),
     top && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top && top.count > 1 && top.for_all_text && h("p", { class: "below" }, `That is ${top.for_all_text}.`),
     top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
+    top && s.best?.lower && h("p", { class: "below lower-note" }, s.best.lower),
     h("p", { class: "below" }, "Hate calling? Good. We called."), b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
 }
 
 export function beforeYouGo(s, { short, callOf, acts, extra }) {
+  if (s.before?.mode === "find_out") return findOut(s, { short, acts, extra });
   const b = s.before, rows = Object.fromEntries(s.results.map(r => [r.place.id, r])), files = Object.fromEntries(b.places.map(p => [p.id, p]));
   const name = id => short(rows[id].place.name), price = r => r.to_compare ?? r.amount, ticks = store(s.id), go = b.mode === "go";
   const box = h("div", { class: "byg-flow" });
@@ -110,4 +124,43 @@ function mine(s, r) {
   const aim = s.details.budget;
   if (!aim || !r.amount || (r.to_compare ?? r.amount) <= aim) return null;
   return h("div", { class: "mine" }, h("p", { class: "kick" }, "Only you see this"), h("p", { class: "line" }, h("span", {}, "Start at"), h("b", {}, rupees(aim))));
+}
+
+/** Find out only (school fees): what each place answered, put off or changed. A yearly total only when every fee was said clearly. */
+const STATE = { answered: "", dodged: "Didn't say", changed: "Changed", unclear: "Not clear", "not said": "Didn't say" };
+export function findOut(s, { acts, extra = [] }) {
+  const b = s.before, names = Object.fromEntries(b.files.map(f => [f.id, f.name])), box = h("div", { class: "byg-flow school" });
+  const open = (screen, ...a) => {
+    box.replaceChildren(...screen(...a).filter(Boolean));
+    if (box.isConnected) box.querySelector("button")?.focus({ preventScroll: true });
+    box.scrollIntoView({ block: "start" });
+  };
+  const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
+  const period = { once: "once", year: "a year", month: "a month", term: "a term" };
+  const fee = (amount, per) => amount ? `${rupees(amount)} ${period[per]}` : "None";
+  const said = i => {
+    if (i.state === "changed") return h("b", {}, `First said ${fee(...i.first_fee)}, later said ${fee(...i.last_fee)}`);
+    if (i.amount != null) return h("b", {}, fee(i.amount, i.per));
+    return h("b", {}, i.english || "");
+  };
+  const outcomes = { "in progress": "Call cut off", "the call broke": "Call failed", "they hung up": "They hung up",
+    "the app was closed during this call": "Call cut off when the app closed", "would not say": "Didn't say" };
+  const status = f => f.outcome && f.outcome !== "answered" && h("small", {}, outcomes[f.outcome] || cap(f.outcome));
+  const item = i => h("li", {}, h("span", {}, i.label), STATE[i.state] && h("span", { class: "lv" + (i.state === "not said" ? " none" : "") }, STATE[i.state]), said(i));
+  const home = () => [
+    b.totals.length > 0 && h("section", { class: "byg ink" }, h("p", { class: "kick" }, "First year, every fee said"),
+      b.totals.map(t => h("button", { type: "button", class: "pick", onclick: () => open(file, t.id) }, h("span", { class: "grow" }, h("b", {}, names[t.id]), status(b.files.find(f => f.id === t.id))), h("span", { class: "num" }, rupees(t.first_year))))),
+    b.no_total.length > 0 && h("section", { class: "byg sun" }, h("p", { class: "kick" }, "No total: a fee wasn’t clear"),
+      b.no_total.map(x => h("button", { type: "button", class: "line", onclick: () => open(file, x.id) }, h("span", {}, h("b", {}, names[x.id]), status(b.files.find(f => f.id === x.id))), h("span", {}, x.missing.join(", "))))),
+    h("div", { class: "byg-more" }, b.files.length > 1 && h("button", { type: "button", onclick: () => open(side) }, "Side by side")),
+    acts, ...extra];
+  const file = id => { const f = b.files.find(x => x.id === id);
+    return [back(), h("section", { class: "byg ink" }, h("h2", { class: "big2" }, names[id]), status(f), h("p", { class: "soft" }, `Answered ${f.answered} of ${f.of}`),
+      f.first_year != null && h("p", { class: "num huge2" }, rupees(f.first_year)), f.first_year != null && h("p", { class: "soft" }, "First year, one-time fees included")),
+      h("section", { class: "byg" }, h("ul", { class: "tea" }, f.items.map(item))),
+      f.missing.length > 0 && h("section", { class: "byg sun" }, h("p", { class: "kick" }, "Ask at the visit"), h("ul", { class: "tea" }, f.missing.map(m => h("li", {}, h("span", {}, m)))))]; };
+  const side = () => [back(), ...b.side_by_side.map(row => h("section", { class: "byg" }, h("p", { class: "kick" }, row.label),
+    h("ul", { class: "tea" }, Object.entries(row.by).map(([id, i]) => h("li", {}, h("span", {}, names[id]), STATE[i.state] && h("span", { class: "lv" }, STATE[i.state]), said(i))))))];
+  open(home);
+  return box;
 }

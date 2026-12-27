@@ -10,7 +10,7 @@ import server
 from caller import search as searches
 from caller.aloud import SAY, aloud, must_haves
 from caller.lines import LANGUAGES
-from test_app import web, called                                      # noqa: F401
+from test_app import folders, web, called                                      # noqa: F401
 from test_visitors import open_app, prepared, visitor                 # noqa: F401
 
 
@@ -122,3 +122,92 @@ def test_the_browser_finds_an_answer_the_server_accepts(tmp_path):
     got = json.loads(subprocess.run(["node", str(tmp_path / "run.mjs")], capture_output=True, text=True, check=True).stdout)
     assert got["hashes"] == [hashlib.sha256(t.encode()).hexdigest() for t in ("", "abc", "x" * 55, "x" * 56, "x" * 200)]
     assert int.from_bytes(hashlib.sha256(f"1.abc:{got['answer']}".encode()).digest(), "big") >> 244 == 0
+
+
+LOWER_ROUTES = [
+    ("not_confirmed", dict(amount=6800, to_compare=6800, firm=False, outcome="price not fixed"), "Lakshmi PG said ₹6,800 but didn't confirm it."),
+    ("hung_up", dict(amount=6800, to_compare=6800, firm=False, outcome="they hung up"), "Lakshmi PG said ₹6,800 but hung up before confirming it."),
+    ("not_all_known", dict(amount=6800, to_compare=6800, firm=False, outcome="Full total not known"), "Lakshmi PG said ₹6,800, but not everything is counted."),
+    ("missing_item", dict(amount=6800, to_compare=6800, covers=[], covers_all=False), "Lakshmi PG said ₹6,800, but without lining."),
+    ("unclear_extra", dict(amount=6800, to_compare=6800, charges_clear=False, other_charges="maintenance extra"), "Lakshmi PG said ₹6,800, plus an extra charge with no amount."),
+    ("unsuitable", dict(amount=6800, to_compare=6800, suits=False), "Lakshmi PG said ₹6,800, but said no to what you asked."),
+    ("extra_added", dict(amount=6800, to_compare=7800, extra_text="food"), "Lakshmi PG said ₹6,800, but it comes to ₹7,800 with food extra."),
+    ("went_up", dict(first_amount=6800, amount=7800, to_compare=7800, went_up_from="₹6,800 a month"), "Lakshmi PG first said ₹6,800, but it went up. It is now ₹7,800."),
+    ("unavailable_after", dict(first_amount=6800, available=False, clear=False, amount=None, amount_text=None, to_compare=None), "Lakshmi PG said ₹6,800, then said they can't do it."),
+    ("unclear_final", dict(first_amount=6800, available=True, clear=False, amount=None, amount_text=None, to_compare=None), "Lakshmi PG said ₹6,800, but didn't give a clear final price."),
+]
+
+
+def _pair(web, extra):
+    """Sri Sai PG confirmed ₹7,500; Lakshmi PG had ₹6,800 via one of the honest routes."""
+    s, who = told(web, amount=7500, first=8500)
+    ids = [i.id for i in s.brief.must_include]
+    win = s.rounds[0]["results"][0] | dict(place=dict(id=who, name="Sri Sai PG", lang="te-IN", phone=""), amount_text="₹7,500 a month", total_text="₹7,500 a month")
+    low = dict(suits=True, place=dict(id="p2", name="Lakshmi PG", lang="te-IN", phone=""), kind="practice", outcome="price agreed", available=True, instead=None,
+               amount=6800, amount_text="₹6,800 a month", total_text="₹6,800 a month", first_amount=6800, first_text="₹6,800 a month", came_down=False,
+               covers=ids, covers_text="including food", covers_all=True, clear=True, firm=True, other_charges="none", answers={}, extra_text="", charges_clear=True,
+               to_compare=6800, usual=[], went_up_from=None, news=True, changed=[], moments={}) | extra
+    s.rounds[0]["calls"][who]["name"] = "Sri Sai PG"
+    s.rounds[0]["calls"]["p2"] = dict(id="p2", name="Lakshmi PG", lang="te-IN", language="Telugu", kind="practice", state="ended", outcome=low["outcome"], lines=[], partial="", facts={})
+    s.rounds[0]["facts"]["p2"] = dict(covers={i: dict(state="included" if i in low["covers"] else "none", cost=None, percent=None) for i in ids})
+    s.rounds[0]["results"] = [win, low]
+    return s
+
+
+@pytest.mark.parametrize("route, extra, expected", LOWER_ROUTES, ids=[r[0] for r in LOWER_ROUTES])
+def test_server_explains_why_a_lower_price_is_not_the_answer(web, route, extra, expected):
+    s = _pair(web, extra)
+    view = web.get(f"/api/searches/{s.id}").json()
+    assert view["best"]["place"] == s.results()[0]["place"]["id"]
+    assert "7,500" in view["best"]["title"] and "6,800" not in view["best"]["title"]
+    assert view["best"]["lower"] == expected and expected in view["best"]["detail"]
+    assert "—" not in expected and "dodged" not in expected.lower()
+
+
+def test_server_has_no_lower_note_when_winner_is_already_lowest(web):
+    s, _ = told(web, amount=6800, first=7500)
+    assert s.best()["lower"] is None
+
+
+@pytest.mark.parametrize("extra, line", [
+    (dict(went_up_from="₹6,800 a month", raised_from=6800), "first said ₹6,800, but it went up. It is now ₹7,500."),
+    (dict(amount=6800, extra=700, extra_text="₹700"), "said ₹6,800, but it comes to ₹7,500 with ₹700 extra."),
+])
+def test_the_winners_own_lower_price_is_explained(web, extra, line):
+    s, _ = told(web, amount=7500)
+    s.rounds[0]["results"][0] |= dict(to_compare=7500) | extra
+    assert s.best()["lower"] == f"{s.results()[0]['place']['name']} {line}"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_answer_page_shows_the_lower_price_line_for_every_route(web, tmp_path):
+    views = {route: web.get(f"/api/searches/{_pair(web, extra).id}").json() for route, extra, _ in LOWER_ROUTES}
+    expected = {route: line for route, _, line in LOWER_ROUTES}
+    app_url = server.APP.as_uri()
+    (tmp_path / "run.mjs").write_text(
+        "globalThis.localStorage = {};\n"
+        "globalThis.matchMedia = () => ({ matches: true });\n"
+        "globalThis.window = globalThis;\n"
+        "globalThis.location = { hash: '' };\n"
+        "function el(tag) { return { tag, attrs: {}, children: [], dataset: {}, className: '', classList: { toggle() {} }, addEventListener() {}, "
+        "setAttribute(k, v) { this.attrs[k] = v; }, append(...kids) { this.children.push(...kids); }, "
+        "replaceChildren(...kids) { this.children = kids; }, scrollIntoView() {}, text() { return this.children.map(c => typeof c === 'string' ? c : c.text()).join(''); } }; }\n"
+        "globalThis.document = { createElement: el, createElementNS: (_, t) => el(t), createTextNode: s => String(s), getElementById: () => null };\n"
+        "globalThis.Element = { prototype: { scrollIntoView() {} } };\n"
+        f"const {{ verdictWords }} = await import('{app_url}/before.js');\n"
+        f"const {{ result }} = await import('{app_url}/result.js');\n"
+        f"const views = {json.dumps(views)};\n"
+        "const flat = nodes => nodes.flat(Infinity).filter(Boolean).map(n => typeof n === 'string' ? n : n.text()).join('\\n');\n"
+        "const out = {};\n"
+        "for (const [k, s] of Object.entries(views)) {\n"
+        "  const byg = flat(verdictWords(s, x => x, el('div')));\n"
+        "  const plain = flat(result({ ...s, before: null }, { short: x => x, live: false, onCalls() {}, onSaved() {} }).words);\n"
+        "  out[k] = { byg, plain };\n"
+        "}\n"
+        "console.log(JSON.stringify(out));\n"
+    )
+    got = json.loads(subprocess.run(["node", str(tmp_path / "run.mjs")], capture_output=True, text=True, check=True).stdout)
+    for route, line in expected.items():
+        assert line in got[route]["byg"], (route, got[route]["byg"])
+        assert line in got[route]["plain"], (route, got[route]["plain"])
+        assert "7,500" in got[route]["byg"] and "7,500" in got[route]["plain"]

@@ -109,29 +109,77 @@ def test_hindi_amounts_in_english_letters_come_from_the_number():
         assert [r for *_, r in hindi_number_runs(line)] == [roman]
 
 
-def test_roman_line_never_sends_an_amount_to_transliteration():
-    import asyncio
-    import server
-
-    class Fake:
-        sent = []
-        async def roman(self, text, lang="auto"):
-            self.sent.append(text)
-            return "<" + text.strip() + ">"
-
-    fake = Fake()
-    got = asyncio.run(server.roman_line(fake, "चलो, साढ़े छह हज़ार महीना। पक्का?"))
-    assert "saadhe chhah hazaar" in got and not any("छह" in t for t in fake.sent)
-
-
 def test_roman_line_keeps_spaces_and_capitals():
     import asyncio
     import server
 
     class Fake:
         async def roman(self, text, lang="auto"):
-            return {"चलो,": "Chalo,", "महीना। पक्का?": "Mahina. Pakka?", "। अरे बाप रे।": ". Are baap re."}.get(text.strip(), text)
+            return {"चलो, saadhe chhah hazaar महीना। पक्का?": "Chalo, saadhe chhah hazaar mahina. Pakka?",
+                    "dedh hazaar। अरे बाप रे।": "Dedh hazaar. Are baap re."}[text]
 
-    got = asyncio.run(server.roman_line(Fake(), "चलो, साढ़े छह हज़ार महीना। पक्का?"))
-    assert got == "Chalo, saadhe chhah hazaar mahina. Pakka?"
-    assert asyncio.run(server.roman_line(Fake(), "डेढ़ हज़ार। अरे बाप रे।")) == "Dedh hazaar. Are baap re."
+    def read(text):
+        return asyncio.run(server._romanise(Fake(), [text], text, {}))["roman"][0]
+
+    assert read("चलो, साढ़े छह हज़ार महीना। पक्का?") == "Chalo, saadhe chhah hazaar mahina. Pakka?"
+    assert read("डेढ़ हज़ार। अरे बाप रे।") == "Dedh hazaar. Are baap re."
+
+
+def test_roman_line_passes_the_scripts_language_and_drops_hindi_for_telugu():
+    import asyncio
+    import server
+
+    seen = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            seen.append((text, lang))
+            return "mujhe ajnat nahi andi"
+
+    line = "అది నాకు తెలియదు అండి, అడగాలి."
+    got = asyncio.run(server._romanise(Fake(), [line], server._flat(line), {}))
+    assert seen == [(line, "te-IN")]
+    assert got == dict(roman=[None]), "Hindi transliteration for a Telugu line is dropped so the English line shows instead"
+    assert server.roman_ok(line, "adi naaku teliyadu andi, adagaali.")
+    assert server.roman_ok("ये नहीं पता, पूछना पड़ेगा।", "ye nahi pata, poochna padega.")
+
+
+def test_half_words_with_unit_without_unit_and_in_a_range():
+    from caller.money import is_range, numbers
+
+    # With a unit
+    for text, expected in (
+        ("साढ़े सात हज़ार", {7500}), ("सवा आठ हज़ार", {8250}), ("पौने नौ हज़ार", {8750}),
+        ("डेढ़ हज़ार", {1500}), ("ఒకటిన్నర వేలు", {1500}), ("7న్నర వేలు", {7500}),
+        ("ఏడున్నర వేలు", {7500}), ("7 and a half thousand", {7500}), ("seven and a half thousand", {7500}),
+    ):
+        assert numbers(text) == expected, text
+
+    # Without a unit (short form) and never corrupting "and a half thousand"
+    for text, near, expected in (
+        ("साढ़े सात", 8000, "7500"), ("सवा आठ", 8000, "8250"), ("पौने नौ", 8000, "8750"),
+        ("डेढ़", 3000, "1500"), ("ఒకటిన్నర", 3000, "1500"), ("7న్నర అవుతుంది", 8000, "7500 అవుతుంది"),
+        ("ఏడున్నర అవుతుంది", 8000, "7500 అవుతుంది"), ("7 and a half", 8000, "7500"),
+        ("seven and a half", 8000, "7500"), ("7 and a half thousand", 8000, "7 and a half thousand"),
+        ("seven and a half thousand", 30000, "seven and a half thousand"),
+    ):
+        assert in_full(text, near) == expected, text
+
+    # In a range
+    for text, expected in (
+        ("साढ़े सात से आठ हज़ार", {7500, 8000}), ("सवा सात से साढ़े सात हज़ार", {7250, 7500}),
+        ("पौने आठ से आठ हज़ार", {7750, 8000}), ("डेढ़ से दो हज़ार", {1500, 2000}),
+        ("ఒకటిన్నర నుంచి రెండు వేలు", {1500, 2000}), ("7న్నర నుంచి 8 వేలు", {7500, 8000}),
+        ("ఏడున్నర నుంచి ఎనిమిది వేలు", {7500, 8000}), ("7 and a half to 8 thousand", {7500, 8000}),
+        ("seven and a half to eight thousand", {7500, 8000}),
+    ):
+        assert numbers(text) == expected and is_range(text), text
+
+
+@pytest.mark.parametrize("words, amounts, a_range", [
+    ("दो हज़ार पाँच सौ", {2500}, False), ("आठ हज़ार आठ सौ", {8800}, False), ("ఐదు వేల ఐదు వందలు", {5500}, False), ("8 हज़ार पाँच सौ", {8500}, False),
+    ("तीन चार हज़ार", {3000, 4000}, True), ("सात आठ हज़ार", {7000, 8000}, True), ("पच्चीस हज़ार पाँच सौ", set(), False),
+    ("9000 and a half month deposit", {9000}, False)])
+def test_thousands_and_hundreds_in_words_are_one_amount(words, amounts, a_range):
+    from caller.money import is_range, numbers
+    assert numbers(words) == amounts and is_range(words) == a_range

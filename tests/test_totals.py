@@ -303,3 +303,20 @@ def test_one_charge_under_two_names_is_counted_once(name):
     c = call(replace(ROOM, questions=[Question("Maintenance", "amount", {g: "How much is the maintenance?" for g in ("hi-IN", "te-IN", "en-IN")})]), 7500, FOOD | dict(price=4800, answer_1="300 a month", other_charges=[dict(name=name, amount=300, per="month")]))
     hear(c, "4800 with food, 300 maintenance a month")
     assert c.total == 5100
+
+
+def test_one_time_fee_beside_daily_visit_or_piece_price_stays_separate():
+    from caller.charges import Charge, total
+    for per in ("day", "visit", "piece"):
+        t = total(1000, [Charge("registration", 500, "once")], per)
+        assert t.whole == 1000 and not t.left_out and len(t.separate) == 1
+
+
+def test_hindi_and_telugu_deposits_and_electricity_charge_names():
+    from caller.charges import Charge, is_electricity, total
+    for name in ("डिपॉजिट", "डिपॉज़िट", "एडवांस", "सिक्योरिटी डिपॉजिट", "డిపాజిట్", "అడ్వాన్స్"):
+        c = Charge(name, 10000, "once")
+        assert c.deposit
+        t = total(8000, [c], "month")
+        assert t.whole == 8000 and t.beside == 0 and not t.separate and not t.left_out
+    assert is_electricity("बिजली चार्ज") and is_electricity("కరెంట్ చార్జ్") and is_electricity("కరెంట్ ఛార్జీ")

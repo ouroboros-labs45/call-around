@@ -77,6 +77,8 @@ function aloud(s) {
 }
 
 export function result(s, { short, live, onCalls, onSaved }) {
+  if (s.before?.mode === "find_out")
+    return { words: verdictWords(s, short), body: [beforeYouGo(s, { short })] };
   const rows = s.results, best = s.best, won = best && rows.find(r => r.place.id === best.place), priced = won?.amount;
   const callOf = r => { const c = s.rounds[r.round].calls.find(c => c.id === r.place.id); return () => readCall(s, r.round, c, short(c.name)); };
   const slot = h("div", { class: "slot" }), total = r => r.to_compare ?? r.amount, per = r => r.amount_text.replace(/^[^\d₹]*₹?[\d,]+\s*/, "");
@@ -90,6 +92,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
     (won.not_counted || []).length > 0 && h("p", { class: "below" }, `Not in this price: ${won.not_counted.join("; ")}`),
     won.for_all_text && h("p", { class: "below" }, won.for_all_text),
     mine && h("p", { class: "below" }, cap(mine)),
+    best?.lower && h("p", { class: "below lower-note" }, best.lower),
   ] : [won && h("div", { class: "who" }, slot, h("h1", {}, name)), h("h1", { class: won ? "plain" : "" }, best ? best.title : "No call was finished."), best && h("p", { class: "below" }, tag(best.kind))];
 
   const again = rows.filter(r => r.to_compare && r.available), share = async () => {

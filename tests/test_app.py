@@ -2,6 +2,8 @@
 import asyncio
 import json
 import re
+import shutil
+import subprocess
 import time
 from dataclasses import replace
 
@@ -734,7 +736,7 @@ def test_an_unclear_charge_is_asked_about_once_and_never_promised(charge, words)
 def test_only_charges_for_the_same_thing_are_added_and_all_are_read_back(price_per, per):
     c, r = finished(*START[:2], dict(other_charges=[note("setup", 500, per), note("bag", 20, "once" if price_per == "job" else price_per)]), dict(agreed_to_our_amount=True), words=[*SAID[:2], f"setup 500 {'one time ' * (per == 'once')}and bag 20", "Yes, fixed"], per=price_per, want="a thing")
     times = 1 if per == price_per or (per, price_per) in (("once", "job"), ("visit", "job")) else 30 if (per, price_per) == ("day", "month") else 0
-    apart = (per, price_per) == ("once", "month")         # one payment beside a rent is named as separate
+    apart = per == "once" and price_per != "job"         # one payment beside a recurring or per-unit price is named as separate
     assert r["to_compare"] == 8820 + 500 * times and r["firm"] == (c.outcome == "price agreed") == bool(times or apart), "agreed only when the total is known"
     assert bool(r["separate"]) == apart and ("setup separate" in answer(c.brief, [r])["title"]) == apart
     asked = c.history[-3]["text"]
@@ -909,12 +911,53 @@ def test_nothing_runs_without_the_switch(monkeypatch):
             socket.receive_text()
 
 
+def test_only_the_current_recording_is_served(web):
+    for name in ("config.json", "replays/pg/replay.json", "replays/pg/green-01-us.mp3"):
+        assert web.get("/example/" + name).status_code == 404
+    assert web.get("/example/replays/latest/replay.json").status_code == 200
+    assert web.get("/example/replays/latest/p1-00.mp3").status_code == 200
+
+
+def test_model_errors_do_not_print_private_words(web, monkeypatch, capsys):
+    async def fail(*args):
+        raise RuntimeError("Sarvam /v2/chat/completions 500: private words")
+
+    monkeypatch.setattr(server, "draft", fail)
+    assert web.post("/api/searches", json=dict(request=ASKED)).status_code == 502
+    assert "private words" not in capsys.readouterr().out
+
+
+def test_an_older_edit_cannot_replace_a_newer_one(web, monkeypatch):
+    made = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = f"/api/searches/{made['id']}/details"
+    real = server.finish
+
+    async def slow(client, details):
+        if details["area"] == "Old":
+            newer = server.Details(**(made["details"] | dict(area="New")))
+            await server.details(made["id"], newer)
+        return await real(client, details)
+
+    monkeypatch.setattr(server, "finish", slow)
+    assert web.put(url, json=made["details"] | dict(area="Old")).status_code == 409
+    assert web.get(url.removesuffix("/details")).json()["details"]["area"] == "New"
+
+
+def test_an_unknown_owner_does_not_use_up_the_first_call(web):
+    made = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = f"/api/searches/{made['id']}"
+    web.put(url + "/details", json=made["details"])
+    assert web.post(url + "/calls", json=dict(practice=["missing"])).status_code == 422
+    assert web.get(url).json()["rounds"] == []
+    assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 200
+
+
 def test_from_request_to_calls_over_http(web):
     s = web.post("/api/searches", json=dict(request=ASKED)).json()
     assert s["step"] == "details" and s["details"]["want"] == "Stitching of a blouse"
     url = f"/api/searches/{s['id']}"
     assert web.post(url + "/calls", json=dict(practice=["p1"])).status_code == 409, "details first"
-    s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None)).json()
+    s = web.put(url + "/details", json=s["details"] | dict(limit=1500, count=None, who="Radha")).json()
     assert s["step"] == "who" and len(s["practice"]) == 5 and "1,500" in s["plan"]["limit_text"]
     assert web.post(url + "/calls", json={}).status_code == 422
     s = web.post(url + "/calls", json=dict(practice=["p5"], people=[dict(name="Meena", lang="te-IN")])).json()
@@ -924,6 +967,7 @@ def test_from_request_to_calls_over_http(web):
     with TestClient(server.door) as door:
         info = door.get(f"/c/{token}/info")
         assert info.json()["want"] == "stitching of a blouse" and "1500" not in info.text and "1200" not in info.text
+        assert "who" not in info.json() and "Radha" not in info.text
     assert web.delete(url).json() == dict(ok=True) and web.get(url).status_code == 404
 
 
@@ -1008,7 +1052,8 @@ def test_real_places_are_saved_but_never_called(web):
     assert web.put(url + "/saved", json=dict(places=[real])).json()["saved"][0]["name"] == "Made Up Tailors"
     s = web.put(url + "/details", json=s["details"]).json()
     assert not s["rounds"] and "Made Up Tailors" not in json.dumps(s["practice"])
-    assert web.post(url + "/calls", json=dict(practice=["Made Up Tailors"])).json()["rounds"][0]["calls"] == []
+    assert web.post(url + "/calls", json=dict(practice=["Made Up Tailors"])).status_code == 422
+    assert web.get(url).json()["rounds"] == []
 
 
 def test_only_this_computer_and_its_own_page_can_use_the_app(web):
@@ -1180,21 +1225,321 @@ def test_shown_in_english_letters_only_when_the_numbers_still_match():
     assert not server.same_numbers("7500 फाइनल", "final")
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_only_the_tapped_line_changes_and_a_failed_line_stays_readable():
+    script = (server.APP / "roman.js").read_text() + """
+    const requests = [];
+    globalThis.location = { hash: "#/s/mine" };
+    globalThis.document = { createElement: () => ({ replaceWith(...parts) { this.parts = parts; } }) };
+    globalThis.fetch = async (url, options) => {
+      const body = JSON.parse(options.body);
+      requests.push(body);
+      return { ok: true, json: async () => ({ roman: [body.texts[0] === "नमस्ते" ? "namaste" : null] }) };
+    };
+    function line(text) {
+      const el = { replaceChildren(button) { this.button = button; } };
+      show(el, text);
+      return el;
+    }
+    const first = line("नमस्ते"), second = line("बस");
+    if (requests.length) throw Error("paid before tapping");
+    await Promise.all([first.button.onclick(), first.button.onclick()]);
+    if (second.button.disabled || second.button.parts) throw Error("changed the other line");
+    await second.button.onclick();
+    console.log(JSON.stringify([requests, first.button.parts, second.button.parts, line("नमस्ते").textContent]));
+    """
+    run = subprocess.run(["node", "--input-type=module"], input=script, capture_output=True, text=True, check=True)
+    requests, good, bad, again = json.loads(run.stdout)
+    assert requests == [dict(texts=["नमस्ते"], search="mine"), dict(texts=["बस"], search="mine")]
+    assert good == ["namaste"] and again == "namaste"
+    assert bad[0]["textContent"] == "बस" and "limit" not in bad[1]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_busy_line_can_be_tried_again():
+    script = (server.APP / "roman.js").read_text() + """
+    globalThis.location = { hash: "#/s/mine" };
+    globalThis.document = { createElement: () => ({ replaceWith(...parts) { this.parts = parts; } }) };
+    let calls = 0;
+    globalThis.fetch = async () => ({ ok: true, json: async () => ++calls === 1 ?
+      { roman: [null], retry: true } : { roman: ["namaste"] } });
+    const el = { replaceChildren(...parts) { this.parts = parts; } };
+    show(el, "नमस्ते");
+    await el.parts[0].onclick();
+    if (!el.parts.some(p => p.textContent === "नमस्ते")) throw Error("lost the line");
+    const retry = el.parts.find(p => p.onclick);
+    await retry.onclick();
+    if (calls !== 2 || el.parts[0] !== "namaste") throw Error("could not try again");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_second_tab_opens_the_calls_already_started():
+    app = (server.APP / "app.js").read_text()
+    script = """
+    const state = { status: {live:true}, search: {id:"mine", practice:[], plan:{asks:[]}} };
+    const problem = () => ({}), fail = () => {}, h = (tag, props, ...kids) => ({...props, kids});
+    const cast = () => {}, stage = {setMode() {}}, historyTool = () => {};
+    let go, drawn;
+    const show = (phase, view) => go = view.body.at(-1).kids[0];
+    const draw = () => drawn = state.search;
+    const api = async (url, method) => {
+      if (method === "POST") throw Object.assign(new Error("already made"), {status:409});
+      return {id:"mine", rounds:[{}], busy:true};
+    };
+    """ + app[app.index("const schoolNote"):app.index("function check()")] + """
+    checkSchool(state.search);
+    await go.onclick();
+    if (!drawn?.busy) throw Error("still showing the setup");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_going_home_clears_the_last_call_announcement():
+    app = (server.APP / "app.js").read_text()
+    script = """
+    const news = {textContent:"A call ended"}, $ = () => news;
+    const state = {search:{id:"mine"}, people:[], off:new Set()}, location = {hash:"#/"};
+    let going = 0, leave;
+    const hush = () => {}, ear = {stop() {}}, disconnect = () => {}, home = () => {};
+    """ + app[app.index("async function route()"):app.index("const waitFor")] + """
+    await route();
+    if (news.textContent) throw Error("the old announcement is still here");
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+def test_roman_only_spends_after_waiting_to_send():
+    client = server.Sarvam.__new__(server.Sarvam)
+    client.spent, client.max_rupees = 0, 0.9
+    sent = []
+
+    class Pace:
+        async def wait(self):
+            raise asyncio.CancelledError
+
+    class HTTP:
+        async def post(self, path, json):
+            sent.append(json["input"])
+
+    client.pace, client.http = {"transliterate": Pace()}, HTTP()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(client.roman("नमस्ते"))
+    assert client.spent == 0 and not sent
+
+
+def test_roman_public_hold_matches_the_line_sent(monkeypatch):
+    held = []
+
+    class Fake:
+        async def roman(self, text, lang):
+            return "namaste"
+
+    def hold(rupees, **counts):
+        held.append(rupees)
+        return "run", Fake()
+
+    monkeypatch.setattr(server, "live", lambda: True)
+    monkeypatch.setattr(server, "visitors", True)
+    monkeypatch.setattr(server, "hold", hold)
+    monkeypatch.setattr(server, "visit", type("Visit", (), {"get": lambda: server.Visit("me", "here", "/api/roman")}))
+    text = "नमस्ते"
+    assert asyncio.run(server._romanise(None, [text], text, {})) == dict(roman=["namaste"])
+    assert held == [len(text) * server.ROMAN_PER_CHAR]
+
+
 def test_romanised_lines_are_paid_for_once(monkeypatch):
     calls = []
 
     class Fake:
         async def roman(self, text, lang="auto"):
             calls.append(text)
-            return {"नमस्ते 500": "namaste 500", "बस 700": "bas 800"}[text]
+            return text.replace("नमस्ते 500", "namaste 500").replace("बस 700", "bas 800")
     monkeypatch.setattr(server, "sarvam", lambda: Fake())
-    server.LOCAL_ROMANS.clear()
     body = server.Native(texts=["नमस्ते 500", "plain words", "बस 700", "नमस्ते 500"])
-    got = asyncio.run(server.romanise(body))["roman"]
+    cache = {}
+    got = asyncio.run(server._romanise(None, body.texts, " ".join(body.texts), cache))["roman"]
     assert got == ["namaste 500", "plain words", None, "namaste 500"]
-    asyncio.run(server.romanise(body))
-    assert sorted(calls) == ["नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
+    asyncio.run(server._romanise(None, body.texts, " ".join(body.texts), cache))
+    assert calls == ["नमस्ते 500", "बस 700", "बस 700"]      # the bad one is asked again, the good one is kept
 
+
+def test_roman_shared_only_within_one_search_and_simultaneous_taps(monkeypatch):
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang="auto"):
+            calls.append(text)
+            await asyncio.sleep(0)
+            return text.replace("नमस्ते", "namaste").replace("है", "hai")
+
+    monkeypatch.setattr(server, "sarvam", Fake)
+    texts = ["नमस्ते", "सात हज़ार है", "साढ़े छह हज़ार", "Already English"]
+
+    cache, pending = {}, {}
+    hints = {t: "hi-IN" for t in texts}
+
+    async def read():
+        return await server._romanise(None, texts, " ".join(texts), cache, pending=pending, hints=hints)
+
+    async def run():
+        first, second = await asyncio.gather(read(), read())
+        assert first == second == await read() == dict(roman=["namaste", "Saat hazaar hai", "Saadhe chhah hazaar", "Already English"])
+        assert await server._romanise(None, texts[:1], "unrelated", {}) == dict(roman=[None])
+
+    asyncio.run(run())
+    assert calls == ["नमस्ते", "saat hazaar है"]
+
+
+
+# The two single replies and each line of the numbered replies from the real run.
+@pytest.mark.parametrize("native, reply, valid", [
+    ('నమస్తే అండి, Ameerpetలో PG room కావాలి, 5 January నుంచి. ఇప్పుడు మీ దగ్గర ఉందా అండి?', 'Namaste andi, Ameerpet-lo PG room kaavali, 5 January nunchi. Ibbaalu maa daga undaa andi?', True),
+    ('నమస్తే అండి, Ameerpetలో PG room కావాలి, 5 January నుంచి. ఇప్పుడు మీ దగ్గర ఉందా అండి?', 'Namaste andi, Ameerpet-lo PG room kaavali, 5 January nunchi. Ibbaalu mee dharaaka naa undaa andi?', True),
+    ('నమస్తే అండి! ఉందిండి, 5 January కి ఖాళీ ఉంటుంది. మీరు ఎక్కడి నుంచి వస్తున్నారు?', 'Namaste andi! Undingi, 5 January ki khali irikkum. Tumne ekkadi nunchi aavtaraku?', False),
+    ('5 January నుంచి PG గది కావాలి. నెలకి ఎంత అండి?', '5 January nundi PG gadi kaavaali. Nelaki ettha andi?', True),
+    ('నెలకి 9200 అండి. ఇందులో food కూడా included.', 'nela-kku 9200 andi. Indhun-du food-kuda included.', True),
+    ('₹9,200? ఇది ఎక్కువే అండి. అంటే కరెంట్, నీళ్ళు, క్లీనింగ్, అన్నీ కలిపే కదా?', '₹9,200? Etu ekku andi. Ante current, neellu, cleaning, aanni kalipe kada?', True),
+    ('हैलो, अमीरपेट में PG room चाहिए, 5 January से। मिल जाएगा?', 'Hello, Amirpet mein PG room chahie, 5 January se. Mil jaayega?', True),
+    ('हैलो, अमीरपेट में PG room चाहिए, 5 January से। मिल जाएगा?', 'Hello, Amirpet mein PG room chahie, 5 January se. Mil jaayega?', True),
+    ('हाँ जी, मिल जाएगा। Blue Door Residency है ये, बताइए क्या जानना है?', 'haan ji, mil jaayega. Blue Door Residency hai ye, bataiye kya jaanna hai?', True),
+    ('5 January से। और महीने का कितना है?', '5 January se. Aur mahine ka kitna hai?', True),
+    ('9100 रुपये महीना है, सब कुछ included है।', '9100 rupaye mahina hai, sab kuch included hai.', True),
+    ('₹9,100? बहुत ज़्यादा है। इसमें current bill, पानी और cleaning भी है ना?', '₹9,100? Bahut zyada hai. Issmen current bill, paani aur cleaning bhi hai na?', True),
+])
+def test_roman_real_replies(native, reply, valid):
+    class Fake:
+        async def roman(self, text, lang):
+            return reply
+
+    result = asyncio.run(server._romanise(Fake(), [native], native, {}))
+    assert result == dict(roman=[reply if valid else None])
+
+
+@pytest.mark.parametrize("reply", [
+    "Namaste.", "Namaste. Andi? Extra.", "Namaste andi?", "Namaste. Andi? धन्यवाद",
+    "Namaste. Tumne?", "Namaste. Irikkum?", "Namaste. Привет?", "Namaste. 7?",
+])
+def test_roman_rejects_missing_or_extra_sentences_and_wrong_letters(reply):
+    assert not server.roman_ok("నమస్తే. అండి?", reply)
+
+
+def test_roman_allows_words_to_join_or_split():
+    assert server.roman_ok("ఉందిండి", "Undingi")
+    assert server.roman_ok("Ameerpetలో", "Ameerpet lo")
+    assert server.roman_ok("ఇందులో food కూడా", "Indhun-du food-kuda")
+
+
+def test_roman_one_request_even_with_a_spoken_amount():
+    text = "नमस्ते सात हज़ार बस 700"
+    calls = []
+
+    class Fake:
+        async def roman(self, word, lang):
+            calls.append(word)
+            return "namaste saat hazaar bas 800"
+
+    assert asyncio.run(server._romanise(Fake(), [text], text, {})) == dict(roman=[None])
+    assert calls == ["नमस्ते saat hazaar बस 700"]
+
+
+def test_roman_only_charges_for_characters_sent():
+    texts = ["न" * 200, "म" * 200, "क" * 50, "ब"]
+    calls = []
+
+    class Fake:
+        async def roman(self, word, lang):
+            calls.append(word)
+            return "good"
+
+    got = asyncio.run(server._romanise(Fake(), texts, " ".join(texts), {}))
+    assert got == dict(roman=["good", "good", "good", None], limited=True)
+    assert calls == texts[:3]
+
+
+def test_roman_busy_reply_costs_one_attempt():
+    calls = []
+
+    class Fake:
+        async def roman(self, word, lang):
+            calls.append(word)
+            raise RuntimeError("Sarvam /transliterate 429: busy")
+
+    text = "नमस्ते|1"
+    assert asyncio.run(server._romanise(Fake(), [text], text, {})) == dict(roman=[None], retry=True)
+    assert calls == [text]
+
+
+def test_roman_five_places_and_reload(monkeypatch):
+    calls = []
+    texts = ["नमस्ते", "धन्यवाद", "ठीक है", "चलो", "बस"]
+    translations = ["namaste", "thanks", "theek hai", "chalo", "bas"]
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append((text, lang))
+            for native, roman in zip(texts, translations):
+                text = text.replace(native, roman)
+            return text
+
+    class Search:
+        request, details = "PG", {}
+        romans, roman_pending = {}, {}
+
+        def save(self):
+            pass
+
+
+        def view(self):
+            calls = [dict(lang="hi-IN", lines=[dict(text=t)]) for t in texts]
+            return dict(rounds=[dict(calls=calls)])
+
+    search = Search()
+    monkeypatch.setattr(server, "find", lambda i: search)
+    monkeypatch.setattr(server, "sarvam", Fake)
+    body = server.Native(texts=texts, search="mine")
+    assert not calls
+    assert asyncio.run(server.romanise(body))["roman"] == translations
+    assert len(calls) == 5
+    assert asyncio.run(server.romanise(body))["roman"] == translations
+    assert len(calls) == 5
+
+
+def test_roman_visitor_limits_and_language_are_separate():
+    calls = []
+    texts = ["నమస్కారం", "தமிழ்", "हॅलो"]
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append(lang)
+            return "hello"
+
+    class Limited:
+        async def roman(self, text, lang):
+            await asyncio.sleep(0)
+            raise server.Limited("share")
+
+    async def run():
+        async def read(client):
+            return await server._romanise(client, texts, " ".join(texts), {}, hints={"हॅलो": "mr-IN"})
+        first, second = await asyncio.gather(read(Limited()), read(Fake()))
+        assert first == dict(roman=[None] * 3, limited=True)
+        assert second == dict(roman=["hello"] * 3)
+
+    asyncio.run(run())
+    assert calls == ["te-IN", "ta-IN", "mr-IN"]
+
+
+def test_roman_limit_keeps_fixed_words_and_never_returns_script(monkeypatch):
+    def stop():
+        raise server.Limited("budget")
+
+    monkeypatch.setattr(server, "sarvam", stop)
+    texts = ["ग्यारह हज़ार", "नमस्ते 500", "Already English"]
+    assert asyncio.run(server._romanise(None, texts, " ".join(texts), {})) == {
+        "roman": ["Gyaarah hazaar", None, "Already English"], "limited": True}
 
 
 def test_roman_only_for_lines_of_your_own_search_and_kept_with_it(monkeypatch):
@@ -1207,17 +1552,101 @@ def test_roman_only_for_lines_of_your_own_search_and_kept_with_it(monkeypatch):
 
     class S:
         request, details = "PG", {}
+        romans, roman_pending = {}, {}
+
+        def save(self):
+            pass
+
         def view(self):
             return dict(rounds=[dict(lines=["नमस्ते 500"])])
     s = S()
-    server.LOCAL_ROMANS.clear()
     monkeypatch.setattr(server, "sarvam", lambda: Fake())
     monkeypatch.setattr(server, "find", lambda i: s if i == "mine" else (_ for _ in ()).throw(server.HTTPException(404)))
     got = asyncio.run(server.romanise(server.Native(texts=["नमस्ते 500", "कुछ भी 900"], search="mine")))["roman"]
     assert got == ["namaste 500", None] and calls == ["नमस्ते 500"]          # a line nobody said is not sent anywhere
-    assert s.romans == {"नमस्ते 500": "namaste 500"} and not server.LOCAL_ROMANS
+    assert s.romans == {"नमस्ते 500": "namaste 500"}
     with pytest.raises(server.HTTPException):
         asyncio.run(server.romanise(server.Native(texts=["नमस्ते 500"], search="someone-else")))
+
+
+def test_roman_kept_on_disk_after_a_bad_reply(monkeypatch, tmp_path):
+    monkeypatch.setattr(searches, "FOLDER", tmp_path)
+    search = Search("नमस्ते 500 और बस 700", dict(want="PG", area=""))
+    monkeypatch.setitem(server.open_searches, search.id, search)
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append(text)
+            return "namaste 500" if text == "नमस्ते 500" else "bas 800"
+
+    monkeypatch.setattr(server, "sarvam", Fake)
+    body = server.Native(texts=["नमस्ते 500", "बस 700"], search=search.id)
+    assert asyncio.run(server.romanise(body)) == dict(roman=["namaste 500", None])
+    restored = Search.load(search.folder)
+    assert restored.view()["romans"] == {"नमस्ते 500": "namaste 500"}
+    monkeypatch.setitem(server.open_searches, search.id, restored)
+    assert asyncio.run(server.romanise(body)) == dict(roman=["namaste 500", None])
+    assert calls == ["नमस्ते 500", "बस 700", "बस 700"]
+
+
+def test_roman_call_and_search_share_one_saved_line(monkeypatch, tmp_path):
+    monkeypatch.setattr(searches, "FOLDER", tmp_path)
+    monkeypatch.setattr(server, "live", lambda: True)
+    search = Search("नमस्ते", dict(want="PG", area=""))
+    monkeypatch.setitem(server.open_searches, search.id, search)
+    calls = []
+
+    class Fake:
+        async def roman(self, text, lang):
+            calls.append(text)
+            return "namaste"
+
+    hunt = type("Hunt", (), dict(client=Fake(), tape=[dict(type="line", who="us", place="you", text="नमस्ते")]))
+    line = person.PersonLine(hunt, Place("you", "You", "hi-IN"))
+    line.search = search
+    monkeypatch.setitem(links, "mine", line)
+    body = server.Native(texts=["नमस्ते"], search=search.id)
+    assert asyncio.run(server.call_roman("mine", body)) == dict(roman=["namaste"])
+    assert asyncio.run(server.romanise(body)) == dict(roman=["namaste"])
+    assert Search.load(search.folder).romans == {"नमस्ते": "namaste"}
+    assert calls == ["नमस्ते"]
+
+
+def test_a_link_of_a_deleted_search_pays_for_nothing(monkeypatch):
+    monkeypatch.setattr(server, "live", lambda: True)
+    search = Search("नमस्ते", dict(want="PG", area=""))
+    hunt = type("Hunt", (), dict(client=None, tape=[dict(type="line", who="us", place="you", text="नमस्ते")]))
+    line = person.PersonLine(hunt, Place("you", "You", "hi-IN"))
+    monkeypatch.setitem(links, "mine", line)
+    for owner in (None, search):
+        if owner:
+            line.search, owner.deleted = owner, True
+        assert asyncio.run(server.call_roman("mine", server.Native(texts=["नमस्ते"]))) == dict(roman=[None])
+    assert not search.romans
+
+
+def test_refused_english_letters_cost_nothing():
+    from caller.sarvam import Part, Sarvam
+    whole = Sarvam.__new__(Sarvam)
+    whole.spent, whole.max_rupees, whole._headers, whole.made = 0.0, 5.0, {}, {}
+
+    class Pace:
+        async def wait(self): pass
+
+    class Http:
+        status = 429
+
+        async def post(self, *_, **__):
+            return type("R", (), dict(status_code=self.status, text="busy", json=lambda _: dict(transliterated_text="namaste")))()
+
+    whole.pace, whole.http = {"transliterate": Pace()}, Http()
+    part = Part(whole, 1.0)
+    with pytest.raises(RuntimeError):
+        asyncio.run(part.roman("नमस्ते"))
+    assert part.spent == whole.spent == 0
+    Http.status = 200
+    assert asyncio.run(part.roman("नमस्ते")) == "namaste" and part.spent == whole.spent > 0
 
 
 def test_call_link_roman_needs_the_link(monkeypatch):

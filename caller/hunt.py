@@ -10,7 +10,7 @@ from pathlib import Path
 from .agent import Brief, Call, Facts, Place
 from .answer import answer, best_moment, money, rank, row
 from .board import Board, Quote
-from .brief import in_language
+from .brief import brief_in_language, in_language
 from .charges import Charge, beside_it
 from .haggle import OFFERS, STYLES
 from .lines import VOICES
@@ -133,6 +133,11 @@ class TextLine:
 
     def __init__(self, hunt: "Hunt", who: PracticePlace, messages: list[dict] | None = None):
         self.hunt, self.mind, self.timing = hunt, PretendPlace(hunt.client, who), []
+        if hunt.brief.find_out:
+            # A school has no single asking price. Its individual fees are answers.
+            prompt = self.mind.messages[0]
+            prompt["content"] = prompt["content"].replace("You never give a price on the phone.",
+                                                          "Answer each fee question using the information below.")
         if messages:                         # we have spoken before
             self.mind.messages = [*messages, dict(role="system", content="The call ended. Later the same caller rings you again. You remember everything you said.")]
 
@@ -304,9 +309,9 @@ class Hunt:
             if place.id in self.stopped:
                 raise asyncio.CancelledError
             await asyncio.sleep(delay if self.real_time else 0)
-            if place.lang not in self.brief.want_in:
+            if not brief_in_language(self.brief, place.lang):
                 await call.speak_in(place.lang)
-                if not call.switched:                # better a language everyone here knows than half a sentence
+                if not call.switched and place.lang not in self.brief.want_in:                # better a language everyone here knows than half a sentence
                     call.place = place = line.place = replace(place, lang="en-IN")
             await line.connect()
             call.practice = line.knows_ai            # a person's page says whether they had read it
@@ -359,7 +364,7 @@ class Hunt:
             call.outcome = str(error)
         except Exception as error:  # one bad call must not end the others
             call.outcome = "the call broke"
-            print("call failed", place.id, repr(error)[:400], flush=True)
+            print("call failed", place.id, type(error).__name__, flush=True)
         finally:
             if call.outcome != "price agreed":
                 board.withdraw(place.id)       # a call that broke or never settled backs no quote
