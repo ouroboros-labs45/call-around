@@ -69,7 +69,7 @@ def row(call: Call) -> dict:
                 covers_all=s["covers_all"], clear=clear, firm=s["firm"], other_charges=shown_charges(f["other_charges"]), answers=shown_answers(b, f["answers"]),
                 extra_text=s["extra_text"] if clear else "", not_counted=[shown_charges(x) for x in s["not_counted"]] if clear else [], charges_clear=s["charges_clear"], separate=[x | dict(text=shown_charges(x["text"])) for x in s["separate"]] if clear else [],
                 to_compare=(amount + s["extra"]) if clear else None, trust=s["trust"], quote=s["quote"] if clear else None, reply=last_reply(s["history"], [amount, f["other_charges"]]) if clear else None, news=s["news"], learned=s["learned"], asked_you=asked,
-                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), moments=f.get("moments") or {}, went_up_from=told(f["raised_from"]) if clear and f["raised_from"] else None)
+                usual=[dict(label=k, state=v, text=USUAL[v]) for k, v in f["usual"].items()], changed=changes(call), moments=f.get("moments") or {}, raised_from=f["raised_from"] if clear else None, went_up_from=told(f["raised_from"]) if clear and f["raised_from"] else None)
 
 
 def changes(call: Call) -> list[dict]:
@@ -116,11 +116,15 @@ def with_separate(text: str, r: dict) -> str:
 
 
 def why_not_lower(brief: Brief, best: dict, rows: list[dict]) -> str | None:
-    """One plain line when another place had a lower price than `best`, using the true reason it wasn't picked."""
+    """One plain line when a lower price than the answer was heard, at another place or this one, with the true reason."""
     top = best.get("to_compare")
     if top is None:
         return None
     found = []
+    if best.get("went_up_from") and best.get("raised_from") and best["raised_from"] < top:
+        found.append((best["raised_from"], f"{best['place']['name']} first said ₹{rupees(best['raised_from'])}, but it went up. It is now ₹{rupees(top)}."))
+    elif best.get("extra_text") and best.get("amount") and best["amount"] < top:
+        found.append((best["amount"], f"{best['place']['name']} said ₹{rupees(best['amount'])}, but it comes to ₹{rupees(top)} with {best['extra_text']} extra."))
     for r in rows:
         if r is best:
             continue
@@ -146,7 +150,7 @@ def why_not_lower(brief: Brief, best: dict, rows: list[dict]) -> str | None:
                 extra = f"{r['extra_text']} extra" if r.get("extra_text") else "extra charges"
                 found.append((r["amount"], f"{name} said ₹{rupees(r['amount'])}, but it comes to ₹{rupees(low)} with {extra}."))
             elif r.get("first_amount") is not None and r["first_amount"] < top and r.get("went_up_from"):
-                found.append((r["first_amount"], f"{name} first said ₹{rupees(r['first_amount'])}, then raised it to ₹{rupees(low)}."))
+                found.append((r["first_amount"], f"{name} first said ₹{rupees(r['first_amount'])}, but it went up. It is now ₹{rupees(low)}."))
         elif low is None and r.get("first_amount") is not None and r["first_amount"] < top:
             first = f"₹{rupees(r['first_amount'])}"
             if r.get("available") is False:

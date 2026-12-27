@@ -132,7 +132,7 @@ LOWER_ROUTES = [
     ("unclear_extra", dict(amount=6800, to_compare=6800, charges_clear=False, other_charges="maintenance extra"), "Lakshmi PG said ₹6,800, plus an extra charge with no amount."),
     ("unsuitable", dict(amount=6800, to_compare=6800, suits=False), "Lakshmi PG said ₹6,800, but said no to what you asked."),
     ("extra_added", dict(amount=6800, to_compare=7800, extra_text="food"), "Lakshmi PG said ₹6,800, but it comes to ₹7,800 with food extra."),
-    ("went_up", dict(first_amount=6800, amount=7800, to_compare=7800, went_up_from="₹6,800 a month"), "Lakshmi PG first said ₹6,800, then raised it to ₹7,800."),
+    ("went_up", dict(first_amount=6800, amount=7800, to_compare=7800, went_up_from="₹6,800 a month"), "Lakshmi PG first said ₹6,800, but it went up. It is now ₹7,800."),
     ("unavailable_after", dict(first_amount=6800, available=False, clear=False, amount=None, amount_text=None, to_compare=None), "Lakshmi PG said ₹6,800, then said they can't do it."),
     ("unclear_final", dict(first_amount=6800, available=True, clear=False, amount=None, amount_text=None, to_compare=None), "Lakshmi PG said ₹6,800, but didn't give a clear final price."),
 ]
@@ -167,6 +167,16 @@ def test_server_explains_why_a_lower_price_is_not_the_answer(web, route, extra, 
 def test_server_has_no_lower_note_when_winner_is_already_lowest(web):
     s, _ = told(web, amount=6800, first=7500)
     assert s.best()["lower"] is None
+
+
+@pytest.mark.parametrize("extra, line", [
+    (dict(went_up_from="₹6,800 a month", raised_from=6800), "first said ₹6,800, but it went up. It is now ₹7,500."),
+    (dict(amount=6800, extra=700, extra_text="₹700"), "said ₹6,800, but it comes to ₹7,500 with ₹700 extra."),
+])
+def test_the_winners_own_lower_price_is_explained(web, extra, line):
+    s, _ = told(web, amount=7500)
+    s.rounds[0]["results"][0] |= dict(to_compare=7500) | extra
+    assert s.best()["lower"] == f"{s.results()[0]['place']['name']} {line}"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
