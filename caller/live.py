@@ -29,7 +29,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import talk as T
-from .lines import VOICES
+from .lines import ASKS_RECORDED, ASKS_WHO, VOICES
 from .sarvam import RATE, STT_PER_SECOND, TTS_PER_CHAR, OverBudget
 from .sarvam import setting
 
@@ -54,12 +54,17 @@ ITEMS = lambda: [
 ]
 # Thinking covers: short, nothing in them can agree to anything. Never the same twice running, not every turn.
 FILLS = ["हम्म…", "अच्छा…", "अच्छा, हम्म…", "हाँ…", "ओह, अच्छा…"]
+AM_AI = ("मैं AI assistant हूँ, किसी के लिए room पूछ रही हूँ।", "I'm an AI assistant, asking about a room for someone.")
+BIGGEST_FRAME = 64_000           # bytes: a mic chunk is 3,200
+BIGGEST_TEXT = 2_000
 BYE = ("ठीक है, मैं सोच के बताती हूँ। bye.", "Alright, I'll think it over. Bye.")
 
 # Said over her: one of these stops her even alone. Partials come in Devanagari, finals in mixed script.
 STOP = re.compile(r"रुक|रूक|ruk|नहीं|नही|nahi|nahin|एक\s*(?:मिनट|minute)|ek\s*min|सुन|sun(?:o|iye|ie)\b|सॉरी|sorry|what\??$|क्या\?|wait|वेट|हैलो|hello", re.I)
 # These never stop her: he is only listening.
 BACK = re.compile(r"^(?:हाँ|हां|हा|हम्म*|हम|हूँ|हूं|अच्छा|अच्छ|जी|ओके|ok|okay|ठीक|है|haan|han|hmm+|hm|achha|acha|ji|theek|right|yes|ya|हाँजी|हांजी)$", re.I)
+# "Are you a robot?" in the ways ASKS_WHO may miss: answered with the fixed honest line, never by the model.
+ROBOT = re.compile(r"\bbot\b|बॉट|robot|रोबोट|इंसान|insaan|insan\b|machine|मशीन|\bAI\b|ए\s?आई|असली|asli|computer|कंप्यूटर", re.I)
 WORD = re.compile(r"[\w\u0900-\u097F]+")
 
 
@@ -86,10 +91,17 @@ class Voice:
 
     async def open(self):
         self.ws = await websockets.connect(self.URL, additional_headers=self.client._headers, open_timeout=5)
+        try:
+            await self._config()
+        except BaseException:
+            await self.ws.close()                  # cancelled or failed half way: nothing stays open
+            raise
+        return self
+
+    async def _config(self):
         await self.ws.send(json.dumps(dict(type="config", data=dict(
             language_code=LANG, speaker=self.voice, pace=1.1, temperature=0.8, speech_sample_rate=RATE,
             output_audio_codec="linear16", min_buffer_size=30, max_chunk_length=150, enable_preprocessing=True))))
-        return self
 
     async def say(self, text: str):
         """Yield PCM as it is made."""
@@ -109,6 +121,16 @@ class Voice:
     async def close(self):
         if self.ws:
             await self.ws.close()
+
+
+def close_later(task: asyncio.Task | None) -> None:
+    """A Bulbul socket being opened when nobody wants it any more: close it whenever it is ready."""
+    if not task:
+        return
+    def shut(t):
+        if not t.cancelled() and not t.exception():
+            asyncio.ensure_future(t.result().close())
+    task.add_done_callback(shut) if not task.done() else shut(task)
 
 
 class Live:
@@ -134,6 +156,7 @@ class Live:
         self.n = 0
         self.over = False
         self.ready_voice: asyncio.Task | None = None
+        self.failed: BaseException | None = None
 
     async def send(self, **message):
         try:
@@ -155,7 +178,11 @@ class Live:
         T.add(self.talk, "her", text, en, source=source, kind=kind)
         await self.send(type="her", id=line["id"], text=text, en=en, kind=kind)
         task, self.ready_voice = self._voice(), None
-        voice = await task
+        try:
+            voice = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            close_later(task)
+            raise
         self.playing = True
         try:
             first = None
@@ -195,22 +222,32 @@ class Live:
             return
         began = time.monotonic()
         T.add(self.talk, "him", heard)
+        if ASKS_WHO.search(heard) or ASKS_RECORDED.search(heard) or ROBOT.search(heard):
+            self.cut = ""
+            await self.speak(*AM_AI, kind="fixed")    # who she is is never written by the model
+            return
         noting = asyncio.create_task(T.note(self.client, self.talk, (self.talk.her or [{"line": ""}])[-1]["line"], heard))
         self._voice()
         bye = time.monotonic() - self.started > LONGEST - 20
         if bye:
             self.talk.max_turns = len(self.talk.her)
         writing = asyncio.create_task(T.next_line(self.client, self.talk, heard, time.monotonic() + WRITE_BUDGET, live=True, cut=self.cut))
-        done, _ = await asyncio.wait({writing}, timeout=FILL_AFTER)
-        if not done:
-            await self.fill()
-        written = await writing
-        wrote = time.monotonic() - began
         try:
-            asked, told = await asyncio.wait_for(noting, 2)
-            T.tick(self.talk, asked, told)
-        except Exception:
-            pass
+            done, _ = await asyncio.wait({writing}, timeout=FILL_AFTER)
+            if not done:
+                await self.fill()
+            written = await writing
+            wrote = time.monotonic() - began
+            try:
+                asked, told = await asyncio.wait_for(asyncio.shield(noting), 2)
+                T.tick(self.talk, asked, told)
+            except (asyncio.TimeoutError, ValueError, KeyError, TypeError):
+                pass
+        finally:
+            for t in (writing, noting):
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(writing, noting, return_exceptions=True)     # gone before we go on, nothing left running
         self.cut = ""
         waited = time.monotonic()
         while self.his_voice and time.monotonic() - waited < 3:
@@ -311,6 +348,8 @@ class Live:
             await self.reply()
         except asyncio.CancelledError:
             pass
+        except BaseException as error:              # OverBudget, a voice that failed: the talk ends, see run()
+            self.failed = error
         finally:
             if self.speaking is asyncio.current_task():
                 self.speaking = None
@@ -324,14 +363,19 @@ class Live:
                 if ears.done():
                     ears.result()
                     break
-                if time.monotonic() - self.started > LONGEST + 5:
+                if self.failed:
+                    raise self.failed
+                if time.monotonic() - self.started > LONGEST:
                     await self.end("Three minutes are up")
                     break
                 try:
-                    message = await asyncio.wait_for(self.page.receive(), 1)
+                    message = await asyncio.wait_for(self.page.receive(), max(0.05, min(1, LONGEST - (time.monotonic() - self.started))))
                 except asyncio.TimeoutError:
                     continue
                 if message["type"] == "websocket.disconnect":
+                    break
+                if len(message.get("bytes") or b"") > BIGGEST_FRAME or len(message.get("text") or "") > BIGGEST_TEXT:
+                    await self.end("That was too much at once")
                     break
                 if pcm := message.get("bytes"):
                     cost = len(pcm) / 2 / RATE * STT_PER_SECOND
@@ -355,11 +399,11 @@ class Live:
             await self.end("This talk has used what it may spend")
         finally:
             self.over = True
-            for t in (ears, self.thinking, self.ready_voice):
+            for t in (ears, self.thinking, self.speaking):
                 if t and not t.done():
                     t.cancel()
-            if self.ready_voice and self.ready_voice.done() and not self.ready_voice.cancelled() and not self.ready_voice.exception():
-                await self.ready_voice.result().close()
+            close_later(self.ready_voice)
+            self.ready_voice = None
             if self.ear is not None:
                 await self.ear.close()
 
@@ -368,16 +412,22 @@ class Live:
         self.speaking = asyncio.current_task()
         try:
             await self.speak(*OPEN, kind="fixed")
+        except asyncio.CancelledError:
+            pass
+        except BaseException as error:
+            self.failed = error
         finally:
             self.speaking = None
 
 
-NOT_NOW = {"daily_links": "You've had today's talk. Come back tomorrow.", "off": "Talking is off right now.",
+NOT_NOW = {"human": "One moment, checking your browser. Tap again.", "network": "Your network has used its share for today. Come back tomorrow.",
+           "share": "Today's share is used up. Come back tomorrow.", "daily_searches": "You've used today's tries. Come back tomorrow.","daily_links": "You've had today's talk. Come back tomorrow.", "off": "Talking is off right now.",
            "budget": "Today's talks are used up. Come back tomorrow.", "busy": "She's on another call. Try again in a minute."}
 
 
 def router(hold) -> APIRouter:
-    """hold() -> (run, client): money set aside for one talk, and a client that can spend no more than that."""
+    """hold(rupees) -> (run, client): money set aside for one talk, and a client that can spend no more than that.
+    Whoever gives hold settles the run when the socket closes (server.py: Private, through visit.run)."""
     r = APIRouter()
     if setting("LIVE_TALK", "") != "1":
         return r                                  # off unless LIVE_TALK=1
@@ -400,7 +450,7 @@ def router(hold) -> APIRouter:
         except WebSocketDisconnect:
             pass
         except Exception as error:
-            print("live talk:", repr(error)[:300], flush=True)
+            print("live talk ended by", type(error).__name__, flush=True)      # never the error text: it can carry his words
             try:
                 await socket.send_text(json.dumps(dict(type="end", why="The line dropped")))
             except Exception:

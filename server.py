@@ -169,7 +169,9 @@ def hold(rupees: float, **counts) -> tuple[str, Part]:
 def hold_talk(rupees: float) -> tuple[str | None, Part]:
     """Live talk (/live, only with LIVE_TALK=1): in public it counts as the visitor's call link, inside the same caps."""
     if visitors:
-        return hold(rupees, links=1)
+        now = visit.get()
+        now.run = hold(rupees, links=1)            # Private settles it when the socket closes
+        return now.run
     if not app.state.sarvam:
         raise Limited("off")
     return None, Part(app.state.sarvam, rupees)
@@ -206,7 +208,7 @@ class Private:
             if message["type"] == "http.response.start":
                 more = [*SECURE]
                 more += [(b"cache-control", b"no-store")] if scope["path"].startswith(("/api/", "/clips/")) else []
-                if new and scope["path"] == "/":            # only with the page itself, so that requests side by side share one session
+                if new and scope["path"] in ("/", "/live"):            # only with the page itself, so that requests side by side share one session
                     more.append((b"set-cookie", f"{COOKIE}={new}; Path=/; Max-Age={int(visitors.keep)}; Secure; HttpOnly; SameSite=Lax".encode()))
                 message["headers"] = [*message.get("headers", []), *more]
             await send(message)

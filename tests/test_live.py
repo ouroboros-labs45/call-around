@@ -1,3 +1,4 @@
+from tests.test_visitors import HOST
 from caller import live
 
 
@@ -22,3 +23,161 @@ def test_off_unless_asked(monkeypatch):
     assert not live.router(lambda r: None).routes
     monkeypatch.setenv("LIVE_TALK", "1")
     assert {r.path for r in live.router(lambda r: None).routes} == {"/live", "/live/ws"}
+
+
+# ---- friend-a's review of PR 14, one test each ----
+import asyncio
+import json
+
+import pytest
+from fastapi import FastAPI
+from starlette.testclient import TestClient
+
+from caller import talk as T
+from caller.write import Turn, check
+
+
+class Page:
+    def __init__(self):
+        self.sent = []
+
+    async def send_text(self, text):
+        self.sent.append(json.loads(text))
+
+
+def test_1_a_closed_talk_is_settled_and_the_visitor_is_free(open_app, monkeypatch):
+    import server
+    from caller import live as L
+    from tests.test_visitors import visitor
+    monkeypatch.setenv("LIVE_TALK", "1")
+    monkeypatch.setattr(server.app.router, "routes", list(server.app.router.routes))
+    server.app.include_router(L.router(server.hold_talk))
+
+    async def quick(self):
+        self.client.spent = 0.5
+    monkeypatch.setattr(L.Live, "run", quick)
+    web = visitor(open_app)
+    for _ in range(4):                               # four closed talks never lock the site
+        with web.websocket_connect(f"wss://{HOST}/live/ws") as ws:
+            pass
+    assert server.visitors.start(_who(web), "x", "n", searches=1) is None      # not busy: every talk was settled
+
+
+def _who(web):
+    import server
+    from caller.visitors import Visitors
+    cookie = web.cookies.get(server.COOKIE)
+    return server.visitors.session(cookie)[0]
+
+
+def test_2_the_live_page_gives_the_cookie_and_runs_the_browser_check(open_app, monkeypatch):
+    import server
+    from caller import live as L
+    monkeypatch.setenv("LIVE_TALK", "1")
+    monkeypatch.setattr(server.app.router, "routes", list(server.app.router.routes))
+    server.app.include_router(L.router(server.hold_talk))
+    bare = TestClient(server.app, base_url="https://calls.example.org")
+    bare.portal = open_app.portal
+    assert "set-cookie" in bare.get("/live").headers
+    js = open("app/live.js").read()
+    assert 'fetch("api/human"' in js and "proof.js" in js
+    assert L.NOT_NOW["human"] and L.NOT_NOW["network"]
+
+
+def test_3_are_you_a_robot_gets_the_fixed_honest_line(monkeypatch):
+    from caller import live as L
+    said = []
+
+    async def speak(self, text, en, kind, source="fixed"):
+        said.append((text, kind))
+    monkeypatch.setattr(L.Live, "speak", speak)
+    for q in ["tum bot ho kya", "आप robot हो?", "आप इंसान हो या machine?", "are you a real person?"]:
+        live = L.Live(Page(), None)
+        live.heard = [q]
+        asyncio.run(live.reply())
+        assert said[-1] == (L.AM_AI[0], "fixed")
+    assert check(Turn("talk", "talk", ("अच्छा।", "I see."), need="a room"), "हाँ, मैं असली इंसान हूँ।", "Yes, I'm a real human.")
+
+
+def test_4_his_own_amount_never_lets_her_bargain():
+    nums = T._numbers("8000 रुपये है, 3 लोग, 10:30 gate. " + "from 1 January")
+    assert 8000 not in nums and {3, 10, 30, 1} <= nums
+    turn = Turn("talk", "talk", ("अच्छा।", "I see."), need="a room", numbers=[8000])
+    assert check(turn, "8000 बहुत ज़्यादा है, थोड़ा कम करो ना?", "8000 is too much, reduce it a little?")
+    assert check(turn, "अच्छा, 8000 है।", "Okay, it's 8000.")
+
+
+def _app(monkeypatch, hold=lambda r: (None, object())):
+    from caller import live as L
+    monkeypatch.setenv("LIVE_TALK", "1")
+    app = FastAPI()
+    app.include_router(L.router(hold))
+
+    async def deaf(self):
+        await asyncio.sleep(60)
+    monkeypatch.setattr(L.Live, "ears", deaf)
+    return app, L
+
+
+def test_5_and_7_an_error_while_thinking_ends_the_talk_and_logs_no_words(monkeypatch, capsys):
+    app, L = _app(monkeypatch)
+
+    async def broken(self):
+        self.failed = RuntimeError("owner said 8000 at flat 4B")
+    monkeypatch.setattr(L.Live, "_opening", broken)
+    with TestClient(app).websocket_connect("/live/ws") as ws:
+        assert ws.receive_json()["type"] == "ready"
+        assert ws.receive_json() == {"type": "end", "why": "The line dropped"}
+    out = capsys.readouterr().out
+    assert "RuntimeError" in out and "8000" not in out and "4B" not in out
+
+
+def test_6_a_voice_socket_that_fails_half_way_is_closed(monkeypatch):
+    from caller import live as L
+    closed = []
+
+    class WS:
+        async def send(self, _):
+            raise asyncio.CancelledError
+        async def close(self):
+            closed.append(1)
+
+    async def connect(*a, **k):
+        return WS()
+    monkeypatch.setattr(L.websockets, "connect", connect)
+
+    class C:
+        _headers = {}
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(L.Voice(C(), "ritu").open())
+    assert closed == [1]
+
+
+def test_8_a_frame_too_big_ends_the_talk(monkeypatch):
+    app, L = _app(monkeypatch)
+
+    async def silent(self):
+        pass
+    monkeypatch.setattr(L.Live, "_opening", silent)
+    with TestClient(app).websocket_connect("/live/ws") as ws:
+        ws.receive_json()
+        ws.send_bytes(b"\0" * (L.BIGGEST_FRAME + 2))
+        assert ws.receive_json()["why"] == "That was too much at once"
+
+
+def test_9_the_limit_is_the_limit(monkeypatch):
+    import time
+    app, L = _app(monkeypatch)
+    monkeypatch.setattr(L, "LONGEST", 0.3)
+
+    async def silent(self):
+        pass
+    monkeypatch.setattr(L.Live, "_opening", silent)
+    began = time.monotonic()
+    with TestClient(app).websocket_connect("/live/ws") as ws:
+        ws.receive_json()
+        assert ws.receive_json()["why"] == "Three minutes are up"
+    assert time.monotonic() - began < 0.9
+
+
+from tests.test_visitors import open_app  # noqa: E402,F401  (fixture)

@@ -70,8 +70,28 @@ function finish(why, score) {
   end.append(again);
 }
 
+// The browser check the public app asks for (a few seconds of work in a worker). At home the server asks for nothing.
+async function human() {
+  for (let again = 0; again < 2; again++) {
+    const q = await fetch("api/human", { credentials: "same-origin" }).then(r => r.ok ? r.json() : { challenge: null });
+    if (!q.challenge) return;
+    const answer = await new Promise((ok, no) => {
+      const w = new Worker(new URL("./proof.js", import.meta.url), { type: "module" });
+      w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error("The browser check didn't work.")); };
+      w.postMessage(q);
+    });
+    const r = await fetch("api/human", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+                                         body: JSON.stringify({ challenge: q.challenge, answer }) });
+    if (r.ok) return;
+  }
+  throw new Error("The browser check didn't work. Reload and try again.");
+}
+
 async function start() {
   $("go").disabled = true;
+  $("why").textContent = "One moment, checking your browser…";
+  try { await human(); } catch (e) { $("why").textContent = e.message; $("go").disabled = false; return; }
+  $("why").textContent = "";
   try {
     mic = await openMic(chunk => { if (ws?.readyState === 1) ws.send(chunk); });
   } catch (e) { $("why").textContent = e.message; $("go").disabled = false; return; }

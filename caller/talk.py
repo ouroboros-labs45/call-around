@@ -88,7 +88,7 @@ def tick(talk: Talk, asked: str, told: dict) -> None:
 def _numbers(text: str) -> set[int]:
     """Numbers he said or the request has (counts, dates, times): she may say them back, never as rupees."""
     from .money import numbers
-    return numbers(text) | {int(n) for n in re.findall(r"\d+", text) if len(n) <= 4}
+    return {n for n in numbers(text) | {int(n) for n in re.findall(r"\d+", text)} if n < 100}     # counts, dates, times; never an amount
 
 
 def may_ask(talk: Talk, heard: str) -> bool:

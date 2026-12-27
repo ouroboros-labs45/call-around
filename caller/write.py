@@ -148,6 +148,10 @@ def _quoted(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")[:400]
 
 
+BARGAIN = re.compile(r"कम\s*(?:कर|हो|दे|कीजिए)|थोड़ा\s*कम|discount|ज़्यादा\s*है|ज्यादा\s*है|महँगा|महंगा|\bkam\s*kar|"
+                     r"\b(?:too much|too high|expensive|reduce|lower (?:it|the)|less\b|bring (?:it )?down)", re.I)
+
+
 def check(turn: Turn, line: str, en: str) -> str | None:
     """Why this line may not be spoken, or None. Pure code, no model."""
     line, en = line.strip(), en.strip()
@@ -195,6 +199,8 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return "She is a woman: use feminine verb endings (देखती हूँ, लूँगी), never देखता हूँ or लूँगा."
     if turn.lang == "hi-IN" and ROMAN_HINDI.search(line):
         return "A Hindi word or verb ending was written in English letters. Only real English words go in English letters."
+    if turn.goal == "talk" and (BARGAIN.search(both) or any(n >= 100 for n in numbers(line) | numbers(en))):
+        return "No money talk here: no amounts, no asking for less, no saying it is a lot."
     if turn.goal == "talk":
         asks = [x for x in _sentences(en) if x.rstrip().endswith("?") and len(x.split()) > 3]
         if asks and not turn.may_ask:
