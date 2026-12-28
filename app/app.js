@@ -119,25 +119,45 @@ const TRY = [
 
 async function home(turn, text = "", trouble = "") {
   const wrong = problem(), on = state.status.live;
-  const box = h("textarea", { id: "need", rows: 1, maxLength: 800, placeholder: "Type or say it", "aria-label": "What do you need?", value: text });
-  const send = h("button", { class: "send", "aria-label": "Go" }, icon("up"));
-  const grow = () => { box.style.height = "0"; box.style.height = box.scrollHeight + "px"; form.classList.toggle("has", !!box.value.trim()); };
+  const box = h("textarea", { id: "need", rows: 3, maxLength: 800, placeholder: "For example, a PG room in Ameerpet with food", "aria-label": "What do you need?", value: text });
+  const send = h("button", { class: "send main", "aria-label": "Go" }, "Go", icon("up"));
+  const grow = () => {
+    box.style.height = "auto";
+    box.style.height = box.scrollHeight + "px";
+    send.disabled = !on || box.value.trim().length < 3;
+  };
   const speak = dictation({ box, languages: state.status.languages, onText: grow, onTrouble: t => fail(wrong, t) });
-  const form = h("form", { class: "ask", onsubmit: e => { e.preventDefault(); speak.stop(); box.value.trim().length < 3 ? box.focus() : submit(box.value.trim()); } }, box, h("div", { class: "keys" }, speak.pick, speak.button, send));
-  box.oninput = grow; box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
-  const examples = h("ul", { class: "try" }, TRY.map(([a, b, example]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b, example) }, h("span", {}, h("b", {}, a), b.split(".")[0] + "."), icon("next")))));
-  speak.button.disabled = send.disabled = !on;
+  const form = h("form", { class: "ask", onsubmit: e => {
+    e.preventDefault(); speak.stop();
+    if (box.value.trim().length < 3) return box.focus();
+    submit(box.value.trim());
+  } }, box, h("div", { class: "keys" },
+    h("div", { class: "voice" }, speak.button, h("label", {}, "Speaking only", speak.pick)), send));
+  box.oninput = grow;
+  box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
+  const examples = h("div", { class: "try" }, TRY.map(([a, b, example]) =>
+    h("button", { type: "button", class: "chip", disabled: !on, onclick: () => submit(a + b, example) }, a)));
+  speak.button.disabled = speak.pick.disabled = !on;
+  let firstUse = true;
+  try { firstUse = !localStorage.getItem("asked"); } catch {}
+  const steps = firstUse && h("ol", { class: "steps" },
+    [["mic", "Say what you need"], ["phone", "The AI calls several places"], ["tick", "Get one answer"]]
+      .map(([symbol, text]) => h("li", {}, icon(symbol), text)));
   show("home", {
-    words: [h("h1", {}, "What do you need?"), h("p", {}, "An AI calls several places, compares their prices and bargains for you.")],
+    words: h("h1", {}, "What do you need?"),
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
-      form, wrong, on && h("p", { class: "small mute" }, "This version does not ring real phones. You try it on AI practice owners with made-up prices, or send a real owner a call link."),
-      on && examples, h("p", { class: "small mute" }, h("a", { href: "example/" }, "Hear a recorded run"), on && [" · ", h("a", { href: "#/game" }, "Play the owner")])],
+      form, wrong, on && examples, on && h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
+      on && steps, h("div", { class: "home-links" }, h("a", { href: "example/" }, "Hear a recorded run"), on && h("a", { href: "#/game" }, "Play the owner"))],
   });
-  fail(wrong, trouble); cast(); stage.setMode("peek"); grow();
+  fail(wrong, trouble); grow();
   leave = () => speak.stop();
-  if (matchMedia("(min-width:900px)").matches || trouble) box.focus();
-  const fresh = await api("status").catch(e => { fail(wrong, e.message); return null; });
-  if (fresh && turn === going && fresh.live !== state.status.live) { state.status = fresh; home(turn, box.value); } else if (fresh) state.status = fresh;
+  if (trouble) box.focus();
+  const fresh = await api("status").catch(e => { if (turn === going) fail(wrong, e.message); return null; });
+  if (fresh && turn === going) {
+    const changed = fresh.live !== state.status.live;
+    state.status = fresh;
+    if (changed) home(turn, box.value);
+  }
 }
 
 async function submit(request, example) {
@@ -148,6 +168,7 @@ async function submit(request, example) {
   try {
     const got = example === "school" ? await api("searches/school", "POST") : await api("searches", "POST", { request });
     if (turn !== going) return;
+    try { localStorage.setItem("asked", "1"); } catch {}
     state.people = []; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false; state.search = got;
     history.pushState(null, "", "#/s/" + got.id); check();
   } catch (error) { if (turn === going) home(turn, request, error.message || "Something went wrong. Please try again."); }
