@@ -317,10 +317,11 @@ function check() {
     h("button", { type: "button", onclick: () => pick(true) }, "Real places"));
   show("check", {
     words: h("h1", {}, "Check your request"),
-    body: [h("div", { class: "review" }, summary(d, edit),
+    body: [h("div", { class: "review" },
       h("section", { class: "call-choice stack" }, h("h2", {}, "Who to call"), choices, people, question,
         h("button", { type: "button", class: "add read", onclick: words }, "Read what it will say"),
-        more, wrong, go))],
+        more, wrong, go),
+      summary(d, edit))],
   });
   pick(!!state.real);
   setAction();

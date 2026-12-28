@@ -8,21 +8,34 @@ const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/
 export const unsure = d => !!(d.ask_price && d.count && d.budget && d.budget_for_all == null);
 const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
+function shortQuestions(questions) {
+  const short = questions.map(q => q.trim()
+    .replace(/[?.!]+$/, "")
+    .replace(/^(?:is there (?:a |an |any )?|are there (?:any )?|do you (?:have |allow |give |provide )?(?:a |an |any )?|can (?:i |we )|what(?:'s|’s| is| are) (?:the |your )?|does it (?:have |include )?)/i, "")
+    .trim())
+    .filter(Boolean);
+  const text = short.map((s, i) => i ? s[0].toLowerCase() + s.slice(1) : s[0].toUpperCase() + s.slice(1)).join(", ");
+  return text || questions.join(", ");
+}
+
 export function summary(d, edit) {
-  const row = (key, label, value, hint = "Add") => h("button", { type: "button", class: "detail-row", onclick: () => edit(key) },
-    h("span", {}, label), h("span", { class: value ? "value" : "hint" }, value || hint), icon("next"));
+  const row = (key, label, value, hint = "Add", valueClass = "") => h("button", { type: "button", class: "detail-row", onclick: () => edit(key) },
+    h("span", {}, label), h("span", { class: (value ? "value" : "hint") + (valueClass ? " " + valueClass : "") }, value || hint), icon("next"));
   const about = [d.who, d.about, ...d.basics.map(b => b.answer)].filter(Boolean).join(", ");
   const quote = d.own_quote;
+  const more = [
+    d.questions.length < 6 && row("questions", "Add a question", "", ""),
+    d.ask_price && row("quote", "I already have a quote", quote && [rupees(quote.amount), quote.what, quote.covers].filter(Boolean).join(" · ")),
+    row("about", "About you", about),
+  ].filter(Boolean);
   return h("section", { class: "summary", "aria-label": "Your request" },
     row("want", "What", d.want), row("area", "Where", d.area, "Set area"), row("when", "When", d.when),
     d.ask_price && row("price", "Budget", d.budget && `${rupees(d.budget)} ${whose(d)}`),
     d.ask_price && row("must", "Must have", d.must.join(", ")),
-    d.questions.length > 0 && row("questions", "Questions", d.questions.join(" · ")),
-    d.questions.length < 6 && row("questions", "Add a question", "", ""),
+    d.questions.length > 0 && row("questions", "Questions", shortQuestions(d.questions), "Add", "one-line"),
     d.ask_price && row("price", "Your top price (kept private)", d.limit && "Set"),
-    d.ask_price && row("quote", "I already have a quote", quote && [rupees(quote.amount), quote.what, quote.covers].filter(Boolean).join(" · ")),
     d.ask_price && (state.status.groups || d.count) && row("count", "How many", d.count),
-    row("about", "About you", about));
+    more.length > 0 && h("details", { class: "summary-more fold" }, h("summary", {}, "More"), h("div", { class: "more-rows" }, more)));
 }
 
 /** A photo, made smaller before it is sent. Drawing it again also drops where and when it was taken. */

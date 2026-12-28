@@ -66,7 +66,18 @@ def test_review_edits_and_practice_choices(web):
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/watch#/s/" + search["id"])
         page.get_by_text("Call 5 practice owners").wait_for()
+        choice_box = page.locator(".call-choice").bounding_box()
+        summary_box = page.locator(".summary").bounding_box()
+        go_box = page.locator("#go").bounding_box()
+        assert choice_box["y"] < summary_box["y"]
+        assert choice_box["y"] + choice_box["height"] <= go_box["y"] + 8
         assert page.get_by_text("Your top price (kept private)").is_visible()
+        assert not page.get_by_text("I already have a quote").is_visible()
+        page.locator(".summary-more summary").click()
+        assert page.locator(".summary-more").get_by_text("Add a question", exact=True).is_visible()
+        assert page.locator(".summary-more").get_by_text("I already have a quote", exact=True).is_visible()
+        assert page.locator(".summary-more").get_by_text("About you", exact=True).is_visible()
+        page.locator(".summary-more summary").click()
         page.get_by_text("Where", exact=True).click()
         page.get_by_label("Area", exact=True).fill("Ameerpet")
         page.get_by_role("dialog").get_by_text("Done").click()
