@@ -1,4 +1,5 @@
 import { h, api, toast, panel, busy, unchecked } from "./ui.js";
+import { words as message } from "./words.js";
 
 const shown = p => p.shown || p.phone?.replace(/^(\+91)(\d{5})/, "$1 $2 ");
 const mobile = p => /^\+91[6-9]\d{9}$/.test(p.phone);
@@ -85,7 +86,7 @@ export function placePicker(s, status, people, apply) {
   const key = p => p.phone || p;
   for (const p of people) chosen.set(key(p), { ...p });
   function update() {
-    count.textContent = `${chosen.size} of ${max} selected`;
+    count.textContent = !phone && chosen.size === max ? message("four_people") : `${chosen.size} of ${max} selected`;
     go.disabled = !chosen.size;
     for (const tick of list.querySelectorAll("input")) tick.disabled = !tick.checked && chosen.size >= max;
   }
