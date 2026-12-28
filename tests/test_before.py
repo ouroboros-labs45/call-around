@@ -97,6 +97,17 @@ def test_skip_at_same_price_does_not_say_costs_more():
     assert p["skip"] == [dict(id="c", why="Same price, also agreed")]
 
 
+def test_every_outcome_has_its_own_skip_reason():
+    assert before.skip_reason(row("a", available=False, amount=None, outcome="did not want to talk to an AI")) == "Would not talk to an AI"
+    assert before.skip_reason(row("a", available=False, amount=None, outcome="asked us to stop")) == "Asked us to stop"
+    assert before.skip_reason(row("a", available=True, amount=None, outcome="you stopped this call")) == "Stopped by you"
+    assert before.skip_reason(row("a", available=True, amount=None, outcome="could not hear them")) == "Could not reach"
+    assert before.skip_reason(row("a", available=True, amount=None, outcome="did not answer")) == "Could not reach"
+    assert before.skip_reason(row("a", available=False, amount=None, outcome="not available")) == "Said they can't"
+    assert before.skip_reason(row("a", available=True, amount=None, outcome="would not give a price")) == "No clear price"
+    assert before.skip_reason(row("a", available=True, amount=6000, firm=False, outcome="price not fixed")) == "Price not promised"
+
+
 def test_what_you_need_is_tea_when_covered():
     r = row("p1", covers=["food"], moments={"item:food": dict(value=[], n=4)})
     assert before.place(brief(), r, [r])["tea"][0] == dict(label="Food", text="Included", line=dict(round=0, place="p1", n=4))
