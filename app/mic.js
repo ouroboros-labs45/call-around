@@ -19,17 +19,31 @@ const WORKLET = `registerProcessor("grab", class extends AudioWorkletProcessor {
 export async function openMic(onChunk) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("This page can’t use the microphone. It has to be opened on localhost or an https address.");
   const ctx = new (window.AudioContext || window.webkitAudioContext)();      // made during the tap, or phones keep it silent
-  ctx.resume();
+  const resumed = ctx.resume();
+  resumed.catch(() => {});
+  const asking = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    stream = await asking;
   } catch (error) {
-    ctx.close();
+    if (ctx.state !== "closed") ctx.close();
     throw new Error({ NotAllowedError: "The microphone is blocked. Allow it for this page in your browser settings, then try again.", NotFoundError: "No microphone was found on this device.",
       NotReadableError: "Another app is using the microphone. Close it and try again." }[error.name] || "The microphone could not be opened.");
   }
-  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
-  const node = new AudioWorkletNode(ctx, "grab"), source = ctx.createMediaStreamSource(stream), meter = ctx.createAnalyser(), quiet = ctx.createGain();
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+  let node, source, meter, quiet;
+  try {
+    await resumed;
+    if (ctx.state === "suspended") await ctx.resume();
+    await ctx.audioWorklet.addModule(url);
+    node = new AudioWorkletNode(ctx, "grab"); source = ctx.createMediaStreamSource(stream); meter = ctx.createAnalyser(); quiet = ctx.createGain();
+  } catch (error) {
+    stream.getTracks().forEach(t => t.stop());
+    if (ctx.state !== "closed") ctx.close();
+    throw error;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
   let muted = false;
   node.port.onmessage = e => onChunk(muted ? new ArrayBuffer(e.data.byteLength) : e.data);
   quiet.gain.value = 0;
