@@ -102,11 +102,6 @@ export async function busy(button, where, work) {
 }
 
 export const rupees = n => "₹" + Number(n).toLocaleString("en-IN");
-export function ago(seconds) {
-  const d = new Date(seconds * 1000), today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
-
 /** What the server knows about languages: their names, and the ones nobody who grew up with them has checked yet. */
 export const languages = { names: {}, unchecked: [] };
 export const know = status => { languages.names = status.languages; languages.unchecked = status.new || []; };

@@ -1,5 +1,6 @@
 """Exercise the real picker and HTTP routes with fake speech and a recording phone stub."""
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -10,21 +11,9 @@ from tests.test_app import ASKED, folders, web  # noqa: F401
 from tests.test_places import place, save
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("phone", [False, True])
-def test_picker(web, monkeypatch, tmp_path, width, phone):
+@contextmanager
+def fake_page(web, width, height):
     browser = pytest.importorskip("playwright.sync_api")
-    path = tmp_path / "places.sqlite"
-    save([place(1, "Old Tailors", "tailor", confidence=0.5, phone="+919000000001"),
-          place(2, "Desk Tailors", "tailor"), *[place(i, "Shop", "shop") for i in range(3, 6)]], path)
-    monkeypatch.setattr(server.places, "DATA", path)
-    monkeypatch.setattr(server, "phone_settings", lambda: SimpleNamespace(slots=2, per_call=18) if phone else None)
-    calls = []
-    monkeypatch.setattr(server.phone, "start", lambda s, client, people, config: calls.append(people))
-    search = web.post("/api/searches", json=dict(request=ASKED)).json()
-    url = "/api/searches/" + search["id"]
-    web.put(url + "/saved", json=dict(places=[dict(name="Saved", phone="+919000000002")]))
-    web.put(url + "/details", json=search["details"])
 
     def serve(route):
         req = route.request
@@ -40,9 +29,29 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
         if not Path(executable or pw.chromium.executable_path).exists():
             pytest.skip("Chromium is not installed")
         chrome = pw.chromium.launch(executable_path=executable)
-        page = chrome.new_page(viewport=dict(width=width, height=850), reduced_motion="reduce")
+        page = chrome.new_page(viewport=dict(width=width, height=height), reduced_motion="reduce", has_touch=width < 900)
         page.set_default_timeout(4000)
         page.route("**/*", serve)
+        yield page
+        chrome.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("phone", [False, True])
+def test_picker(web, monkeypatch, tmp_path, width, phone):
+    path = tmp_path / "places.sqlite"
+    save([place(1, "Old Tailors", "tailor", confidence=0.5, phone="+919000000001"),
+          place(2, "Desk Tailors", "tailor"), *[place(i, "Shop", "shop") for i in range(3, 6)]], path)
+    monkeypatch.setattr(server.places, "DATA", path)
+    monkeypatch.setattr(server, "phone_settings", lambda: SimpleNamespace(slots=2, per_call=18) if phone else None)
+    calls = []
+    monkeypatch.setattr(server.phone, "start", lambda s, client, people, config: calls.append(people))
+    search = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = "/api/searches/" + search["id"]
+    web.put(url + "/saved", json=dict(places=[dict(name="Saved", phone="+919000000002")]))
+    web.put(url + "/details", json=search["details"])
+
+    with fake_page(web, width, 850) as page:
         page.goto("http://localhost:8000/watch#/s/" + search["id"])
         page.get_by_text("Change", exact=True).click()
         box = page.get_by_role("dialog")
@@ -106,4 +115,3 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             box.get_by_text("Add", exact=True).click()
             box.get_by_label("Select Another").check()
             assert box.get_by_text("Make call links").is_enabled()
-        chrome.close()

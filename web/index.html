@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#d3005e">
+<meta name="theme-color" content="#ffffff">
 <title>Call Around</title>
 <meta name="description" content="Say what you need once. It calls several places at the same time and uses each one’s price to bring the others down. Watch a recorded run.">
 <!-- The real screens of the app (app/), with a recorded run in place of the server. scripts/build_page.py puts the two together; scripts/make_replay.py makes the recording.
@@ -15,8 +15,8 @@ document.write(`<link rel="icon" href="${ROOT}icon.svg"><link rel="preload" href
 <style>
 .rec { display:grid; gap:14px } .rec h2 { font-size:clamp(26px,7vw,34px); line-height:1.12; text-wrap:balance } .rec .links { display:flex; flex-wrap:wrap; gap:4px 20px } .rec .links a { min-height:44px; display:inline-flex; align-items:center; font-weight:500 }
 .rec.after { border-top:1px solid var(--line); padding-top:18px; margin-top:4px } .rec.after h2 { font-size:22px }
-#say .notice { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin-top:8px; font-size:13px; line-height:1.2; font-weight:500; color:#ffffffeb } #say .notice .tag { flex:none }
-#say .caption { margin-top:4px; font-size:17px; line-height:1.22; font-weight:600; min-height:2.45em; max-width:24em; color:#fff } #say .caption.new { animation:rise .4s var(--out) }
+#say .notice { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin-top:8px; font-size:13px; line-height:1.2; font-weight:500; color:var(--mute) } #say .notice .tag { flex:none }
+#say .caption { margin-top:4px; font-size:17px; line-height:1.22; font-weight:600; min-height:2.45em; max-width:24em; color:var(--ink) } #say .caption.new { animation:rise .4s var(--out) }
 #tools .speed { font-variant-numeric:tabular-nums; min-width:64px }
 /* only with the app running: telling the caller something, ringing real places, sharing your own answer */
 .tell, .notes, #sheet .whom, .acts .main, .mute-call .listen, .no-aloud .aloud, .aloud .lang { display:none !important }
@@ -29,15 +29,15 @@ document.write(`<link rel="icon" href="${ROOT}icon.svg"><link rel="preload" href
 <body>
 <a class="skip" href="#sheet" id="skip">Skip to content</a>
 <div id="app" data-phase="home">
-  <div id="stage">
     <header class="bar">
       <a class="brand" href="#/" aria-label="Call Around, start again">call ar<span class="o"></span>und</a>
       <div id="tools"></div>
     </header>
+  <div id="work">
     <section id="say"></section>
     <div id="board" role="group" aria-label="Calls"></div>
+    <main id="sheet" tabindex="-1"></main>
   </div>
-  <main id="sheet" tabindex="-1"></main>
 </div>
 <p id="news" class="unseen" role="status" aria-live="polite"></p>
 <p id="toast" role="status" aria-live="polite"></p>
