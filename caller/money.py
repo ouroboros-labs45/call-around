@@ -348,8 +348,11 @@ def is_time_amount(amount: int, text: str, english: str = "") -> bool:
     """True when `amount` only comes from a time of day in `text` (or its translation), e.g. '10:30, 11 lopu' -> 11 or 11000."""
     if not amount or amount <= 0:
         return False
-    outside = numbers(strip_times(text))
+    outside_text = strip_times(text)
+    outside = numbers(outside_text)
     if amount in outside:
+        return False
+    if amount % 1000 == 500 and re.search(rf"(?<!\d){amount // 1000}\.5(?!\d)", _ascii_digits(outside_text)):
         return False
 
     def from_time(t: str) -> bool:

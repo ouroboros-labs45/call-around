@@ -263,3 +263,9 @@ def test_stated_rent_beside_a_time_still_holds(words, price):
     c.client.notes = [dict(price=price)]
     hear(c, words)
     assert c.facts.price == price and c.amount == price and not c.muddled
+
+
+def test_decimal_half_thousand_outside_time_span_is_not_rejected_as_time():
+    from caller.money import is_time_amount
+    assert not is_time_amount(10500, "Gate closes at 10:30, rent is 10.5")
+    assert is_time_amount(10500, "Gate closes at 10:30")
