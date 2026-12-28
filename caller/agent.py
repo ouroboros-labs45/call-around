@@ -224,6 +224,9 @@ CANNOT = re.compile(r"\b(?:can't|cannot|can not|won't|unable)\b|नहीं (?:
 NOT_TODAY = re.compile(r"\bnot (?:possible )?(?:today|now)\b|आज (?:तो )?(?:नहीं|मुश्किल)|(?:ఈరోజు|ఈ రోజు|ఇవాళ) (?:కాదు|కుదరదు|లేదు)", re.I)
 CANNOT_COME = re.compile(r"\b(?:can't|cannot|can not|won't|not able to|unable to) (?:come|send|make it|visit)\b|no ?one (?:can|to) (?:come|send)|नहीं (?:आ|भेज) (?:पा|सक)|రాలే|పంపలే", re.I)
 TAKES_BACK = re.compile(r"no longer|not valid|any ?more|\bmistake\b|forget (?:that|the) price|अब नहीं|गलती|ग़लती|పొరపాటు|ఇప్పుడు లేదు", re.I)
+COUNTER_OFFER = re.compile(r"\b(?:i|we)(?: can| will|'ll) (?:do|give|offer|make|take|go to)\b|\b(?:take it for|give it for|my price is)\b|कर देता|दे देता|दे दो|ले लो|दे सकता|ఇస్తా|చేస్తా", re.I)
+CONDITIONAL = re.compile(r"\b(?:if|unless|subject to|come (?:and )?(?:see|look|check)|after (?:a |the )?(?:visit|look))\b|आकर देख|आ के देख|पहले देख|अगर|అయితే", re.I)
+REJECTS_PRICE = re.compile(r"\b(?:can't|cannot|won't|can't possibly|will not) (?:do|give|offer|take|accept|make it) (?:that|it|this|(?:for )?₹?\d)|\b(?:take it back|withdraw (?:that|the) offer)\b", re.I)
 BASE_ONLY = re.compile(r"\brent\b|\broom\b|\bservice\b|\brepair\b|\bonly the\b|किराय|रूम|कमर|सर्विस|रिपेयर|అద్దె|రూమ్|సర్వీస్|రిపేర్", re.I)
 OTHER_DAY = re.compile(rf"\btomorrow\b|day after|next week|\bkal\b|{whole('कल')}|परसों|रविवार|सोमवार|రేపు|ఎల్లుండి", re.I)
 TODAY = re.compile(r"\btoday\b|\btonight\b|\baaj\b|आज|ఈరోజు|ఈ రోజు|ఇవాళ|ఇవ్వాళ", re.I)
@@ -428,6 +431,9 @@ class Call:
         self.guesses = 0                  # how many of those this turn: they are paid for
         self.mention = to_mention(brief)  # the user's own quote, when it can't be compared
         self.told: set[int] = set()       # other places' prices we have already mentioned here
+        self.last_rival: Quote | None = None
+        self.late_rival = False
+        self.accepted_offer = False
         self.refused = 0                  # times in a row they did not come down
         self.paired: set[str] = set()     # questions asked two at a time: worth asking again if only one was answered
         self.asked_back: set[str] = set()       # they answered these with a question of their own: worth asking again too
@@ -573,7 +579,7 @@ class Call:
 
     # ---- speaking -----------------------------------------------------
 
-    def _words(self, lang: str, move: str, amount: int | None = None, covers: tuple[str, ...] | None = None, pick: int = 0, plain: bool = False, separate: tuple = ()) -> str:
+    def _words(self, lang: str, move: str, amount: int | None = None, covers: tuple[str, ...] | None = None, pick: int = 0, plain: bool = False, separate: tuple = (), rival: Quote | None = None) -> str:
         """The fixed line for this move, in one language. `separate`: what the amount leaves out, and we say so."""
         b = self.brief
         if move.startswith("ask:"):
@@ -636,6 +642,14 @@ class Call:
             blanks["item"] = next(i.say[lang] for i in b.must_include if i.id == item)
         if name in ("for_one", "changed") and name not in LINES[lang]:       # people know the English too
             return line("en-IN", name, pick, **{**blanks, **group.blanks("en-IN", b), "amount": f"₹{rupees(amount or 0)}"})
+        if rival and name in ("rival", "why_not"):
+            if lang == "en-IN":
+                verb = "has agreed to" if rival.agreed else "is offering"
+                price = ", ".join(x for x in (blanks["price"], blanks["covers"]) if x)
+                return f"Another place {verb} {price}. Can you do better?"
+            if lang in ("hi-IN", "te-IN"):
+                pick = 1 if rival.agreed else 2
+            name = "rival"
         return line(lang, name, pick, self.place.lang if lang == "en-IN" else None, **blanks)
 
     def _say(self, *moves: str, amount=None, covers=None, prefix=("", ""), done=False, rival=None) -> Say:
@@ -653,7 +667,7 @@ class Call:
             if m == move:
                 pick = self._another_start(m, pick, self.truth[0] or prefix[0], lambda n: self._words(lang, m, amount, covers, n, separate=separate))
             for part, g in zip(texts, (lang, "en-IN")):
-                part.append(self._words(g, m, amount, covers, pick, separate=separate))
+                part.append(self._words(g, m, amount, covers, pick, separate=separate, rival=rival))
             self.asked[m] = self.asked.get(m, 0) + 1
         text, english = map(" ".join, texts)
         self.paired = (self.paired - set(moves)) | (set(moves) if len(moves) > 1 else set())
@@ -737,7 +751,8 @@ class Call:
         elif self.translate and self.switch.leaning and not self.getting:       # likely next time: have the words ready
             self.getting = asyncio.ensure_future(self.translate(self.brief, self.switch.leaning))
             self.getting.add_done_callback(lambda done: done.cancelled() or done.exception())
-        if not mixed and (TAKES_BACK.search(words) or any(n >= (self.so_far or 0) / 2 for n in numbers(words) - {self.so_far, self.amount})):
+        if not mixed and (TAKES_BACK.search(words) or REJECTS_PRICE.search(words) or CONDITIONAL.search(words) or HEDGES.search(words)
+                          or NOT_SURE_YET.search(words) or any(n >= (self.so_far or 0) / 2 for n in numbers(words) - {self.so_far, self.amount})):
             self.board.unsettled.add(self.place.id)      # their price may be changing in these words: nobody else is told the old one meanwhile
         try:
             return await self._hear(words, clip, timing, mixed)
@@ -940,7 +955,7 @@ class Call:
         mood, hesitates, not_yes = None, False, False
         if price_changed:
             self.board.withdraw(self.place.id)       # the old price is gone. The new one goes up below, once we know how sure they are
-        if self.facts.available is False or (price_changed and not self.price_is_clear):
+        if self.facts.available is False or not self.price_is_clear:
             self.board.withdraw(self.place.id)
         elif self.price_is_clear:
             mood = await self._price_mood(before["line"], words)
@@ -954,8 +969,13 @@ class Call:
                     hesitates = before.get("in_parts") and self._hesitates(words, heard["english"] or "")       # "maybe 8800", after "8800 plus 1500 for food"
                     not_yes = bool(trust.not_a_yes(words))
                     unsure = unsure or hesitates or not_yes
-                self._post_quote(words, mood == "firm" and not unsure, clip, before["line"])
-            elif mood in ("vague", "withdrawn") or TAKES_BACK.search(words):
+                if before["move"] != "confirm":
+                    unsure = unsure or heard.get("unsure") or _is_question(words) or self._doubtful_offer(words, heard["english"])
+                offered = (not unsure and mood == "refused" and before["move"] in MOVES
+                           and self.amount in numbers(original) and self.amount != self.last_amount
+                           and bool(COUNTER_OFFER.search(words) or LAST_WORD.search(words)))
+                self._post_quote(words, mood == "firm" and not unsure, clip, before["line"], offered)
+            elif mood in ("vague", "withdrawn") or self._doubtful_offer(words, heard["english"]):
                 self.board.withdraw(self.place.id)
         if self.price_is_clear and (latest := self.board.latest(self.place.id)):
             latest.separate, latest.open = self._not_in_it()         # "electricity is separate" may come after the price
@@ -964,12 +984,13 @@ class Call:
         # "yes, fixed, I have other calls", "7200, now let me work" and "fine, leave it" after we said so are not requests never to call
         settled = before["move"] == "confirm" and mood == "firm" and not not_yes or bool(heard["price"] or heard["total"]) and bool(numbers(words)) or MORE.search(words) is not None or before["move"] in HAGGLE and (numbers(words) or before["move"].startswith("walk"))
         if heard["wants_no_calls"] and (not (price_changed or settled) or STOP.search(words)):       # "8200, and not a word more!" is bargaining
+            self.board.withdraw(self.place.id)
             self.outcome = NO_AI if heard["refuses_ai"] else "asked us to stop"
             return self._say("bye_stop", done=True)
         if heard["refuses_ai"]:
+            self.board.withdraw(self.place.id)
             if self.asked.get("ai_reason") and await self._really_refuses(words):
                 self.outcome = NO_AI
-                self.board.withdraw(self.place.id)
                 self.truth = "", ""             # they have just heard it
                 return self._say("bye_ai", done=True)
             if not self.asked.get("ai_reason"):
@@ -981,12 +1002,16 @@ class Call:
             if before["move"] == "include":
                 self.facts.usual[sweetener(self.brief).label] = "included"
                 self._remember(2 * self.heard_turns - 1)
+        final = any(LAST_WORD.search(t) for t in (words, heard["english"] or ""))
         if before["move"] in HAGGLE and before["move"] != "confirm":
             again = was and self.so_far == was and bool({self.amount, self.so_far, self.facts.price} & (numbers(words) - {self.last_amount}))      # the same price once more
-            if again and before["move"] != "group" or any(LAST_WORD.search(t) or BUSY.search(t) for t in (words, heard["english"] or "")):
+            if again and before["move"] != "group" or final or any(BUSY.search(t) for t in (words, heard["english"] or "")):
                 self.last_words += 1
             if self.last_amount and self.price_is_clear and (self.last_amount in (self.amount, self.so_far) and price_changed or heard["agreed_to_our_amount"] and self.last_amount in (self.facts.price, self.amount, self.so_far)):
                 self.stopped_haggling = True     # they said yes to the amount we named
+                self.accepted_offer = True
+        elif final and self.price_is_clear and before["move"] != "confirm":
+            self.last_words += 1
         self.annoyed = before["move"] == "counter" and (ANNOYED.search(words) is not None or TOO_LOW.search(words) is not None and self.so_far == was)
         self.asked_our_offer = wants_offer
         prefix = self._reply(heard)
@@ -2101,14 +2126,19 @@ class Call:
         f = self.facts
         return {n for n in (f.price, self.amount, self.so_far, *(c.cost for c in f.covers.values()), *(c.amount for c in f.charges or ()), *self.estimated) if n} | set().union(*map(said, f.answers.values()))
 
-    def _post_quote(self, words: str, firm: bool, clip: str | None, our_line: str) -> None:
+    @staticmethod
+    def _doubtful_offer(words: str, english: str | None) -> bool:
+        return any(TAKES_BACK.search(t) or CONDITIONAL.search(t) or REJECTS_PRICE.search(t)
+                   or trust.not_a_yes(t) in ("not sure", "only after a look") for t in (words, english or ""))
+
+    def _post_quote(self, words: str, firm: bool, clip: str | None, our_line: str, offered: bool = False) -> None:
         answering = None if {self.amount, self.so_far} & numbers(words) else our_line
         turn, last = self.place_turns, self.board.latest(self.place.id)
         if last and last.amount == self.so_far and not {self.amount, self.so_far} & numbers(words):
             words, clip, turn, answering = last.said, last.clip, last.turn, last.answering   # "yes, fixed": play the line that has the price
         elif self.brief.count and words == self.history[-1].get("check"):
             words = self.history[-1]["text"]      # their own words, with the amount as they said it
-        self.board.add(Quote(self.place.id, self.place.name, self.so_far, self.covers, firm, words, turn, clip, answering, *self._not_in_it()))
+        self.board.add(Quote(self.place.id, self.place.name, self.so_far, self.covers, firm, words, turn, clip, answering, *self._not_in_it(), offered=offered))
 
     def _not_in_it(self) -> tuple[tuple, bool]:
         t = self.reckon()
@@ -2163,7 +2193,9 @@ class Call:
                 break
         if self.trust.verdict != trust.SUPPORTED:
             self.board.withdraw(self.place.id)
-        elif source is not None and (span := trust.find_span(whole(quote.said) or amount, self.history[source].get("words") or [])):
+        else:
+            quote.agreed = self.agreed
+        if quote.agreed and source is not None and (span := trust.find_span(whole(quote.said) or amount, self.history[source].get("words") or [])):
             self.trust.start, self.trust.end, self.trust.clip = *span, quote.clip       # where to press Play
 
     def _reply(self, heard: dict) -> tuple[str, str]:
@@ -2374,6 +2406,10 @@ class Call:
         if haggle and not self.asked_our_offer and not self.bargained and self.asked.get("everyday", 0) < MAX_ASKS and not self._in_a_hurry() and (moves := self._everyday()):
             self.asked["everyday"] = self.asked.get("everyday", 0) + 1
             return self._say(*moves, prefix=prefix)
+        if (haggle and not self.asked_our_offer and not self.bargained and not self._in_a_hurry()
+                and not self.board.rival_below(self.place.id, self.so_far, self.covers)
+                and (moves := self._questions())):
+            return self._say(*moves, prefix=prefix)
         if haggle and (not STYLES[self.style].asks_first or self.asked_our_offer) and (say := self._bargain(prefix)):
             return say
         if self.left:
@@ -2403,6 +2439,11 @@ class Call:
         if self._check_details():
             return self._say("details", prefix=prefix)
         if self._must_read_back():
+            if (haggle and not self.asked.get("confirm") and not self.late_rival and not self.accepted_offer
+                    and not self.no_more and self.last_words < 2 and not any(m.startswith("walk") for m in self.bargained)
+                    and (push := self._name_a_rival(self.so_far, late=True))):
+                self.late_rival = self.stopped_haggling = True
+                return self._send_push(prefix, *push)
             return self._read_back(prefix)
         self.outcome = "price agreed" if self.agreed else NOT_ALL_KNOWN if self._firm_now() and self.price_is_clear and not self.total else "price not fixed"
         return self._bye(prefix)
@@ -2452,12 +2493,15 @@ class Call:
         """The next thing to try, or None when it is time to stop. We start low and go up only after they have come down.
         Every push brings something new: an amount, a reason, another place's real price. Then one extra instead of a lower price."""
         still_open = self.asked_our_offer and self.offer and self.offer < self.amount       # they ask what we would give
-        if self.stopped_haggling and not still_open or self.no_more or self.asked.get("confirm") or self.left:
+        if self.late_rival or self.stopped_haggling and not still_open or self.no_more or self.asked.get("confirm") or self.left:
             return None
         move, amount, rival = self._next_push()
         if move is None:
             self.stopped_haggling = True
             return None
+        return self._send_push(prefix, move, amount, rival)
+
+    def _send_push(self, prefix: tuple[str, str], move: str, amount: int | None, rival: Quote | None) -> Say:
         self.bargained.append(move)
         if move in OFFERS:
             if amount != self.offer:
@@ -2472,6 +2516,7 @@ class Call:
             prefix = tuple(f"{p} {o}".strip() for p, o in zip(prefix, ours))
         say = self._say(move, amount=amount, prefix=prefix, rival=rival)
         if say.rival:      # kept so the page can play both sides of the bargain
+            self.last_rival = rival
             self.told.add(rival.amount)
             self.history[-1] |= dict(rival=dict(name=rival.place_name, amount=rival.amount, separate=[dict(zip(("name", "amount", "per"), x)) for x in rival.separate], said=rival.said, clip=rival.clip), ours=self.so_far, turn=self.place_turns)
         return say
@@ -2563,10 +2608,15 @@ class Call:
             return why, None, None
         return None, None, None
 
-    def _name_a_rival(self, all_in: int, again: bool = False) -> tuple[str, int, Quote] | None:
+    def _name_a_rival(self, all_in: int, again: bool = False, late: bool = False) -> tuple[str, int, Quote] | None:
         """Another place's price for the same things, or the quote the user already has, each in its own words. `again`: one they have heard."""
         lines, names = LINES[self.place.lang], ("why_not", "own_why_not") if again else ("rival", "own_quote")
-        rival = self.board.rival_below(self.place.id, all_in, self.covers, () if names[1] in lines else (OWN,))
+        rival = self.board.rival_below(self.place.id, all_in, self.covers, () if names[1] in lines and not late else (OWN,),
+                                       skip=frozenset() if again else self.told)
+        if late:
+            return ("rival", rival.amount, rival) if rival else None
+        if again and rival is not self.last_rival:
+            return None
         move = rival and names[rival.place_id == OWN]
         if not rival or move not in lines or (rival.amount in self.told) != again or self.bargained.count(move) >= (1 if again else 2) or not again and all_in - rival.amount < 0.03 * all_in:
             move, rival = self.mention if self.mention and not again else (None, None)
