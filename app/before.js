@@ -105,7 +105,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     const unsaid = r => ["Food", "Electricity", "Water", "Other charges"].filter(l => !said(r.place.id, l));
     const onTop = r => ["Food", "Electricity", "Water", "Other charges"].filter(l => said(r.place.id, l) && /extra|meter|separate|alag/i.test(said(r.place.id, l).text) && !/₹\s?\d/.test(said(r.place.id, l).text));
     const open_ = r => [...unsaid(r), ...onTop(r), ...(r.not_counted || [])];
-    const draw = () => picks.forEach((r, i) => { const t = +(travel.get(r.place.id) || 0); sum[i].textContent = rupees(price(r) + t) + (open_(r).length || !t ? " +" : "");
+    const draw = () => picks.forEach((r, i) => { const t = +(travel.get(r.place.id) || 0); sum[i].textContent = rupees(price(r) + t) + (open_(r).length || !t ? "+" : "");
       const out = [...unsaid(r).map(l => l.toLowerCase()), ...(t ? [] : ["your travel"])];
       notes[i].textContent = out.length ? "Not in the total: " + out.join(", ") + "." + (unsaid(r).length ? " They didn’t say" + (t ? "." : ", and you haven’t typed your travel.") : "") : ""; notes[i].hidden = !out.length; });
     const card = (r, i) => { const id = r.place.id, parts = [["Rent they agreed", rupees(r.amount ?? price(r)) + (r.count > 1 ? " each" : "")],
