@@ -1,10 +1,27 @@
 # Call Around
 
-Ask once. An AI calls several places in parallel, asks the same questions and bargains using prices it heard on those calls. You get one comparison with the costs, conditions and things to check.
+**Say what you need once. An AI phones several places at the same time, asks your questions, and uses one place's offer to bargain with the others. You get one answer.**
 
-[Watch the replay of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [15-second video](https://youtu.be/mE9EygWyiDQ)
+[▶ Play a recorded run of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [Watch the 1-minute video](https://ouroboros-labs45.github.io/call-around/demo.mp4)
 
-<img src="docs/answer.png" width="420" alt="A practice result showing the price and what to check">
+![Blue Door comes down to ₹7,200 after hearing another place's offer](docs/bargain.png)
+
+> "Those people must be giving bad food! Let's do it for 7200."
+> A practice owner, after hearing that another place was offering ₹7,200.
+
+Finding a PG room, a geyser repair or school fees means phoning place after place, asking the same things and remembering who said what. Call Around does those calls together, so a good price in one call helps in the next while both are still on the line.
+
+- **Calls in parallel**, in Hindi, Telugu, English and 8 more Indian languages.
+- **Bargains with live offers.** Every other place's price it mentions was said on one of its own calls, or is a quote you gave it.
+- **You can follow every line**, in English with the original words below.
+- **One answer:** where to go, what to skip and why, and what to check yourself.
+- **Send a call on WhatsApp.** A real owner taps the link and talks to it in the browser.
+
+> **What is real today:** this version does not ring phone numbers. You try it on five practice owners, who are AI with made-up prices. A real owner can take the call in a browser through a link you send.
+
+| The answer | A call link |
+|---|---|
+| ![Two places worth a visit, three to skip](docs/answer.png) | ![Sending a link, and what the owner sees](docs/link.png) |
 
 ## Run it
 
@@ -20,11 +37,7 @@ python3 -m venv .venv
 
 Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
 
-## How it works
-
-Practice owners are AI and their prices are made up. Real owners answer by voice in a browser. The app uses call links and leaves booking and payment to you.
-
-The replay shows a PG room search in Hyderabad. It uses a recorded practice run with English captions and the original words in English letters. The video uses Hindi and Telugu voices with hand-corrected English translations.
+## How it works, and where Sarvam is used
 
 | Step | Sarvam product / model | Code |
 |---|---|---|
@@ -98,6 +111,8 @@ Models still decide what a sentence means, so a misheard or misread answer can g
 
 ## Results
 
+Measured on 25 December. The bargaining rules have changed since then.
+
 Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. On 25 December 2026 we ran 24 text calls for each example, with random places. In each set two places could not help, which leaves 22 calls with prices. Eight earlier calls for each example were used to find and fix mistakes, and are not counted.
 
 | Passed the number check | PG room | AC repair |
@@ -131,7 +146,7 @@ deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 
 ## Limits
 
-- The project has no reported real-world link calls yet. It was tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
+- Call links were tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
 - Practice owners are easier to talk to than real people. It has not been tested on a phone line.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read what it will say" shows them before the calls.
 - The app also speaks Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia. These are new: at least one voice call each with a simulated owner, not checked by native speakers. Tamil, Malayalam, Marathi, Gujarati, Punjabi and Odia agreed the right price on the first try. Kannada took three: the first call ended too early because "I will hang up" was taken as "don't call again", the second broke on a missing line, and the third agreed the right price. In Marathi, "60 days" of warranty was once heard as "7 days", so such numbers are now read back. The Bengali call ended with the price not fixed, because the cost of electricity stayed open.

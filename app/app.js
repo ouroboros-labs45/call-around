@@ -127,7 +127,7 @@ async function home(turn, text = "", trouble = "") {
   show("home", {
     words: [h("h1", {}, "What do you need?"), h("p", {}, "An AI calls several places, compares their prices and bargains for you.")], bar: [historyTool()],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
-      form, wrong, on && h("p", { class: "small mute" }, "Practice owners are AI with made-up prices."),
+      form, wrong, on && h("p", { class: "small mute" }, "This version does not ring real phones. You try it on AI practice owners with made-up prices, or send a real owner a call link."),
       on && examples, h("p", { class: "small mute" }, h("a", { href: "example/" }, "Hear a recorded run"), on && [" · ", h("a", { href: "#/game" }, "Play the owner")])],
   });
   fail(wrong, trouble); cast(); stage.setMode("peek"); grow();

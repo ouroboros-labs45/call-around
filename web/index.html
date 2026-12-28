@@ -43,7 +43,7 @@ document.write(`<link rel="icon" href="${ROOT}icon.svg"><link rel="preload" href
 <p id="toast" role="status" aria-live="polite"></p>
 <noscript>This page needs JavaScript. The code and a video are at https://github.com/ouroboros-labs45/call-around</noscript>
 <script type="module">
-const REPO = "https://github.com/ouroboros-labs45/call-around", VIDEO = "https://youtu.be/mE9EygWyiDQ";
+const REPO = "https://github.com/ouroboros-labs45/call-around", VIDEO = "https://ouroboros-labs45.github.io/call-around/demo.mp4";
 const load = window.fetch.bind(window), $ = id => document.getElementById(id), copy = x => JSON.parse(JSON.stringify(x));
 const rec = await load("replays/latest/replay.json").then(r => { if (!r.ok) throw r; return r.json(); }).catch(() => null);
 if (!rec) $("sheet").innerHTML = `<p>The recording didn’t load. Reload the page, or <a href="${VIDEO}">watch the video</a>.</p>`;
