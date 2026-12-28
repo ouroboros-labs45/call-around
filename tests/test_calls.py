@@ -173,6 +173,7 @@ def test_vague_owner_ends_not_fixed():
     assert hear(c, KNOWN.replace("9000", "around 7000")).move == "counter"
     assert hear(c, "Come and see").move == "include"
     assert hear(c, "Come and see").move == "confirm"
+    assert hear(c, "We will see").move == "confirm"
     assert hear(c, "We will see").done
     assert c.outcome == "price not fixed" and not c.summary()["firm"]
 
