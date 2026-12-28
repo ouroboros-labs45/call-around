@@ -75,13 +75,17 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     return `First asked ${rupees(r.first_amount)}.`;
   };
   const placeRow = (id, why) => {
-    const r = rows[id], f = files[id];
+    const r = rows[id], f = files[id], top = rows[b.see[0]];
     const included = f.tea.filter(t => /^included$/i.test(t.text)).map(t => t.label);
-    const detail = included.length ? "Includes " + included.join(", ") : r.covers_text;
-    const reason = why && (s.details.ask_price ? why : r.suits && r.available ? "Answered" : r.outcome);
+    const detail = included.length ? "Includes " + included.map(t => t.toLowerCase()).join(", ") : r.covers_text;
+    const reason = why
+      ? (s.details.ask_price ? `Skip · ${why}` : r.suits && r.available ? "Answered" : r.outcome)
+      : (top && id !== b.see[0] && r.amount && top.amount
+        ? (price(r) > price(top) ? "Also agreed · costs more" : "Also agreed · same price")
+        : "");
     return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
       h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, r.kind === "practice" ? "Practice" : "Real person",
-        reason && " · " + (s.details.ask_price ? "Skip · " : "") + reason),
+        reason && " · " + reason),
         detail && h("small", {}, detail),
         beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
       r.amount && h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")),
