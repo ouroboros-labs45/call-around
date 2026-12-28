@@ -24,30 +24,30 @@ function play(s, at) {
 }
 
 /** The words at the top: the verdict, said once. */
-export function verdictWords(s, short, slot) {
+export function verdictWords(s, short) {
   if (s.before?.mode === "find_out")
     return [h("h1", {}, "School fees"), h("p", {}, "Practice schools are AI. Fees are made up."),
       h("p", { class: "below" }, "Class 1 in Kukatpally")];
-  const b = s.before, go = b.mode === "go", rows = Object.fromEntries(s.results.map(r => [r.place.id, r]));
-  const replied = new Set(s.rounds.flatMap(r => r.calls.filter(c => c.lines.some(l => l.who === "them" && l.text?.trim())).map(c => c.id)));
-  const group = b.places.filter(p => rows[p.id].kind === (b.practice ? "practice" : "person"));
-  const n = group.length, count = b.see.length;
-  const heard = group.filter(p => {
-    const r = rows[p.id];
-    return replied.has(p.id) && (r.amount || r.available != null || r.learned ||
-      !["they hung up", "did not want to talk to an AI", "asked us to stop"].includes(r.outcome));
-  }).length;
-  const noun = go ? "place" : "shop", action = go ? "a visit" : "booking";
-  const heading = heard ? `${heard === n ? heard : heard + " of " + n} ${noun}${n === 1 ? "" : "s"} replied.` : "Nobody replied.";
-  const verdict = count ? `${count} ${count === 1 ? "is" : "are"} worth ${action}.` : `None is worth ${action} yet.`;
-  const top = rows[b.see[0]];
-  return [h("p", { class: "kick" }, go ? "Before you go" : "Before you book"), h("div", { class: "who" }, slot, h("h1", {}, heading)), h("p", { class: "verdict" }, verdict),
-    top && h("p", { class: "total" }, rupees(top.to_compare ?? top.amount), h("small", {}, per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : ""))),
-    top && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
-    top && top.count > 1 && top.for_all_text && h("p", { class: "below" }, `That is ${top.for_all_text}.`),
-    top && top.came_down && h("p", { class: "below" }, h("s", {}, rupees(top.first_amount)), ` ${rupees(top.first_amount - (top.to_compare ?? top.amount))} less than ${short(top.place.name)} first asked`),
-    top && s.best?.lower && h("p", { class: "below lower-note" }, s.best.lower),
-    b.practice && h("p", { class: "below" }, "Practice owners are AI, their prices are made up.")];
+  const b = s.before, top = s.results.find(r => r.place.id === b?.see[0]);
+  const practice = s.results.some(r => r.kind === "practice");
+  const note = practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up.");
+  if (!top) return [
+    h("h1", {}, s.best?.title || "No call was finished."),
+    s.best?.detail && h("p", { class: "below" }, s.best.detail), note];
+  const price = top.to_compare ?? top.amount;
+  const others = b.see.length > 1;
+  const reason = others ? "Lowest agreed price for what you asked for." : "Agreed to cover what you asked for.";
+  const quote = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(s.best?.detail || "")?.[0];
+  return [h("p", { class: "kick" }, b.mode === "go" ? "Before you go" : "Before you book"),
+    h("h1", {}, short(top.place.name)),
+    h("p", { class: "total" }, rupees(price), h("small", {}, per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : ""))),
+    top.first_amount && h("p", { class: "below" }, "First asked ", rupees(top.first_amount),
+      top.first_amount > price && ` · ${rupees(top.first_amount - price)} less`),
+    h("p", { class: "reason" }, reason),
+    beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
+    top.count > 1 && top.for_all_text && h("p", { class: "below" }, top.for_all_text),
+    quote && h("p", { class: "below" }, quote),
+    s.best?.lower && h("p", { class: "below lower-note" }, s.best.lower), note];
 }
 
 export function beforeYouGo(s, { short, callOf, acts, extra }) {
@@ -55,24 +55,48 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
   const b = s.before, rows = Object.fromEntries(s.results.map(r => [r.place.id, r])), files = Object.fromEntries(b.places.map(p => [p.id, p]));
   const name = id => short(rows[id].place.name), price = r => r.to_compare ?? r.amount, ticks = store(s.id), go = b.mode === "go";
   const box = h("div", { class: "byg-flow" });
-  const open = (screen, ...args) => { document.getElementById("say")?.classList.toggle("byg-small", screen !== home); box.replaceChildren(...screen(...args).filter(Boolean)); box.scrollIntoView({ block: "start" }); };
+  const open = (screen, ...args) => {
+    if (box.isConnected && document.getElementById("navigation")) {
+      const path = screen === home ? "" : screen === file ? "/place/" + args[0] : screen === compare ? "/compare" : "/costs";
+      const hash = "#/s/" + s.id + path;
+      if (location.hash !== hash) { location.hash = hash; return; }
+    }
+    document.getElementById("say")?.classList.toggle("byg-small", screen !== home);
+    box.replaceChildren(...screen(...args).filter(Boolean));
+    if (box.isConnected) {
+      box.querySelector("button")?.focus({ preventScroll: true });
+      document.getElementById("work").scrollTop = 0;
+    }
+  };
   const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
   const voice = r => {
-    if (!r.came_down) return r.firm ? "Their first price, agreed." : "Named, not promised.";
-    const last = r.firm ? "agreed" : "offered";
-    return `Started at ${rupees(r.first_amount)}, ${last} ${rupees(price(r))}.` + (r.firm ? "" : " Not promised.");
+    if (!r.firm) return "Price not promised.";
+    if (!r.first_amount || r.first_amount === price(r)) return "Agreed at their first price.";
+    return `First asked ${rupees(r.first_amount)}.`;
   };
-  const placeRow = id => { const r = rows[id]; return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
-    h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, voice(r)), beside(r) && h("small", {}, `Not in it: ${beside(r)}`)), h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")), h("span", { "aria-hidden": "true" }, "›")); };
-
+  const placeRow = (id, why) => {
+    const r = rows[id], f = files[id];
+    const included = f.tea.filter(t => /^included$/i.test(t.text)).map(t => t.label);
+    const detail = included.length ? "Includes " + included.join(", ") : r.covers_text;
+    const reason = why && (s.details.ask_price ? why : r.suits && r.available ? "Answered" : r.outcome);
+    return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
+      h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, r.kind === "practice" ? "Practice" : "Real person",
+        reason && " · " + (s.details.ask_price ? "Skip · " : "") + reason),
+        detail && h("small", {}, detail),
+        beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
+      r.amount && h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")),
+      h("span", { "aria-hidden": "true" }, "›"));
+  };
   const home = () => [
-    b.see.length > 0 && h("section", { class: "byg ink" }, h("p", { class: "kick" }, go ? "Go and see" : "Book"), b.see.map(placeRow)),
-    b.skip.length > 0 && h("section", { class: "byg sun" }, h("p", { class: "kick" }, "Skip"),
-      b.skip.map(x => h("button", { type: "button", class: "line", onclick: () => open(file, x.id) }, h("span", {}, name(x.id)), h("b", {}, x.why)))),
-    h("div", { class: "byg-more" },
-      b.places.filter(p => rows[p.id].amount).length > 1 && h("button", { type: "button", onclick: () => open(compare) }, "Side by side"),
-      go && b.see.length > 0 && h("button", { type: "button", onclick: () => open(costs) }, "What a month really costs")),
-    acts, ...extra];
+    acts,
+    h("section", { class: "byg comparison" }, h("h2", {}, "All places"),
+      b.see.map(id => placeRow(id)), b.skip.map(x => placeRow(x.id, x.why))),
+    h("details", { class: "more-actions fold" }, h("summary", {}, "More options"),
+      h("div", { class: "byg-more" },
+        b.places.filter(p => rows[p.id].amount && rows[p.id].kind === (b.practice ? "practice" : "person")).length > 1 &&
+          h("button", { type: "button", onclick: () => open(compare) }, "Side by side"),
+        go && b.see.length > 0 && h("button", { type: "button", onclick: () => open(costs) }, "What a month really costs")),
+      ...extra)];
 
   // one place: its price in that voice, tea with the line it was said in, then Prove it
   const file = id => { const f = files[id], r = rows[id];
@@ -84,9 +108,9 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       draw(); return h("li", {}, h("span", { class: "lv" + (c.level === NOBODY ? " none" : "") }, c.level), h("p", { class: "q" }, cap(c.label)), c.why && h("p", { class: "small" }, c.why),
         (c.lines || []).length > 0 && h("div", { class: "heard" }, c.lines.map((at, i) => { const b = play(s, at); return b && h("span", {}, b, c.lines.length > 1 ? (i ? "Later" : "First") : "Hear it"); })), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
     return [back(),
-      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.amount && h("p", { class: "num huge2" }, rupees(price(r))), r.amount && h("p", { class: "soft" }, cap(per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
+      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.kind === "practice" && h("p", { class: "practice-note" }, "Practice owner. Prices are made up by AI."), r.amount && h("p", { class: "num huge2" }, rupees(price(r))), r.amount && h("p", { class: "soft" }, cap(per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
       tea.length > 0 && h("section", { class: "byg" }, h("p", { class: "kick" }, TEA), h("ul", { class: "tea" }, tea)),
-      checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Prove it."), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the phone couldn’t settle.`),
+      checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Check this yourself"), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the phone couldn’t settle.`),
         h("ul", { class: "checks" }, checks.map(check)), h("p", { class: "small" }, "Visit as a normal customer. No recording, no going where you’re not let in, no pretending to be someone else.")),
       mine(s, r), h("button", { type: "button", class: "quiet", onclick: callOf(r) }, "Read the call")]; };
 
@@ -119,7 +143,11 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, h("span", {}, "What a month"), h("span", {}, "really costs.")), cards,
       h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Anything they didn’t say is left out of the total, not guessed. Your travel stays on this phone."))]; };
 
-  open(home); box.scrollIntoView = () => {}; const real = Element.prototype.scrollIntoView; queueMicrotask(() => { box.scrollIntoView = real; });
+  const [, , , screen, id] = location.hash.split("/");
+  if (screen === "place" && files[id]) open(file, id);
+  else if (screen === "compare") open(compare);
+  else if (screen === "costs" && go && b.see.length) open(costs);
+  else open(home);
   return box;
 }
 

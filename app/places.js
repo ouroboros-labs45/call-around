@@ -1,4 +1,4 @@
-import { h, api, toast, panel, busy, unchecked } from "./ui.js";
+import { h, api, toast, busy, unchecked } from "./ui.js";
 import { words as message } from "./words.js";
 
 const shown = p => p.shown || p.phone?.replace(/^(\+91)(\d{5})/, "$1 $2 ");
@@ -135,36 +135,6 @@ export function placePicker(s, status, people, apply) {
     h("p", { class: "mute" }, "The AI asks about prices, food and other needs on the call."),
     h("label", {}, "Language for all", common), list, count);
 }
-
-// The answer page uses the same search for manual calls and saving numbers.
-export function realPlaces(s, onSaved) {
-  panel("Ring real places yourself", () => {
-    const out = h("ul", { class: "people place-list" });
-    const controls = h("div", { class: "stack" }, "Loading…");
-    let mine = [...s.saved], found = [], own = [];
-    async function save(p) {
-      const next = mine.some(x => x.phone === p.phone) ? mine.filter(x => x.phone !== p.phone) : [...mine, p];
-      try {
-        const got = await api(`searches/${s.id}/saved`, "PUT", { places: next });
-        mine = got.saved;
-        onSaved(got);
-        draw();
-      } catch (e) { toast(e.message); }
-    }
-    function draw() {
-      const rows = unique([...mine, ...own, ...found], p => p.phone);
-      out.replaceChildren(...rows.map(p => h("li", {}, info(p), ring(p),
-        h("button", { class: "chip", onclick: () => save(p) }, mine.includes(p) ? "Remove" : "Save"))));
-    }
-    api("status").then(status => {
-      controls.replaceChildren(searchForm(s, status, places => { found = places; draw(); }),
-        h("h3", {}, "Add your own"), addForm(true, places => { own.push(...places); draw(); }));
-    }).catch(e => { controls.textContent = e.message; });
-    draw();
-    return h("div", { class: "stack" }, controls, out);
-  });
-}
-
 
 function savedHere(status) {
   if (status.public) return [];
