@@ -30,7 +30,7 @@ function addForm(phone, add) {
   const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, required: !!phone,
     placeholder: phone ? "Indian number" : "WhatsApp number (optional)", "aria-label": "Phone number" });
   const paste = h("textarea", { rows: 3, maxLength: 5000, placeholder: "One name and number per line", "aria-label": "Your own numbers" });
-  const read = h("button", { type: "button", class: "quiet" }, "Read the numbers");
+  const read = h("button", { type: "button", class: "quiet", onmousedown: e => e.preventDefault() }, "Read the numbers");
   const error = h("p", { class: "error", role: "alert", hidden: true });
   function warn(text) {
     error.textContent = text;
