@@ -25,7 +25,7 @@ def test_shell(web, width, height):
         assert page.url.endswith("#/places")
         page.get_by_label("Name", exact=True).fill("My shop")
         page.get_by_label("Phone number").fill("9000000001")
-        page.get_by_text("Add", exact=True).click()
+        page.get_by_text("Add place", exact=True).click()
         page.reload()
         page.get_by_text("My shop").wait_for()
         page.get_by_text("Remove", exact=True).click()
@@ -59,3 +59,22 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         page.get_by_text("Calls are off.").wait_for()
         assert page.get_by_label("Language you will speak").is_disabled()
         assert page.get_by_label("Speak", exact=True).is_disabled()
+
+
+def test_review_edits_and_practice_choices(web):
+    search = web.post("/api/searches", json=dict(request=ASKED)).json()
+    with fake_page(web, 390, 844) as page:
+        page.goto("http://localhost:8000/watch#/s/" + search["id"])
+        page.get_by_text("Call 5 practice owners").wait_for()
+        assert page.get_by_text("Your top price (kept private)").is_visible()
+        page.get_by_text("Where", exact=True).click()
+        page.get_by_label("Area", exact=True).fill("Ameerpet")
+        page.get_by_role("dialog").get_by_text("Done").click()
+        page.get_by_text("Ameerpet", exact=True).wait_for()
+        page.get_by_text("Choose practice owners").click()
+        page.locator(".people .switch").first.uncheck()
+        assert page.get_by_text("Call 4 practice owners").is_enabled()
+        page.get_by_text("Real places", exact=True).click()
+        assert page.get_by_text("Choose who to call").is_disabled()
+        page.get_by_text("Practice owners (AI, free to try)").click()
+        assert page.get_by_text("Call 4 practice owners").is_enabled()

@@ -54,7 +54,7 @@ function addForm(phone, add) {
       add([{ name: name.value.trim(), phone: value || null }]);
       name.value = number.value = "";
       warn("");
-    } }, name, number, h("button", { class: "quiet" }, "Add")),
+    } }, name, number, h("button", { class: "quiet" }, "Add place")),
     h("details", { class: "fold" }, h("summary", {}, "Paste several lines"), paste, read), error);
 }
 
@@ -78,7 +78,6 @@ export function placePicker(s, status, people, apply) {
   const saved = savedHere(status);
   const list = h("ul", { class: "people place-list" });
   const count = h("p", { role: "status", class: "small mute" });
-  const go = h("button", { class: "main", disabled: true }, phone ? "Call for real" : "Make call links");
   const language = label => h("select", { "aria-label": label },
     Object.entries(status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
   const common = language("Language for all");
@@ -89,14 +88,13 @@ export function placePicker(s, status, people, apply) {
   for (const p of people) chosen.set(key(p), { ...p });
   function update() {
     count.textContent = !phone && chosen.size === max ? message("four_people") : `${chosen.size} of ${max} selected`;
-    go.disabled = !chosen.size;
+    apply([...chosen.values()]);
     for (const tick of list.querySelectorAll("input")) tick.disabled = !tick.checked && chosen.size >= max;
   }
   common.onchange = () => {
     for (const p of chosen.values()) p.lang = common.value;
     for (const select of list.querySelectorAll("select")) select.value = common.value;
   };
-  go.onclick = () => apply([...chosen.values()]);
   function row(p) {
     const landline = p.phone?.startsWith("+9140");
     if (phone && !mobile(p)) {
@@ -135,7 +133,7 @@ export function placePicker(s, status, people, apply) {
   return h("div", { class: "stack" },
     h("div", { class: "place-tools" }, search, h("div", { class: "stack" }, h("h3", {}, "Add your own"), add)),
     h("p", { class: "mute" }, "The AI asks about prices, food and other needs on the call."),
-    h("label", {}, "Language for all", common), list, count, go);
+    h("label", {}, "Language for all", common), list, count);
 }
 
 // The answer page uses the same search for manual calls and saving numbers.

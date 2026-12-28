@@ -53,8 +53,8 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
 
     with fake_page(web, width, 850) as page:
         page.goto("http://localhost:8000/watch#/s/" + search["id"])
-        page.get_by_text("Change", exact=True).click()
-        box = page.get_by_role("dialog")
+        page.get_by_text("Real places", exact=True).click()
+        box = page.locator(".call-choice")
         assert box.get_by_label("Kind of place").input_value() == "tailor"
         assert box.get_by_label("Area").input_value() == "Kondapur"
         find = box.get_by_text("Find places", exact=True)
@@ -69,7 +69,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
         assert box.evaluate("el => el.scrollWidth <= el.clientWidth")
         box.get_by_label("Name", exact=True).fill("Mine")
         box.get_by_label("Phone number").fill("90000 00003")
-        box.get_by_text("Add", exact=True).click()
+        box.get_by_text("Add place", exact=True).click()
         box.get_by_text("Paste several lines").click()
         box.get_by_label("Your own numbers").fill("One 9000000004\nTwo 9000000005\nBad 12345678")
         box.get_by_text("Read the numbers").click()
@@ -86,7 +86,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             assert box.get_by_label("Select Mine").is_disabled()
             assert box.get_by_label("Ring Desk Tailors").get_attribute("href").startswith("tel:")
             assert "Landline" in box.inner_text()
-            box.get_by_text("Call for real", exact=True).click()
+            box.get_by_text("Call 2 real places", exact=True).click()
             confirm = page.get_by_role("dialog", name="Call these places?")
             confirm.get_by_text("Up to ₹36").wait_for()
             assert not calls
@@ -98,7 +98,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             box.get_by_label("Select One").check()
             assert box.get_by_label("Select Two").is_disabled()
             with page.expect_response(lambda res: res.url.endswith("/calls")) as response:
-                box.get_by_text("Make call links").click()
+                box.get_by_text("Make 4 call links").click()
             assert response.value.ok
             body = response.value.request.post_data_json
             assert not body["practice"] and [p["lang"] for p in body["people"]] == ["te-IN", "hi-IN", "hi-IN", "hi-IN"]
@@ -107,11 +107,11 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             page.goto("http://localhost:8000/watch")
             page.get_by_label("What do you need?").fill(ASKED)
             page.get_by_label("Go", exact=True).click()
-            page.get_by_text("Change", exact=True).click()
+            page.get_by_text("Real places", exact=True).click()
             box.get_by_text("The Hyderabad list is not available here.").wait_for()
             assert not find.count()
             box.get_by_label("Name", exact=True).fill("Another")
             box.get_by_label("Phone number").fill("9000000006")
-            box.get_by_text("Add", exact=True).click()
+            box.get_by_text("Add place", exact=True).click()
             box.get_by_label("Select Another").check()
-            assert box.get_by_text("Make call links").is_enabled()
+            assert box.get_by_text("Make 1 call link").is_enabled()
