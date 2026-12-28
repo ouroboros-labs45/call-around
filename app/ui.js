@@ -117,10 +117,10 @@ export function caption({ text, en, code, n }) {
   const native = /[\u0900-\u0DFF]/.test(text);
   const translated = en?.trim() && en.trim() !== text.trim();
   if (!native && !translated) return h("p", { class: "words", lang: code }, text);
-  const meaning = translated ? en : n === "partial" ? "Listening…" : "English unavailable";
+  // Until the English is there, what they said stands alone
   return h("div", { class: "caption-line" },
-    h("p", { class: "words", lang: "en" }, meaning),
-    h("p", { class: "original", lang: code }, text),
+    h("p", { class: "words", lang: translated ? "en" : code }, translated ? en : text),
+    translated && h("p", { class: "original", lang: code }, text),
     native && n !== "partial" && h("span", { class: "letters-box", lang: "en" }));
 }
 
