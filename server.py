@@ -1039,13 +1039,13 @@ async def call_page(token: str):
 
 
 @door.get("/c/{token}/info")
-async def call_info(token: str):
+async def call_info(token: str, seat: str = ""):
     """What the person sees before they decide."""
     line = links.get(token)
     if not line or line.over or line.gone.is_set():
         raise HTTPException(404, WORDS["link_over"])
     b = line.hunt.brief
-    return JSONResponse(dict(want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken), headers=SAFE)
+    return JSONResponse(dict(want=b.want, when=b.when, count=b.count, area=b.area, place=line.place.name, lang=line.place.lang, language=LANGUAGES[line.place.lang].removeprefix("Indian "), again=line.place.id in line.hunt.known, taken=line.taken and seat != line.seat), headers=SAFE)
 
 
 @door.post("/c/{token}/roman")

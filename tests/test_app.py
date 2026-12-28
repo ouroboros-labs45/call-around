@@ -1788,6 +1788,7 @@ def test_only_unclaimed_or_same_seat_may_decline():
         with TestClient(server.door) as guest:
             assert guest.post("/c/decl1/decline?seat=bbbbbbbb").status_code == 200
             assert not line.gone.is_set(), "another seat may not decline a claimed link"
+            assert guest.get("/c/decl1/info?seat=bbbbbbbb").json()["taken"] and not guest.get("/c/decl1/info?seat=aaaaaaaa").json()["taken"], "their own page can be reloaded"
             assert guest.post("/c/decl1/decline").status_code == 200
             assert not line.gone.is_set(), "no seat may not decline a claimed link"
             assert guest.post("/c/decl1/decline?seat=aaaaaaaa").status_code == 200
@@ -1810,7 +1811,7 @@ def test_call_page_shows_taken_when_link_is_claimed():
     const message = k => k;
     const closed = (title, text) => { shown = { title, text }; };
     const before = () => { calledBefore = true; };
-    const base = "/c/tok";
+    const base = "/c/tok", seat = "aaaaaaaa";
     let info;
     const fetch = async () => ({ ok: true, json: async () => ({ taken: true, place: "A" }) });
     """ + call_js[call_js.index("async function open()"):call_js.index("function before(")] + """

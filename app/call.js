@@ -16,7 +16,7 @@ const closed = (title, text) => { clock.textContent = ""; asker.classList.remove
 
 async function open() {
   let response;
-  try { response = await fetch(base + "/info"); } catch { return closed("Couldn’t open this call", message("call_not_opened")); }
+  try { response = await fetch(base + "/info?seat=" + encodeURIComponent(seat)); } catch { return closed("Couldn’t open this call", message("call_not_opened")); }
   if (!response.ok) return closed("This call is over", message("link_used"));
   info = await response.json();
   if (info.taken) return closed("This call is already taken", "Someone has already picked up this link.");
