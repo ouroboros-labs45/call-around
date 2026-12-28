@@ -197,20 +197,29 @@ input[type=text]:focus,input[type=number]:focus { outline:none; border-color:var
 .foot { display:grid; gap:8px } .foot .row .chip { min-height:44px } .tell { display:flex; gap:6px; align-items:center; background:var(--tint); border-radius:22px; padding:4px 4px 4px 12px } .tell input { border:0; min-height:44px; font-size:17px; flex:1; min-width:0; text-overflow:ellipsis } .tell .chip { background:#fff; min-height:44px; font-size:14px; padding:0 12px; white-space:nowrap } .tell .round { width:44px; min-width:44px; min-height:44px } .notes { display:grid; gap:4px } .notes:empty { display:none } .notes li { display:flex; justify-content:space-between; gap:12px; font-size:15px } .notes small { color:var(--mute); font-size:14px } .notes .answered { opacity:.65 }
 .invite { background:var(--tint); border-radius:20px; padding:16px; display:grid; gap:10px } .invite input { font-size:16px; text-overflow:ellipsis }
 
-/* The answer */
-.who { display:flex; align-items:center; gap:14px } .slot { display:none } #say .who h1 { padding-top:.16em; font-size:clamp(28px,8vw,42px) } .who small { display:block; font-size:16px; font-weight:500; font-stretch:100%; letter-spacing:0; margin-top:4px } #say h1.plain { font-size:clamp(26px,7vw,38px); margin-top:12px }
-.total { font-size:clamp(80px,26vw,150px); font-weight:700; font-stretch:75%; letter-spacing:-.02em; line-height:.86; margin-top:18px; margin-left:-.02em } .total small { font-size:20px; font-weight:500; letter-spacing:0; font-stretch:100%; margin-left:10px } .below { font-size:18px; margin-top:12px } [data-phase=done] #say { padding-bottom:26px } s { opacity:.75 }
-.ticks { display:grid; gap:4px; font-weight:500; font-size:18px } .ticks li { display:flex; gap:8px; align-items:center } .ticks .i { color:var(--pink); stroke-width:3 } .facts div { display:flex; justify-content:space-between; gap:20px; padding:9px 0; border-top:1px solid var(--line) } .facts dt { color:var(--mute) } .facts dd { font-weight:500; text-align:right; margin:0 } .facts dd .i { width:18px; height:18px; margin-right:6px; vertical-align:-3px; color:var(--pink); stroke-width:3 } .unsaid dd { font-weight:400; color:var(--mute) }
-.range { margin:4px 0; display:grid; gap:8px } .range figcaption { font-size:15px; font-weight:500; color:var(--mute) } .span { position:relative; height:4px; margin-top:40px; border-radius:9px; background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px) } .span i { position:absolute; inset:0; border-radius:9px; background:var(--ink) } .span b { position:absolute; top:-8px; left:calc(var(--at) * 1%); width:20px; height:20px; margin-left:calc(var(--at) * -.2px); border-radius:50%; background:var(--pink); border:3px solid var(--paper) } .span b span { position:absolute; bottom:22px; left:calc(var(--at) * 1%); transform:translateX(calc(var(--at) * -1%)); font-size:20px; font-stretch:85%; line-height:1; color:var(--deep) }
-.ends { display:flex; justify-content:space-between; font-weight:600; line-height:1.2 } .ends span:last-child { text-align:right } .ends small { display:block; font-weight:400; font-size:14px; color:var(--mute) }
-.aloud { display:flex; align-items:center; gap:8px } .aloud .hear { background:var(--tint); min-height:48px; padding:0 18px 0 12px; font-size:17px; white-space:nowrap } .aloud .lang { margin:0; min-width:0 }
-.changed { background:var(--tint); border-radius:16px; padding:0 16px } .changed summary { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; cursor:pointer; list-style:none } .changed summary b { display:block } .changed[open] summary .i { transform:rotate(90deg) } .moment { padding:0 0 14px; display:grid; gap:4px; justify-items:start }
-blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font-size:19px; font-weight:500; line-height:1.35 } blockquote .en { font-weight:400 } blockquote footer { font-size:15px; font-weight:400; color:var(--mute); margin-top:8px } .hear { min-height:44px; padding:0 14px 0 10px; font-size:15px; background:#fff }
-.acts { display:flex; flex-wrap:wrap; gap:8px } .acts > :not(.quiet) { flex:1 1 130px; min-height:54px; white-space:nowrap }
-.rest > summary { display:flex; justify-content:space-between; align-items:center; font-weight:600; font-size:18px; min-height:56px; border-top:1px solid var(--line); cursor:pointer; list-style:none } summary::-webkit-details-marker { display:none } .rest[open] > summary .i { transform:rotate(90deg) } .rest .i { transition:transform .2s } .rest h3 { margin:8px 0 }
-.offers summary,.offers button:not(.quiet) { display:flex; align-items:center; gap:12px; padding:8px 0; cursor:pointer; list-style:none; width:100%; background:none; border-radius:0; font-weight:400; text-align:left; min-height:64px } .offers small,.people small { display:block; color:var(--mute); font-size:15px; line-height:1.2 } .offers .stack { padding:4px 0 16px 64px } .cost { text-align:right; font-size:20px; font-stretch:85% } .cost s { font-size:15px; color:var(--mute); margin-right:8px } .cost b { font-weight:700 } .offers .cost .why { font-stretch:100%; font-size:14px; font-weight:600; color:var(--deep); max-width:9em; margin-left:auto } .no .face { opacity:.55 } .plainlist { display:grid; gap:8px }
-
-
+/* Answer */
+[data-phase=done] #say { padding:22px 24px; background:var(--paper); border:1px solid var(--line); border-radius:20px; margin-bottom:16px }
+[data-phase=done] #say h1 { font-size:clamp(26px,4vw,36px); line-height:1.15 }
+#say .kick,.byg .kick,.mine .kick { font-size:14px; font-weight:600; color:var(--mute); margin-bottom:8px }
+#say .total { font-size:clamp(40px,9vw,58px); font-weight:700; font-stretch:88%; line-height:1.12; margin:6px 0; color:var(--deep) }
+#say .total small { font-size:18px; font-weight:500; margin-left:8px; color:var(--ink) }
+#say .below { font-size:17px; margin-top:6px; color:var(--mute) }
+.reason { margin-top:10px; font-weight:500 }
+.practice-note { color:var(--mute); font-size:15px; margin-top:12px }
+#say.byg-small { display:none }
+.acts { display:flex; flex-wrap:wrap; gap:8px }
+.acts > :is(button,.button) { flex:1 1 auto; min-height:50px; font-size:16px; padding-inline:16px }
+.acts > :not(.main) { background:var(--paper); border:1px solid var(--line) }
+.aloud { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.aloud .hear { background:var(--tint); min-height:48px; padding:0 18px 0 12px; font-size:17px }
+.aloud .lang { margin:0; min-width:0; width:auto; max-width:100%; flex:1 }
+.hear { min-height:44px; padding:0 14px 0 10px; font-size:15px; background:var(--tint) }
+summary::-webkit-details-marker { display:none }
+.people small { display:block; color:var(--mute); font-size:15px; line-height:1.3 }
+@media (max-width:480px) {
+  [data-phase=done] #say { padding:18px 16px }
+  .acts > .main { flex-basis:100% }
+}
 .fold summary { min-height:48px; display:flex; align-items:center; font-weight:600; cursor:pointer; color:var(--deep) } .panel textarea { width:100%; border:2px solid var(--line); border-radius:14px; padding:12px; font-size:17px; resize:vertical } .panel textarea:focus { outline:none; border-color:var(--pink) }
 .fold textarea { width:100%; border:2px solid var(--line); border-radius:14px; padding:12px; font-size:17px } .shot { width:100%; max-height:58dvh; object-fit:contain; display:block; border-radius:16px }
 
@@ -237,48 +246,64 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important } }
 
 /* Before you go */
-.byg { --sun:#ffd23f; margin-inline:-20px; padding:22px 20px; display:grid; gap:10px } .byg.pink { background:var(--pink); color:#fff } .byg.ink { background:var(--ink); color:#fff } .byg.sun { background:var(--sun); color:var(--ink) }
-.byg .huge { font-size:clamp(44px,13vw,76px); font-stretch:75%; line-height:.92; letter-spacing:-.01em; display:grid } .byg .big2 { font-size:34px; font-stretch:75% }
-.byg .kick,.byg-file .kick,.mine .kick { font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; display:flex; gap:8px; align-items:center } .byg .tag { border:1.5px solid; border-radius:99px; padding:0 8px; letter-spacing:0; text-transform:none }
-.byg .line,.mine .line { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:6px 0; border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent) } .byg .soft { opacity:.75 }
-.byg .num,.byg-file .num { font-size:22px; font-weight:700 } .byg s { opacity:.5; font-size:15px; margin-left:6px }
-.byg-file { margin-inline:-20px } .byg-file > summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:baseline; padding:18px 20px; background:var(--ink); color:#fff; font-size:24px }
-.byg-file > :not(summary) { margin-inline:20px } .byg-file > .byg { margin-inline:0 } .byg-file > .kick { margin-top:16px }
-.tea li { display:grid; grid-template-columns:40px 1fr auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line) } .tea b { text-align:right } .tea .dot { width:40px }
-.tea .hear { min-height:44px; width:36px; padding:0; background:var(--pink); color:#fff }
-.checks { display:grid; gap:18px } .checks .q { font-size:20px; font-weight:700 } .lv { justify-self:start; display:inline-block; background:var(--ink); color:var(--sun,#ffd23f); font-size:12px; font-weight:700; padding:2px 8px; border-radius:4px; text-transform:uppercase; letter-spacing:.05em }
-.lv.none { background:transparent; color:var(--ink); border:1.5px solid var(--ink) } .checks li { display:grid; gap:6px }
-.tick { display:flex; gap:6px } .tick button { flex:1; min-height:44px; padding:0 8px; background:transparent; border:2px solid var(--ink); font-size:15px } .tick [aria-pressed=true] { background:var(--ink); color:#fff }
-.mine { margin-block:16px; padding:14px 0 } .cost { display:grid; gap:10px } .cost label { display:grid; grid-template-columns:1fr auto; gap:6px 12px; align-items:center } .cost label > span { grid-column:1/-1; font-weight:600; text-align:left; justify-self:start }
-.cost input { background:#fff; color:var(--ink); border:0; border-radius:8px; min-height:44px; padding:0 10px; width:100% }
-.cmp { overflow-x:auto; margin-inline:-20px; padding-inline:20px } .cmp table { border-collapse:collapse; font-size:15px; min-width:100% } .cmp th,.cmp td { text-align:left; padding:8px 10px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; white-space:nowrap }
-.cmp thead th { font-size:14px } .cmp tbody th { font-weight:500; color:var(--mute) } .cmp .num { font-size:17px } .cmp small { color:var(--deep); font-weight:600 }
-.byg-flow { display:grid; gap:0 } .byg-flow > .acts,.byg-flow > .aloud,.byg-flow > .whom { margin-top:16px } .back { justify-self:start; margin:8px 0 }
-.verdict { font-size:clamp(36px,9vw,62px); font-weight:700; font-stretch:75%; line-height:1; margin-top:6px } #say .kick { font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase }
+.byg-flow,.byg { display:grid; gap:16px; grid-template-columns:minmax(0,1fr) }
+.byg { padding:20px; border-radius:18px; background:var(--paper); border:1px solid var(--line); gap:10px }
+.byg .huge,.byg .big2 { font-size:26px; line-height:1.15 }
+.byg .num { font-size:22px; font-weight:600 }
+.byg .num.huge2 { font-size:36px; font-weight:700; line-height:1.15; color:var(--deep) }
+.byg .soft { color:var(--mute) }
+.byg .line,.mine .line { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line) }
+.byg .pick,.byg button.line { width:100%; justify-content:space-between; text-align:left; background:var(--paper); border-radius:0; gap:14px; padding:16px 0; min-height:56px; font-weight:400; border-top:1px solid var(--line) }
+.byg .pick .grow { display:grid; min-width:0; gap:3px; line-height:1.35 }
+.byg .pick .grow b { font-size:18px; font-weight:600 }
+.byg .pick small { color:var(--mute); font-size:15px; font-weight:400 }
+.byg .pick .num { text-align:right; flex:none; font-size:20px }
+.byg .pick .num small { display:block }
+.byg .pick:hover:not(:disabled),.byg button.line:hover:not(:disabled) { background:var(--surface) }
+.byg .pick > :last-child:not(.num) { font-size:24px; color:var(--mute) }
+.comparison { gap:0; padding-block:20px 4px }
+.comparison h2 { margin-bottom:12px }
+.byg-flow > .back { justify-self:start; color:var(--deep); padding:0; font-size:17px }
+.byg-flow > .more-actions { background:var(--paper); border-radius:18px; padding:8px 16px; border:1px solid var(--line) }
+.more-actions summary { color:var(--ink); justify-content:space-between }
+.more-actions summary::after { content:"+"; font-size:22px }
+.more-actions[open] summary::after { content:"−" }
+.more-actions[open] { display:grid; gap:12px; padding-bottom:16px }
+.byg-more { display:flex; flex-wrap:wrap; gap:8px }
+.tea li { display:grid; grid-template-columns:44px minmax(0,1fr) minmax(0,1fr); gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line) }
+.tea b { text-align:right }
+.tea .hear { min-height:44px; width:44px; padding:0; color:var(--deep) }
+.checks { display:grid; gap:18px }
+.checks .q { font-size:19px; font-weight:600 }
+.lv { justify-self:start; background:var(--tint); color:var(--deep); font-size:14px; font-weight:500; padding:4px 8px; border-radius:6px }
+.lv.none { color:var(--mute); background:var(--surface) }
+.checks li { display:grid; gap:6px }
+.tick { display:flex; gap:6px }
+.tick button { flex:1; min-height:44px; padding:0 8px; font-size:15px }
+.tick [aria-pressed=true],.chips button[aria-pressed=true] { background:var(--ink); color:#fff }
+.mine { padding:16px; background:var(--paper); border-radius:14px }
 .noroman { display:none }
 .letters { font-size:15px; color:var(--deep); text-decoration:underline; padding:0; min-height:44px }
-.byg .pick { all:unset; cursor:pointer; display:flex; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid #ffffff2e } .byg .pick .grow { display:grid; flex:1 } .byg .pick small { opacity:.75; font-size:15px }
-.byg button.line { all:unset; cursor:pointer; display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid #0000001f }
-.byg-more { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px } .byg .huge2 { font-size:64px; font-stretch:75%; line-height:1 }
-.chips { display:flex; flex-wrap:wrap; gap:6px } .chips button { min-height:44px; padding:0 14px; font-size:15px } .chips [aria-pressed=true] { background:#1c0a14; color:#fff }
-.across li { display:flex; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); font-size:18px } .across b { text-align:right }
-.heard { display:flex; gap:16px; flex-wrap:wrap } .heard span { display:flex; align-items:center; gap:8px; font-weight:600 } .heard button { width:44px; min-height:44px; padding:0; flex:none }
-#say.byg-small .verdict,#say.byg-small .below,#say.byg-small .slot,#say.byg-small .kick { display:none } #say.byg-small .who h1 { font-size:22px; padding:0 }
-.tea li > span { white-space:nowrap } .tea li > b { text-align:right; min-width:0 }
-.chips button[aria-pressed=true],.chips button[aria-pressed=true]:hover,.chips button[aria-pressed=true]:focus { background:#1c0a14 !important; color:#fff !important }
-.byg { box-sizing:border-box; width:calc(100% + 40px); grid-template-columns:minmax(0,1fr) } .byg > *, .byg .line > *, .byg .pick > * { min-width:0; overflow-wrap:anywhere }
-.byg .tea li { display:grid; grid-template-columns:auto minmax(6em,max-content) minmax(0,1fr); gap:4px 10px; align-items:baseline } .byg .tea li > span { white-space:nowrap }
-#say .total { font-size:clamp(56px,17vw,96px); font-weight:800; font-stretch:75%; line-height:.9; margin:4px 0 } #say .total small { font-size:16px; font-weight:600; margin-left:8px } #say .below s { opacity:.6 }
-#say.byg-small .total { display:none }
-.byg-flow { grid-template-columns:minmax(0,1fr) } .byg-flow > * { min-width:0 }
-.cost-card { display:grid; gap:6px; padding:14px 0; border-top:1px solid rgba(255,255,255,.35) } .cost-card .parts { list-style:none; margin:0; padding:0 } .cost-card .mute { opacity:.65; font-weight:500 } .cost-card input { width:7em; font:inherit; padding:6px 10px; border-radius:10px; border:0 } .byg .num.huge2 { font-size:44px; font-stretch:75% }
-.cost-card b.mute { color:#fff !important; opacity:.8; font-style:italic } .cost-card input { background:#fff !important; color:#1c0a14 !important; text-align:right }
-#say .verdict { margin-top:10px }
-/* the answer flow's colour blocks meet the header with no white strip between */
-#sheet:has(> .byg-flow) { padding-top:0; padding-left:20px; padding-right:20px; border-radius:0; background:var(--paper) } #sheet:has(> .byg-flow) > .byg-flow { background:var(--paper) }
-.byg-flow > .back { margin:0 -20px; padding:8px 20px; width:calc(100% + 40px); box-sizing:border-box; background:var(--pink); color:#fff; border-radius:0; text-align:left; justify-content:flex-start }
-.across li { flex-wrap:wrap } .across small { flex-basis:100%; margin-top:-8px; font-size:15px; opacity:.75 }
-.byg .pick:hover,.byg .pick:active { background:#ffffff14 } .byg button.line:hover,.byg button.line:active { background:#0000000f }
+.chips { display:flex; flex-wrap:wrap; gap:6px }
+.chips button { min-height:44px; padding:0 14px; font-size:15px }
+.across li { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); font-size:18px }
+.across b { text-align:right }
+.across small { flex-basis:100%; margin-top:-8px; font-size:15px; color:var(--mute) }
+.heard { display:flex; gap:16px; flex-wrap:wrap }
+.heard span { display:flex; align-items:center; gap:8px; font-weight:600 }
+.heard button { width:44px; min-height:44px; padding:0; flex:none }
+.cost-card { display:grid; gap:6px; padding:14px 0; border-top:1px solid var(--line) }
+.cost-card input { width:7em; padding:6px 10px; border:1px solid var(--line); border-radius:10px; text-align:right }
+.byg > *, .byg .line > *, .byg .pick > *, .byg-flow > * { min-width:0; overflow-wrap:anywhere }
+@media (max-width:480px) {
+  .byg { padding:16px }
+  .comparison { padding-bottom:4px }
+  .byg .pick { gap:8px }
+  .byg .pick .num { font-size:18px }
+  .byg .pick .grow b { font-size:17px }
+  .tea li { grid-template-columns:44px minmax(0,1fr) }
+  .tea li > b { grid-column:2; text-align:left }
+}
 /* the shopkeeper game */
 .game { display:grid; gap:14px } .game-lines { display:grid; gap:10px; padding:0; list-style:none }
 .game-lines li { display:grid; gap:2px; padding:10px 14px; border-radius:16px; max-width:88% } .game-lines .who { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; opacity:.7 }
@@ -302,14 +327,7 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 
 .school-asks { padding-left:1.4em; list-style:decimal }
 .school-asks ~ .dock { position:static }
-.school { margin-inline:-20px }
-.school .byg { width:100%; margin-inline:0 }
-.school .byg-more { padding-inline:20px }
-.school > .back { width:100%; margin-inline:0 }
-.school > .back:hover { background:var(--deep) }
-.school .lv { text-transform:none }
 .school .byg .tea li { grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere }
-.school .byg .tea li > span { white-space:normal }
 .school .tea li > b { grid-column:1 / -1; text-align:left }
 .school .line > span { display:grid; flex:1 }
 .school .line > span + span { text-align:right }
@@ -331,16 +349,13 @@ blockquote { background:var(--tint); border-radius:20px; padding:16px 18px; font
 }
 .panel :is(input,button,select,textarea) { scroll-margin-top:75px }
 .script .original { font-size:15px }
-#say, #sheet, .who, .past a, .people .grow, .head, .words { overflow-wrap:anywhere }
+#say, #sheet, .past a, .people .grow, .head, .words { overflow-wrap:anywhere }
 
 .game, .game-dock, .game-lines { min-width:0; overflow-wrap:anywhere }
 .game-dock .chips { flex-wrap:wrap }
 .game-dock .chip { max-width:100%; white-space:normal }
 [data-phase=game] #say { padding-bottom:24px }
 
-#say .kick + .who { margin-top:12px }
-.byg .tea li { grid-template-columns:40px minmax(0,1fr) minmax(0,1fr); overflow-wrap:anywhere }
-.byg .tea .dot { width:8px }
 
 .place-tools { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)) }
 .place-tools .quiet { background:var(--tint) }

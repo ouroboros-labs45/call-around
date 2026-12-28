@@ -34,6 +34,7 @@ function show(phase, { words, body, bar = [] }) {
   if (moved) { $("work").scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
   navigation(phase);
   if (phase !== "live") { $("board").replaceChildren(); app.removeAttribute("data-transcript"); }
+  if (phase !== "done" || !body?.some?.(el => el?.classList?.contains("byg-flow"))) say.classList.remove("byg-small");
   const title = say.querySelector("h1") || say.firstElementChild;                     // the button that was pressed is gone: a screen reader goes on from the title
   if (moved && !opened && title && document.activeElement === document.body) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
@@ -42,6 +43,7 @@ async function route() {
   leave?.(); leave = null; hush(); ear.stop();
   $("news").textContent = "";
   const turn = ++going, [, a, id] = location.hash.split("/");
+  $("work").scrollTop = 0;
   try {
     if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); return; }
     if (a !== "s") {
@@ -409,11 +411,11 @@ function finish() {
 // ---- done ----
 
 function done() {
-  const view = result(state.search, { short, live: state.status.live, onSaved: next => state.search = next, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   const links = invitations(round().calls, id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)));
   if (links && !state.status.share && round().calls.some(open)) links.prepend(h("p", { class: "calm" }, message("link_here_only")));
   const waiting = round().calls.some(open);
   const onlyLinks = waiting && !state.search.results.length;
+  const view = !onlyLinks && result(state.search, { short, live: state.status.live, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,
     body: onlyLinks ? [links] : [links, ...view.body], bar: [] });
 

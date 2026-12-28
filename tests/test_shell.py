@@ -111,3 +111,34 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         if width < 800:
             page.get_by_text("All places").click()
         assert rows.first.is_visible()
+
+
+@pytest.mark.parametrize("real", [False, True])
+def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real):
+    from tests.test_answer_page import _pair
+
+    search = _pair(web, dict(firm=False, outcome="price not fixed"))
+    if real:
+        result = search.rounds[0]["results"][0]
+        result.update(kind="person")
+        result["place"]["phone"] = "+919000000001"
+        search.rounds[0]["calls"][result["place"]["id"]].update(kind="person")
+    with fake_page(web, 390, 844) as page:
+        page.goto("http://localhost:8000/watch#/s/" + search.id)
+        page.get_by_text("All places", exact=True).wait_for()
+        assert page.locator("#say h1").inner_text() == "Sri Sai PG"
+        assert "First asked ₹8,500" in page.locator("#say").inner_text()
+        assert page.get_by_text("Send on WhatsApp").is_visible() == real
+        assert page.get_by_text("Call them").is_visible() == real
+        rows = page.locator(".comparison .pick")
+        assert rows.count() == 2
+        assert "Skip" in rows.nth(1).inner_text()
+        rows.first.click()
+        page.get_by_text("Read the call").wait_for()
+        page.reload()
+        page.get_by_text("Read the call").click()
+        page.get_by_role("dialog").wait_for()
+        page.keyboard.press("Escape")
+        page.go_back()
+        page.get_by_text("More options").click()
+        page.get_by_text("Listen to the answer").wait_for()
