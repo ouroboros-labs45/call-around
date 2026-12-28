@@ -405,6 +405,7 @@ class Live:
                         if math.isfinite(s) and s >= 0:
                             self.played(n, s, bool(got.get("ended")))
                     elif got.get("type") == "bye":
+                        await self.end("You ended the talk.")       # he hung up: he still sees what she had on him
                         break
         except OverBudget:
             await self.end("This talk has used what it may spend")
