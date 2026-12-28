@@ -103,7 +103,7 @@ def test_a_why_not_touching_the_number_keeps_their_price(words):
 
 
 def test_a_comment_on_our_offer_is_not_a_charge_and_a_yes_after_it_counts():
-    c = pg(BASE)
+    c = pg(BASE, questions=[])
     assert hear(c, FIRST).move == "counter"
     ours = c.offer
     c.client.notes = [dict(other_charges=[dict(name="current bill", amount=ours, per="month")])]
@@ -152,7 +152,7 @@ def test_a_price_repeated_after_why_is_still_their_price(words):
     ("5500 is too low, 5.5 thousand is refundable security, rent is 9000", "security"),
 ])
 def test_repeating_an_offer_as_a_charge_keeps_the_charge(words, name):
-    c = pg(BASE)
+    c = pg(BASE, questions=[])
     hear(c, FIRST)
     assert c.offer == 5500
     c.client.notes = [dict(price=9000, other_charges=[dict(name=name, amount=5500, per="once")])]

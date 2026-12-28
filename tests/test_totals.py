@@ -105,8 +105,14 @@ def test_electricity_by_the_meter_stands_wherever_it_is_noted(brief, note):
         say = hear(c, "No")
     assert [x.by_use for x in c.standing] == [True] and c.total == 9000 and offers(c) and all("electricity separate" in x for x in offers(c))
     assert all("electricity separate" in x for x in offers(call(brief, 7500, facts=c.facts)))
-    c = call(brief, 7500, FOOD | dict(price=9000), dict(agreed_to_our_amount=True), note, *[{}] * 9)
-    hear(c, "9000 with food"), hear(c, "Okay done"), hear(c, "Electricity is separate, as per meter")
+    c = call(brief, 7500, FOOD | dict(price=9000), *[{}] * 9)
+    say = hear(c, "9000 with food")
+    if say.move.startswith("ask:"):
+        c.client.notes = [note, dict(agreed_to_our_amount=True)]
+        hear(c, "Electricity is separate, as per meter"), hear(c, "Okay done")
+    else:
+        c.client.notes = [dict(agreed_to_our_amount=True), note]
+        hear(c, "Okay done"), hear(c, "Electricity is separate, as per meter")
     r = end(c)
     said = answer(brief, [r])
     assert c.outcome == "price agreed" and r["firm"] and r["not_counted"] == ["electricity, by use"] and "Not in that amount: electricity, by use." in said["detail"] and "electricity separate" in said["title"]
