@@ -36,3 +36,26 @@ def test_shell(web, width, height):
         assert page.url.endswith("#/")
         assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert web.get("/api/searches/" + search["id"]).status_code == 404
+
+
+def test_home_voice_controls_and_first_request(web, monkeypatch):
+    import server
+
+    with fake_page(web, 390, 844) as page:
+        page.goto("http://localhost:8000/watch")
+        page.locator(".steps").wait_for()
+        assert page.get_by_text("Speaking only").is_visible()
+        assert page.get_by_label("Go", exact=True).is_disabled()
+        page.get_by_label("What do you need?").fill(ASKED)
+        assert page.get_by_label("Go", exact=True).is_enabled()
+        assert not page.get_by_role("navigation").is_visible()
+        page.get_by_label("Go", exact=True).click()
+        page.wait_for_url("**/watch#/s/*")
+        page.go_back()
+        page.get_by_text("A PG room", exact=True).wait_for()
+        assert not page.locator(".steps").count()
+        monkeypatch.setattr(server, "live", lambda: False)
+        page.reload()
+        page.get_by_text("Calls are off.").wait_for()
+        assert page.get_by_label("Language you will speak").is_disabled()
+        assert page.get_by_label("Speak", exact=True).is_disabled()
