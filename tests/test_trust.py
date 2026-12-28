@@ -64,3 +64,30 @@ def test_check_skips_prism_when_code_says_no_and_keeps_the_clip():
     assert c.verdict == NOT_SUPPORTED and fake.calls == 0
     c = run(check(fake, "rent is 8200 a month", 8200, "पक्का?", "हाँ, 8200 पक्का है।", TIMING, "lake-06-owner.wav"))
     assert c.verdict == SUPPORTED and (c.start, c.end, c.clip) == (0.35, 0.9, "lake-06-owner.wav") and fake.calls == 1
+
+
+def test_final_yes_with_dont_ask_more_is_allowed_and_hedges_are_blocked():
+    from caller import agent, trust
+
+    for text in (
+        "हाँ, final है। अब और मत पूछना।",
+        "हाँ, पक्का है। अब और मोलभाव मत करो।",
+        "हाँ, ठीक है, फाइनल। नमस्ते।",
+        "అవునండి, ఫైనల్. ఇంకా అడగకండి.",
+        "అవునండి, పక్కా. అంతే.",
+        "Yes, it is final. Don't ask anything more.",
+        "Yes, fixed. That's all, thank you.",
+    ):
+        assert trust.not_a_yes(text) is None, text
+        assert not agent.NOT_SURE_YET.search(text), text
+
+    for text in (
+        "First you come and see the room, then we will talk and see.",
+        "maybe",
+        "We will see.",
+        "Don't tell anyone yet, I will confirm.",
+    ):
+        assert trust.not_a_yes(text) == "not sure", text
+
+    assert agent.NOT_SURE_YET.search("मालिक से पूछ कर बताऊँगा।")
+    assert agent.NOT_SURE_YET.search("पूछना पड़ेगा।")

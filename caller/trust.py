@@ -41,7 +41,8 @@ _POLITE_NO = re.compile(rf"{whole('जी|ji')}\W+(?={whole('नहीं|नह
 _ENDS_IN_NO = re.compile(rf"(?:^|[,.;!।]|{whole('yes|yeah|ok|okay|but|पर|लेकिन|par|lekin|కానీ|kani')})\s*{whole('no|nope|nahi+n?|नहीं|नही|కాదు|లేదు|kaa?du|ledu')}\W*(?:wait|रुको|रुकिए|ఆగండి)?\W*$", re.I)      # "yes, no, wait"
 _DOUBT = re.compile(
     rf"(?:\b(?:not|never)|n['’]t)\s+(?:(?:yet|so|really|completely|the)\s+)?{whole(_SURE)}|{whole(_SURE)}\s+(?:(?:hai|yet|है)\s+)?{whole('not|nahi+n?|नहीं|नही|కాదు|kaa?du')}|"
-    r"\b(?:unsure|uncertain|maybe|perhaps|depends|we'?ll see|let me (?:see|check|ask|think)|i'?ll (?:see|check|ask|let you know)|(?:have|need) to ask|cannot say|can't say|hard to say)\b|"
+    r"\b(?:unsure|uncertain|maybe|perhaps|depends|we(?:'ll| will) see|let me (?:see|check|ask|think)|i'?ll (?:see|check|ask|let you know)|i will confirm|will confirm (?:later|soon)|don['’]t tell anyone(?: yet)?|(?:have|need) to ask|cannot say|can't say|hard to say)\b|"
+    r"\bcome and see\b[^.?!]{0,30}\bthen\b[^.?!]{0,20}\btalk\b|"
     rf"{whole('शायद')}|(?:कह|बता) नहीं सक|देखते हैं|देखेंगे|सोचूँगा|सोचूंगा|सोच ?(?:कर|के)|पूछ ?(?:कर|के)|(?:बाद में|फिर) बता|"
     r"\b(?:shayad|dekh(?:te|enge|ta|kar)|(?:phir|baad mein?) bata\w*)\b|"
     r"చెప్పలే(?:ను|ం|ము)|తెలియదు|తెలీదు|బహుశా|చూద్దాం|ఆలోచించి|అడిగి చెప్|తర్వాత చెప్|నిర్ణయించలే", re.I)
