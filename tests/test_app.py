@@ -1779,3 +1779,101 @@ def test_late_pickup_focuses_the_person_who_joined():
     if (state.focus !== "first") throw Error("showing the waiting link");
     """
     subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+def test_only_unclaimed_or_same_seat_may_decline():
+    line = waiting_link()
+    links["decl1"] = line
+    try:
+        with TestClient(server.door) as guest:
+            assert guest.post("/c/decl1/decline?seat=bbbbbbbb").status_code == 200
+            assert not line.gone.is_set(), "another seat may not decline a claimed link"
+            assert guest.post("/c/decl1/decline").status_code == 200
+            assert not line.gone.is_set(), "no seat may not decline a claimed link"
+            assert guest.post("/c/decl1/decline?seat=aaaaaaaa").status_code == 200
+            assert line.gone.is_set() and line.why_gone == "They declined the call"
+        free = person.PersonLine(type("H", (), {"client": Pretend(), "tell": lambda *_, **__: None})(), Place("free", "Free", "en-IN"))
+        links["decl2"] = free
+        with TestClient(server.door) as guest:
+            assert guest.post("/c/decl2/decline").status_code == 200
+            assert free.gone.is_set() and free.why_gone == "They declined the call"
+    finally:
+        links.pop("decl1", None)
+        links.pop("decl2", None)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_call_page_shows_taken_when_link_is_claimed():
+    call_js = (server.APP / "call.js").read_text()
+    script = """
+    let shown = null, calledBefore = false;
+    const message = k => k;
+    const closed = (title, text) => { shown = { title, text }; };
+    const before = () => { calledBefore = true; };
+    const base = "/c/tok";
+    let info;
+    const fetch = async () => ({ ok: true, json: async () => ({ taken: true, place: "A" }) });
+    """ + call_js[call_js.index("async function open()"):call_js.index("function before(")] + """
+    await open();
+    if (calledBefore) throw Error("should not show join button");
+    if (!shown || !/already taken/i.test(shown.title)) throw Error("wrong text: " + JSON.stringify(shown));
+    """
+    subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True)
+
+
+def test_each_link_picked_up_together_gets_its_own_hold():
+    async def go():
+        client = Pretend()
+        search = await ready(client)
+        search.start(client, [], [dict(name="First", lang="en-IN"), dict(name="Second", lang="en-IN")])
+        held, settled = [], []
+
+        def reserve():
+            idx = len(held) + 1
+            c = Pretend()
+            held.append(c)
+            return c, lambda: settled.append(idx)
+
+        search.defer_links(reserve)
+        search.rounds[0]["done"] = True
+        first, second = list(links.values())
+        search.pickup(first)
+        search.pickup(second)
+        assert len(held) == 2 and first.client is held[0] and second.client is held[1]
+        assert first.client is not second.client
+        assert search.hunt.client is held[0]
+        await asyncio.wait_for(first.serve(Phone(*DEAL)), 20)
+        await asyncio.wait_for(second.serve(Phone(*DEAL)), 20)
+        await asyncio.gather(*search.active)
+        await asyncio.sleep(0)
+        assert sorted(settled) == [1, 2]
+        assert not search.busy and not links
+    asyncio.run(go())
+
+
+def test_person_link_gets_goodbye_english_at_turn_limit(monkeypatch):
+    async def go():
+        client = Pretend()
+        search = await ready(client)
+        search.start(client, [], [dict(name="First", lang="hi-IN")])
+        search.defer_links(lambda: (client, None))
+        search.rounds[0]["done"] = True
+        search.hunt.real_time = False
+        line = next(iter(links.values()))
+        seen = []
+        orig_say = line.say
+
+        async def spy_say(text):
+            seen.append((text, line.english))
+            return await orig_say(text)
+
+        monkeypatch.setattr(line, "say", spy_say)
+        monkeypatch.setattr(hunts, "MAX_TURNS", 1)
+        search.pickup(line)
+        await asyncio.wait_for(line.serve(Phone("Yes, I can", HANG_UP)), 20)
+        await asyncio.gather(*search.active)
+        goodbye_lines = [e for e in search.hunt.tape if e.get("type") == "line" and e.get("who") == "us" and e.get("move", "").startswith("bye")]
+        assert goodbye_lines, f"expected a turn-limit goodbye line, got {[e.get('move') for e in search.hunt.tape if e.get('type') == 'line' and e.get('who') == 'us']}"
+        assert len(seen) >= 2 and seen[-1][1] == goodbye_lines[-1]["en"]
+        assert seen[-1][1] != seen[-2][1]
+    asyncio.run(go())

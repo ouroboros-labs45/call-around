@@ -717,7 +717,7 @@ def begin(s: Search, set_up, links: int = 0, *, practice=True) -> dict:
     run, client = None, app.state.sarvam
     owner = visit.get()
     if visitors:
-        amount = CALLS_HOLD + LINK_HOLD * bool(links) if practice else 0
+        amount = CALLS_HOLD if practice else 0
         run, client = hold(amount, searches=int(not s.rounds), links=0 if s.rounds else links)
     elif practice and sum(x.busy for x in open_searches.values()) >= MAX_AT_ONCE:
         raise HTTPException(429, WORDS["too_many"])
@@ -1064,8 +1064,8 @@ async def call_roman(token: str, body: Native):
 
 
 @door.post("/c/{token}/decline")
-async def call_decline(token: str):
-    if line := links.get(token):
+async def call_decline(token: str, seat: str = ""):
+    if (line := links.get(token)) and (not line.taken or seat == line.seat):
         if line.expiry:
             line.search.end_wait(line, "They declined the call")
         else:

@@ -310,7 +310,8 @@ class Hunt:
 
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
-        call = self.calls[place.id] = Call(self.client, replace(self.brief, limit=None), place, board, practice=line.kind == "practice", too_much=self._too_much, translate=self._translate)
+        client = getattr(line, "client", None) or self.client
+        call = self.calls[place.id] = Call(client, replace(self.brief, limit=None), place, board, practice=line.kind == "practice", too_much=self._too_much, translate=self._translate)
         self.tell("state", place.id, state="waiting" if line.kind == "person" and not line.taken else "ringing")
         try:
             self.begun.add(place.id)
@@ -344,6 +345,8 @@ class Hunt:
                     if say.text:
                         n += 1
                         self.tell("line", place.id, n=n, who="us", text=say.caption, en=say.english, move=say.move, lang=call.place.lang, rival=None, offer=None)
+                        if line.kind == "person":
+                            line.english = say.english
                         if clip := await line.say(say.text):
                             call.history[-1]["clip"] = clip
                     break
