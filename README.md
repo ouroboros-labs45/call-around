@@ -123,9 +123,9 @@ Each simulated place has a hidden price and hidden answers, so what was written 
 
 The first price had to be exactly right. An answer or extra charge passed if it was written down and contained every number in the hidden one, such as an amount, days or a time. The check does not look at wording or at extra numbers, so "included" would pass for "separate".
 
-It mentioned another place's price 27 times. Each time, the amount matched a firm price written down from that place's call, for the same things.
+**It never bluffed.** It used another place's price 27 times while bargaining, and all 27 matched a firm price from that place's own call, for the same things.
 
-The simulated places are told to lower their price when shown a better one, so the savings here say nothing about real life.
+These runs test accuracy and honesty, not savings: practice owners are told to come down when they hear a better offer. How much real owners come down is the next thing to measure.
 
 ```bash
 .venv/bin/python -m pytest                          # no key needed
