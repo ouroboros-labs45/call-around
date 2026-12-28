@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
 
-from caller import bill, dictate, group, places
+from caller import bill, dictate, group, phone, places
 from caller.spoken import aloud as spoken_line, hindi_number_runs
 from caller import search as searches
 from caller import visitors as crowd
@@ -58,6 +58,12 @@ visitors = crowd.opened() if PUBLIC else None
 
 def live() -> bool:
     return setting("LIVE") == "1" and bool(setting("SARVAM_API_KEY"))
+
+
+def phone_settings():
+    if PUBLIC or os.environ.get("PUBLIC") or not live():
+        return None
+    return phone.settings(searches.FOLDER.parent)
 
 
 @asynccontextmanager
@@ -568,7 +574,9 @@ async def status():
     if now:                             # what the page says before anyone tries
         why = "off" if not (live() and now["enabled"]) else "budget" if not now["budget_left"] else "daily_searches" if not now["searches_left"] else None
         now["closed"] = dict(code=why, detail=SORRY[why], example="/example/") if why else None
+    config = phone_settings()
     return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
+                phone=dict(slots=config.slots, cost=config.total) if config else None,
                 public=now,
                 share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW, groups=group.ENABLED,
                 owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
@@ -754,6 +762,33 @@ def begin(s: Search, set_up, links: int = 0, *, practice=True) -> dict:
         if run:
             visitors.finished(run, 0)
     s.save()
+    return shown(s)
+
+
+class Dial(BaseModel):
+    places: list[Person] = Field(min_length=1, max_length=4)
+    confirmed: Literal[True]
+    maximum: int
+
+
+@app.post("/api/searches/{search_id}/phone")
+async def dial(search_id: str, body: Dial):
+    config = phone_settings()
+    if not config:
+        raise HTTPException(403, "Phone calls are off.")
+    s = calling(search_id)
+    if not s.brief or s.rounds or s.find_out or s.busy:
+        raise HTTPException(409, "Start a new search first.")
+    if any(about_medicine(p.name) for p in body.places):
+        raise HTTPException(422, WORDS["no_medicines"])
+    if not all(p.phone and p.name.strip() for p in body.places):
+        raise HTTPException(422, "Enter a name and number for each place.")
+    if body.maximum != config.total * len(body.places):
+        raise HTTPException(409, "Check the cost again.")
+    try:
+        phone.start(s, sarvam(), body.places, config)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
     return shown(s)
 
 
@@ -1030,6 +1065,7 @@ async def example_part(name: str):
 # ---- what someone with a call link can reach: that one call and nothing else ----
 
 door = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+phone.install(door, phone_settings)
 SAFE = {**{k.decode(): v.decode() for k, v in NO_FRAMES}, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
 
 
