@@ -197,3 +197,17 @@ def test_included_and_extra_for_same_item_asks_once(lang, words, gloss):
 ])
 def test_must_not_ask(lang, words, gloss, heard):
     assert changed.same_turn_clashes(QUIET, heard, words, gloss) == []
+
+
+@pytest.mark.parametrize("words", [
+    "Gate closes at 11 PM and opens at 6 AM.",
+    "The gate closes at 11 PM, and morning access is from 6 AM onwards.",
+    "Gate closes at 10 PM, come and see at 5 PM.",
+    "Dinner at 9 PM, gate at 11 PM.",
+    "मेन गेट रात 11 बजे बंद होता है, सुबह 6 बजे खुलता है।",
+    "మేము main gate రాత్రి 11 PM కి lock చేస్తాం, మళ్ళీ పొద్దున్న 6 AM కి open చేస్తాం అండి.",
+])
+def test_two_times_for_two_things_are_no_clash(words):
+    """From real runs, 28 Dec: closing and opening times were taken for a contradiction."""
+    b = PG.brief
+    assert not any(changed.same_turn_clashes(b, {f"answer_{i}": words}, words, words) for i in range(1, len(b.questions) + 1))
