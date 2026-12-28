@@ -1,4 +1,4 @@
-// Real places near you, to ring yourself. The app never calls them, and they are never shown beside practice prices.
+// Save a place for the call picker or ring it yourself.
 import { h, icon, api, toast, panel, busy } from "./ui.js";
 
 const shown = p => p.shown || p.phone.replace(/^(\+91)(\d{5})/, "$1 $2 ");
