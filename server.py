@@ -575,7 +575,7 @@ async def status():
         why = "off" if not (live() and now["enabled"]) else "budget" if not now["budget_left"] else "daily_searches" if not now["searches_left"] else None
         now["closed"] = dict(code=why, detail=SORRY[why], example="/example/") if why else None
     config = phone_settings()
-    return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
+    return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=not PUBLIC and places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
                 phone=dict(slots=config.slots, cost=config.per_call) if config else None,
                 public=now,
                 share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW, groups=group.ENABLED,
@@ -682,12 +682,13 @@ async def quote_photo(request: Request):
 
 
 @app.get("/api/places")
-async def look_up(want: str, area: str = ""):
-    """Real places. They are shown on their own, to ring yourself."""
-    if not places.DATA.exists():
+async def look_up(want: str, area: str = "", search_id: str = ""):
+    """Use the local list only on the local app."""
+    if PUBLIC or not places.DATA.exists():
         raise HTTPException(422, WORDS["no_places"])
+    request = find(search_id).request if search_id else ""
     try:
-        got = await asyncio.to_thread(places.search, want[:200], area[:80])
+        got = await asyncio.to_thread(places.search, want[:200], area[:80], data=places.DATA, request=request)
     except NeedMore as error:
         raise HTTPException(422, str(error))
     return dict(places=got, credit=places.credit(got))

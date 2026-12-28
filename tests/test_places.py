@@ -50,7 +50,7 @@ def names(*asked, data, **more):
 
 def test_finds_the_kind_of_place_near_the_area_and_leaves_out_the_rest(data):
     got = names("a PG room for my friend", "ameerpet", data=data)
-    assert got == ["Blue Kite Boys Hostel", "Paper Boat P.G. for Women", "Dusty Hostel", "Quiet Corner"]
+    assert got == ["Blue Kite Boys Hostel", "Dusty Hostel", "Paper Boat P.G. for Women", "Quiet Corner"]
     assert not {"Red Lamp PG College", "Faraway Hostel", "Doubtful Hostel", "Abroad Hostel", "Blue Kite Hostel (new)"} & set(got)
     assert "Faraway Hostel" in names("hostel", data=data)
 
@@ -61,7 +61,7 @@ def test_doubtful_and_old_entries_are_marked(data):
 
 
 @pytest.mark.parametrize("want, found", [
-    ("AC repair today", ["Tin Drum A/C Repair"]), ("a geyser repair at home today", ["Spin Top Repairs", "Tin Drum A/C Repair", "Warm Kettle Geyser Service"]),
+    ("AC repair today", ["Tin Drum A/C Repair"]), ("a geyser repair at home today", ["Warm Kettle Geyser Service", "Spin Top Repairs", "Tin Drum A/C Repair"]),
     ("fix my washing machine", ["Spin Top Repairs", "Tin Drum A/C Repair", "Warm Kettle Geyser Service"]), ("RO service", ["Clear Drop"]), ("packers and movers for a 1BHK", ["Snail Packers & Movers"]),
     ("shift my house", ["Snail Packers & Movers"]), ("a good tailor nearby", ["Needle and Thread Tailors"]), ("piano tuner", [])])
 def test_other_everyday_things(data, want, found):
@@ -216,3 +216,31 @@ def test_the_download_keeps_only_open_hyderabad_places_with_a_phone(tmp_path):
 def test_the_request_itself_is_checked_before_any_model_sees_it(request_):
     with pytest.raises(NeedMore, match="medicines"):
         asyncio.run(make_brief(None, request_))          # no client: it would fail if it got as far as asking
+
+
+def test_request_prefers_the_right_hostel_without_assuming_food_or_price(tmp_path):
+    path = tmp_path / "places.sqlite"
+    save([place(1, "A Hostel with Food", "hostel"),
+          place(2, "B Ladies Hostel", "hostel", confidence=0.5),
+          place(3, "C Boys Hostel", "hostel")], path)
+    assert names("hostel", data=path, request="PG for my sister with food") == ["B Ladies Hostel", "A Hostel with Food"]
+    assert names("boys hostel", data=path, request="PG for my sister") == ["C Boys Hostel", "A Hostel with Food"]
+
+
+def test_specific_kind_and_distance_come_before_source_confidence(tmp_path):
+    path = tmp_path / "places.sqlite"
+    save([place(1, "A Appliance Repair", "appliance repair service"),
+          place(2, "B Geyser Service", "appliance repair service", confidence=0.5),
+          place(3, "C Geyser Service", "appliance repair service", at=(17.44, 78.44)),
+          place(4, "D Tailors", "tailor"), place(5, "E Tailors", "tailor")], path)
+    assert names("geyser repair", "Ameerpet", data=path) == ["B Geyser Service", "C Geyser Service", "A Appliance Repair"]
+
+
+def test_public_server_cannot_return_local_numbers(data, monkeypatch):
+    import server
+
+    monkeypatch.setattr(server.places, "DATA", data)
+    monkeypatch.setattr(server, "PUBLIC", "example.org")
+    with pytest.raises(server.HTTPException) as error:
+        asyncio.run(server.look_up("hostel"))
+    assert error.value.status_code == 422
