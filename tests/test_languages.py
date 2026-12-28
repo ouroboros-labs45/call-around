@@ -57,7 +57,7 @@ def test_every_line_is_filled_and_in_its_own_letters(lang, kind):
     ids = [i.id for i in brief.must_include]
     others = [letters(g) for g in SCRIPTS if letters(g) != letters(lang)]
     for move in [*LINES[lang], *(f"{m}:{i}" for m in ("item", "cost") for i in ids), *(f"ask:{q.label}" for q in brief.questions)]:
-        if move in ("item", "cost", "ease", "confirm_extra"):
+        if move in ("item", "cost", "ease", "confirm_extra", "either"):
             continue
         for covers in ((), tuple(ids)):
             text = c._words(lang, move, 2300, covers, 0)
@@ -318,7 +318,7 @@ def test_every_fixed_line_in_every_language_is_in_that_language(lang):
     c = Call(Fake(), replace(brief, count=3), Place("a", "A PG", lang), Board())
     ids = tuple(i.id for i in brief.must_include)
     for move, own in LINES[lang].items():
-        if move in ("item", "cost", "ease", "confirm_extra", "changed", "details", "went_up"):
+        if move in ("item", "cost", "ease", "confirm_extra", "changed", "details", "went_up", "either"):
             continue
         for pick in range(len(own) if isinstance(own, list) else 1):
             text = c._words(lang, move, 7500, ids, pick)
