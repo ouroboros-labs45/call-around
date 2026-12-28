@@ -1,5 +1,5 @@
 import { words as message } from "./words.js";
-import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble, know, caption, code } from "./ui.js";
+import { h, icon, api, toast, panel, sure, busy, rupees, calm, Trouble, know, caption, code } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 import { Stage } from "./stage.js";
 import { Listener, hush } from "./sound.js";
@@ -9,7 +9,7 @@ import { result } from "./result.js";
 import { talk, tag, wire, invitations } from "./talk.js";
 import { romanise, rememberLetters } from "./roman.js";
 import { game } from "./game.js";
-import { placePicker } from "./places.js";
+import { placePicker, placesPage } from "./places.js";
 
 const $ = id => document.getElementById(id), app = $("app"), say = $("say"), sheet = $("sheet"), tools = $("tools");
 document.querySelector(".brand .o").innerHTML = CALLER;
@@ -31,7 +31,8 @@ export const short = name => { const type = state.search?.details.place_type; re
 function show(phase, { words, body, bar = [] }) {
   const moved = state.phase !== phase, opened = !state.phase; state.phase = phase; app.dataset.phase = phase;
   for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
-  if (moved) { scrollTo(0, 0); sheet.scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
+  if (moved) { $("work").scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
+  navigation(phase);
   const title = say.querySelector("h1") || say.firstElementChild;                     // the button that was pressed is gone: a screen reader goes on from the title
   if (moved && !opened && title && document.activeElement === document.body) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
@@ -42,7 +43,12 @@ async function route() {
   const turn = ++going, [, a, id] = location.hash.split("/");
   try {
     if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); cast(); stage.setMode("peek"); return; }
-    if (a !== "s") { disconnect(); state.search = null; state.people = []; state.off.clear(); return await home(turn); }
+    if (a !== "s") {
+      disconnect(); state.search = null; state.people = []; state.off.clear(); state.prep = null;
+      if (a === "searches") return show("searches", { words: h("h1", {}, "Searches"), body: historyList() });
+      if (a === "places" && !state.status.public) return show("places", { words: h("h1", {}, "Places"), body: placesPage(state.status) });
+      return await home(turn);
+    }
     if (state.search?.id !== id) {
       disconnect(); state.people = []; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false;
       waitFor("Opening it");
@@ -76,9 +82,6 @@ function cast() {
   stage.cast(all.map(c => ({ id: c.id, kind: c.kind, name: s ? short(c.name) : c.name })));
   if (state.phase !== "live") all.forEach(c => stage.set(c.id, { mood: "idle" }));
 }
-
-const roundTool = (name, label, onclick, text) => h("button", { type: "button", class: "tool" + (text ? "" : " only"), "aria-label": label, onclick }, icon(name), text);
-const historyTool = () => roundTool("clock", "Earlier searches", openHistory, "Earlier");
 
 // ---- the live connection ----
 
@@ -125,7 +128,7 @@ async function home(turn, text = "", trouble = "") {
   const examples = h("ul", { class: "try" }, TRY.map(([a, b, example]) => h("li", {}, h("button", { type: "button", disabled: !on, onclick: () => submit(a + b, example) }, h("span", {}, h("b", {}, a), b.split(".")[0] + "."), icon("next")))));
   speak.button.disabled = send.disabled = !on;
   show("home", {
-    words: [h("h1", {}, "What do you need?"), h("p", {}, "An AI calls several places, compares their prices and bargains for you.")], bar: [historyTool()],
+    words: [h("h1", {}, "What do you need?"), h("p", {}, "An AI calls several places, compares their prices and bargains for you.")],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
       form, wrong, on && h("p", { class: "small mute" }, "This version does not ring real phones. You try it on AI practice owners with made-up prices, or send a real owner a call link."),
       on && examples, h("p", { class: "small mute" }, h("a", { href: "example/" }, "Hear a recorded run"), on && [" · ", h("a", { href: "#/game" }, "Play the owner")])],
@@ -190,7 +193,7 @@ function checkSchool(s) {
       if (state.search === s) { state.search = next; draw(); }
     } catch (e) { await callFailed(s, e, wrong, go); }
   } }, "Call all three schools");
-  show("check", { words: [h("h1", {}, "School fees"), h("p", {}, schoolNote)], bar: [historyTool()],
+  show("check", { words: [h("h1", {}, "School fees"), h("p", {}, schoolNote)],
     body: [h("h2", {}, "Class 1 in Kukatpally"), h("p", {}, "We’ll ask each school these questions. No bargaining."),
       h("ol", { class: "stack school-asks" }, s.plan.asks.map(a => h("li", {}, a.text["en-IN"]))),
       wrong, h("div", { class: "dock" }, go)] });
@@ -250,7 +253,7 @@ function check() {
 
   const adds = [!d.when && ["when", "a day"], d.ask_price && !d.budget && ["price", "a price"], d.ask_price && d.budget && !d.limit && ["price", "a top price"], d.ask_price && !d.must.length && ["must", "a must-have"], d.ask_price && !d.count && state.status.groups && ["count", "how many"], ["questions", "a question"], ["about", d.about || d.who ? null : "about you"]].filter(x => x && x[1]);
   show("check", {
-    bar: [historyTool()], words: sentence(d, edit),
+    words: sentence(d, edit),
     body: [question, h("div", { class: "adds" }, h("span", { class: "mute" }, "Add"), adds.map(([key, text]) => h("button", { type: "button", class: "add", onclick: () => edit(key) }, text))),
       h("button", { type: "button", class: "whom", onclick: who }, h("span", {}, whoText(), h("small", {}, state.off.size === state.status.owners.length ? "" : state.people.length ? "Practice owners are AI, with made-up prices" : "Played by AI, with made-up prices")), h("span", { class: "change" }, "Change")),
       h("button", { type: "button", class: "add read", onclick: words }, "Read what it will say"), more, wrong, h("div", { class: "dock" }, go)],
@@ -411,14 +414,13 @@ function finish() {
 // ---- done ----
 
 function done() {
-  const again = h("a", { class: "button tool", href: "#/" }, "New");
   const view = result(state.search, { short, live: state.status.live, onSaved: next => state.search = next, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   const links = invitations(round().calls, id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)));
   if (links && !state.status.share && round().calls.some(open)) links.prepend(h("p", { class: "calm" }, message("link_here_only")));
   const waiting = round().calls.some(open);
   const onlyLinks = waiting && !state.search.results.length;
   show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,
-    body: onlyLinks ? [links] : [links, ...view.body], bar: [historyTool(), again] });
+    body: onlyLinks ? [links] : [links, ...view.body], bar: [] });
   cast(); stage.target = null;
   if (view.win) stage.set(view.win, { mood: view.happy ? "happy" : "flat" });
   stage.setMode("answer", { win: view.win, el: view.slot });
@@ -427,21 +429,59 @@ function done() {
 // ---- earlier searches ----
 
 const HOW = { details: "Not called yet", who: "Not called yet", calls: "Calling now", result: "Finished" };
-function openHistory() {
-  panel("Earlier", close => {
-    const box = h("div", {}, h("p", { class: "mute", role: "status" }, "Opening…"));
-    const draw = async () => {
-      try {
-        const past = await api("searches");
-        box.replaceChildren(past.length ? h("ul", { class: "past" }, past.map(p => h("li", {}, h("a", { href: "#/s/" + p.id, onclick: close }, h("b", {}, p.title), h("span", {}, p.answer || HOW[p.step]), h("small", {}, ago(p.created), p.kind && [" · ", p.kind === "person" ? "Real person" : "Practice"])),
-          h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => { if (await sure("Delete this?", message("delete"), "Delete")) { try { await api("searches/" + p.id, "DELETE"); if (state.search?.id === p.id) location.hash = "#/"; draw(); } catch (e) { toast(e.message); } } } }, icon("bin")))))
-          : h("p", { class: "mute" }, message("nothing_yet")));
-      } catch (e) { box.replaceChildren(h("p", { class: "error" }, e.message)); }
-    };
-    draw(); return box;
-  });
+function historyList(compact = false) {
+  const box = h("div", { class: "history" }, h("p", { class: "mute", role: "status" }, "Loading searches…"));
+  async function load() {
+    try {
+      const past = await api("searches");
+      const rows = past.map(p => h("li", {},
+        h("a", { href: "#/s/" + p.id, "aria-current": p.id === state.search?.id ? "page" : null },
+          h("b", {}, p.title), h("span", {}, p.answer || HOW[p.step]),
+          h("small", {}, new Date(p.created * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+            p.kind && (p.kind === "person" ? " · Real person" : " · Practice"))),
+        !compact && h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => {
+          if (!await sure("Delete this?", message("delete"), "Delete")) return;
+          try { await api("searches/" + p.id, "DELETE"); load(); refreshHistory(); } catch (e) { toast(e.message); }
+        } }, icon("bin"))));
+      box.replaceChildren(rows.length ? h("ul", { class: "past" }, rows) :
+        h("div", { class: "stack" }, h("p", { class: "mute" }, message("nothing_yet")),
+          !compact && h("a", { class: "button main", href: "#/" }, "New search")));
+    } catch (e) {
+      box.replaceChildren(h("p", { class: "error" }, e.message), h("button", { onclick: load }, "Try again"));
+    }
+  }
+  load();
+  return box;
+}
+
+function refreshHistory() {
+  const sidebar = $("recent");
+  if (sidebar) sidebar.replaceChildren(h("h2", {}, "Past searches"), historyList(true));
+}
+
+const wide = matchMedia("(min-width:900px)");
+wide.addEventListener("change", () => navigation(state.phase));
+
+function navigation(phase) {
+  const nav = $("navigation");
+  if (!nav) return;
+  if (!nav.children.length) {
+    const pages = [["home", "#/", "plus", "New"], ["searches", "#/searches", "clock", "Searches"]];
+    if (!state.status.public) pages.push(["places", "#/places", "search", "Places"]);
+    nav.replaceChildren(...pages.map(([key, href, symbol, text]) =>
+      h("a", { href, "data-page": key }, icon(symbol), text)), h("aside", { id: "recent" }));
+  }
+  nav.hidden = phase === "live" || phase === "error";
+  for (const link of nav.querySelectorAll(":scope > a")) {
+    if (link.dataset.page === phase) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (phase !== "live" && wide.matches) refreshHistory();
 }
 
 addEventListener("hashchange", route);
 $("skip").onclick = e => { e.preventDefault(); sheet.focus(); };
-api("status").then(s => know(state.status = s)).catch(() => {}).finally(route);
+api("status").then(s => { know(state.status = s); route(); }).catch(error => {
+  show("error", { words: h("h1", {}, "Can’t open Call Around"),
+    body: [h("p", { class: "error" }, error.message), h("button", { class: "main", onclick: () => location.reload() }, "Try again")] });
+});

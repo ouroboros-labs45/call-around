@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#d3005e">
+<meta name="theme-color" content="#ffffff">
 <title>Call Around</title>
 <link rel="icon" href="app/icon.svg">
 <link rel="preload" href="app/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -12,15 +12,16 @@
 <body>
 <a class="skip" href="#sheet" id="skip">Skip to content</a>
 <div id="app" data-phase="home">
-  <div id="stage">
     <header class="bar">
       <a class="brand" href="#/" aria-label="Call Around, start again">call ar<span class="o"></span>und</a>
       <div id="tools"></div>
     </header>
+  <nav id="navigation" aria-label="Main" hidden></nav>
+  <div id="work">
     <section id="say"></section>
     <div id="board" role="group" aria-label="Calls"></div>
+    <main id="sheet" tabindex="-1"></main>
   </div>
-  <main id="sheet" tabindex="-1"></main>
 </div>
 <p id="news" class="unseen" role="status" aria-live="polite"></p>
 <p id="toast" role="status" aria-live="polite"></p>

@@ -7,15 +7,16 @@ const mobile = p => /^\+91[6-9]\d{9}$/.test(p.phone);
 function searchForm(s, status, show) {
   if (status.public || !status.places)
     return h("p", { class: "mute" }, "The Hyderabad list is not available here.");
-  const kind = h("input", { type: "text", maxLength: 120, value: s.details.place_type || s.details.want, required: true });
-  const area = h("input", { type: "text", maxLength: 80, value: s.details.area });
+  const kind = h("input", { type: "text", maxLength: 120, value: s.details.place_type || s.details.want || "", required: true });
+  const area = h("input", { type: "text", maxLength: 80, value: s.details.area || "" });
   const find = h("button", { class: "quiet" }, "Find places");
   const note = h("p", { class: "small mute", role: "status" }, "Hyderabad only. Check the numbers first.");
   return h("form", { class: "stack", onsubmit: e => {
     e.preventDefault();
     busy(find, note, async () => {
       show([]);
-      const query = new URLSearchParams({ want: kind.value, area: area.value, search_id: s.id });
+      const query = new URLSearchParams({ want: kind.value, area: area.value });
+      if (s.id) query.set("search_id", s.id);
       const got = await api("places?" + query);
       show(got.places);
       note.textContent = got.credit || "No places found. Try a simpler word or a bigger area.";
@@ -74,6 +75,7 @@ function ring(p) {
 
 export function placePicker(s, status, people, apply) {
   const phone = status.phone, max = phone?.slots ?? 4;
+  const saved = savedHere(status);
   const list = h("ul", { class: "people place-list" });
   const count = h("p", { role: "status", class: "small mute" });
   const go = h("button", { class: "main", disabled: true }, phone ? "Call for real" : "Make call links");
@@ -116,7 +118,7 @@ export function placePicker(s, status, people, apply) {
     return h("li", {}, h("label", {}, tick, info(p)), lang, landline && ring(p));
   }
   function draw() {
-    const rows = unique([...own, ...found, ...s.saved], key);
+    const rows = unique([...own, ...found, ...s.saved, ...saved], key);
     list.replaceChildren(...rows.map(row));
     update();
   }
@@ -163,4 +165,41 @@ export function realPlaces(s, onSaved) {
     draw();
     return h("div", { class: "stack" }, controls, out);
   });
+}
+
+
+function savedHere(status) {
+  if (status.public) return [];
+  try {
+    return JSON.parse(localStorage.getItem("savedPlaces") || "[]").filter(p =>
+      typeof p.name === "string" && p.name.length <= 160 && /^\+91[1-9]\d{9}$/.test(p.phone));
+  } catch { return []; }
+}
+
+export function placesPage(status) {
+  const list = h("ul", { class: "people place-list" });
+  const note = h("p", { class: "mute", role: "status" });
+  let mine = savedHere(status), found = [];
+  function save(next) {
+    try {
+      localStorage.setItem("savedPlaces", JSON.stringify(next));
+      mine = next;
+      draw();
+    } catch { toast("Could not save on this device."); }
+  }
+  function draw() {
+    note.textContent = mine.length ? "Saved on this device" : "No saved places yet.";
+    list.replaceChildren(...unique([...mine, ...found], p => p.phone).map(p => {
+      const saved = mine.some(x => x.phone === p.phone);
+      return h("li", {}, info(p), ring(p),
+        h("button", { class: "chip", onclick: () => save(saved ? mine.filter(x => x.phone !== p.phone) : [...mine, p]) }, saved ? "Remove" : "Save"));
+    }));
+  }
+  draw();
+  return h("div", { class: "stack loose" },
+    h("div", { class: "place-tools" },
+      searchForm({ details: {} }, status, places => { found = places; draw(); }),
+      h("div", { class: "stack" }, h("h2", {}, "Add your own"),
+        addForm(true, places => save(unique([...mine, ...places], p => p.phone))))),
+    note, list);
 }
