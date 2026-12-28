@@ -116,7 +116,8 @@ def wanted(want: str) -> tuple[tuple, tuple, tuple, bool]:
     return plain, (), (), False
 
 
-def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, today: date | None = None) -> list[dict]:
+def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, today: date | None = None,
+           *, request: str = "") -> list[dict]:
     """Best match first, never more than ten. Raises NeedMore with a sentence for the user."""
     want, area = clean(want), clean(area)
     if EMERGENCY.search(want):
@@ -126,7 +127,11 @@ def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, toda
     if not data.exists():
         raise NeedMore("The list of places is not on this computer yet. Run scripts/get_places.py first.")
     names, kinds, never, any_word = wanted(want)
-    women, men = bool(WOMEN.search(words(want))), bool(MEN.search(words(want)))
+    asked = words(want)
+    specific = tuple(n for n in names if f" {n} " in asked) if any_word and names[0] != "pg" else ()
+    women, men = bool(WOMEN.search(asked)), bool(MEN.search(asked))
+    if names[0] == "pg" and not (women or men):
+        women, men = bool(WOMEN.search(words(request))), bool(MEN.search(words(request)))
     db = sqlite3.connect(f"file:{data}?mode=ro", uri=True)
     try:
         centre = middle(db, area)
@@ -138,8 +143,13 @@ def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, toda
         called, kind = words(name), words(category)
         if NEVER.search(f"{name} {category}") or any(f" {n} " in kind for n in never):
             continue
-        if any_word and women != men and (MEN if women else WOMEN).search(called) and not (WOMEN if women else MEN).search(called):
-            continue
+        gender = 0
+        if any_word and women != men:
+            right = (WOMEN if women else MEN).search(called)
+            other = (MEN if women else WOMEN).search(called)
+            if other and not right:
+                continue
+            gender = int(bool(right and not other))
         if any_word:
             in_name, in_kind = any(f" {n} " in called for n in names), any(f" {k} " in kind for k in kinds)
         else:
@@ -152,10 +162,11 @@ def search(want: str, area: str = "", limit: int = MOST, data: Path = DATA, toda
         away = km(centre, (lat, lon)) if centre else None
         if away is not None and away > FAR_KM:
             continue
-        near = 0 if away is None else 2 * max(0.0, 1 - max(0.0, away - NEAR_KM / 2) / FAR_KM)
+        exact = any(f" {n} " in called for n in specific)
+        near = 0 if away is None else 2 * (1 - max(0.0, away - NEAR_KM / 2) / FAR_KM)
         age = ((today or date.today()) - date.fromisoformat(updated[:10])).days if updated else OLD_DAYS + 1
         old = confidence < SURE or age > OLD_DAYS
-        found.append((in_name + in_kind + near + 2 * confidence - 0.5 * old, dict(
+        found.append((in_name + in_kind + exact + gender + near, dict(
             name=name, category=category, phone=json.loads(phones)[0], address=address, km=None if away is None else round(away, 1),
             note="may be out of date" if old else None, source=CREDITS.get(source, source))))
     found.sort(key=lambda f: (-f[0], f[1]["name"]))
