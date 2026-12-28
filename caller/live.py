@@ -43,7 +43,10 @@ APP = Path(__file__).resolve().parent.parent / "app"
 LANG = "hi-IN"
 
 NEED = "a room in a PG in Ameerpet for a working woman, from 1 January, with food"
-OPEN = ("हैलो, Ameerpet में PG का पूछना था, ladies के लिए room मिलेगा?", "Hello, I was asking about a PG in Ameerpet, is there a room for ladies?")
+OPEN = (
+    "हैलो, Ameerpet में working ladies के लिए PG room चाहिए, 1 January से, food के साथ। कोई खाली है?",
+    "Hello, looking for a PG room in Ameerpet for a working woman, from 1 January, with food. Is anything free?",
+)
 ITEMS = lambda: [
     T.Item("rent", "rent: how much a month, and what it includes", ("महीने का rent कितना है?", "What is the rent a month?")),
     T.Item("room", "rooms: sharing or single, free from when", ("room sharing है या single?", "Is the room sharing or single?")),
@@ -53,13 +56,14 @@ ITEMS = lambda: [
     T.Item("gate", "gate time and coming back late", ("रात को gate कब बंद होता है?", "When does the gate close at night?")),
     T.Item("deposit", "deposit: how much and how it comes back, notice", ("deposit वापस कैसे मिलता है?", "How does the deposit come back?")),
     T.Item("extras", "other charges: maintenance, wifi, anything on top", ("और कोई charge ऊपर से लगता है?", "Is there any other charge on top?")),
+    T.Item("visit", "visit time: when someone can come see the room", ("देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?")),
 ]
 # Thinking covers: short, nothing in them can agree to anything. Never the same twice running, not every turn.
 FILLS = ["हम्म…", "अच्छा…", "अच्छा, हम्म…", "हाँ…", "ओह, अच्छा…"]
 AM_AI = ("मैं AI assistant हूँ, किसी के लिए room पूछ रही हूँ।", "I'm an AI assistant, asking about a room for someone.")
 BIGGEST_FRAME = 64_000           # bytes: a mic chunk is 3,200
 BIGGEST_TEXT = 2_000
-BYE = ("ठीक है, मैं सोच के बताती हूँ। bye.", "Alright, I'll think it over. Bye.")
+BYE = ("बढ़िया, सारी details note कर ली हैं, फिर बताती हूँ।", "Great, noted all the details, will get back to you.")
 
 # Said over her: one of these stops her even alone. Partials come in Devanagari, finals in mixed script.
 STOP = re.compile(r"रुक|रूक|ruk|नहीं|नही|nahi|nahin|एक\s*(?:मिनट|minute)|ek\s*min|सुन|sun(?:o|iye|ie)\b|सॉरी|sorry|what\??$|क्या\?|wait|वेट|हैलो|hello", re.I)
@@ -234,6 +238,7 @@ class Live:
         bye = time.monotonic() - self.started > LONGEST - 20
         if bye:
             self.talk.max_turns = len(self.talk.her)
+        was_closing = T.closing(self.talk)
         writing = asyncio.create_task(T.next_line(self.client, self.talk, heard, time.monotonic() + WRITE_BUDGET, live=True, cut=self.cut))
         try:
             done, _ = await asyncio.wait({writing}, timeout=FILL_AFTER)
@@ -256,7 +261,11 @@ class Live:
         while self.his_voice and time.monotonic() - waited < 3:
             await asyncio.sleep(0.05)              # he started again: let him finish (his next words replace this turn)
         leaving = T.closing(self.talk) or bye
-        first = await self.speak(written.line, written.en, "leave" if leaving else "talk", written.source)
+        if leaving and not was_closing and not bye:
+            line, en, source = *T.LEAVE.get(LANG, BYE), "fixed"
+        else:
+            line, en, source = written.line, written.en, written.source
+        first = await self.speak(line, en, "leave" if leaving else "talk", source)
         await self.send(type="took", write=round(wrote, 2), voice=round((first or time.monotonic()) - began - wrote, 2),
                         total=round((first or time.monotonic()) - began, 2), source=written.source, broke=written.broke[:2])
         if leaving:

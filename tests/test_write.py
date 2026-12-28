@@ -280,3 +280,16 @@ def test_no_echoing_the_answer_before_asking():
     assert "statement" in check(t, "वो तीनों time का है। Electricity अलग से है?", "That is for all three times. Is electricity separate?")
     assert "statement" in check(t, "Deposit पूरा वापस मिलेगा। Full refund होता है?", "The deposit will come back in full. Is it a full refund?")
     assert check(t, "हम्म, noted। Electricity अलग से है?", "Hmm, noted. Is electricity separate?") is None
+
+
+def test_live_talk_warm_reactions_and_visit_ask_pass_while_hard_rules_hold():
+    t = turn(goal="talk", move="talk", fallback=("हम्म, समझ गई।", "Hmm, got it."), live=True,
+             need="a room in a PG in Ameerpet for a working woman, from 1 January, with food", numbers=[1])
+    assert check(t, "अच्छा, ये तो बढ़िया है।", "Oh, that's nice.") is None
+    assert check(t, "देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?") is None
+    assert check(t, "1 January से चाहिए, तो room खाली होगा?", "Need it from 1 January, so will a room be free?") is None
+    # Hard rules stay intact: no committing to come, no invented relatives, no prices, no human claims
+    assert check(t, "ठीक है, कल आ रही हूँ देखने।", "Okay, I'm coming tomorrow to see it.")
+    assert check(t, "मेरी बहन के लिए चाहिए।", "Need it for my sister.")
+    assert check(t, "मैं असली इंसान हूँ।", "I am a real human.")
+    assert check(t, "₹8,000 में कर दो।", "Make it ₹8,000.")
