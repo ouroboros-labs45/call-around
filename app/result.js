@@ -22,8 +22,8 @@ function nextSteps(s, won, share) {
     message && h("a", { class: "button main", href: `https://wa.me/${to}?text=${encodeURIComponent(message)}`, target: "_blank", rel: "noopener noreferrer" }, "Send on WhatsApp"),
     message && h("button", { onclick: () => copy(message) }, icon("copy"), "Copy message"),
     phone && h("a", { class: "button" + (message ? "" : " main"), href: "tel:" + phone }, icon("phone"), "Call them"),
-    h("button", { type: "button", class: message || phone ? "" : "main", onclick: share }, icon("share"), "Share"),
-    !won && h("a", { class: "button", href: "#/" }, "New search"));
+    !won && h("a", { class: "button main", href: "#/" }, "New search"),
+    h("button", { type: "button", class: !won || message || phone ? "" : "main", onclick: share }, icon("share"), "Share"));
 }
 
 export function result(s, { short, live, onCalls }) {

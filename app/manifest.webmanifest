@@ -1,0 +1,15 @@
+{
+  "name": "Call Around",
+  "short_name": "Call Around",
+  "id": "/watch",
+  "start_url": "/watch#/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#f7f7fa",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

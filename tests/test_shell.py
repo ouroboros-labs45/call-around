@@ -74,6 +74,7 @@ def test_review_edits_and_practice_choices(web):
         page.get_by_text("Choose practice owners").click()
         page.locator(".people .switch").first.uncheck()
         assert page.get_by_text("Call 4 practice owners").is_enabled()
+        assert page.locator("#go").bounding_box()["y"] >= page.locator("#work").bounding_box()["height"]
         page.get_by_text("Real places", exact=True).click()
         assert page.get_by_text("Choose who to call").is_disabled()
         page.get_by_text("Practice owners (AI, free to try)").click()
@@ -93,6 +94,8 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         rows = page.locator(".call-row")
         rows.first.wait_for()
         assert rows.count() == 5
+        assert "null" not in rows.first.inner_text()
+        assert "false" not in rows.first.inner_text()
         assert not page.get_by_role("navigation").is_visible()
         assert page.get_by_text("Stop all").is_visible()
         call = web.get("/api/searches/" + search["id"]).json()["rounds"][0]["calls"][1]
@@ -104,12 +107,15 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         assert "₹1,500" in row.inner_text() and "₹1,300" in row.inner_text()
         assert "₹1,200" not in row.inner_text()
         assert "Lowest so far ₹1,300" in page.locator("#lead").inner_text()
+        assert row.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
         row.click()
         assert page.get_by_text("Listen", exact=True).is_visible()
         assert page.get_by_placeholder("Also ask…").is_visible()
         assert page.locator(".lines").get_by_text("Can you do it for less?").is_visible()
         if width < 800:
-            page.get_by_text("All places").click()
+            assert "/call/" in page.url
+            page.go_back()
+            rows.first.wait_for()
         assert rows.first.is_visible()
 
 
@@ -142,3 +148,90 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         page.go_back()
         page.get_by_text("More options").click()
         page.get_by_text("Listen to the answer").wait_for()
+
+
+def test_manifest_and_icons_are_served_on_the_app_only(web):
+    import struct
+    from starlette.testclient import TestClient
+    import server
+
+    manifest = web.get("/app/manifest.webmanifest")
+    assert manifest.headers["content-type"] == "application/manifest+json"
+    data = manifest.json()
+    assert data["display"] == "fullscreen" and data["start_url"] == "/watch#/"
+    assert "manifest.webmanifest" in web.get("/watch").text
+    with TestClient(server.door) as door:
+        assert door.get("/app/manifest.webmanifest").status_code == 404
+    for icon in data["icons"]:
+        image = web.get("/app/" + icon["src"])
+        assert image.headers["content-type"] == "image/png"
+        assert struct.unpack(">II", image.content[16:24]) == tuple(map(int, icon["sizes"].split("x")))
+
+
+def test_recorded_page_can_play_and_reach_the_answer(web):
+    with fake_page(web, 390, 844) as page:
+        page.goto("http://localhost:8000/example/")
+        page.get_by_text("Watch it call").click()
+        page.get_by_text("Skip to answer").click()
+        page.get_by_text("That was a recorded run").wait_for()
+        assert page.get_by_text("Watch again").is_visible()
+        assert page.locator(".comparison .pick").count() > 0
+
+
+def test_call_link_page_keeps_the_ai_and_recording_notice(web):
+    from starlette.testclient import TestClient
+    import server
+
+    search = web.post("/api/searches", json=dict(request=ASKED)).json()
+    url = "/api/searches/" + search["id"]
+    web.put(url + "/details", json=search["details"])
+    result = web.post(url + "/calls", json=dict(people=[dict(name="A shop", lang="en-IN")])).json()
+    path = "/c/" + result["rounds"][0]["calls"][0]["link"].split("/c/")[1]
+    with TestClient(server.door, base_url="http://localhost:8000") as door, fake_page(door, 360, 640) as page:
+        page.goto("http://localhost:8000" + path)
+        page.get_by_text("Take the call").wait_for()
+        assert page.get_by_text("The caller is an AI, and the call is recorded.").is_visible()
+        assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
+
+
+def test_game_opens_and_returns_home(web):
+    with fake_page(web, 844, 390) as page:
+        page.goto("http://localhost:8000/watch")
+        page.get_by_text("Play the owner").click()
+        page.get_by_text("You be the owner").wait_for()
+        assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert page.get_by_text("She’s an AI").is_visible()
+        page.go_back()
+        page.get_by_text("What do you need?").wait_for()
+
+
+def test_no_places_tab_on_public_service(web):
+    with fake_page(web, 390, 844) as page:
+        def status(route):
+            data = web.get("/api/status").json()
+            data["public"] = dict(searches_left=1, keep_hours=12, human=True)
+            route.fulfill(json=data)
+
+        page.route("**/api/status", status)
+        page.goto("http://localhost:8000/watch#/places")
+        page.get_by_text("What do you need?").wait_for()
+        assert not page.get_by_role("navigation").get_by_text("Places").count()
+        assert not page.get_by_text("Find places").count()
+
+
+def test_failed_preparation_is_readable_above_the_action(web):
+    search = web.post("/api/searches", json=dict(request=ASKED)).json()
+    with fake_page(web, 390, 844) as page:
+        def error(route):
+            route.fulfill(status=422, json={"detail": "Check the request and try again."})
+
+        page.route("**/details", error)
+        page.goto("http://localhost:8000/watch#/s/" + search["id"])
+        alert = page.get_by_text("Check the request and try again.")
+        alert.wait_for()
+        rect = alert.bounding_box()
+        assert rect["y"] + rect["height"] <= page.locator("#go").bounding_box()["y"]
+        assert page.locator("#go").is_disabled()
+        page.unroute("**/details")
+        page.get_by_text("Try again", exact=True).click()
+        page.locator("#go:enabled").wait_for()

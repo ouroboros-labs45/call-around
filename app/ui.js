@@ -91,13 +91,12 @@ export function sure(title, detail, yes) {
 
 // Runs `work` with the button showing that it is busy, and any problem written into `where`.
 export async function busy(button, where, work) {
-  const before = button.lastChild?.textContent;
   button.disabled = true; button.setAttribute("aria-busy", "true"); where.hidden = true;
   try { return await work(); }
   catch (error) {
     if (!(error instanceof Trouble)) console.error(error);
     where.textContent = error instanceof Trouble ? error.message : message("went_wrong");
-    where.hidden = false; where.scrollIntoView({ block: "center", behavior: "smooth" });
+    where.hidden = false; where.scrollIntoView({ block: "center", behavior: calm.matches ? "auto" : "smooth" });
   } finally { button.disabled = false; button.removeAttribute("aria-busy"); }
 }
 

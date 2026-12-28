@@ -33,8 +33,9 @@ function show(phase, { words, body, bar = [] }) {
   for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
   if (moved) { $("work").scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
   navigation(phase);
+  $("action")?.replaceChildren();
   if (phase !== "live") { $("board").replaceChildren(); app.removeAttribute("data-transcript"); }
-  if (phase !== "done" || !body?.some?.(el => el?.classList?.contains("byg-flow"))) say.classList.remove("byg-small");
+  if (phase !== "done" || !sheet.querySelector(".byg-flow")) say.classList.remove("byg-small");
   const title = say.querySelector("h1") || say.firstElementChild;                     // the button that was pressed is gone: a screen reader goes on from the title
   if (moved && !opened && title && document.activeElement === document.body) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
@@ -42,7 +43,7 @@ function show(phase, { words, body, bar = [] }) {
 async function route() {
   leave?.(); leave = null; hush(); ear.stop();
   $("news").textContent = "";
-  const turn = ++going, [, a, id] = location.hash.split("/");
+  const turn = ++going, [, a, id, part, call] = location.hash.split("/");
   $("work").scrollTop = 0;
   try {
     if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); return; }
@@ -58,6 +59,11 @@ async function route() {
       const got = await api("searches/" + id); if (turn !== going) return;
       state.search = got;
       rememberLetters(got);
+    }
+    if (state.search.busy) {
+      state.focus = part === "call" ? call : null;
+      state.pinned = !!state.focus;
+      app.toggleAttribute("data-transcript", !!state.focus);
     }
     draw();
   } catch (error) {
@@ -199,6 +205,7 @@ async function callFailed(s, error, wrong, go) {
     } catch (e) { error = e; }
   }
   fail(wrong, error.message); go.disabled = false;
+  wrong.scrollIntoView?.({ block: "nearest" });
 }
 
 function checkSchool(s) {
@@ -237,8 +244,10 @@ function check() {
     go.disabled = !state.status.live || !n || !d.area?.trim() || unsure(d) || p?.state === "wrong" || go.hasAttribute("aria-busy");
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
-    more.replaceChildren(...[p?.state === "ready" && state.search.own_quote_note && h("p", { class: "mute small" }, state.search.own_quote_note),
+    more.replaceChildren(...[p?.state === "wrong" && h("button", { onclick: () => { prepare(0); check.more(); } }, "Try again"),
+      p?.state === "ready" && state.search.own_quote_note && h("p", { class: "mute small" }, state.search.own_quote_note),
       out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
+    if (p?.state === "wrong" && wrong.isConnected) wrong.scrollIntoView({ block: "center" });
   };
   go.onclick = async () => {
     if (!count()) return;
@@ -248,7 +257,11 @@ function check() {
     go.removeAttribute("aria-busy");
     if (!go.isConnected || state.search?.id !== s.id) return;
     if (!ok) return check.more();
-    if (!seen && state.search.plan.left_out.length) return check.more();       // the user has not seen this yet
+    if (!seen && state.search.plan.left_out.length) {
+      check.more();
+      more.scrollIntoView({ block: "center" });
+      return;
+    }
     const current = state.search;
     try {
       const body = { practice: state.real ? [] : state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.real ? state.people : [] };
@@ -310,7 +323,16 @@ function check() {
         more, wrong, go))],
   });
   pick(!!state.real);
+  setAction();
 }
+
+const compact = matchMedia("(max-width:759px)");
+function setAction() {
+  const go = $("go"), action = $("action");
+  if (!go || !action) return;
+  (compact.matches ? action : sheet.querySelector(".call-choice")).append(go);
+}
+compact.addEventListener("change", setAction);
 
 async function words() {
   const box = h("div", { class: "stack" }, h("p", { class: "mute", role: "status" }, "Writing it out…"));
@@ -337,6 +359,7 @@ function live() {
       api(`searches/${s.id}/stop`, "POST", {}).catch(e => toast(e.message));
   } }, "Stop all");
   const back = h("button", { class: "quiet show-list", onclick: () => {
+    if ($("navigation")) history.replaceState(null, "", "#/s/" + s.id);
     ear.stop();
     app.removeAttribute("data-transcript");
     state.pinned = false;
@@ -354,6 +377,10 @@ function live() {
     state.pinned = true;
     talk.turn();
     app.dataset.transcript = "open";
+    if ($("navigation") && !sideBySide.matches) {
+      const change = location.hash.includes("/call/") ? "replaceState" : "pushState";
+      history[change](null, "", "#/s/" + s.id + "/call/" + id);
+    }
     drawLive();
     if (!sideBySide.matches) { $("work").scrollTop = 0; back.focus({ preventScroll: true }); }
   });
@@ -411,6 +438,7 @@ function finish() {
 // ---- done ----
 
 function done() {
+  if (location.hash.includes("/call/")) history.replaceState(null, "", "#/s/" + state.search.id);
   const links = invitations(round().calls, id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)));
   if (links && !state.status.share && round().calls.some(open)) links.prepend(h("p", { class: "calm" }, message("link_here_only")));
   const waiting = round().calls.some(open);

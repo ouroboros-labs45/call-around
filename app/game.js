@@ -1,4 +1,4 @@
-import { h, api, rupees, Trouble } from "./ui.js";
+import { h, api, rupees, Trouble, calm } from "./ui.js";
 
 // The shopkeeper game: you own the PG, she rings you and bargains. Typed, so nothing is spoken.
 const QUICK = ["₹9,500 a month, food included.", "Not less than that.", "Okay, ₹8,500. Last.", "Fine. Final."];
@@ -8,7 +8,7 @@ const LIMIT = 90;   // seconds, from her first line; the server keeps the same c
 export function game(show, alive) {
   let id = null, next = 0, over = false, timer = null, tick = null, started = null;
   const clock = h("p", { class: "game-clock", "aria-live": "off", hidden: true }, "1:30");
-  const latest = () => requestAnimationFrame(() => { lines.lastElementChild?.scrollIntoView({ block: "nearest" }); form.parentNode.scrollIntoView({ block: "end", behavior: "smooth" }); });
+  const latest = () => requestAnimationFrame(() => { lines.lastElementChild?.scrollIntoView({ block: "nearest" }); form.parentNode.scrollIntoView({ block: "end", behavior: calm.matches ? "auto" : "smooth" }); });
   const lines = h("ol", { class: "game-lines", "aria-live": "polite" });
   const box = h("input", { type: "text", maxlength: 300, placeholder: "Say something as the owner", "aria-label": "Your reply", enterkeyhint: "send" });
   const send = async words => {
@@ -66,7 +66,7 @@ export function game(show, alive) {
     show([h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, e.got && e.off ? (e.agreed ? "She got you." : "Almost got you.") : "Call over.")],
       [h("section", { class: "game" }, caught, off, lines,
         h("div", { class: "row" }, h("a", { class: "button main", href: "#/game", onclick: e => { e.preventDefault(); game(show, alive); } }, "Play again"), h("a", { class: "button quiet", href: "#/" }, "Back")))]);
-    requestAnimationFrame(() => window.scrollTo(0, 0));
+    requestAnimationFrame(() => { document.getElementById("work").scrollTop = 0; });
   };
   const seen = e => {
     if (e.type === "line" && e.who === "us") { lines.append(h("li", { class: "her" }, h("span", { class: "who" }, "Her"), h("p", {}, e.text))); startClock(); latest(); }

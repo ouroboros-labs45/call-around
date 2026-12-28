@@ -34,15 +34,15 @@ export function callList(board, onPick) {
       button.setAttribute("aria-pressed", String(c.id === focus));
       const price = school ? null : amount(c), first = c.facts?.first_amount ?? c.lines.find(l => l.price)?.price;
       const line = c.lines.at(-1), latest = c.partial || line?.en || line?.text;
-      const text = JSON.stringify([status(c), price, first, latest, c.language, line?.who, c.partial, c.facts?.firm]);
+      const text = JSON.stringify([status(c), price, first, latest, c.language, line?.who, c.partial, c.outcome]);
       if (button.dataset.text === text) continue;
       button.dataset.text = text;
       button.replaceChildren(
         h("span", { class: "call-top" }, h("b", {}, c.name), h("span", { class: "call-state" }, status(c))),
         h("span", { class: "small mute" }, c.language.replace("Indian ", ""), c.kind === "practice" && " · Practice"),
-        price && h("span", { class: "call-price" }, first && h("span", {}, "First ", rupees(first)),
-          h("b", {}, c.facts?.firm ? "Agreed " : "Now ", rupees(price))),
-        latest && h("span", { class: "latest" }, h("b", {}, c.partial || line.who !== "us" ? "Owner " : "AI "), latest),
+        price ? h("span", { class: "call-price" }, first && h("span", {}, "First ", rupees(first)),
+          h("b", {}, c.outcome === "price agreed" ? "Agreed " : "Now ", rupees(price))) : "",
+        latest ? h("span", { class: "latest" }, h("b", {}, c.partial || line.who !== "us" ? "Owner " : "AI "), latest) : "",
         h("span", { class: "open-call" }, "Transcript", icon("next")));
     }
     return `${done} of ${calls.length} done` + (best ? ` · Lowest so far ${rupees(amount(best))} at ${best.name}` : "");

@@ -120,6 +120,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     const value = (p, l) => { if (l === "Price") { const r = rows[p.id]; return rupees(price(r)) + (r.count > 1 ? " each" : "") + (r.firm ? "" : ", not promised"); }
       const t = p.tea.find(x => cap(x.label) === l); return t ? cap(t.text) : p.leaves.some(x => cap(x.label) === l) ? "Said two things" : "Didn’t say"; };
     return [back(), h("section", { class: "byg" }, h("h2", { class: "big2" }, "Side by side"),
+      b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."),
       h("div", { class: "chips", role: "group", "aria-label": "Detail" }, labels.map(l => h("button", { type: "button", "aria-pressed": String(l === label), onclick: () => open(compare, l) }, l))),
       h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v), label === "Price" && beside(rows[p.id]) && h("small", {}, `Not in it: ${beside(rows[p.id])}`)); })))]; };
 
@@ -140,7 +141,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
         sum[i], notes[i],
         (beside(r) || onTop(r).length > 0) && h("p", { class: "small" }, "Also not in the total: " + (beside(r) || onTop(r).join(", ").toLowerCase() + ", extra, amount not said") + ".")); };
     const cards = picks.map(card); draw();
-    return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, h("span", {}, "What a month"), h("span", {}, "really costs.")), cards,
+    return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, "What a month really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), cards,
       h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Anything they didn’t say is left out of the total, not guessed. Your travel stays on this phone."))]; };
 
   const [, , , screen, id] = location.hash.split("/");
