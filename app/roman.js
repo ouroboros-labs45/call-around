@@ -68,7 +68,7 @@ function show(el, text) {
 
 function look(node) {
   if (!INDIC.test(node.data)) return;
-  const original = node.parentElement?.closest(".original");
+  const original = node.parentElement?.closest(".original, .caption-line .words");
   if (original) {
     const box = original.nextElementSibling;
     if (box?.classList.contains("letters-box") && !box.hasChildNodes()) show(box, original.textContent);
