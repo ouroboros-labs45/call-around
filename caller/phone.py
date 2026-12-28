@@ -61,7 +61,7 @@ class Settings:
     rupees: int
 
     @property
-    def total(self):
+    def per_call(self):
         return self.cost + SPEECH
 
     def check(self, numbers):
@@ -91,9 +91,9 @@ class Settings:
             count, spent = db.execute("SELECT count(*), coalesce(sum(cost),0) FROM attempts WHERE day=?", (day,)).fetchone()
             if count + len(numbers) > self.daily:
                 raise ValueError("Daily call limit reached.")
-            if spent + len(numbers) * self.total > self.rupees:
+            if spent + len(numbers) * self.per_call > self.rupees:
                 raise ValueError("Daily rupee limit reached.")
-            db.executemany("INSERT INTO attempts VALUES (?,?,?)", [(day, n, self.total) for n in numbers])
+            db.executemany("INSERT INTO attempts VALUES (?,?,?)", [(day, n, self.per_call) for n in numbers])
 
     def block(self, number):
         with closing(sqlite3.connect(self.ledger)) as db, db:
