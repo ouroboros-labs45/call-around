@@ -4,10 +4,10 @@
 
 [▶ Play a recorded run of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [Watch the 1-minute video](https://ouroboros-labs45.github.io/call-around/demo.mp4)
 
-![Blue Door comes down to ₹7,200 after hearing another place's offer](docs/bargain.png)
+![Station Road comes down to ₹5,500 after hearing another place's price](docs/bargain.png)
 
-> "Those people must be giving bad food! Let's do it for 7200."
-> A practice owner, after hearing that another place was offering ₹7,200.
+> "Okay, I'll do it for 5500 with food included. It won't be less than this."
+> A practice owner who first asked ₹7,900, after hearing that another place had agreed to ₹5,600.
 
 Finding a PG room, a geyser repair or school fees means phoning place after place, asking the same things and remembering who said what. Call Around does those calls together, so a good price in one call helps in the next while both are still on the line.
 
@@ -21,7 +21,7 @@ Finding a PG room, a geyser repair or school fees means phoning place after plac
 
 | The answer | A call link |
 |---|---|
-| ![Two places worth a visit, three to skip](docs/answer.png) | ![Sending a link, and what the owner sees](docs/link.png) |
+| ![The best place and its price, then all five compared](docs/answer.png) | ![Adding a place, sending the link, and what the owner sees](docs/link.png) |
 
 ## Run it
 
@@ -58,7 +58,7 @@ Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. Fo
 1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
 2. Review the request, then choose **Call 5 practice owners** or **Real places** to send up to four call links.
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
-4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
+4. Watch each place's first and current price live. Tap a place to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
 6. Tap **Play the owner** for a 90-second bargaining game. It uses typed English.
 

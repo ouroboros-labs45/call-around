@@ -71,6 +71,9 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
         box.get_by_label("Name", exact=True).fill("Mine")
         box.get_by_label("Phone number").fill("90000 00003")
         box.get_by_text("Add place", exact=True).click()
+        assert box.get_by_label("Select Mine").is_checked()         # typed in by hand, so already chosen, and in view
+        assert box.get_by_label("Select Mine").evaluate("el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }")
+        box.get_by_label("Select Mine").uncheck()
         box.get_by_text("Paste several lines").click()
         box.get_by_label("Your own numbers").fill("One 9000000004\nTwo 9000000005\nBad 12345678")
         box.get_by_text("Read the numbers").click()
@@ -114,5 +117,5 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             box.get_by_label("Name", exact=True).fill("Another")
             box.get_by_label("Phone number").fill("9000000006")
             box.get_by_text("Add place", exact=True).click()
-            box.get_by_label("Select Another").check()
+            assert box.get_by_label("Select Another").is_checked()
             assert page.get_by_text("Make 1 call link").is_enabled()
