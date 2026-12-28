@@ -63,7 +63,7 @@ input[type=text]:focus,input[type=number]:focus { outline:none; border-color:var
 #sheet > .history,.place-tools { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:18px }
 .in #say > *, .in #sheet > * { animation:fade .18s var(--out) }
 @media (max-width:899px) and (pointer:coarse) {
-  #app:has(:is(input[type=text],input[type=number],textarea):focus) :is(#navigation,#action) { display:none }
+  #app.typing :is(#navigation,#action) { display:none }
 }
 @media (min-width:900px) {
   #app:has(#navigation:not([hidden])) { grid-template-columns:clamp(234px,21vw,288px) minmax(0,1fr) }

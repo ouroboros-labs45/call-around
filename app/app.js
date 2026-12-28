@@ -31,6 +31,7 @@ export const short = name => name;
 function show(phase, { words, body, bar = [] }) {
   const moved = state.phase !== phase, opened = !state.phase; state.phase = phase; app.dataset.phase = phase;
   for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
+  if (!document.activeElement?.matches("input,textarea")) app.classList.remove("typing");      // the box that was typed in is gone
   if (moved) { $("work").scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
   navigation(phase);
   $("action")?.replaceChildren();
@@ -526,3 +527,8 @@ api("status").then(s => { know(state.status = s); route(); }).catch(error => {
   show("error", { words: h("h1", {}, "Can’t open Call Around"),
     body: [h("p", { class: "error" }, error.message), h("button", { class: "main", onclick: () => location.reload() }, "Try again")] });
 });
+
+// The bottom bar makes room for the keyboard. It returns a moment late, so that it never moves what is being tapped.
+let settle;
+addEventListener("focusin", e => { if (e.target.matches("input[type=text],input[type=number],textarea")) { clearTimeout(settle); app.classList.add("typing"); } });
+addEventListener("focusout", () => { clearTimeout(settle); settle = setTimeout(() => app.classList.remove("typing"), 300); });

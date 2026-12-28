@@ -51,7 +51,7 @@ function addForm(phone, add) {
       const digits = number.value.replace(/[\s()-]/g, "");
       const value = digits.replace(/^(?:\+?91|0)?([1-9]\d{9})$/, "+91$1");
       if (value && !/^\+91[1-9]\d{9}$/.test(value)) return warn("Enter a 10-digit Indian number.");
-      add([{ name: name.value.trim(), phone: value || null }]);
+      add([{ name: name.value.trim(), phone: value || null }], true);
       name.value = number.value = "";
       warn("");
     } }, h("label", { class: "field" }, "Name", name), h("label", { class: "field" }, "Phone number", number), h("button", { class: "quiet" }, "Add place")),
@@ -125,9 +125,15 @@ export function placePicker(s, status, people, apply) {
     found = places;
     draw();
   });
-  const add = addForm(phone, places => {
+  const add = addForm(phone, (places, typed) => {
     own.push(...places);
+    if (typed) {                       // a place typed in by hand is one they want to call
+      const p = places[0];
+      if (chosen.size < max && (!phone || mobile(p)) && !chosen.has(key(p))) chosen.set(key(p), { name: p.name, phone: p.phone, lang: common.value, dialled: !!phone });
+    }
     draw();
+    const at = unique([...own, ...found, ...s.saved, ...saved], key).findIndex(p => key(p) === key(places[0] || {}));
+    list.children[at]?.scrollIntoView({ block: "center" });
   });
   draw();
   return h("div", { class: "stack" },
