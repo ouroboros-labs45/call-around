@@ -166,6 +166,7 @@ def test_the_brief_in_another_language_keeps_every_number():
 def test_nobody_can_come_for_so_little_is_about_the_price():
     c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(available="no"))
     settled(c)
+    c.facts.answers = {q.label: "yes" for q in c.brief.questions}
     hear(c, "Yes, 9000 with food")
     say = hear(c, "5500? What a joke. No one can come here for so little, go away!")
     assert not say.done and c.facts.available is True
@@ -298,6 +299,7 @@ def test_a_firm_owner_with_a_deposit_does_not_break_the_call(lang):
 def test_our_own_offer_is_not_what_the_food_costs():
     c = pg("en-IN", dict(available="yes", price=9000, item_1="included"), dict(price=8500, item_1="extra", item_1_cost=5500))
     settled(c)
+    c.facts.answers = {q.label: "yes" for q in c.brief.questions}
     assert "5,500" in hear(c, "Yes, 9000 with food").text
     say = hear(c, "For my wife's cooking 5500 is too little, give 8500")
     assert say.move != "all_in" and c.facts.price == 8500 and c.facts.covers["food"].state == "included"

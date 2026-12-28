@@ -61,7 +61,7 @@ def test_an_offer_never_passes_the_private_limit_or_lands_next_to_it(limit):
 
 
 def test_we_go_up_only_after_they_came_down():
-    c = pg(BASE, {}, dict(price=8500))
+    c = pg(BASE, {}, dict(price=8500), questions=[])
     assert hear(c, FIRST).move == "counter" and c.offer == 5500
     assert hear(c, "No, 9000").move == "push" and c.offer == 5500
     say = hear(c, "Okay, 8500")
@@ -69,11 +69,11 @@ def test_we_go_up_only_after_they_came_down():
 
 
 def test_after_an_annoyed_answer_we_go_up_faster():
-    calm, annoyed = pg(BASE, dict(price=8500)), pg(BASE, dict(price=8500))
+    calm, annoyed = pg(BASE, dict(price=8500), questions=[]), pg(BASE, dict(price=8500), questions=[])
     hear(calm, FIRST), hear(annoyed, FIRST)
     hear(calm, "Okay, 8500"), hear(annoyed, "Are you joking? 8500")
     assert annoyed.offer > calm.offer
-    stuck = pg(BASE, {})
+    stuck = pg(BASE, {}, questions=[])
     hear(stuck, FIRST)
     assert hear(stuck, "Haha, are you serious?").move == "push" and stuck.offer == 5500, "never more before they came down"
 
@@ -131,7 +131,7 @@ def test_it_stops_when_they_say_twice_that_this_is_the_last_price():
 
 def test_our_offer_is_accepted_only_if_they_do_not_insist_on_their_own():
     for words, amount in (("Okay, done", 5500), ("Okay, 5500 done", 5500), ("Yes, 9000 is final", 9000)):
-        c = pg(BASE, dict(agreed_to_our_amount=True))
+        c = pg(BASE, dict(agreed_to_our_amount=True), questions=[])
         hear(c, FIRST), hear(c, words)
         assert c.amount == amount, words
 
@@ -278,14 +278,15 @@ def test_no_line_is_a_caricature(lang):
     assert len(re.findall("thank", non_bye, re.I)) <= 3 and "!" not in LINES[lang]["counter"][0]
 
 
-def test_four_styles_change_the_order_and_the_words_only():
+def test_four_styles_ask_first_without_a_rival():
     first = {}
     for place, style in STYLE_OF.items():
-        c = pg(BASE, {}, dict(answer_1="5000", answer_2="included"), {}, place=place)
+        c = pg(BASE, dict(answer_1="5000", answer_2="included"), dict(answer_3="10 pm"), place=place)
         assert c.style == style
-        first[place] = hear(c, FIRST)
-        assert c.offer in (None, 5500)
-    assert {p: s.move for p, s in first.items()} == dict(d="counter", a="counter", b="ask:Deposit", c="counter")
+        assert hear(c, FIRST).move == "ask:Deposit"
+        assert hear(c, "5000, included").move.startswith("ask:")
+        first[place] = hear(c, "10 pm")
+        assert first[place].move == "counter" and c.offer == 5500
     assert len({s.text for s in first.values()}) == 4 and len(STYLES) == 4
 
 
@@ -395,7 +396,7 @@ def test_an_offer_never_passes_the_target_or_the_limit_by_rounding(target, limit
     for ask in range(6100, 20000, 370):
         for offer in (first_offer(replace(PG.brief, budget=target), ask, lambda n: bool(limit) and n > limit), next_offer(replace(PG.brief, budget=target), 5000, ask, ask, lambda n: bool(limit) and n > limit)):
             assert offer is None or offer <= min(target, limit or target)
-    c = pg(dict(available="yes", price=15000, item_1="included"), budget=target, too_much=lambda n: bool(limit) and n > limit)
+    c = pg(dict(available="yes", price=15000, item_1="included"), budget=target, questions=[], too_much=lambda n: bool(limit) and n > limit)
     hear(c, "15000 with food")
     assert c.offer <= target
 
@@ -627,7 +628,7 @@ def test_with_a_charge_that_stands_a_number_is_either_on_top_or_all_in(words, no
 
 @pytest.mark.parametrize("words, note", [("Plus maintenance 500", {}), ("Plus maintenance 500", dict(other_charges=[])), ("500 मेंटेनेंस अलग से", {}), ("మెయింటెనెన్స్ 500 అదనం", {}), ("No, 9400", {}), ("9400 now, deposit 9000", dict(answer_1="9000", price=9999))])
 def test_an_amount_the_notes_do_not_explain_becomes_a_question_and_leaves_the_board(words, note):
-    c = pg(BASE, {k: v for k, v in note.items() if k != "answer_1"})
+    c = pg(BASE, {k: v for k, v in note.items() if k != "answer_1"}, questions=[])
     hear(c, FIRST)
     say = hear(c, words)
     if "deposit" in words:
@@ -710,7 +711,7 @@ def test_the_first_offer_can_be_set_as_a_percent(monkeypatch, given, rent, repai
 
 def test_a_set_first_offer_is_really_said_and_still_keeps_the_target_and_the_limit(monkeypatch):
     monkeypatch.setenv("FIRST_OFFER", "25")
-    c = pg(BASE)
+    c = pg(BASE, questions=[])
     say = hear(c, FIRST)
     assert say.move == "counter" and c.offer == 2200 and "2,200" in say.text
     monkeypatch.setenv("FIRST_OFFER", "90")
@@ -749,6 +750,83 @@ def test_why_not_you_only_with_a_price_that_still_stands(lang):
     assert "why_not" not in [s.move for s in refuse(Board())]
     taken_back = [s.move for s in refuse(Board([quote(7000)]), lambda b: b.withdraw("z"))]
     assert "rival" in taken_back and "why_not" not in taken_back
+
+
+@pytest.mark.parametrize("words", [
+    "Can you do 7000?", "I can do 7000 if you come tomorrow", "7000, come and see",
+    "I can do 7000, maybe", "I can do 7000 to 7500", "I can do 7000, let me check",
+    "I can do 7000, but that is not final", "I can do 7000, forget that price",
+    "No, I can't do 7000", "I can do 7300",
+])
+@pytest.mark.parametrize("mood", ["firm", "refused"])
+def test_doubtful_counteroffers_are_never_shared(words, mood):
+    c = pg(BASE, dict(price=7000), questions=[])
+    hear(c, FIRST)
+    c.client.mood = mood
+    hear(c, words)
+    assert c.board.rival_below("other", 8000, ("food",)) is None
+
+
+def test_offer_then_agreement_uses_the_right_words():
+    board = Board()
+    source = pg(BASE, dict(price=7000), {}, board=board, questions=[])
+    hear(source, FIRST)
+    source.client.mood = "refused"
+    assert hear(source, "No, I can do 7000 with food, final").move == "confirm"
+    for place, wording in (("b", "is offering"), ("c", "has agreed to")):
+        other = pg(BASE, {}, place=place, board=board, questions=[])
+        hear(other, FIRST)
+        say = hear(other, "No")
+        assert say.rival.place_id == "a" and wording in say.text and "7,000" in say.text
+        if place == "b":
+            source.client.mood = None
+            assert hear(source, "Yes, fixed").done and source.agreed
+
+
+def test_late_offer_once_even_when_the_first_price_was_already_mentioned():
+    board = Board([quote(8000)])
+    c = pg(BASE, {}, {}, {}, {}, board=board, questions=[])
+    hear(c, FIRST)
+    assert hear(c, "No").rival.amount == 8000
+    c.stopped_haggling = True
+    board.add(quote(7500))
+    say = hear(c, "No")
+    assert say.rival.amount == 7500
+    board.add(quote(7000))
+    assert hear(c, "No").move == "confirm"
+    assert hear(c, "Yes, fixed").done
+
+
+@pytest.mark.parametrize("words, note", [
+    ("Yes, done", dict(agreed_to_our_amount=True)),
+    ("9000, final", dict(price=9000)),
+])
+def test_no_late_offer_after_acceptance_or_two_finals(words, note):
+    c = pg(BASE, note, questions=[])
+    hear(c, FIRST)
+    c.last_words = 1
+    c.board.add(quote(5000))
+    assert hear(c, words).move == "confirm"
+
+
+def test_withdrawal_blocks_a_repeat_even_when_another_place_names_the_same_amount():
+    board = Board([quote(7000)])
+    c = pg(BASE, {}, {}, board=board, questions=[])
+    hear(c, FIRST)
+    assert hear(c, "No").rival.amount == 7000
+    board.withdraw("z")
+    board.add(quote(7000, place="y"))
+    assert not hear(c, "No").rival
+
+
+def test_counteroffer_withdrawn_on_a_later_turn():
+    c = pg(BASE, dict(price=8000), {}, questions=[])
+    hear(c, FIRST)
+    c.client.mood = "refused"
+    hear(c, "No, I can do 8000 with food")
+    assert c.board.rival_below("other", 9000, c.covers).offered
+    hear(c, "Actually, I can't do that")
+    assert c.board.rival_below("other", 9000, c.covers) is None
 
 
 @pytest.mark.parametrize("final", ["9500, that is final", "9500, last price"])
