@@ -285,3 +285,85 @@ def test_finding_out_never_bargains_or_agrees_through_the_writer(heard, line):
     m = Writer(line)
     w = asyncio.run(T.next_line(m, talk, heard, live=True))
     assert w.source != "model" and w.line != line[0]
+
+
+def test_live_opener_states_the_requests_facts():
+    from caller import live as L
+    hi, en = L.OPEN
+    for fact in ("Ameerpet", "working", "1 January", "food"):
+        assert fact.lower() in hi.lower() and fact.lower() in en.lower(), fact
+    assert "?" in hi and "?" in en
+
+
+def test_live_talk_does_not_ask_every_turn():
+    from caller import live as L
+    talk = T.Talk(L.ITEMS(), L.NEED, L.LANG, max_turns=12)
+    for i in range(2):
+        T.add(talk, "her", f"सवाल {i}?", f"Question {i}?")
+        talk.log[-1]["asked"] = "rent" if i == 0 else "food"
+        T.add(talk, "him", "हाँ, मिल जाएगा।")
+    assert not T.may_ask(talk, "हाँ, मिल जाएगा।")
+    # Model tries a third question in a row -> rejected by check(), falls back to non-question reaction
+    m = Writer(("पानी कब आता है?", "When does the water come in the morning?"))
+    w = asyncio.run(T.next_line(m, talk, "हाँ, मिल जाएगा।", live=True))
+    assert w.source == "fallback" and "?" not in w.en
+
+
+def test_live_talk_pushes_for_a_visit_time_before_closing():
+    from caller import live as L
+    items = L.ITEMS()
+    assert any(i.key == "visit" for i in items)
+    # All items except visit are already known -> next turn asks for a visit time
+    talk = T.Talk(items, L.NEED, L.LANG, max_turns=12)
+    for item in talk.items:
+        if item.key != "visit":
+            item.value = "told"
+    T.add(talk, "her", *L.OPEN, kind="fixed")
+    T.add(talk, "him", "बाकी सब ठीक है, और कोई extra charge नहीं।")
+    ask = ("देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?")
+    w = asyncio.run(T.next_line(Writer(ask), talk, "बाकी सब ठीक है।", live=True))
+    assert w.source == "model" and "visit" in w.en.lower() or "time" in w.en.lower()
+    assert not T.closing(talk)
+    # Near max_turns with other items still open -> still pushes for a visit time before closing
+    talk2 = T.Talk(L.ITEMS(), L.NEED, L.LANG, max_turns=4)
+    for i in range(3):
+        T.add(talk2, "her", f"बात {i}", f"Line {i}")
+        T.add(talk2, "him", "हाँ, अच्छा है।")
+    seen = []
+
+    class Capturing(Writer):
+        async def chat(self, messages, **kw):
+            seen.append(messages)
+            return await super().chat(messages, **kw)
+
+    w2 = asyncio.run(T.next_line(Capturing(ask), talk2, "हाँ, अच्छा है।", live=True))
+    assert w2.source == "model" and "visit time" in seen[0][0]["content"].lower()
+
+
+def test_live_reply_wraps_up_cleanly_when_final_item_is_answered(monkeypatch):
+    from caller import live as L
+    said = []
+
+    async def fake_speak(self, text, en, kind, source="fixed"):
+        said.append((text, en, kind))
+        return 0.0
+
+    class FakeClient:
+        async def chat(self, messages, **kw):
+            if "JSON only" in messages[0]["content"]:
+                return '{"asked": "visit", "told": {"visit": "tomorrow 5 pm"}}'
+            return "देखने के लिए कब आएं?\nWhen can someone come see it?"
+
+        async def decide(self, state, questions):
+            return {"risk": {"probabilities": {"fine": 0.9}}, "same": {"probabilities": {"same": 0.95}}}
+
+    monkeypatch.setattr(L.Live, "speak", fake_speak)
+    monkeypatch.setattr(L.Live, "_voice", lambda self: None)
+    lv = L.Live(Page(), FakeClient())
+    for item in lv.talk.items:
+        if item.key != "visit":
+            item.value = "told"
+    T.add(lv.talk, "her", "देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?")
+    lv.heard = ["कल शाम 5 बजे आ जाओ"]
+    asyncio.run(lv.reply())
+    assert said[-1][2] == "leave" and "?" not in said[-1][0] and lv.over
