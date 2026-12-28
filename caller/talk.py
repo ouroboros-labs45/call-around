@@ -114,21 +114,36 @@ async def next_line(client, talk: Talk, heard: str, deadline: float | None = Non
     others = [i for i in left if i.key != "visit"]
     late = len(talk.her) >= talk.max_turns - 2         # near the end: what is still missing may be asked directly
     last_turn = len(talk.her) >= talk.max_turns - 1    # final turn before closing: push for a visit time if still open
-    asking = may_ask(talk, heard)
-    push_visit = bool(visit and not TRAILING.search(heard) and (
-        (not others and asking)
-        or (late and not visit.asked_on and (asking or last_turn))
-    ))
-    if push_visit:
+    if live:
+        if visit and (not others or (late and not visit.asked_on)):
+            target = visit
+            ask_hint = "Ask when someone can come see the room (a visit time, without promising to come)."
+        else:
+            target = next((i for i in others if i.ask[0] not in said[-1:]), (others or left)[0])
+            ask_hint = f"Ask one clear question about: {target.about}."
+        if "?" in heard:
+            hint = f"He asked you something: answer briefly using only facts from the request (or say you'll check), and still end with one clear question: {ask_hint}"
+        else:
+            hint = f"Optional brief reaction (1 to 4 words, fresh word not used before), then move the call forward: {ask_hint}"
         asking = True
-        hint = "Before wrapping up, ask when someone can come see the room (a visit time, without promising to come)."
-        fallback = visit.ask
-        open_items = [visit.about]
+        fallback = target.ask
+        open_items = [target.about] + [i.about for i in others if i is not target]
     else:
-        hint = (f"Near the end now: if it fits, ask directly about {others[0].about}." if late and others and asking else "")
-        go_on = GO_ON.get(talk.lang, GO_ON["hi-IN"])
-        fallback = others[0].ask if late and others and asking else next((g for g in go_on if g[0] not in said[-2:]), go_on[0])
-        open_items = [i.about for i in (others or left)]
+        asking = may_ask(talk, heard)
+        push_visit = bool(visit and not TRAILING.search(heard) and (
+            (not others and asking)
+            or (late and not visit.asked_on and (asking or last_turn))
+        ))
+        if push_visit:
+            asking = True
+            hint = "Before wrapping up, ask when someone can come see the room (a visit time, without promising to come)."
+            fallback = visit.ask
+            open_items = [visit.about]
+        else:
+            hint = (f"Near the end now: if it fits, ask directly about {others[0].about}." if late and others and asking else "")
+            go_on = GO_ON.get(talk.lang, GO_ON["hi-IN"])
+            fallback = others[0].ask if late and others and asking else next((g for g in go_on if g[0] not in said[-2:]), go_on[0])
+            open_items = [i.about for i in (others or left)]
     turn = Turn("talk", "talk", fallback, lang=talk.lang, ask=hint, heard=heard, recent=recent, said_before=said,
                 known=talk.known(), open=open_items, need=talk.need, may_ask=asking, live=live, cut=cut,
                 numbers=sorted(_numbers(" ".join(x["line"] for x in talk.log if x["who"] == "him") + " " + talk.need)))
