@@ -133,7 +133,8 @@ def shown(key: str, brief, before: tuple, after: tuple) -> dict:
 
 # ---- same-turn contradictions ----
 
-TIMING_Q = re.compile(r"\b(?:gate|night|curfew|entry|timings?|time|visit|check[- ]?in|close|closing|open|opening|hours?)\b", re.I)
+NIGHT_Q = re.compile(r"\b(?:gate|night|curfew)\b", re.I)          # a visit time is nearly always a span: never asked about
+OTHER_TIMES = re.compile(r"\b(?:dinner|lunch|breakfast|food|meals?|mess|visit|come and see|open\w*|morning|water|wi-?fi|laundry)\b|खाना|डिनर|नाश्ता|सुबह|खुल|देखने|भोजन|డిన్నర్|భోజనం|టిఫిన్|పొద్దున|ఉదయం|చూడ|తెరు", re.I)
 DEPOSIT_WORD = re.compile(r"\b(?:deposit|advance|security(?: deposit)?|token)\b(?!\s+(?:processing|handling|service|agreement|admin)\s+(?:fee|fees|charge|charges))|डिपॉ(?:ज|ज़)िट|डिपोजिट|एडवांस|टोकन|డిపాజిట్|అడ్వాన్స్|టోకెన్", re.I)
 RENT_WORD = re.compile(r"\b(?:rent|price|rate|room|monthly|charge|charges|fee|fees|processing|handling|maintenance|bill|electricity|current|water|food|mess)\b|किराय|रेंट|रूम|అద్దె|రెంట్|రూమ్|ధర", re.I)
 SELF_CORRECT = re.compile(
@@ -200,6 +201,16 @@ def _norm_time(m: re.Match) -> tuple[tuple, str]:
     return (h, mins, unit), label
 
 
+def _late(key: tuple, text: str) -> bool:
+    """A time someone may have to be back by: 8 PM to 3 AM. "Shuts at 11 PM, opens at 6 AM" is no clash."""
+    h, _, unit = key
+    if unit == "pm":
+        return 8 <= h <= 11
+    if unit == "am":
+        return h in (12, 1, 2, 3)
+    return h in (8, 9, 10, 11, 12, 1, 2, 3)
+
+
 def _time_clash(*sources: str) -> tuple[str, str] | None:
     """Two conflicting clock times in one reply (never a range, exception, or weekday/weekend split)."""
     for text in sources:
@@ -213,7 +224,7 @@ def _time_clash(*sources: str) -> tuple[str, str] | None:
             key, label = _norm_time(m)
             if not any(d[0] == key for d in distinct):
                 distinct.append((key, label, m))
-        if len(distinct) == 2 and not _is_range(text, distinct[0][2], distinct[1][2]):
+        if len(distinct) == 2 and all(_late(d[0], text) for d in distinct) and not _is_range(text, distinct[0][2], distinct[1][2]):
             return distinct[0][1], distinct[1][1]
     return None
 
@@ -318,7 +329,9 @@ def same_turn_clashes(brief, heard: dict, words: str, english: str) -> list[tupl
         if not isinstance(ans, str) or not ans.strip():
             continue
         about = f"{q.label} {q.ask.get('en-IN', '')}"
-        if TIMING_Q.search(about) and not has_exception and not has_weekend:
+        if NIGHT_Q.search(about):
+            if has_exception or has_weekend or OTHER_TIMES.search(combined):
+                continue
             if pair := _time_clash(ans, english, words):
                 out.append((f"answer:{q.label}", (pair[0],), (pair[1],)))
         elif DEPOSIT_WORD.search(about) and not has_exception and not has_room_type:
