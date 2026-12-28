@@ -111,6 +111,12 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         assert page.get_by_text("Stop all").is_visible()
         call = web.get("/api/searches/" + search["id"]).json()["rounds"][0]["calls"][1]
         call.update(state="live", facts=dict(first_amount=1500, to_compare=1300),
+                    lines=[dict(who="them", text="మీరు ఏం చదువుతున్నారు? ఎక్కడ job చేస్తున్నారు?", en=None, n=1)])
+        sockets[0].send(json.dumps(dict(type="call", call=call)))
+        row = rows.nth(1)
+        row.get_by_text("మీరు ఏం చదువుతున్నారు?").wait_for()
+        assert "…" not in row.inner_text()
+        call.update(state="live", facts=dict(first_amount=1500, to_compare=1300),
                     lines=[dict(who="us", text="Can you do it for less?", n=1, offer=1200)])
         sockets[0].send(json.dumps(dict(type="call", call=call)))
         row = rows.nth(1)
