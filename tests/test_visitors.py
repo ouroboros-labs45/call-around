@@ -442,3 +442,12 @@ def test_a_call_link_still_needs_no_session(open_app):
 def test_at_home_nothing_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "open_searches", {"x": Search("x", {})})
     assert server.visitors is None and server.mine("x") and not server.mine("y")
+
+
+def test_practice_and_link_started_together_hold_only_practice_up_front(open_app):
+    web = visitor(open_app)
+    key = prepared(web)["id"]
+    r = web.post(f"/api/searches/{key}/calls", json=dict(practice=["p1"], people=[dict(name="A", lang="en-IN")]))
+    assert r.status_code == 200
+    assert server.visitors._one("select held from runs where links=1") == server.CALLS_HOLD
+    web.post(f"/api/searches/{key}/stop", json=dict(place=None))

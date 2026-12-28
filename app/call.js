@@ -19,6 +19,7 @@ async function open() {
   try { response = await fetch(base + "/info"); } catch { return closed("Couldn’t open this call", message("call_not_opened")); }
   if (!response.ok) return closed("This call is over", message("link_used"));
   info = await response.json();
+  if (info.taken) return closed("This call is already taken", "Someone has already picked up this link.");
   before();
 }
 
@@ -33,7 +34,7 @@ function before(trouble) {
     speaker = new Speaker(mic.ctx, () => socket?.readyState === 1 && socket.send("quiet"));
     during(); connect();
   };
-  no.onclick = async () => { await fetch(base + "/decline", { method: "POST" }).catch(() => {}); closed("No problem", "They will see that you didn’t take the call."); };
+  no.onclick = async () => { await fetch(base + "/decline?seat=" + encodeURIComponent(seat), { method: "POST" }).catch(() => {}); closed("No problem", "They will see that you didn’t take the call."); };
   const what = [info.want, info.area && "in " + info.area, info.when].filter(Boolean).join(", ");
   page([asker, h("h1", {}, info.again ? "A second call for " : "A call for ", info.place), h("p", {}, info.again ? "They want a better price on " : "Someone needs ", h("b", {}, what), ".")],
     h("div", { class: "notice" }, h("b", {}, "The caller is an AI, and the call is recorded."), h("p", {}, message("where_voice_goes"))),

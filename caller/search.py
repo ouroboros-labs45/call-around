@@ -223,8 +223,10 @@ class Search:
     def pickup(self, line):
         if not line.expiry:
             return
+        client, settle = self.reserve()
+        line.client = client
         if not self.busy:
-            self.hunt.client, self.settle = self.reserve()
+            self.hunt.client = client
         line.expiry.cancel()
         line.expiry = None
         now = self.rounds[-1]
@@ -233,6 +235,8 @@ class Search:
         task = asyncio.create_task(self.hunt._one(line.place, line))
         self.hunt.running[line.place.id] = task
         self.active.add(task)
+        if settle:
+            task.add_done_callback(lambda _: settle())
         task.add_done_callback(self._finished)
         self.tell(type="round")
 

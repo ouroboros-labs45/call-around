@@ -40,6 +40,7 @@ class PersonLine:
 
     def __init__(self, hunt, place: Place):
         self.hunt, self.place = hunt, place
+        self.client = None
         self.expiry: asyncio.TimerHandle | None = None
         self.taken, self.seat = False, None  # one person per call, on one page
         self.knows_ai = False                # their page showed, above its button, that an AI is calling and it is recorded
@@ -128,7 +129,7 @@ class PersonLine:
                 pass
         hung_up = False
         try:
-            async with self.hunt.client.listen("auto") as ear:
+            async with (self.client or self.hunt.client).listen("auto") as ear:
                 self.before, self.talking = self.fed, False
                 self.here.set()
                 self.answered.set()
@@ -243,7 +244,7 @@ class PersonLine:
         self.saying, self.over_us, self.unsure, sound = text, False, False, bytearray()
         self.said_from = self.fed / 2 / RATE
         self.words = aloud(text, self.place.lang, self.hunt.brief.per)       # with amounts in words. Transcription may write them either way
-        voice = self.hunt.client.speak(self.words, self.place.lang, VOICES[self.place.lang])
+        voice = (self.client or self.hunt.client).speak(self.words, self.place.lang, VOICES[self.place.lang])
         for _ in range(3):                   # a line cut off by a lost connection is said again
             await self._back()
             self.speaking = self.loud = True
