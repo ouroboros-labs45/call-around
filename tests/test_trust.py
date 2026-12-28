@@ -1,6 +1,7 @@
 """Offline tests for caller/trust.py. Prism is faked."""
 import asyncio
 
+from caller import trust
 from caller.trust import NOT_SUPPORTED, NOT_SURE, SUPPORTED, check, code_check, decide, find_span
 
 TIMING = [{"text": "हाँ,", "start": 0.1, "end": 0.3}, {"text": "8200", "start": 0.35, "end": 0.9},
@@ -91,3 +92,13 @@ def test_final_yes_with_dont_ask_more_is_allowed_and_hedges_are_blocked():
 
     assert agent.NOT_SURE_YET.search("मालिक से पूछ कर बताऊँगा।")
     assert agent.NOT_SURE_YET.search("पूछना पड़ेगा।")
+
+
+def test_a_time_or_a_deposit_beside_a_yes_is_not_another_price():
+    asked = "So that's ₹5,500 a month, including food. Right?"
+    for said in ("సరే అండి, డీల్ ఫిక్స్! మీరు 4 PM నుండి 7 PM మధ్యలో వచ్చి చూడండి.", "हाँ, पक्का। बस 2000 deposit अलग से देना होगा।",
+                 "Yes, fixed. Come after 6 PM.", "Yes, done. 5000 deposit."):
+        assert trust.code_check(5500, said, question=asked)[0] is None, said
+    for said in ("Yes, but 6500.", "Yes, fixed, plus 500 for maintenance.", "Yes, deposit 5000 and rent 6500.", "हाँ पक्का, food 500 अलग",
+                 "First come at 4 PM and see, then we will talk.", "No, 2000 deposit first."):
+        assert trust.code_check(5500, said, question=asked)[0] is not None, said

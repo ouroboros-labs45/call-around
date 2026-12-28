@@ -14,7 +14,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .money import has_spelled_thousand, is_range, numbers
+from .money import has_spelled_thousand, is_range, non_rent_numbers, numbers, strip_times
 from .switch import EDGE, WORD_END, WORD_START, whole
 
 SUPPORTED, NOT_SUPPORTED, NOT_SURE = "supported", "not supported", "not sure"
@@ -107,15 +107,18 @@ def code_check(value: int, words: str, later: Sequence[str] = (), question: str 
     """'no' if the amount was never said, 'unsure' if it was said in a way we can't rely on, else None.
 
     A bare "yes" to our read-back ("So 7500 a month, fixed?" / "Yes, fixed.") counts as saying it,
-    but only when the owner names no amount at all and our question had exactly this one.
+    but only when the owner names no other price (a time or a deposit is not one) and our question had exactly this one.
     """
     low, why = words.lower(), []
     if value not in numbers(words):
-        if numbers(words) or numbers(question) != {value}:
+        others = numbers(strip_times(words)) - non_rent_numbers(words)      # "Yes, fixed. Come at 4 PM, 2000 deposit" names no other price
+        if others or numbers(question) != {value}:
             return "no", ["the amount is not in the owner's words"]
         why_yes = ["owner answered our read-back without repeating the amount"]
         if reason := not_a_yes(words):
             return "unsure", why_yes + [reason]
+        if numbers(words) and not (_HAS_YES.search(_POLITE_NO.sub(" ", words)) or _HOLDS.search(words)):
+            return "no", ["the amount is not in the owner's words"]        # "Come at 3 PM" alone agrees to nothing
         if any(h in low for h in HEDGES):
             return "unsure", why_yes + ["said as an estimate"]
         for text in later:
