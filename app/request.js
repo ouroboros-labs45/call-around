@@ -9,12 +9,23 @@ export const unsure = d => !!(d.ask_price && d.count && d.budget && d.budget_for
 const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
 function shortQuestions(questions) {
-  const short = questions.map(q => q.trim()
-    .replace(/[?.!]+$/, "")
-    .replace(/^(?:is there (?:a |an |any )?|are there (?:any )?|do you (?:have |allow |give |provide )?(?:a |an |any )?|can (?:i |we )|what(?:'s|’s| is| are) (?:the |your )?|does it (?:have |include )?)/i, "")
-    .trim())
-    .filter(Boolean);
-  const text = short.map((s, i) => i ? s[0].toLowerCase() + s.slice(1) : s[0].toUpperCase() + s.slice(1)).join(", ");
+  const short = questions.map(q => {
+    const t = q.trim().replace(/[?.!]+$/, "");
+    if (/\bdeposit\b/i.test(t)) return "deposit";
+    if (/\b(?:come and see|see it|visit(?:ing)?)\b/i.test(t)) return "visit time";
+    if (/\b(?:night|gate|curfew|timings?|late)\b/i.test(t)) return "night timings";
+    if (/\bwarrant(?:y|ee)\b/i.test(t)) return "warranty";
+    if (/\bnotice\b/i.test(t)) return "notice period";
+    if (/\bwi-?fi|internet\b/i.test(t)) return "Wi-Fi";
+    if (/\bparking\b/i.test(t)) return "parking";
+    if (/\blaundry|washing\b/i.test(t)) return "laundry";
+    if (/\belectricity|current bill\b/i.test(t)) return "electricity";
+    if (/\bwater\b/i.test(t)) return "water";
+    if (/\bcleaning\b/i.test(t)) return "cleaning";
+    return t.replace(/^(?:is there (?:a |an |any )?|are there (?:any )?|do you (?:have |allow |give |provide |charge )?(?:a |an |any )?|can (?:i |we |someone )|what(?:'s|’s| is| are) (?:the |your )?|when (?:can |is )(?:i |we |someone )?|does it (?:have |include )?)/i, "").trim();
+  }).filter(Boolean);
+  const unique = [...new Set(short)];
+  const text = unique.map((s, i) => i ? s[0].toLowerCase() + s.slice(1) : s[0].toUpperCase() + s.slice(1)).join(", ");
   return text || questions.join(", ");
 }
 
@@ -32,7 +43,7 @@ export function summary(d, edit) {
     row("want", "What", d.want), row("area", "Where", d.area, "Set area"), row("when", "When", d.when),
     d.ask_price && row("price", "Budget", d.budget && `${rupees(d.budget)} ${whose(d)}`),
     d.ask_price && row("must", "Must have", d.must.join(", ")),
-    d.questions.length > 0 && row("questions", "Questions", shortQuestions(d.questions), "Add", "one-line"),
+    d.questions.length > 0 && row("questions", "Questions", shortQuestions(d.questions), "Add", "two-lines"),
     d.ask_price && row("price", "Your top price (kept private)", d.limit && "Set"),
     d.ask_price && (state.status.groups || d.count) && row("count", "How many", d.count),
     more.length > 0 && h("details", { class: "summary-more fold" }, h("summary", {}, "More"), h("div", { class: "more-rows" }, more)));
