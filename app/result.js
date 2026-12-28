@@ -95,7 +95,7 @@ export function result(s, { short, live, onCalls, onSaved }) {
     best?.lower && h("p", { class: "below lower-note" }, best.lower),
   ] : [won && h("div", { class: "who" }, slot, h("h1", {}, name)), h("h1", { class: won ? "plain" : "" }, best ? best.title : "No call was finished."), best && h("p", { class: "below" }, tag(best.kind))];
 
-  const again = rows.filter(r => r.to_compare && r.available), share = async () => {
+  const again = rows.filter(r => r.to_compare && r.available && !s.rounds[r.round].calls.some(c => c.id === r.place.id && c.dialled)), share = async () => {
     if (priced) return sharing({ title: s.title, per: per(won), off, first: won.first_amount, practice: won.kind === "practice", apart: (won.separate || []).length ? `Separate: ${apart(won).join(", ")}` : "", rows: [won, ...rows.filter(r => r !== won && r.kind === won.kind && r.available)].map(r => ({ id: r.place.id, kind: r.kind, name: short(r.place.name), price: r.amount ? total(r) : null, why: r !== won && r.amount && total(r) < total(won) ? behind(s, r, won)?.tag : "" })) }, s.summary);
     if (navigator.share) return navigator.share({ title: s.title, text: s.summary }).catch(() => {});
     copy(s.summary, "Copied, ready to paste");

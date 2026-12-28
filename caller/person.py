@@ -37,6 +37,7 @@ def save_wav(path: Path, pcm: bytes) -> None:
 
 class PersonLine:
     kind = "person"
+    protected = False
 
     def __init__(self, hunt, place: Place):
         self.hunt, self.place = hunt, place
@@ -88,7 +89,8 @@ class PersonLine:
         if not self.answered.is_set():
             self.over = True
             raise ConnectionError("Nobody picked up")
-        self.cutoff = asyncio.get_running_loop().call_later(LONGEST, self._leave, "The call reached its time limit")
+        if not self.cutoff:
+            self.cutoff = asyncio.get_running_loop().call_later(LONGEST, self._leave, "The call reached its time limit")
 
     def decline(self) -> None:
         if not self.answered.is_set():
@@ -194,6 +196,8 @@ class PersonLine:
         shift = self.before / 2 / RATE
         async for event in ear.events():
             text = "" if self.over else event.get("text", "").strip()
+            if text and hasattr(self, "transcript"):
+                self.transcript(text)
             if event["event"] == "transcript.partial" and text:
                 if self.speaking or self.loud and time.monotonic() < self.ends_at + TRAIL and not self.talking:      # once their page says our line is over, what follows is theirs
                     self.over_us = True
@@ -202,7 +206,7 @@ class PersonLine:
                 self.talking = True
                 self.hunt.tell("partial", self.place.id, text=text)
                 self._maybe_done(text)
-                if self.speaking:
+                if self.speaking and not self.protected:
                     self.interrupted.set()
             elif event["event"] == "transcript.final":
                 words = [{**w, "start": w["start"] + shift, "end": w["end"] + shift} for w in event.get("words") or []]
