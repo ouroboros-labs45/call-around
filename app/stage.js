@@ -19,6 +19,11 @@ function amount(c) {
 
 export function callList(board, onPick) {
   const buttons = new Map();
+  const markEdge = () => {
+    const more = board.scrollHeight - board.scrollTop - board.clientHeight > 4;
+    board.classList.toggle("more-below", more);
+  };
+  board.onscroll = markEdge;
   return (calls, focus, school) => {
     const done = calls.filter(c => c.state === "ended").length;
     const kind = calls.some(c => c.kind === "person") ? "person" : "practice";
@@ -45,6 +50,7 @@ export function callList(board, onPick) {
         latest ? h("span", { class: "latest" }, h("b", {}, c.partial || line.who !== "us" ? "Owner " : "AI "), latest) : "",
         h("span", { class: "open-call" }, "Transcript", icon("next")));
     }
+    markEdge();
     return `${done} of ${calls.length} done` + (best ? ` · Lowest so far ${rupees(amount(best))} at ${best.name}` : "");
   };
 }

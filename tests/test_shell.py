@@ -136,6 +136,11 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
             assert "/call/" in page.url
             page.go_back()
             rows.first.wait_for()
+        else:
+            page.set_viewport_size(dict(width=1280, height=800))
+            board_box = page.locator("#board").bounding_box()
+            last_box = rows.nth(4).bounding_box()
+            assert last_box["y"] + last_box["height"] <= board_box["y"] + board_box["height"] + 2
         assert rows.first.is_visible()
 
 
