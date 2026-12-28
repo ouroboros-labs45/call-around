@@ -190,7 +190,8 @@ class Search:
             hunt.spoke_before(key, load_facts(noted[key]["facts"][key]), quote and Quote(**quote | dict(covers=tuple(quote["covers"]))))
 
     def can_ring_back(self, key: str) -> bool:
-        return not self.find_out and any(r["place"]["id"] == key and r["to_compare"] and r["available"] for r in self.results())
+        return not self.find_out and any(r["place"]["id"] == key and r["to_compare"] and r["available"]
+                                         and not self.rounds[r["round"]]["calls"][key].get("dialled") for r in self.results())
 
     def defer_links(self, reserve) -> None:
         """An invitation is just a timer until someone takes the call."""

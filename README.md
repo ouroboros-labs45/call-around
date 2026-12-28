@@ -17,7 +17,7 @@ Finding a PG room, a geyser repair or school fees means phoning place after plac
 - **One answer:** where to go, what to skip and why, and what to check yourself.
 - **Send a call on WhatsApp.** A real owner taps the link and talks to it in the browser.
 
-> **What is real today:** this version does not ring phone numbers. You try it on five practice owners, who are AI with made-up prices. A real owner can take the call in a browser through a link you send.
+> **What is real today:** by default you try it on five practice owners, who are AI with made-up prices. A real owner can take the call in a browser through a link you send. [Optional phone calls](docs/phone.md) are off by default, local only and untested on a real line.
 
 | The answer | A call link |
 |---|---|
