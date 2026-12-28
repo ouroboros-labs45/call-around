@@ -75,9 +75,7 @@ function look(node) {
     return;
   }
   const el = node.parentElement?.closest("p[lang]:not([lang^=en]), .script p, #words p");
-  if (el?.closest(".partial")) el.textContent = "…";
-  else if (el) show(el, el.textContent);
-  else node.data = node.data.replace(/[\u0900-\u0DFF]+/g, "…");
+  if (el && !el.closest(".partial")) show(el, el.textContent);
 }
 
 function sweep(root) {
