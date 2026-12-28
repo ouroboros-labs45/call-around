@@ -208,7 +208,7 @@ function check() {
   check.more = () => {
     const p = state.prep, n = count();
     const links = state.people.length;
-    label(!n ? "Choose who to call" : n === links ? `Make ${links} call link${links > 1 ? "s" : ""}` : links ? "Call and make links" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || unsure(d) || p?.state === "wrong";
+    label(state.people[0]?.dialled ? "Call for real" : !n ? "Choose who to call" : n === links ? `Make ${links} call link${links > 1 ? "s" : ""}` : links ? "Call and make links" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || unsure(d) || p?.state === "wrong";
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
     more.replaceChildren(...[out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
@@ -224,7 +224,17 @@ function check() {
     const current = state.search;
     try {
       const body = { practice: state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.people };
-      const next = await api(`searches/${current.id}/calls`, "POST", body);
+      let next;
+      if (state.people[0]?.dialled) {
+        const places = state.people.map(({ name, phone, lang }) => ({ name, phone, lang }));
+        const maximum = places.length * state.status.phone.cost;
+        const detail = h("span", {}, places.map(p => h("span", {}, p.name, " · ", p.phone, h("br"))),
+          h("b", {}, `Up to ₹${maximum} for these calls.`), h("br"), "The AI will record each call. Only call people who agreed.");
+        if (!await sure("Call these places?", detail, "Call now") || state.search !== current) return check.more();
+        next = await api(`searches/${current.id}/phone`, "POST", { places, maximum, confirmed: true });
+      } else {
+        next = await api(`searches/${current.id}/calls`, "POST", body);
+      }
       if (state.search === current) { state.search = next; state.people = []; draw(); }
     } catch (error) { if (state.search === current) { check.more(); await callFailed(current, error, wrong, go); } }
   };
@@ -248,6 +258,7 @@ function check() {
   cast(); stage.setMode("peek"); check.more();
 }
 function whoText() {
+  if (state.people[0]?.dialled) return h("b", {}, state.people.map(p => p.name).join(", ") + " by phone");
   const n = (state.search.practice.length || state.status.owners.length) - state.off.size, p = state.people.length;
   return h("b", {}, [n && `${n} practice owner${n > 1 ? "s" : ""}`, p && `${p} ${p > 1 ? "people" : "person"}, by link`].filter(Boolean).join(" and ") || "Nobody yet");
 }
@@ -270,11 +281,13 @@ function who() {
     const s = state.search, all = s.practice.length ? s.practice : state.status.owners, list = h("ul", { class: "people" }), wrong = problem();
     const name = h("input", { type: "text", maxLength: 160, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
     const saved = h("select", { "aria-label": "Saved place" });
-    const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, placeholder: "WhatsApp number (optional)", "aria-label": "WhatsApp number" });
+    const phone = state.status.phone;
+    const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, placeholder: phone ? "Indian mobile number" : "WhatsApp number (optional)", "aria-label": phone ? "Indian mobile number" : "WhatsApp number" });
     saved.onchange = () => {
       const place = state.search.saved[saved.value];
       name.value = place?.name || "";
       number.value = place?.phone || "";
+      if (phone) updateDial();
     };
     refreshSaved(s);
     function refreshSaved(next) {
@@ -283,16 +296,40 @@ function who() {
         next.saved.map((p, i) => h("option", { value: String(i) }, p.name + " · " + p.phone)));
       saved.hidden = !next.saved.length;
     }
-    const drawPeople = () => list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, state.status.languages[p.lang], p.phone && " · " + p.phone)), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
+    const mobileNumber = () => number.value.replace(/[\s()-]/g, "").replace(/^(?:\+?91|0)?([6-9][0-9]{9})$/, "+91$1");
+    const updateDial = () => { dial.hidden = !/^\+91[6-9][0-9]{9}$/.test(mobileNumber()); };
+    const dial = phone && h("button", { type: "button", hidden: true, class: "quiet", onclick: () => {
+      const mobile = mobileNumber();
+      if (!name.value.trim()) return name.focus();
+      if (!/^\+91[6-9][0-9]{9}$/.test(mobile)) return fail(wrong, "Enter an Indian mobile number.");
+      if (state.people.length && !state.people[0].dialled) return fail(wrong, "Remove call links first.");
+      if (state.people.length >= phone.slots) return fail(wrong, `Choose up to ${phone.slots} places.`);
+      if (state.people.some(p => p.phone === mobile)) return fail(wrong, "This number is already on the list.");
+      state.people.push({ name: name.value.trim(), phone: mobile, lang: lang.value, dialled: true });
+      all.forEach(p => state.off.add(p.id));
+      saved.value = name.value = number.value = "";
+      fail(wrong, "");
+      drawPeople();
+    } }, "Call for real");
+    if (phone) number.oninput = updateDial;
+    const drawPeople = () => {
+      if (phone) {
+        updateDial();
+        const calling = !!state.people[0]?.dialled;
+        list.closest("dialog")?.querySelectorAll(".switch").forEach(b => { b.disabled = calling; if (calling) b.checked = false; });
+      }
+      list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, p.dialled && "By phone · ", state.status.languages[p.lang], p.phone && " · " + p.phone)), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
+    };
     drawPeople();
     return h("div", { class: "stack loose" },
       h("section", { class: "stack" }, h("h3", {}, "Practice owners"), h("p", { class: "mute" }, "Played by AI. Their prices are made up."),
         h("ul", { class: "people" }, all.map(p => h("li", {}, h("label", {}, face(p.id, "practice"), h("span", { class: "grow" }, h("b", {}, short(p.name)), h("small", {}, `${p.language.replace("Indian ", "")} · ${p.note}`)),
-          h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
-      h("section", { class: "stack" }, h("h3", {}, "Real places by link"),
-        h("p", { class: "mute" }, "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
+          h("input", { type: "checkbox", class: "switch", disabled: !!state.people[0]?.dialled, checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
+      h("section", { class: "stack" }, h("h3", {}, phone ? "Real places" : "Real places by link"),
+        h("p", { class: "mute" }, phone ? "Send a link or call Indian mobiles from 10 am to 7 pm. The AI call is recorded." : "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
         list, h("form", { class: "stack", onsubmit: e => {
           e.preventDefault();
+          if (state.people[0]?.dialled) return fail(wrong, "Remove phone calls first.");
           if (!name.value.trim()) return name.focus();
           if (state.people.length >= 4) return fail(wrong, message("four_people"));
           const digits = number.value.replace(/[\s()-]/g, "");
@@ -302,7 +339,7 @@ function who() {
           saved.value = name.value = number.value = "";
           fail(wrong, "");
           drawPeople();
-        } }, saved, name, number, h("div", { class: "line" }, lang, h("button", { class: "quiet" }, "Add")), wrong),
+        } }, saved, name, number, h("div", { class: "line" }, lang, h("button", { class: "quiet" }, phone ? "Add link" : "Add")), dial, wrong),
         h("button", { type: "button", class: "quiet", onclick: () => realPlaces(state.search, refreshSaved) }, "Find or save places"),
         !state.status.share && h("p", { class: "small mute" }, message("link_here_only"))),
       h("button", { type: "button", class: "main", onclick: close }, "Done"));
