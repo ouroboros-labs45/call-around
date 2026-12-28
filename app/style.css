@@ -389,6 +389,9 @@ summary::-webkit-details-marker { display:none }
 
 
 .place-tools { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)) }
+.place-tools .field { gap:4px; color:var(--mute); font-size:15px }
+.place-tools :is(input[type=text],input[type=number],textarea) { border:1.5px solid #c7c3ce; border-radius:14px; background:var(--paper); padding:10px 14px; font-size:17px; min-height:48px; color:var(--ink); box-shadow:0 2px 6px #2c163006 }
+.place-tools :is(input[type=text],input[type=number],textarea):focus,.place-tools :is(input[type=text],input[type=number],textarea):focus-visible { outline:none; border-color:var(--pink); box-shadow:0 0 0 2px var(--tint) }
 .place-tools .quiet { background:var(--tint) }
 .place-list li { flex-wrap:wrap; padding:10px 0; gap:6px 12px }
 .place-list label { min-height:44px; flex:1 1 230px }

@@ -22,7 +22,7 @@ function searchForm(s, status, show) {
       note.textContent = got.credit || "No places found. Try a simpler word or a bigger area.";
       note.hidden = false;
     });
-  } }, h("label", {}, "Kind of place", kind), h("label", {}, "Area", area), find, note);
+  } }, h("label", { class: "field" }, "Kind of place", kind), h("label", { class: "field" }, "Area", area), find, note);
 }
 
 function addForm(phone, add) {
@@ -54,7 +54,7 @@ function addForm(phone, add) {
       add([{ name: name.value.trim(), phone: value || null }]);
       name.value = number.value = "";
       warn("");
-    } }, name, number, h("button", { class: "quiet" }, "Add place")),
+    } }, h("label", { class: "field" }, "Name", name), h("label", { class: "field" }, "Phone number", number), h("button", { class: "quiet" }, "Add place")),
     h("details", { class: "fold" }, h("summary", {}, "Paste several lines"), paste, read), error);
 }
 
