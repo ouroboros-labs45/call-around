@@ -55,7 +55,7 @@ def test_the_recording_shows_the_point_soon():
     """A price that came down on one call is used on another, which comes down too."""
     data = json.loads((LATEST / "replay.json").read_text())
     s, calls = data["story"][0], {c["id"]: c for c in data["search"]["rounds"][0]["calls"]}
-    assert s["amount"] < s["was"] and s["after"] < s["before"] and s["dropped"] < s["used"] < s["answered"] and s["used"] <= 15
+    assert s["amount"] < s["was"] and s["after"] < s["before"] and s["dropped"] < s["used"] < s["answered"] and s["used"] <= 40        # she asks her questions first, and bargains when there is a price to use
     assert any(x.get("rival") and x["rival"]["name"] == calls[s["from"]]["name"] for x in calls[s["to"]]["lines"])
     said = {(e["place"], e["line"]) for e in data["events"] if "line" in e}
     assert said == {(c, x["n"]) for c in calls for x in calls[c]["lines"]}
@@ -147,7 +147,7 @@ def test_the_page_asks_for_nothing_outside(site):
     """Everything it loads is its own. Links to the code and the video are only followed when pressed."""
     html = (site / "index.html").read_text()
     outside = set(re.findall(r"https?://[^\s\"'`<)]+", html))
-    assert outside <= {"https://github.com/ouroboros-labs45/call-around", "https://youtu.be/mE9EygWyiDQ"}
+    assert outside <= {"https://github.com/ouroboros-labs45/call-around", "https://ouroboros-labs45.github.io/call-around/demo.mp4"}
     assert not re.search(r"""(?:src|import|fetch)\s*[=(]\s*["'`]https?:""", html)
     for f in (site / "app").glob("*.*"):
         assert not re.search(r"""(?:src=|fetch\(|import\(|from |url\()\s*["'`]?https?://""", f.read_text()), f.name
@@ -161,7 +161,7 @@ def test_everything_the_page_uses_is_there(site):
         assert (site / "app" / name).exists(), name
     assert all(isinstance(w, str) for w in json.loads((site / "app" / "words.json").read_text()).values())
     assert not (site / "answer.html").exists() and not (site / "config.json").exists()
-    assert sum(p.stat().st_size for p in site.rglob("*") if p.is_file()) < 3_000_000
+    assert sum(p.stat().st_size for p in site.rglob("*") if p.is_file() and p.name != "demo.mp4") < 1_500_000      # the video loads only when opened
 
 
 def test_no_indian_script_on_the_page(site):

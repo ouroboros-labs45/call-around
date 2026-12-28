@@ -131,7 +131,7 @@ def story(timed: list[dict], calls: dict) -> list[dict]:
             if (source, amount) in drops:
                 at, was = drops[source, amount]
                 found.append({"from": source, "to": e["place"], "was": was, "amount": amount, "dropped": at, "used": e["at"], "before": price.get(e["place"])})
-    return [f for f in found if "after" in f][:1]
+    return [f for f in found if "after" in f and f["after"] < f["before"]][:1]       # a call that only went back to its own price shows nothing
 
 
 def fresh(folder: Path, run: Path, roman: dict, ask=None, checked=False) -> tuple[dict, list[tuple[Path, str]]]:
