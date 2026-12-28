@@ -915,7 +915,7 @@ def test_only_the_current_recording_is_served(web):
     for name in ("config.json", "replays/pg/replay.json", "replays/pg/green-01-us.mp3"):
         assert web.get("/example/" + name).status_code == 404
     assert web.get("/example/replays/latest/replay.json").status_code == 200
-    assert web.get("/example/replays/latest/p1-00.mp3").status_code == 200
+    assert web.get("/example/replays/latest/" + sorted(p.name for p in (server.APP.parent / "web/replays/latest").glob("p*.mp3"))[0]).status_code == 200
 
 
 def test_model_errors_do_not_print_private_words(web, monkeypatch, capsys):
