@@ -295,6 +295,24 @@ def test_live_opener_states_the_requests_facts():
     assert "?" in hi and "?" in en
 
 
+def test_live_talk_discloses_ai_before_opener_and_answers_ai_questions(monkeypatch):
+    import pathlib
+    from caller import live as L
+    page = pathlib.Path("app/live.html").read_text()
+    assert page.index("She's an AI. We keep no audio.") < page.index('id="go"')
+    said = []
+
+    async def speak(self, text, en, kind, source="fixed"):
+        said.append((text, en, kind, source))
+
+    monkeypatch.setattr(L.Live, "speak", speak)
+    for q in ("aap AI ho?", "आप AI हो क्या?", "are you a real person?"):
+        lv = L.Live(Page(), None)
+        lv.heard = [q]
+        asyncio.run(lv.reply())
+        assert said[-1] == (*L.AM_AI, "fixed", "fixed"), q
+
+
 def test_live_talk_every_turn_moves_forward_with_a_question():
     from caller import live as L
     talk = T.Talk(L.ITEMS(), L.NEED, L.LANG, max_turns=12)
