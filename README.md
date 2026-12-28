@@ -70,7 +70,7 @@ Searches are kept in `data/searches/` and recordings in `runs/`, on your compute
 
 ### Call links
 
-Choose a language and optionally enter a WhatsApp number or pick a saved place. **Send on WhatsApp** opens a draft in that language. You send it yourself. It contains only the link and a short notice about the AI and recording.
+Pick a language for all the places and change it for any one of them. You can leave the WhatsApp number blank when adding your own place. **Send on WhatsApp** opens a draft in that language. You send it yourself. It contains only the link and a short notice about the AI and recording.
 
 A link works once and waits up to 24 hours. Restarting the app ends waiting links. They use no call slot while waiting. The answer updates when a person finishes. Cancel waiting links before bargaining again. Public hosting limits visitors to one link a day and checks the spending limits when the call starts.
 
@@ -80,7 +80,11 @@ A browser gives a page the microphone only on `localhost` or over https. So for 
 
 ### Search places
 
-Save a number for a call link or dial it yourself. To look up nearby places, download the list first:
+Open **Change** and look under **Real places**. **Find places** starts with the kind of place and area from your request. Edit either field before searching. Saved places are already in the list. Under **Add your own**, enter a name and number or paste one place per line. This works anywhere, even without the Hyderabad list.
+
+Tick up to four places and choose a language for all. You can change each one. **Make call links** creates links for the ticked places. With [phone calls](docs/phone.md) on, tick up to your phone slot limit and choose **Call for real** to review the calls. Only **Call now** dials. Use **Ring yourself** for a landline.
+
+To look up nearby places, download the list first.
 
 ```bash
 .venv/bin/pip install duckdb
@@ -88,7 +92,7 @@ Save a number for a call link or dial it yourself. To look up nearby places, dow
 .venv/bin/python -m caller.places "PG room" Ameerpet     # the same search, in the terminal
 ```
 
-It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown, sorted by how well they match, rough distance from the middle of the area, and how sure the source is that they exist. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
+It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown. The search uses the kind of place, women’s or men’s hostel names where relevant, and rough distance from the middle of the area. The AI asks about prices, food and other needs on the call. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
 
 The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. Only Indian mobile numbers and Hyderabad landlines are kept. The list stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
 
