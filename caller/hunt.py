@@ -311,7 +311,8 @@ class Hunt:
     async def _one(self, place: Place, line, delay: float = 0) -> None:
         board = self.board_for(place.id)
         client = getattr(line, "client", None) or self.client
-        call = self.calls[place.id] = Call(client, replace(self.brief, limit=None), place, board, practice=line.kind == "practice", too_much=self._too_much, translate=self._translate)
+        make_call = getattr(line, "make_call", Call)
+        call = self.calls[place.id] = make_call(client, replace(self.brief, limit=None), place, board, practice=line.kind == "practice", too_much=self._too_much, translate=self._translate)
         self.tell("state", place.id, state="waiting" if line.kind == "person" and not line.taken else "ringing")
         try:
             self.begun.add(place.id)
