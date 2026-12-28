@@ -7,7 +7,7 @@ export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (
 
 const ENDED = { "price agreed": "Agreed on a price", "price not fixed": "Gave a price, promised nothing", "not available": "Can’t do it", "answered": "Answered", "did not want to talk to an AI": "Won’t talk to an AI", "asked us to stop": "Asked not to be called",
   "would not give a price": "Gave no price", "would not say what it covers": "Wouldn’t say what the price covers", "would not say": "Wouldn’t say", "could not hear them": "Couldn’t hear them", "you stopped this call": "You stopped this call", "the call broke": "The call broke off", "in progress": "Ran out of time", "they hung up": "Hung up", "too high, so we left it": "Too high, left it" };
-const STATE = { waiting: "Waiting", ringing: "Connecting", live: "On the call" };
+const STATE = { waiting: "Waiting", ringing: "Ringing", live: "On the call" };
 export const wire = {
   ended: text => ENDED[text] || text && text[0].toUpperCase() + text.slice(1) || "Ended",
   state: c => c.state === "ended" ? wire.ended(c.outcome) : STATE[c.state],
@@ -39,10 +39,14 @@ export const talk = {
     };
     if (!parts) return;
     const live = c.state === "live";
-    parts.head.classList.toggle("long", name.length > 18);
-    parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} `, isNew(c.lang), !(live && isNew(c.lang)) && ` · ${wire.state(c)}`)),
+    const heading = [c.id, c.lang, c.state, c.outcome, listening, c.lines.some(l => l.clip)].join("|");
+    if (parts.heading !== heading) {
+      parts.heading = heading;
+      parts.head.classList.toggle("long", name.length > 18);
+      parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} `, isNew(c.lang), !(live && isNew(c.lang)) && ` · ${wire.state(c)}`)),
       ...[live && (c.kind === "practice" || listening || c.lines.some(l => l.clip)) && h("button", { type: "button", class: "listen", "aria-pressed": String(!!listening), onclick: talk.on.onListen }, icon(listening ? "mute" : "sound"), listening ? "Mute" : "Listen"),
         c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));
+    }
 
     const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines, rows = spoken(upto, c.lang).map(l => ({ ...l, asked: l.who === "us" && (c.nudges || []).some(n => l.move === `ask:${n.label}`) }));
     if (c.partial && !heard) rows.push({ who: "them", text: c.partial, n: "partial", code: code(c.lang) });
@@ -58,12 +62,12 @@ export const talk = {
     if (parts.link.dataset.link !== link) { parts.link.dataset.link = link; parts.link.replaceChildren(...(link ? [invite(c)] : [])); }
 
     // the box is only built again when it has to be, so that typing is never lost
-    const foot = `${live}|${pinned}|${talk.everyone}|${talk.why}|${listening ? behind : ""}`;
+    const foot = `${c.id}|${live}|${pinned}|${talk.everyone}|${talk.why}|${listening ? behind : ""}`;
     const notes = (c.nudges || []).slice(-2).map(n => h("li", { class: n.state }, h("span", {}, n.label || n.text), h("small", {}, { waiting: "Waiting for the next turn", asked: "Asked", said: "Said", answered: n.answer ? n.answer[0].toUpperCase() + n.answer.slice(1) : "Answered", left_out: n.why || "Not said" }[n.state])));
     if (talk.foot !== foot) {
       talk.foot = foot;
       const typed = parts.foot.querySelector("input")?.value || "", had = parts.foot.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
-      const box = h("input", { type: "text", maxLength: 160, value: typed, placeholder: matchMedia("(min-width:900px)").matches ? "Tell your caller, “ask about parking”" : "Also ask…", "aria-label": "Tell your caller something", enterKeyHint: "send" }), send = h("button", { class: "round main", "aria-label": "Send" }, icon("up"));
+      const box = h("input", { type: "text", maxLength: 160, value: typed, placeholder: "Also ask…", "aria-label": "Tell your caller something", enterKeyHint: "send" }), send = h("button", { class: "round main", "aria-label": "Send" }, icon("up"));
       const all = h("button", { type: "button", class: "chip", "aria-label": talk.everyone ? "Goes to every call. Change to this call only" : `Goes to ${name} only. Change to every call`, onclick: () => { talk.everyone = !talk.everyone; talk.on.onAim(talk.everyone); } }, talk.everyone ? "To all" : "Only here");
       box.oninput = () => { if (talk.why) { talk.why = ""; parts.foot.querySelector(".error")?.remove(); } };
       parts.foot.replaceChildren(...[
@@ -102,19 +106,15 @@ function invite(c) {
 }
 
 export function invitations(calls, stop) {
-  const people = calls.filter(c => c.kind === "person");
+  const people = calls.filter(c => c.kind === "person" && c.state === "waiting");
   if (!people.length) return;
   return h("section", { class: "stack invitations" }, h("h2", {}, "Call links"),
-    people.some(c => c.state === "waiting") && h("p", { class: "small mute" }, "You send each link. It works once for 24 hours. Restarting the app ends waiting links."),
-    people.map(c => {
-      const waiting = c.state === "waiting";
-      const status = waiting ? "Waiting" : c.state !== "ended" ? "Talking" : /expired/i.test(c.outcome) ? "Expired" : "Done";
-      return h("div", { class: "stack" },
+    h("p", { class: "small mute" }, "You send each link. It works once for 24 hours. Restarting the app ends waiting links."),
+    people.map(c => h("div", { class: "stack" },
         h("div", { class: "row apart" }, h("b", { class: "grow" }, c.name),
-          h("span", { class: "tag" }, status),
-          waiting && h("button", { type: "button", class: "quiet", onclick: () => stop(c.id) }, "Cancel")),
-        waiting ? invite(c) : h("p", { class: "small mute" }, wire.state(c)));
-    }));
+          h("span", { class: "tag" }, "Waiting"),
+          h("button", { type: "button", class: "quiet", onclick: () => stop(c.id) }, "Cancel")),
+        invite(c))));
 }
 
 /** A finished call, to read or to hear. */

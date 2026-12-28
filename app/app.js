@@ -1,12 +1,12 @@
 import { words as message } from "./words.js";
 import { h, icon, api, toast, panel, sure, busy, rupees, calm, Trouble, know, caption, code } from "./ui.js";
 import { CALLER } from "./faces.js";
-import { Stage } from "./stage.js";
+import { callList } from "./stage.js";
 import { Listener, hush } from "./sound.js";
 import { dictation } from "./dictate.js";
 import { summary, change, unsure } from "./request.js";
 import { result } from "./result.js";
-import { talk, tag, wire, invitations } from "./talk.js";
+import { talk, wire, invitations } from "./talk.js";
 import { romanise, rememberLetters } from "./roman.js";
 import { game } from "./game.js";
 import { placePicker, placesPage } from "./places.js";
@@ -19,12 +19,12 @@ romanise();
 export const state = { status: { live: true, languages: {}, owners: [] }, search: null, phase: "home", people: [], off: new Set(), prep: null, focus: null, pinned: false };
 let socket = null, leave = null, going = 0;
 
-const stage = new Stage($("board"), say, id => state.phase === "live" && look(id, true));
+let updateCalls;
 const ear = new Listener(line => { heard = line; if (state.phase === "live") drawLive(); }, () => state.phase === "live" && drawTalk());
 let heard = null;
 const problem = () => h("p", { class: "error", role: "alert", hidden: true });
 const fail = (where, text) => { where.textContent = text; where.hidden = !text; };
-export const short = name => { const type = state.search?.details.place_type; return type && name.toLowerCase().endsWith(" " + type.toLowerCase()) ? name.slice(0, -type.length - 1) : name; };
+export const short = name => name;
 
 // ---- moving between phases ----
 
@@ -33,6 +33,7 @@ function show(phase, { words, body, bar = [] }) {
   for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
   if (moved) { $("work").scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
   navigation(phase);
+  if (phase !== "live") { $("board").replaceChildren(); app.removeAttribute("data-transcript"); }
   const title = say.querySelector("h1") || say.firstElementChild;                     // the button that was pressed is gone: a screen reader goes on from the title
   if (moved && !opened && title && document.activeElement === document.body) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
@@ -42,7 +43,7 @@ async function route() {
   $("news").textContent = "";
   const turn = ++going, [, a, id] = location.hash.split("/");
   try {
-    if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); cast(); stage.setMode("peek"); return; }
+    if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); return; }
     if (a !== "s") {
       disconnect(); state.search = null; state.people = []; state.real = false; state.picker = null; state.off.clear(); state.prep = null;
       if (a === "searches") return show("searches", { words: h("h1", {}, "Searches"), body: historyList() });
@@ -61,10 +62,10 @@ async function route() {
     if (turn !== going) return;
     if (!(error instanceof Trouble)) console.error(error);
     show("home", { words: h("h1", {}, "This didn’t open"), body: h("div", { class: "stack" }, h("p", {}, error.message), h("a", { class: "button main", href: "#/" }, "Start again")) });
-    cast(); stage.setMode("peek");
+
   }
 }
-const waitFor = text => { show("wait", { words: h("p", { class: "reading", role: "status" }, text), body: null }); cast(); stage.setMode("peek"); };
+const waitFor = text => { show("wait", { words: h("p", { class: "reading", role: "status" }, text), body: null }); };
 
 /** The phase follows the search: nothing called yet, calling, or done. */
 function draw() {
@@ -73,14 +74,6 @@ function draw() {
   connect(s.id);
   if (s.busy) return live();
   done();
-}
-
-function cast() {
-  const s = state.search, round = s?.rounds.at(-1);
-  const practice = s?.practice.length ? s.practice : state.status.owners;
-  const all = round ? round.calls : [...practice.filter(p => !state.off.has(p.id)).map(p => ({ ...p, kind: "practice" })), ...state.people.map((p, i) => ({ ...p, id: "link" + (i + 1), kind: "person" }))];
-  stage.cast(all.map(c => ({ id: c.id, kind: c.kind, name: s ? short(c.name) : c.name })));
-  if (state.phase !== "live") all.forEach(c => stage.set(c.id, { mood: "idle" }));
 }
 
 // ---- the live connection ----
@@ -101,6 +94,7 @@ function connect(id) {
       return;
     }
     const calls = state.search.rounds.at(-1).calls, i = calls.findIndex(c => c.id === m.call.id), old = calls[i];
+    if (!old) return;
     calls[i] = { ...m.call, link: old.link, notice: old.notice };
     if (state.phase === "live") { changed(old, calls[i]); ear.feed(calls[i]); drawLive(); }
   };
@@ -164,7 +158,6 @@ async function submit(request, example) {
   leave?.(); leave = null;
   const turn = ++going;
   show("wait", { words: h("p", { class: "reading", role: "status", "aria-label": "Reading your request" }, h("span", {}, request)), body: h("p", { class: "mute" }, "Working out what to ask…"), bar: [] });
-  stage.setMode("peek");
   try {
     const got = example === "school" ? await api("searches/school", "POST") : await api("searches", "POST", { request });
     if (turn !== going) return;
@@ -218,7 +211,7 @@ function checkSchool(s) {
     body: [h("h2", {}, "Class 1 in Kukatpally"), h("p", {}, "We’ll ask each school these questions. No bargaining."),
       h("ol", { class: "stack school-asks" }, s.plan.asks.map(a => h("li", {}, a.text["en-IN"]))),
       wrong, h("div", { class: "dock" }, go)] });
-  cast(); stage.setMode("peek");
+
 }
 
 function check() {
@@ -330,78 +323,60 @@ async function words() {
 
 // ---- live ----
 
-const settled = c => c.facts?.available !== false && (c.facts?.to_compare ?? c.facts?.amount) || null;
-/** While a total is being asked about again, the last one they gave stays on the board, marked as not sure. */
-const cost = c => state.search.find_out ? null : settled(c) || c.state === "live" && c.facts?.available !== false && c.lines.findLast(l => l.price)?.price || null;
-const first = c => cost(c) ? Math.max(c.facts.first_amount || 0, cost(c) || 0) : null;
 const round = () => state.search.rounds.at(-1);
-const reacting = new Map();              // a face that just heard something: until when, and how it looks
-let since = 0, weight = 0, over = null;                  // `over`: the call being followed has just ended
+const open = c => c.link && c.state === "waiting";
+const sideBySide = matchMedia("(min-width:800px)");
 
 function live() {
-  since = weight = 0; over = null; reacting.clear();
+  const s = state.search;
   if (!round().calls.some(c => c.id === state.focus)) state.focus = null;
-  const stop = h("button", { type: "button", class: "tool", onclick: async () => { if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all")) api(`searches/${state.search.id}/stop`, "POST", {}).catch(e => toast(e.message)); } }, "Stop all");
-  show("live", { words: [h("p", { class: "label", id: "leadline" }), h("p", { class: "lead", id: "lead" }), h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: talk.shell() });
-  talk.open({ onListen: listen, onNudge: state.search.find_out ? null : nudge, onAim: all => { if (!all) state.pinned = true; drawTalk(); }, onStop: id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)), onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
-  cast(); stage.target = round().target || (state.search.details.ask_price ? state.search.plan?.budget ?? state.search.details.budget : null); stage.setMode("board");
-  const tick = setInterval(() => { for (const [k, r] of reacting) if (performance.now() > r.until) { reacting.delete(k); drawBoard(); }
-    if (over && performance.now() - over.at > 3500 && !(ear.id === over.id && ear.now) && round().calls.some(c => c.state === "live")) { over = null; state.pinned = false; ear.stop(); look(round().calls.find(c => c.state === "live").id, false, 9); drawLive(); } }, 300);
-  leave = () => clearInterval(tick);
+  const stop = h("button", { type: "button", class: "tool", onclick: async () => {
+    if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all") && state.search?.id === s.id)
+      api(`searches/${s.id}/stop`, "POST", {}).catch(e => toast(e.message));
+  } }, "Stop all");
+  const back = h("button", { class: "quiet show-list", onclick: () => {
+    ear.stop();
+    app.removeAttribute("data-transcript");
+    state.pinned = false;
+    $("work").scrollTop = 0;
+    $("board").querySelector('[aria-pressed="true"]')?.focus();
+  } }, "‹ All places");
+  show("live", { words: [h("h1", {}, s.title), h("p", { id: "lead", role: "status" }),
+    round().calls.some(c => c.kind === "practice") && h("p", { class: "mute small" },
+      s.find_out ? schoolNote : "Practice owners are AI. Their prices are made up."),
+    h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: [back, ...talk.shell()] });
+  $("board").replaceChildren();
+  updateCalls = callList($("board"), id => {
+    if (ear.on && ear.id !== id) ear.stop();
+    state.focus = id;
+    state.pinned = true;
+    talk.turn();
+    app.dataset.transcript = "open";
+    drawLive();
+    if (!sideBySide.matches) { $("work").scrollTop = 0; back.focus({ preventScroll: true }); }
+  });
+  talk.open({ onListen: listen, onNudge: s.find_out ? null : nudge,
+    onAim: all => { if (!all) state.pinned = true; drawTalk(); },
+    onStop: id => api(`searches/${s.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)),
+    onSkip: () => ear.skip(), onFollow: () => { state.pinned = false; ear.stop(); drawLive(); } });
   drawLive();
 }
 
-/** Something happened on a call: move prices, and look where it matters unless the user is already looking at one. */
 function changed(old, c) {
-  if (!old || round().calls.length === 0) return;
-  const was = cost(old), now = cost(c), line = c.lines.at(-1), fresh = c.lines.length > old.lines.length;
-  if (was && now && now < was) { stage.drop(c.id, was - now); react(c.id, "gave", 2000); $("news").textContent = `${short(c.name)} came down ${rupees(was - now)}, to ${rupees(now)}.`; look(c.id, false, 3); }
-  else if (was && now && now > was) react(c.id, "cross", 2500);
-  else if (!was && now) look(c.id, false, 2);
-  if (fresh && line.rival) { const from = round().calls.find(x => x.name === line.rival.name); if (from) stage.carry(from.id, c.id, line.rival.amount_text.split(" ")[0].replace(/[^\d₹,]/g, "") || line.rival.amount_text); react(c.id, "shock", 3200); look(c.id, false, 3); }
-  else if (fresh) look(c.id, false, 1);
-  if (old.lang !== c.lang) { const name = c.language.replace("Indian ", ""); stage.note(c.id, name); look(c.id, false, 3); $("news").textContent = `${short(c.name)}: switched to ${name}.`; }
-  if (old.state !== c.state && c.state === "ended") { if (state.pinned && state.focus === c.id) over = { id: c.id, at: performance.now() }; look(c.id, false, 2); $("news").textContent = `${short(c.name)}: ${wire.ended(c.outcome)}.`; }
-}
-const react = (id, mood, ms) => reacting.set(id, { mood, until: performance.now() + ms });
-
-/** A link nobody has sent yet stays in view. */
-const open = c => c.link && c.state === "waiting";
-const held = () => { const c = round().calls.find(c => c.id === state.focus); return c?.link && open(c) && talk.sent !== c.link; };
-
-function look(id, pinned, w = 9) {
-  const now = performance.now();
-  if (pinned) { over = null; if (ear.on && ear.id !== id) ear.stop(); state.pinned = true; }
-  else if (state.pinned || held() || state.focus === id && w <= weight || state.focus && state.focus !== id && now - since < (w > weight ? 1800 : 4500)) return;
-  if (state.focus !== id) talk.turn();
-  state.focus = id; since = now; weight = w;
-  if (pinned) drawLive();
-}
-
-function mood(c) {
-  const r = reacting.get(c.id); if (r && performance.now() < r.until) return r.mood;
-  if (c.state === "waiting") return "waiting"; if (c.state === "ringing") return "ringing";
-  if (c.state === "ended") return c.outcome === "price agreed" || c.outcome === "answered" ? "happy" : /AI|stop|broke|not available|hung|limit|link|closed/.test(c.outcome || "") ? "out" : "flat";
-  return "idle";
+  if (!old) return;
+  if (!state.pinned && c.state === "live" && (old.state !== c.state || c.lines.length > old.lines.length)) {
+    state.focus = c.id;
+    talk.turn();
+  }
+  if (old.lang !== c.lang) $("news").textContent = `${c.name}: switched to ${c.language}.`;
+  if (old.state !== c.state && c.state === "ended") $("news").textContent = `${c.name}: ${wire.ended(c.outcome)}.`;
 }
 
 function drawBoard() {
-  const calls = round().calls, priced = state.search.find_out ? [] : calls.filter(cost), real = priced.filter(c => c.kind === "person"), set = real.length ? real : priced;      // a practice price never competes with a real one
-  const best = [...set].sort((a, b) => cost(a) - cost(b))[0];
-  for (const c of calls) {
-    const last = ear.id === c.id && heard ? heard : c.lines.at(-1);
-    stage.set(c.id, { mood: mood(c), price: cost(c), unsure: !!cost(c) && !settled(c), first: first(c), talk: c.state !== "live" ? "" : c.partial ? "them" : last?.who || "", offer: !state.search.find_out && c.state === "live" ? c.lines.findLast(l => l.offer)?.offer : null, chosen: c.id === state.focus, low: c === best, says: wire.state(c) });
-  }
-  stage.place();
-  const lead = $("lead"), line = $("leadline"); if (!lead) return;
-  const left = calls.filter(c => c.state !== "ended").length;
-  if (state.search.find_out) {
-    line.textContent = schoolNote;
-    lead.textContent = left === calls.length ? "School fees" : `${calls.length - left} of ${calls.length} finished`;
-    return;
-  }
-  if (best) { if (+lead.dataset.n !== cost(best)) { lead.textContent = rupees(cost(best)); lead.dataset.n = cost(best); } line.replaceChildren("Lowest so far, ", h("b", {}, short(best.name)), " ", tag(best.kind)); }
-  else { lead.textContent = calls.some(c => c.state === "live") ? "On the line" : calls.every(c => c.state === "waiting") ? "Waiting for them" : `Calling ${calls.length} place${calls.length > 1 ? "s" : ""}`; line.textContent = left < calls.length ? `${calls.length - left} of ${calls.length} finished` : state.search.title; }
+  const lead = $("lead");
+  if (!lead) return;
+  const progress = updateCalls(round().calls, state.focus, state.search.find_out);
+  if (lead.textContent !== progress) lead.textContent = progress;
 }
 
 function drawTalk() {
@@ -441,9 +416,7 @@ function done() {
   const onlyLinks = waiting && !state.search.results.length;
   show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,
     body: onlyLinks ? [links] : [links, ...view.body], bar: [] });
-  cast(); stage.target = null;
-  if (view.win) stage.set(view.win, { mood: view.happy ? "happy" : "flat" });
-  stage.setMode("answer", { win: view.win, el: view.slot });
+
 }
 
 // ---- earlier searches ----
