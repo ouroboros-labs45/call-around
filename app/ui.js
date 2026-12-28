@@ -74,8 +74,9 @@ export async function copy(text, done = "Copied") {
 export function panel(title, body, { onclose } = {}) {
   const box = h("dialog", { class: "panel", "aria-label": title }), close = () => box.close();
   box.append(h("div", { class: "inside" }, h("header", {}, h("h2", {}, title), h("button", { type: "button", class: "round quiet", "aria-label": "Close", onclick: close }, icon("x"))), body(close)));
-  box.addEventListener("close", () => { box.remove(); onclose?.(); });
+  box.addEventListener("close", () => { removeEventListener("hashchange", close); box.remove(); onclose?.(); });
   box.addEventListener("pointerdown", e => { if (e.target === box) close(); });
+  addEventListener("hashchange", close);
   document.body.append(box); box.showModal();
   return { close, box };
 }
