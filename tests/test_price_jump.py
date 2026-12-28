@@ -156,3 +156,16 @@ def test_maintenance_plus_rent_is_monthly_and_shown_as_rent_plus_charges():
     assert r["amount"] == 5900 and r["to_compare"] == 6400
     assert "₹5,900 a month plus ₹500 extra" in answer(c.brief, [r])["title"]
 
+
+
+@pytest.mark.parametrize("words", ["Rent 6500, Deposit 8000. మొత్తం 14500 కడితే సరిపోతుంది అండి.", "అయ్యో, అది కాదు అండి! Rent 6500, Deposit 8000... మొత్తం కలిపి 14500 అంటున్నాను.",
+                                   "Rent 6500, deposit 8000, total 14500", "किराया 6500, deposit 8000, कुल 14500 देना होगा।"])
+@pytest.mark.parametrize("note", [dict(total=14500), dict(price=6500, total=14500), dict(price=14500), dict(price=6500)])
+def test_a_new_rent_beside_its_deposit_and_their_sum(words, note):
+    """Real run, 28 Dec: she asked how it had become 14,500 a month, and then read 14,500 back."""
+    c = pg(BLUE | dict(price=7000), note, questions=[])
+    hear(c, "7000 with food")
+    say = hear(c, words)
+    assert "14,500" not in say.text and say.move != "went_up" and c.amount in (6500, 7000) and c.total in (None, 6500, 7000)
+    if note.get("price") == 6500:
+        assert c.amount == 6500

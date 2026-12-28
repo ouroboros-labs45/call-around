@@ -1534,6 +1534,8 @@ class Call:
             if DEPOSIT.search(clause):
                 extras |= {n for n in numbers(clause) if n >= 100}
         dep_text = " ".join([words, *dep_answers])
+        if DEPOSIT.search(words):
+            bases |= {n for n in numbers(words) - extras if n >= 100}        # "Rent 6500, deposit 8000, total 14500": a rent named only now is one too
         if DEPOSIT.search(words) or dep_answers:
             if re.search(r"\b(?:1|one|a) month\b|एक महीन|ఒక నెల", dep_text, re.I):
                 extras |= bases
