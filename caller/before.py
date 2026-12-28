@@ -113,7 +113,7 @@ def skip_reason(row: dict, limit: int | None = None) -> str:
     if row.get("outcome") == "they hung up":
         return "Hung up before agreeing"
     if not row.get("firm"):
-        return "Price not fixed"
+        return "Price not promised"
     if not row.get("covers_all"):
         return "Not everything you asked for"
     if limit and (row.get("to_compare") or row["amount"]) > limit:
@@ -127,7 +127,17 @@ def page(brief: Brief, rows: list[dict]) -> dict:
     people, practice = ([r for r in rows if r.get("kind") == k] for k in ("person", "practice"))
     group = people if any(r.get("available") for r in people) or not practice else practice
     see = [r["place"]["id"] for r in group if r.get("to_compare") and not skip_reason(r, brief.limit)][:2]
-    skip = [dict(id=r["place"]["id"], why=skip_reason(r, brief.limit) or ("Costs more" if r in group else "Practice call, not compared")) for r in rows if r["place"]["id"] not in see]
+    best_price = min((r.get("to_compare") or r["amount"] for r in group if r["place"]["id"] in see), default=None)
+
+    def _other_why(r: dict) -> str:
+        if r not in group:
+            return "Practice call, not compared"
+        price = r.get("to_compare") or r.get("amount")
+        if best_price is not None and price == best_price:
+            return "Same price, also agreed"
+        return "Costs more"
+
+    skip = [dict(id=r["place"]["id"], why=skip_reason(r, brief.limit) or _other_why(r)) for r in rows if r["place"]["id"] not in see]
     return dict(mode="go" if brief.per in ("month", "day") or brief.place_type in ("pg", "hostel", "room") else "book",
                 see=see, skip=skip, practice=bool(group) and group[0].get("kind") == "practice",
                 places=[_trim(place(brief, r, rows), r["place"]["id"] in see) for r in rows])

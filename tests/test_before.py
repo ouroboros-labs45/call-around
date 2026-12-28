@@ -85,9 +85,16 @@ def test_a_question_back_is_not_tea():
     assert not any(t["label"] == "Notice period" for t in p["tea"]) and "Notice period" in {n["label"] for n in p["nobody"]}
 
 
-def test_skip_says_hung_up_and_not_fixed():
+def test_skip_says_hung_up_and_not_promised():
     assert before.skip_reason(row("a", outcome="they hung up", firm=False)) == "Hung up before agreeing"
-    assert before.skip_reason(row("a", firm=False, outcome="price not fixed")) == "Price not fixed"
+    assert before.skip_reason(row("a", firm=False, outcome="price not fixed")) == "Price not promised"
+
+
+def test_skip_at_same_price_does_not_say_costs_more():
+    rows = [row("a", amount=6000, to_compare=6000), row("b", amount=6000, to_compare=6000), row("c", amount=6000, to_compare=6000)]
+    p = before.page(brief(), rows)
+    assert p["see"] == ["a", "b"]
+    assert p["skip"] == [dict(id="c", why="Same price, also agreed")]
 
 
 def test_what_you_need_is_tea_when_covered():

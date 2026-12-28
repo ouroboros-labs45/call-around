@@ -157,7 +157,11 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
             assert page.locator("#say .acts .main").inner_text() == "Send on WhatsApp"
         rows = page.locator(".comparison .pick")
         assert rows.count() == 2
-        assert "Skip" in rows.nth(1).inner_text()
+        assert "Skip · Price not promised" in rows.nth(1).inner_text()
+        for text in rows.all_inner_texts():
+            for line in text.splitlines():
+                if line.startswith("Includes "):
+                    assert line[len("Includes "):] == line[len("Includes "):].lower()
         rows.first.click()
         page.get_by_text("Read the call").wait_for()
         page.reload()
