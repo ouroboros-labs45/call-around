@@ -17,6 +17,8 @@ class Quote:
     answering: str | None = None   # our line, when they only said "yes" to it
     separate: tuple = ()      # what is not in the amount and has to be said with it: name, amount and what that is for
     open: bool = False        # there is a charge we can't put an amount on: nobody is told this price
+    offered: bool = False     # a clear counteroffer even when they refused our bid
+    agreed: bool = False      # the read-back passed the second check
 
 
 @dataclass
@@ -33,20 +35,21 @@ class Board:
     def withdraw(self, place_id: str) -> None:
         """They took it back, or it no longer holds. Nobody else may be told this price."""
         last = self.latest(place_id)
-        if last and last.firm:
-            self.add(replace(last, firm=False))
+        if last and (last.firm or last.offered):
+            self.add(replace(last, firm=False, offered=False, agreed=False))
 
     def latest(self, place_id: str) -> Quote | None:
         return next((q for q in reversed(self.quotes) if q.place_id == place_id), None)
 
-    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = ()) -> Quote | None:
+    def rival_below(self, place_id: str, amount: int, covers: tuple[str, ...], besides: tuple[str, ...] = (), *, skip: set[int] = frozenset()) -> Quote | None:
         """The cheapest price we may truthfully mention to this place.
 
         It has to be another place's current price, firmly given, covering
         exactly the same things, and lower than what this place asks. What it leaves out is said with it.
         """
         current = [self.latest(p) for p in {q.place_id for q in self.quotes} - self.unsettled - {place_id, *besides}]
-        usable = [q for q in current if q and q.firm and tuple(q.covers) == tuple(covers) and q.amount < amount and not q.open]
+        usable = [q for q in current if q and (q.firm or q.offered) and tuple(q.covers) == tuple(covers)
+                  and q.amount < amount and q.amount not in skip and not q.open]
         return min(usable, key=lambda q: q.amount, default=None)
 
     def as_good(self, place_id: str, amount: int, covers: tuple[str, ...], separate: tuple = ()) -> Quote | None:

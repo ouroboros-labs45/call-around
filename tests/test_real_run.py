@@ -30,18 +30,22 @@ def test_station_road_keeps_the_inclusive_price_and_the_yes_with_a_visit_time(tm
         ("8500 महीना है।", dict(price=8500), "8500 a month"),
         ("नहीं, food अलग से 900 महीना होगा। बाकी सब included है।", dict(item_1="extra", item_1_cost=900, other_charges=[]), "Food is 900 extra, the rest included"),
         ("कल afternoon 3 PM के आसपास आ जाओ। Deposit बस 8000 है।", dict(answer_1="8000", answer_3="tomorrow afternoon around 3 PM"), "Come around 3 PM tomorrow. Deposit 8000"),
+        ("Night entry 11:30 PM तक allowed है।", dict(answer_2="11:30 PM"), "Entry until 11:30 PM"),
         ("नहीं, ये बहुत कम है। 8000 food मिलाके ले लो।", dict(price=8000, item_1="extra", item_1_cost=900), "Take 8000 including food"),
         ("नहीं, इतना कम नहीं होगा। 7000 food मिलाके दे दो।", dict(price=7000, item_1="included"), "Give it for 7000 including food"),
-        ("Night entry 11:30 PM तक allowed है।", dict(answer_2="11:30 PM"), "Entry until 11:30 PM"),
         ("हाँ, एकदम सही है।", {}, "Yes, absolutely correct"),
         ("हाँ, पक्का। कल 3 PM को आ जाओ।", dict(agreed_to_our_amount=True), "Yes, confirmed. Come tomorrow at 3 PM."),
     ]
     totals = []
     for text, note, english in lines:
+        client.mood = "refused" if "7000" in text else None
         client.notes = [dict(note, english=english)]
         say = hear(c, text)
         totals.append(c.so_far)
-    assert totals[2:6] == [9400, 9400, 8000, 7000]
+        if "7000" in text:
+            offer = run.board.rival_below("other", 7500, c.covers)
+            assert offer.amount == 7000 and offer.offered and not offer.agreed
+    assert totals[2:7] == [9400, 9400, 9400, 8000, 7000]
     assert say.done and c.outcome == "price agreed" and c.agreed
     result = run.ending()["results"][0]
     assert result["quote"]["en"] == "Give it for 7000 including food"

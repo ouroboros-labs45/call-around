@@ -75,20 +75,24 @@ def test_electricity_and_the_visit_come_before_the_bargaining():
     assert hear(c, "9000").move == "covers"
     hear(c, "Yes, all included")
     assert c._open_line()["moves"] == ["ask:Electricity", "ask:Visit time"]
-    assert hear(c, "Electricity is included. Come after 5 pm").move == "counter"
+    assert hear(c, "Electricity is included. Come after 5 pm").move == "ask:Deposit"
+    assert hear(c, "I will tell you").move == "ask:Deposit"
+    assert hear(c, "I will tell you").move == "counter"
 
 
 def test_what_they_told_us_already_is_not_asked():
     c = pg(dict(available="yes", price=9000, item_1="included", answer_2="included", answer_4="after 5 pm"), {}, ready=False, **EVERYDAY)
     hear(c, "9000 with food and electricity, come after 5 pm")
-    assert hear(c, "Yes, all included").move == "counter"
+    assert hear(c, "Yes, all included").move == "ask:Deposit"
+    assert hear(c, "I will tell you").move == "ask:Deposit"
+    assert hear(c, "I will tell you").move == "counter"
 
 
-def test_two_turns_at_most_before_the_bargaining():
+def test_unanswered_questions_are_tried_before_bargaining():
     c = pg(dict(available="yes", price=9000, item_1="included"), *[{}] * 6, ready=False, **EVERYDAY)
     hear(c, "9000 with food"), hear(c, "Yes, all included")
-    moves = [hear(c, "I will tell you").move for _ in range(2)]
-    assert moves[0].startswith("ask:") and moves[1] == "counter"
+    moves = [hear(c, "I will tell you").move for _ in range(4)]
+    assert moves[0].startswith("ask:") and moves[1:] == ["ask:Deposit", "ask:Deposit", "counter"]
 
 
 def test_their_wish_for_an_offer_comes_first():

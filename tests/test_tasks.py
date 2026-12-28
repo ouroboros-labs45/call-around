@@ -54,6 +54,8 @@ def test_a_hidden_visit_charge_is_added_and_read_back():
     assert hear(c, "1800").move == "covers" and not c.board.quotes, "no quote before we know what it covers"
     hear(c, "Gas is included, visit charge is 300 extra")
     assert c.amount == 2100 and c.covers == ("gas", "visit") and c.board.latest("a").amount == 2100
+    assert c.history[-1]["move"] == "ask:Coming today"
+    hear(c, "Nothing else, by 6 pm, 30 days")
     assert c.history[-1]["move"] == "counter" and "2,100" in c.history[-1]["text"], "the whole amount is said once before we offer less"
     while c._open_line()["move"] != "confirm":
         say = hear(c, "Nothing else, by 6 pm, 30 days")
@@ -383,7 +385,7 @@ def test_a_plain_nothing_else_is_heard_even_if_the_notes_miss_it(words, none):
 
 
 def test_an_answer_with_an_amount_is_not_no_other_charges():
-    c = ac(dict(available="yes", price=2300, **BOTH), dict(other_charges="none"), dict(other_charges="lift charge 150"))
+    c = ac(dict(available="yes", price=2300, **BOTH), dict(other_charges="none"), dict(other_charges="lift charge 150"), questions=[])
     hear(c, "Yes, 2300 with the visit and the gas")
     hear(c, "Only lift charge 150 if your flat is high")
     assert c.facts.other_charges is None and c.total is None and c.history[-1]["move"] == "all_in"
