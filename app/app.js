@@ -36,6 +36,7 @@ function show(phase, { words, body, bar = [] }) {
   $("action")?.replaceChildren();
   if (phase !== "live") { $("board").replaceChildren(); app.removeAttribute("data-transcript"); }
   if (phase !== "done" || !sheet.querySelector(".byg-flow")) say.classList.remove("byg-small");
+  if (phase !== "done") say.classList.remove("won");
   const title = say.querySelector("h1") || say.firstElementChild;                     // the button that was pressed is gone: a screen reader goes on from the title
   if (moved && !opened && title && document.activeElement === document.body) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
@@ -438,16 +439,32 @@ function finish() {
 
 // ---- done ----
 
+async function findReal(s) {
+  leave?.(); leave = null;
+  const turn = ++going, request = s.details.request || s.title;
+  show("wait", { words: h("p", { class: "reading", role: "status" }, h("span", {}, request)), body: h("p", { class: "mute" }, "Opening your request…"), bar: [] });
+  try {
+    const got = await api("searches", "POST", { request });
+    if (turn !== going) return;
+    state.people = []; state.real = true; state.picker = null; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false; state.search = got;
+    history.pushState(null, "", "#/s/" + got.id); check();
+  } catch (error) { if (turn === going) home(turn, request, error.message || "Something went wrong. Please try again."); }
+}
+
 function done() {
   if (location.hash.includes("/call/")) history.replaceState(null, "", "#/s/" + state.search.id);
   const links = invitations(round().calls, id => api(`searches/${state.search.id}/stop`, "POST", { place: id }).catch(e => toast(e.message)));
   if (links && !state.status.share && round().calls.some(open)) links.prepend(h("p", { class: "calm" }, message("link_here_only")));
   const waiting = round().calls.some(open);
   const onlyLinks = waiting && !state.search.results.length;
-  const view = !onlyLinks && result(state.search, { short, live: state.status.live, onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
+  const hasWinner = !onlyLinks && !!state.search.best && state.search.before?.mode !== "find_out" &&
+    state.search.results.some(r => r.place.id === (state.search.before ? state.search.before.see[0] : state.search.best?.place));
+  const view = !onlyLinks && result(state.search, { short, live: state.status.live, isPublic: !!state.status.public,
+    onFindReal: findReal,
+    onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,
     body: onlyLinks ? [links] : [links, ...view.body], bar: [] });
-
+  say.classList.toggle("won", hasWinner);
 }
 
 // ---- earlier searches ----

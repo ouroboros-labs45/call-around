@@ -228,9 +228,19 @@ input[type=text]:focus,input[type=number]:focus { outline:none; border-color:var
 .reason { margin-top:10px; font-weight:500 }
 .practice-note { color:var(--mute); font-size:15px; margin-top:12px }
 #say.byg-small { display:none }
-.acts { display:flex; flex-wrap:wrap; gap:8px }
-.acts > :is(button,.button) { flex:1 1 auto; min-height:50px; font-size:16px; padding-inline:16px }
+.acts { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px }
+.acts > :is(button,.button) { flex:0 1 auto; min-height:48px; font-size:16px; padding-inline:20px }
 .acts > :not(.main) { background:var(--paper); border:1px solid var(--line) }
+[data-phase=done] #say.won { background:var(--pink); border-color:var(--pink); color:#fff }
+[data-phase=done] #say.won :is(.kick,.below,.practice-note,.total,.total small,.reason) { color:#fff }
+[data-phase=done] #say.won :is(.kick,.below,.practice-note) { color:#fcebf2 }
+[data-phase=done] #say.won .acts > .main { background:#fff; color:var(--deep) }
+[data-phase=done] #say.won .acts > :not(.main) { background:transparent; color:#fff; border:1.5px solid #fff }
+[data-phase=done] #say.won :focus-visible { outline-color:#fff }
+@media (hover:hover) {
+  [data-phase=done] #say.won .acts > .main:hover { background:#fcebf2 }
+  [data-phase=done] #say.won .acts > :not(.main):hover { background:#ffffff24 }
+}
 .aloud { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 .aloud .hear { background:var(--tint); min-height:48px; padding:0 18px 0 12px; font-size:17px }
 .aloud .lang { margin:0; min-width:0; width:auto; max-width:100%; flex:1 }

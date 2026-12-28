@@ -143,10 +143,18 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/watch#/s/" + search.id)
         page.get_by_text("All places", exact=True).wait_for()
+        assert page.locator("#say.won").is_visible()
+        assert page.locator("#say.won").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(201, 0, 89)"
+        assert page.locator("#say.won .acts").is_visible()
         assert page.locator("#say h1").inner_text() == "Sri Sai PG"
         assert "First asked ₹8,500" in page.locator("#say").inner_text()
         assert page.get_by_text("Send on WhatsApp").is_visible() == real
         assert page.get_by_text("Call them").is_visible() == real
+        if not real:
+            assert page.locator("#say .acts .main").inner_text().startswith("Find real places")
+            assert page.locator("#say .acts").get_by_text("Share", exact=True).is_visible()
+        else:
+            assert page.locator("#say .acts .main").inner_text() == "Send on WhatsApp"
         rows = page.locator(".comparison .pick")
         assert rows.count() == 2
         assert "Skip" in rows.nth(1).inner_text()
@@ -159,6 +167,25 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         page.go_back()
         page.get_by_text("More options").click()
         page.get_by_text("Listen to the answer").wait_for()
+
+
+def test_practice_answer_in_public_mode_only_offers_share(web):
+    from tests.test_answer_page import _pair
+
+    search = _pair(web, dict(firm=False, outcome="price not fixed"))
+    with fake_page(web, 1280, 800) as page:
+        def status(route):
+            data = web.get("/api/status").json()
+            data["public"] = dict(searches_left=1, keep_hours=12, human=True)
+            route.fulfill(json=data)
+
+        page.route("**/api/status", status)
+        page.goto("http://localhost:8000/watch#/s/" + search.id)
+        page.locator("#say.won").wait_for()
+        assert not page.get_by_text("Find real places").count()
+        share_btn = page.locator("#say .acts .main")
+        assert share_btn.inner_text() == "Share"
+        assert share_btn.bounding_box()["width"] < page.locator("#say").bounding_box()["width"] * 0.5
 
 
 def test_manifest_and_icons_are_served_on_the_app_only(web):
