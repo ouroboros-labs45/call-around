@@ -631,7 +631,11 @@ class Call:
             blanks["before"] = f"₹{rupees(self.facts.raised_from)}"
         elif name == "changed":
             c = next(c for c in self.facts.changed if c["key"] == item)
-            blanks |= changed.blanks(item, b, tuple(c["was"]), changed.told(self.facts, b)[item], lang)
+            if c.get("same_turn"):
+                name = "either"
+                blanks |= changed.blanks(item, b, tuple(c["was"]), tuple(c["now"]), lang)
+            else:
+                blanks |= changed.blanks(item, b, tuple(c["was"]), changed.told(self.facts, b)[item], lang)
         elif name == "details":
             blanks["details"] = together(lang, self._details(lang))
         elif name == "available" and self.heard_us:
@@ -943,12 +947,14 @@ class Call:
         deal, terms_before = self._deal(), self.terms
         earlier_deal = replace(self.facts, covers={k: replace(c) for k, c in self.facts.covers.items()}) if asked_for else None
         self._note(heard, words, whose, either, wholes)
-        self._which_is_right(before["move"], said_before, words, heard)
+        if (resolved := self._which_is_right(before["move"], said_before, words, heard)):
+            said_before.pop(resolved, None)
         price_changed = self._deal() != deal
         self._notice_a_raise(before["moves"], known)
         if self.raise_to and earlier_deal and asked_for == self.facts.raised_from:
             self.earlier_deal = earlier_deal
         self._notice_a_change(before["move"], said_before, asked_for)
+        self._notice_same_turn_clash(heard, self.history[-1]["text"], heard.get("english") or "")
         self.learned |= changed.told(self.facts, self.brief) != said_before or self.muddled or self.whose
         self.news |= price_changed or self.terms != terms_before or before["move"] == "confirm" or self.facts.available is False or TAKES_BACK.search(words) is not None
 
@@ -1986,6 +1992,19 @@ class Call:
         if not c:
             return
         old, (kind, _, name), now = tuple(c["was"]), key.partition(":"), changed.told(self.facts, self.brief).get(key)
+        if c.get("same_turn"):
+            choice = changed.resolve_same_turn(key, old, tuple(c["now"]), words, heard.get("english") or "", heard, self.brief)
+            if choice is not None:
+                if kind == "answer":
+                    self.facts.answers[name] = choice
+                elif kind == "item":
+                    self.facts.covers[name] = Cover(choice)
+                elif kind == "usual":
+                    self.facts.usual[name] = choice
+                self.facts.changed = [x for x in self.facts.changed if x["key"] != key]
+                self.clashes = [k for k in self.clashes if k != key]
+                return key
+            return None
         only_old = kind == "answer" and bool(numbers(old[0])) and numbers(old[0]) == {n for n in numbers(words) if n >= 10 or n in numbers(old[0])}
         if now != before.get(key):
             if only_old and now == old and not changed.plain(re.sub(r"\d[\d,]*", " ", words)):          # "5000 was wrong", noted as 5000
@@ -2030,9 +2049,19 @@ class Call:
         for c in f.changed:
             if c["key"] == "price" and f.raised_from and self.so_far and self.so_far != c["now"]:          # "I meant 8500": the card shows where it stands now
                 c |= dict(was=[f.raised_from], now=self.so_far, n_after=n, r_after=None)
-        f.changed = [c for c in f.changed if (f.raised_from if c["key"] == "price" else c["key"] in now and changed.clash(c["key"], tuple(c["was"]), now[c["key"]]))]      # back to what they said first: nothing changed
+        f.changed = [c for c in f.changed if c.get("same_turn") or (f.raised_from if c["key"] == "price" else c["key"] in now and changed.clash(c["key"], tuple(c["was"]), now[c["key"]]))]      # back to what they said first: nothing changed
         self.clashes = [k for k in self.clashes if any(c["key"] == k for c in f.changed)]
         self._remember(n)
+
+    def _notice_same_turn_clash(self, heard: dict, words: str, english: str) -> None:
+        """One reply that contradicts itself: ask once right then, unless hurried. Keep both if unresolved."""
+        f, n = self.facts, 2 * self.heard_turns - 1
+        for key, before_val, after_val in changed.same_turn_clashes(self.brief, heard, words, english):
+            if any(c["key"] == key for c in f.changed):
+                continue
+            f.changed.append(dict(key=key, was=list(before_val), now=list(after_val), same_turn=True, n_before=n, r_before=None, n_after=n, r_after=None))
+            if not self._in_a_hurry() and not self.asked.get(f"changed:{key}") and key not in self.clashes and not self.raise_to:
+                self.clashes.append(key)
 
     def _remember(self, n: int) -> None:
         now = {k: list(map(lambda x: list(x) if isinstance(x, tuple) else x, v)) for k, v in changed.told(self.facts, self.brief).items()}
@@ -2388,7 +2417,13 @@ class Call:
             self.outcome = "would not say if it is for one or for all"
             return self._bye(prefix)
         if self.clashes and not self.raise_to and not self.muddled:
-            return self._say(f"changed:{self.clashes.pop(0)}", prefix=("", "") if self.reaction else prefix)
+            nxt = self.clashes.pop(0)
+            entry = next((c for c in self.facts.changed if c["key"] == nxt), None)
+            if not (entry and entry.get("same_turn") and (self._in_a_hurry() or self.asked.get(f"changed:{nxt}"))):
+                if entry and entry.get("same_turn") and nxt.startswith("answer:"):
+                    q_label = nxt.partition(":")[2]
+                    self.asked[f"ask:{q_label}"] = max(self.asked.get(f"ask:{q_label}", 0), MAX_ASKS)
+                return self._say(f"changed:{nxt}", prefix=("", "") if self.reaction else prefix)
         if b.ask_price and not self.muddled and (first := self._price_question()):
             return self._say(first, prefix=prefix)
         if b.ask_price and self.muddled and self.asked.get("all_in", 0) < 2 * MAX_ASKS and ["" if h.get("got_on") else h["move"] for h in self.history if h["who"] == "us"][-MAX_ASKS:] != ["all_in"] * MAX_ASKS:
