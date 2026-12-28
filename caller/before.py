@@ -104,13 +104,31 @@ def place(brief: Brief, row: dict, rows: list[dict]) -> dict:
 
 def skip_reason(row: dict, limit: int | None = None) -> str:
     """Why a place is not worth the trip, from facts only, never about the person. Never says the limit itself."""
+    outcome = row.get("outcome") or ""
+    if outcome == "did not want to talk to an AI":
+        return "Would not talk to an AI"
+    if outcome == "asked us to stop":
+        return "Asked us to stop"
+    if outcome == "you stopped this call":
+        return "Stopped by you"
+    if outcome == "stopped at the spending limit":
+        return "Stopped at the spending limit"
+    if outcome in ("could not hear them", "did not answer", "no answer", "busy"):
+        return "Could not reach"
     if row.get("available") is False:
         return f"Can't, offered {row['instead']}" if row.get("instead") else "Said they can't"
     if not row.get("suits", True):
         return "Said no to what you asked"
     if not row.get("amount"):
-        return {"they hung up": "Hung up before a price", "the call broke": "Call broke off"}.get(row.get("outcome") or "", "Gave no price")
-    if row.get("outcome") == "they hung up":
+        return {
+            "they hung up": "Hung up before a price",
+            "the call broke": "Call broke off",
+            "would not give a price": "No clear price",
+            "would not say what it covers": "No clear price",
+            "would not say if it is for one or for all": "No clear price",
+            "would not say": "No clear price",
+        }.get(outcome, "Gave no price")
+    if outcome == "they hung up":
         return "Hung up before agreeing"
     if not row.get("firm"):
         return "Price not promised"
