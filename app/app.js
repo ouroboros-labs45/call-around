@@ -1,5 +1,5 @@
 import { words as message } from "./words.js";
-import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble, know, unchecked, caption, code } from "./ui.js";
+import { h, icon, api, toast, panel, sure, busy, rupees, ago, calm, Trouble, know, caption, code } from "./ui.js";
 import { CALLER, face } from "./faces.js";
 import { Stage } from "./stage.js";
 import { Listener, hush } from "./sound.js";
@@ -9,7 +9,7 @@ import { result } from "./result.js";
 import { talk, tag, wire, invitations } from "./talk.js";
 import { romanise, rememberLetters } from "./roman.js";
 import { game } from "./game.js";
-import { realPlaces } from "./places.js";
+import { placePicker } from "./places.js";
 
 const $ = id => document.getElementById(id), app = $("app"), say = $("say"), sheet = $("sheet"), tools = $("tools");
 document.querySelector(".brand .o").innerHTML = CALLER;
@@ -277,73 +277,32 @@ async function words() {
 // ---- who to call ----
 
 function who() {
+  let start = false;
   panel("Who to call", close => {
-    const s = state.search, all = s.practice.length ? s.practice : state.status.owners, list = h("ul", { class: "people" }), wrong = problem();
-    const name = h("input", { type: "text", maxLength: 160, placeholder: "Their name or shop", "aria-label": "Their name or shop" }), lang = h("select", { "aria-label": "Language of the call" }, Object.entries(state.status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
-    const saved = h("select", { "aria-label": "Saved place" });
+    const s = state.search, all = s.practice.length ? s.practice : state.status.owners;
     const phone = state.status.phone;
-    const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, placeholder: phone ? "Indian mobile number" : "WhatsApp number (optional)", "aria-label": phone ? "Indian mobile number" : "WhatsApp number" });
-    saved.onchange = () => {
-      const place = state.search.saved[saved.value];
-      name.value = place?.name || "";
-      number.value = place?.phone || "";
-      if (phone) updateDial();
-    };
-    refreshSaved(s);
-    function refreshSaved(next) {
-      state.search = next;
-      saved.replaceChildren(h("option", { value: "" }, "Enter a place yourself"),
-        next.saved.map((p, i) => h("option", { value: String(i) }, p.name + " · " + p.phone)));
-      saved.hidden = !next.saved.length;
-    }
-    const mobileNumber = () => number.value.replace(/[\s()-]/g, "").replace(/^(?:\+?91|0)?([6-9][0-9]{9})$/, "+91$1");
-    const updateDial = () => { dial.hidden = !/^\+91[6-9][0-9]{9}$/.test(mobileNumber()); };
-    const dial = phone && h("button", { type: "button", hidden: true, class: "quiet", onclick: () => {
-      const mobile = mobileNumber();
-      if (!name.value.trim()) return name.focus();
-      if (!/^\+91[6-9][0-9]{9}$/.test(mobile)) return fail(wrong, "Enter an Indian mobile number.");
-      if (state.people.length && !state.people[0].dialled) return fail(wrong, "Remove call links first.");
-      if (state.people.length >= phone.slots) return fail(wrong, `Choose up to ${phone.slots} places.`);
-      if (state.people.some(p => p.phone === mobile)) return fail(wrong, "This number is already on the list.");
-      state.people.push({ name: name.value.trim(), phone: mobile, lang: lang.value, dialled: true });
+    const picker = placePicker(s, state.status, state.people, places => {
+      state.people = places;
       all.forEach(p => state.off.add(p.id));
-      saved.value = name.value = number.value = "";
-      fail(wrong, "");
-      drawPeople();
-    } }, "Call for real");
-    if (phone) number.oninput = updateDial;
-    const drawPeople = () => {
-      if (phone) {
-        updateDial();
-        const calling = !!state.people[0]?.dialled;
-        list.closest("dialog")?.querySelectorAll(".switch").forEach(b => { b.disabled = calling; if (calling) b.checked = false; });
-      }
-      list.replaceChildren(...state.people.map((p, i) => h("li", {}, face("", "person", p.name), h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, p.dialled && "By phone · ", state.status.languages[p.lang], p.phone && " · " + p.phone)), h("button", { type: "button", class: "round quiet", "aria-label": `Remove ${p.name}`, onclick: () => { state.people.splice(i, 1); drawPeople(); } }, icon("x")))));
-    };
-    drawPeople();
+      start = true;
+      close();
+    });
     return h("div", { class: "stack loose" },
       h("section", { class: "stack" }, h("h3", {}, "Practice owners"), h("p", { class: "mute" }, "Played by AI. Their prices are made up."),
         h("ul", { class: "people" }, all.map(p => h("li", {}, h("label", {}, face(p.id, "practice"), h("span", { class: "grow" }, h("b", {}, short(p.name)), h("small", {}, `${p.language.replace("Indian ", "")} · ${p.note}`)),
-          h("input", { type: "checkbox", class: "switch", disabled: !!state.people[0]?.dialled, checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
-      h("section", { class: "stack" }, h("h3", {}, phone ? "Real places" : "Real places by link"),
-        h("p", { class: "mute" }, phone ? "Send a link or call Indian mobiles from 10 am to 7 pm. The AI call is recorded." : "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
-        list, h("form", { class: "stack", onsubmit: e => {
-          e.preventDefault();
-          if (state.people[0]?.dialled) return fail(wrong, "Remove phone calls first.");
-          if (!name.value.trim()) return name.focus();
-          if (state.people.length >= 4) return fail(wrong, message("four_people"));
-          const digits = number.value.replace(/[\s()-]/g, "");
-          const phone = digits.replace(/^(?:\+?91|0)?([1-9]\d{9})$/, "+91$1");
-          if (phone && !/^\+91[1-9]\d{9}$/.test(phone)) return fail(wrong, "Enter a 10-digit Indian number or leave it blank.");
-          state.people.push({ name: name.value.trim(), lang: lang.value, phone: phone || null });
-          saved.value = name.value = number.value = "";
-          fail(wrong, "");
-          drawPeople();
-        } }, saved, name, number, h("div", { class: "line" }, lang, h("button", { class: "quiet" }, phone ? "Add link" : "Add")), dial, wrong),
-        h("button", { type: "button", class: "quiet", onclick: () => realPlaces(state.search, refreshSaved) }, "Find or save places"),
-        !state.status.share && h("p", { class: "small mute" }, message("link_here_only"))),
-      h("button", { type: "button", class: "main", onclick: close }, "Done"));
-  }, { onclose: () => state.phase === "check" && check() });
+          h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
+      h("button", { type: "button", class: "quiet", onclick: () => {
+        state.people = [];
+        close();
+      } }, "Use practice owners"),
+      h("section", { class: "stack" }, h("h3", {}, "Real places"),
+        h("p", { class: "mute" }, phone ? "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded." : "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
+        picker, !state.status.share && h("p", { class: "small mute" }, message("link_here_only"))));
+  }, { onclose: () => {
+    if (state.phase !== "check") return;
+    check();
+    if (start) document.querySelector("#go").click();
+  } });
 }
 
 // ---- live ----
