@@ -4,7 +4,7 @@ import re
 import unicodedata
 from functools import cache, partial
 
-from .money import _plain, numbers
+from .money import _plain, numbers, time_spans
 from .numerals import ONES, THOUSANDS
 from .switch import EDGE, WORD_END, WORD_START
 from .tongues import ONE_BEFORE, TONGUES
@@ -170,8 +170,12 @@ def in_full(text: str, near: int | None) -> str:
     The price is always read back in full before it counts."""
     if not near or near < 3000 or any(n >= near / 3 for n in numbers(text)):
         return text
+    plain = _plain(text)
+    times = time_spans(plain)
 
     def full(m: re.Match) -> str:
+        if any(a < m.end() and m.start() < b for a, b in times):
+            return m[0]
         if AFTER_MONTH.search(m.string[:m.start()]) or BEFORE_TIME.search(m.string[:m.start()]):
             return m[0]
         if A_CHARGE.search(re.split(r"[,.।?!;]", m.string[:m.start()])[-1] + re.split(r"[,.।?!;]", m.string[m.end():])[0]):
@@ -183,7 +187,6 @@ def in_full(text: str, near: int | None) -> str:
             tail = NUMBER[m["tw"].lower()] * 100 if m["tw"] else (lambda d: d if d >= 100 else d * 100)(int(re.match(r"\d+", m["tail"])[0]))
         amount = round(value * 1000) + tail
         return str(amount) if near * 0.45 <= amount <= near * 1.7 else m[0]
-    plain = _plain(text)
     out = SHORT.sub(full, plain)
     return out if out != plain else text
 

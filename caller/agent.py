@@ -20,7 +20,7 @@ from .sounds import not_ours
 from .spoken import aloud, in_digits, in_full
 from .switch import WORD_END, WORD_START, Switch, in_english_letters, language_of, right_language, whole
 from .tongues import TONGUES
-from .money import has_spelled_amount, is_price_of, is_range, non_rent_numbers, not_a_month_numbers, number_mentions, numbers, percents, rupees, said, tells_money
+from .money import has_spelled_amount, is_price_of, is_range, is_time_amount, non_rent_numbers, not_a_month_numbers, number_mentions, numbers, percents, rupees, said, tells_money
 
 FIRM_ENOUGH = 0.7
 MAX_ASKS = 2
@@ -897,6 +897,15 @@ class Call:
             mentions = number_mentions(words)
             comments = {amount for amount in ours if mentions.count(amount) == 1}
             heard["other_charges"] = [x for x in heard["other_charges"] if not (isinstance(x, dict) and x.get("amount") in comments)] or None
+        english = heard["english"] or ""
+        if heard["price"] and is_time_amount(heard["price"], words, english):
+            heard["price"] = None               # a time of day is never a price
+        if heard["total"] and is_time_amount(heard["total"], words, english):
+            heard["total"] = None
+        if heard.get("other_charges"):
+            kept = [x for x in heard["other_charges"] if not (isinstance(x, dict) and isinstance(x.get("amount"), int) and is_time_amount(x["amount"], words, english))]
+            if len(kept) != len(heard["other_charges"]):
+                heard["other_charges"] = kept or None
         if heard["price"] and heard["price"] != self.amount and heard["price"] in {int(n.replace(",", "")) for m in WHY_OF.finditer(words) for n in m.groups() if n}:
             if number_mentions(words).count(heard["price"]) == 1:
                 heard["price"] = None           # "why 12000?" alone does not name their price
