@@ -2,7 +2,11 @@
 import { openMic } from "./mic.js";
 
 const RATE = 16000, $ = id => document.getElementById(id);
-let mic, ws, player, timer;
+let mic, ws, player, timer, gone = false;
+
+function micAlive(m) {
+  return m && m.ctx.state !== "closed" && m.stream.getAudioTracks().some(t => t.readyState === "live");
+}
 
 // Her voice, with a volume knob: down at once when he starts to speak, off when he really does, back up if it was noise.
 class Player {
@@ -66,7 +70,9 @@ function finish(why, score, found = []) {
   if (!mic && $("end").style.display === "flex") return;
   clearInterval(timer);
   try { ws?.close(); } catch {}
+  player?.stopAll();
   mic?.stop(); mic = null;
+  $("start").style.display = "none";
   $("talk").style.display = "none";
   const end = $("end");
   end.style.display = "flex";
@@ -115,18 +121,47 @@ async function human() {
 
 async function start() {
   $("go").disabled = true;
+  $("why").textContent = "";
+  let opening, resumed;
+  if (micAlive(mic)) {
+    resumed = mic.ctx.resume();
+    resumed.catch(() => {});
+  } else {
+    mic?.stop(); mic = null;
+    opening = openMic(chunk => { if (ws?.readyState === 1) ws.send(chunk); });
+  }
+  try {
+    if (opening) {
+      const opened = await opening;
+      if (gone) { opened.stop(); return; }
+      mic = opened;
+    } else {
+      await resumed;
+    }
+  } catch (e) {
+    if (!opening) { mic?.stop(); mic = null; }
+    $("why").textContent = e.message; $("go").disabled = false; return;
+  }
   $("why").textContent = "One moment, checking your browser…";
-  try { await human(); } catch (e) { $("why").textContent = e.message; $("go").disabled = false; return; }
+  try { await human(); } catch (e) {
+    if (gone) { mic?.stop(); mic = null; return; }
+    $("why").textContent = e.message; $("go").disabled = false; return;
+  }
+  if (gone) { mic?.stop(); mic = null; return; }
   $("why").textContent = "";
   try {
-    mic = await openMic(chunk => { if (ws?.readyState === 1) ws.send(chunk); });
-  } catch (e) { $("why").textContent = e.message; $("go").disabled = false; return; }
-  player = new Player(mic.ctx, (id, s, whole) => {
-    ws?.readyState === 1 && ws.send(JSON.stringify({ type: "played", id, s, ended: whole }));
-    $("orb").style.opacity = 0.75; $("state").textContent = "Listening…";
-  });
-  $("start").style.display = "none"; $("talk").style.display = "flex";
-  const u = new URL("live/ws", location.href); u.protocol = location.protocol === "https:" ? "wss:" : "ws:"; ws = new WebSocket(u);
+    if (mic.ctx.state === "suspended") await mic.ctx.resume();
+    player = new Player(mic.ctx, (id, s, whole) => {
+      ws?.readyState === 1 && ws.send(JSON.stringify({ type: "played", id, s, ended: whole }));
+      $("orb").style.opacity = 0.75; $("state").textContent = "Listening…";
+    });
+    $("start").style.display = "none"; $("talk").style.display = "flex";
+    const u = new URL("live/ws", location.href); u.protocol = location.protocol === "https:" ? "wss:" : "ws:"; ws = new WebSocket(u);
+  } catch (e) {
+    mic?.stop(); mic = null;
+    $("talk").style.display = "none"; $("start").style.display = "";
+    $("why").textContent = e.message || "Could not start the talk."; $("go").disabled = false; return;
+  }
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === "ready") $("state").textContent = "She's calling…";
@@ -139,6 +174,7 @@ async function start() {
     else if (m.type === "him") him(m.text, m.final);
     else if (m.type === "end") finish(m.why, m.score, m.found);
   };
+  ws.onerror = () => { if (mic) finish("The line dropped."); };
   ws.onclose = () => { if (mic) finish("The line dropped."); };
   timer = setInterval(() => { if (mic) $("orb").style.transform = `scale(${1 + 0.25 * mic.level()})`; }, 60);
 }
@@ -146,4 +182,5 @@ async function start() {
 $("go").onclick = start;
 $("orb").onclick = () => { if (player?.busy) ws?.send(JSON.stringify({ type: "tap" })); };
 $("stop").onclick = hangUp;
-addEventListener("pagehide", () => { try { ws?.close(); } catch {} mic?.stop(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && mic && mic.ctx.state === "suspended") mic.ctx.resume().catch(() => {}); });
+addEventListener("pagehide", () => { gone = true; try { ws?.close(); } catch {} mic?.stop(); mic = null; });
