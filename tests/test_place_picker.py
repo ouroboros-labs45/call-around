@@ -32,6 +32,7 @@ def fake_page(web, width, height):
         page = chrome.new_page(viewport=dict(width=width, height=height), reduced_motion="reduce", has_touch=width < 900)
         page.set_default_timeout(4000)
         page.route("**/*", serve)
+        page.route_web_socket("**/ws/searches/**", lambda socket: None)
         yield page
         chrome.close()
 

@@ -78,3 +78,36 @@ def test_review_edits_and_practice_choices(web):
         assert page.get_by_text("Choose who to call").is_disabled()
         page.get_by_text("Practice owners (AI, free to try)").click()
         assert page.get_by_text("Call 4 practice owners").is_enabled()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_live_calls_show_real_progress_and_open_transcripts(web, width):
+    import json
+
+    search = web.post("/api/searches", json=dict(request=ASKED)).json()
+    with fake_page(web, width, 844) as page:
+        sockets = []
+        page.route_web_socket("**/ws/searches/**", sockets.append)
+        page.goto("http://localhost:8000/watch#/s/" + search["id"])
+        page.get_by_text("Call 5 practice owners").click()
+        rows = page.locator(".call-row")
+        rows.first.wait_for()
+        assert rows.count() == 5
+        assert not page.get_by_role("navigation").is_visible()
+        assert page.get_by_text("Stop all").is_visible()
+        call = web.get("/api/searches/" + search["id"]).json()["rounds"][0]["calls"][1]
+        call.update(state="live", facts=dict(first_amount=1500, to_compare=1300),
+                    lines=[dict(who="us", text="Can you do it for less?", n=1, offer=1200)])
+        sockets[0].send(json.dumps(dict(type="call", call=call)))
+        row = rows.nth(1)
+        row.get_by_text("Bargaining").wait_for()
+        assert "₹1,500" in row.inner_text() and "₹1,300" in row.inner_text()
+        assert "₹1,200" not in row.inner_text()
+        assert "Lowest so far ₹1,300" in page.locator("#lead").inner_text()
+        row.click()
+        assert page.get_by_text("Listen", exact=True).is_visible()
+        assert page.get_by_placeholder("Also ask…").is_visible()
+        assert page.locator(".lines").get_by_text("Can you do it for less?").is_visible()
+        if width < 800:
+            page.get_by_text("All places").click()
+        assert rows.first.is_visible()

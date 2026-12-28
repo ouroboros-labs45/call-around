@@ -221,8 +221,8 @@ def test_board_updates_prices_directly_without_rolling_intermediate_numbers(site
     stage = (site / "app" / "stage.js").read_text()
     app = (site / "app" / "app.js").read_text()
     assert not re.search(r"\broll\(", stage) and not re.search(r"\brollTo\(", app)
-    assert "s.amount.textContent = price ? rupees(price) : \"\"" in stage
-    assert "drop(id, by)" in stage and "flag(id, text, move)" in stage
+    assert "rupees(price)" in stage and "c.facts?.to_compare" in stage
+    assert "c.facts?.first_amount" in stage and "c.lines.at(-1)" in stage
 
 
 def test_missing_clip_reports_an_error_instead_of_failing_silently(site):
