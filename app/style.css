@@ -339,11 +339,11 @@ summary::-webkit-details-marker { display:none }
 .game { display:grid; gap:14px; padding:20px; border:1px solid var(--line); border-radius:18px; background:var(--paper) } .game-lines { display:grid; gap:10px; padding:0; list-style:none }
 .game-lines li { display:grid; gap:2px; padding:10px 14px; border-radius:16px; max-width:88% } .game-lines .who { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; opacity:.7 }
 .game-lines .her { background:var(--surface) } .game-lines .you { background:var(--tint); color:var(--ink); justify-self:end }
-.game .chips { display:flex; flex-wrap:wrap; gap:8px } .game-say { display:flex; gap:8px } .game-say input { flex:1; min-width:0; min-height:48px; font-size:17px; padding:0 14px; border-radius:14px }
+.game .chips { display:flex; flex-wrap:wrap; gap:8px } .game-say { display:flex; gap:8px } .game-say input { flex:1; min-width:0; min-height:48px; font-size:17px; padding:0 14px; border:1.5px solid var(--line); border-radius:14px; background:var(--paper) } .game-say input:focus-visible { outline:none; border-color:var(--pink); box-shadow:0 0 0 2px var(--tint) }
 .game-end { display:grid; gap:6px } .game-end s { opacity:.6 }
 /* game: no price tags over the headline, a clock, a result big enough to share */
 .game-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:6px 0 }
-.game-clock { font-size:28px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; margin:0 } .game-clock.late { color:var(--pink) }
+.game-clock { font-size:28px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; margin:0; white-space:nowrap; flex:none } .game-clock.late { color:var(--pink) }
 .game-end { text-align:left } .game-off { font-weight:800; font-size:clamp(36px,9vw,56px); line-height:.95; margin:4px 0 8px; letter-spacing:-.02em } .game-off span { font-size:.45em }
 .game-from { font-size:clamp(24px,6vw,36px); font-weight:700; display:flex; flex-wrap:wrap; gap:.4em; align-items:baseline; margin:0 0 10px } .game-from s { opacity:.55; font-weight:600 } .game-from span { font-size:.55em; font-weight:500 }
 .game-not { font-weight:700; background:var(--tint); color:var(--ink, #1c0a14); display:inline-block; padding:4px 10px; border-radius:6px }
