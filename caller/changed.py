@@ -129,3 +129,248 @@ def shown(key: str, brief, before: tuple, after: tuple) -> dict:
     kind, _, rest = key.partition(":")
     what = "Other charges" if kind == "charges" else rest if kind != "item" else next(i.label for i in brief.must_include if i.id == rest)
     return dict(what=what[:1].upper() + what[1:], before=_said(key, before, "en-IN", brief.per), after=_said(key, after, "en-IN", brief.per))
+
+
+# ---- same-turn contradictions ----
+
+TIMING_Q = re.compile(r"\b(?:gate|night|curfew|entry|timings?|time|visit|check[- ]?in|close|closing|open|opening|hours?)\b", re.I)
+DEPOSIT_WORD = re.compile(r"\b(?:deposit|advance|security(?: deposit)?|token)\b(?!\s+(?:processing|handling|service|agreement|admin)\s+(?:fee|fees|charge|charges))|डिपॉ(?:ज|ज़)िट|डिपोजिट|एडवांस|टोकन|డిపాజిట్|అడ్వాన్స్|టోకెన్", re.I)
+RENT_WORD = re.compile(r"\b(?:rent|price|rate|room|monthly|charge|charges|fee|fees|processing|handling|maintenance|bill|electricity|current|water|food|mess)\b|किराय|रेंट|रूम|అద్దె|రెంట్|రూమ్|ధర", re.I)
+SELF_CORRECT = re.compile(
+    r"\b(?:sorry|actually|i mean|i meant|my mistake|mistake|typo|not really|correction)\b"
+    r"|,\s*(?:no|nope|nahi|not)\b"
+    r"|\b(?:no|nope),?\s+(?:no,?\s*)?(?:it(?:'s| is)\s+)?(?:₹|rs\.?\s*)?\d"
+    r"|\bnot\s+(?:₹|rs\.?\s*)?\d[\d,]*(?:\s*(?:am|pm|a\.m\.?|p\.m\.?|baje))?"
+    r"|\b(?:included|free|extra|separate)\s*,\s*(?:no|sorry|actually)\b"
+    r"|सॉरी|माफ़|गलती|ग़लती|नहीं\s*नहीं|मतलब|असल\s*में|नहीं,?\s*(?:₹\s*)?\d"
+    r"|సారీ|పొరపాటు|కాదు,?\s*(?:₹\s*)?\d|లేదు,?\s*(?:₹\s*)?\d|కాదు\s+కాదు|అంటే",
+    re.I,
+)
+EXCEPTION = re.compile(
+    r"\b(?:if|unless|except|only when|inform|permission|prior notice|tell (?:us|me)|let (?:us|me) know|call (?:us|me) (?:first|before)|message (?:us|me)|emergency|request|extend\w*|flexib\w*|adjust\w*|sometimes|occasionally|depends?|depending|subject to)\b"
+    r"|अगर|यदि|बोल ?कर|बता ?(?:कर|के|दो|देंगे|दोगे|दें|ओगे|ओ)|परमिशन|इजाज़त|इजाजत|अलावा|सिवा|इमरजेंसी|कभी ?कभी"
+    r"|చెబితే|చెప్తే|చెప్పితే|చెప్పి|అడిగితే|పర్మిషన్|అనుమతి|తప్ప|ఎమర్జెన్సీ",
+    re.I,
+)
+WEEKEND = re.compile(
+    r"\b(?:weekdays?|weekends?|saturdays?|sundays?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|mon\s*[-–]\s*fri|sat\s*[-–]\s*sun|working days?|holidays?|office days?)\b"
+    r"|वीकेंड|वीकडे|शनिवार|रविवार|सोमवार|शुक्रवार|छुट्टी|छुट्टियों"
+    r"|వీకెండ్|వీక్\s*డే|శనివారం|ఆదివారం|సోమవారం|శుక్రవారం|సెలవు",
+    re.I,
+)
+ROOM_TYPE = re.compile(
+    r"\b(?:single|double|triple|four|two|three|1|2|3|4)[ -]?(?:sharing|bed|occupancy|seater|bhk)\b"
+    r"|\b(?:single|double|triple|shared|private)\s+(?:room|bed|sharing)\b"
+    r"|\b(?:ac|a\.c\.|non[- ]?ac|deluxe|standard|attached|common)\b"
+    r"|\b(?:furnished|unfurnished|semi[- ]?furnished)\b"
+    r"|सिंगल|डबल|ट्रिपल|शेयरिंग|एसी|नॉन[- ]?एसी"
+    r"|సింగిల్|డబుల్|ట్రిపుల్|షేరింగ్|ఏసీ|నాన్[- ]?ఏసీ",
+    re.I,
+)
+CLOCK_TIME = re.compile(
+    r"\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|o'?clock|बजे|baje|గంటలకు|గంటల|గంట|gantalu|gantalaku)(?=$|[\s,.;:?!।\"'\-])",
+    re.I,
+)
+CLAUSE_SPLIT = re.compile(r"[.,;!?।\n]+|\b(?:but|and|kaani|aur|lekin|magar)\b|కానీ|కాని|लेकिन|मगर|पर|और", re.I)
+AMOUNT_TOKEN = re.compile(r"(?:₹|rs\.?\s*)?(\d{1,3}(?:,\d{2,3})+|\d{3,6})(?![\d,]*(?:\.\d+)?\s*(?:%|percent|km|ft|feet|sq|w|watt|am|pm|a\.m\.?|p\.m\.?))", re.I)
+NO_EXTRA_PHRASE = re.compile(r"\b(?:no|not|without)\s+(?:any\s+)?(?:extra|separate|additional)\b|(?:extra|एक्स्ट्रा|अलग|విడిగా|అదనం\S*)\s*(?:नहीं|లేదు|కాదు|ఉండదు)", re.I)
+NOT_INC_PHRASE = re.compile(r"\bnot\s+includ\w*\b|(?:included|शामिल|इंक्लूड)\s*(?:नहीं|नही)|(?:కలిపి|ఇందులో)\s*(?:కాదు|లేదు)", re.I)
+ITEM_INCLUDED = re.compile(r"\b(?:includ\w*|inclusive|free|no extra(?: charge)?)\b|शामिल|इसी में|इसमें|इंक्लूड|फ्री|కలిపి|ఇందులోనే|ఇందులో|ఫ్రీ", re.I)
+ITEM_EXTRA = re.compile(r"\b(?:extra|separate(?:ly)?|additional|charged|not included)\b|अलग|एक्स्ट्रा|ऊपर से|शामिल नहीं|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా|అదనంగా", re.I)
+YES_INCLUDED = re.compile(r"\b(?:included|free|in it|in this|same|no extra)\b|शामिल|इसी में|इसमें|इंक्लूड|फ्री|కలిపి|ఇందులోనే|ఇందులో|ఫ్రీ", re.I)
+YES_EXTRA = re.compile(r"\b(?:extra|separate(?:ly)?|not included|additional)\b|अलग|एक्स्ट्रा|ऊपर से|విడిగా|వేరే|ఎక్స్‌ట్రా|ఎక్స్ట్రా|అదనంగా", re.I)
+UNCLEAR_PICK = re.compile(r"\b(?:both|either|maybe|perhaps|depends?|not sure|don't know|whatever|same|anything)\b|दोनों|शायद|पता नहीं|रెండు|రెండూ|బహుశా|తెలియదు|\?", re.I)
+
+
+def _is_range(text: str, m1: re.Match, m2: re.Match) -> bool:
+    between = text[m1.end():m2.start()]
+    before = text[max(0, m1.start() - 16):m1.start()]
+    if re.fullmatch(r"\s*(?:to|-|–|—|se|से|నుండి|నుంచి|થી|ते|থেকে|ਤੋਂ|ଠାରୁ)(?:\s+(?:morning|evening|night|सुबह|शाम|रात|दोपहर|ఉదయం|సాయంత్రం|రాత్రి))?\s*", between, re.I):
+        return True
+    return bool(re.search(r"\b(?:from|between)\s*$", before, re.I) and re.fullmatch(r"\s*(?:to|and|till|until|-|–|—)\s*", between, re.I))
+
+
+def _norm_time(m: re.Match) -> tuple[tuple, str]:
+    h, mins, raw_unit = int(m[1]), int(m[2] or 0), m[3].lower().replace(".", "").replace(" ", "")
+    if raw_unit in ("am", "pm"):
+        label = f"{h}:{mins:02d} {raw_unit.upper()}" if mins else f"{h} {raw_unit.upper()}"
+        return (h, mins, raw_unit), label
+    unit = "बजे" if raw_unit in ("बजे", "baje") else "గంటలకు" if ("గంట" in raw_unit or "ganta" in raw_unit) else raw_unit
+    label = f"{h}:{mins:02d} {unit}" if mins else f"{h} {unit}"
+    return (h, mins, unit), label
+
+
+def _time_clash(*sources: str) -> tuple[str, str] | None:
+    """Two conflicting clock times in one reply (never a range, exception, or weekday/weekend split)."""
+    for text in sources:
+        if not text:
+            continue
+        matches = list(CLOCK_TIME.finditer(text))
+        if len(matches) < 2:
+            continue
+        distinct: list[tuple[tuple, str, re.Match]] = []
+        for m in matches:
+            key, label = _norm_time(m)
+            if not any(d[0] == key for d in distinct):
+                distinct.append((key, label, m))
+        if len(distinct) == 2 and not _is_range(text, distinct[0][2], distinct[1][2]):
+            return distinct[0][1], distinct[1][1]
+    return None
+
+
+def _deposit_amounts_in(text: str) -> list[tuple[int, re.Match]]:
+    """Amounts tied to deposit/advance/token words, never rent/room/other bills."""
+    found: list[tuple[int, re.Match]] = []
+    for cm in re.finditer(r"[^.,;!?।\n]+", text):
+        clause = cm.group(0)
+        if not DEPOSIT_WORD.search(clause):
+            continue
+        for am in AMOUNT_TOKEN.finditer(clause):
+            val = int(am[1].replace(",", ""))
+            if val < 100:
+                continue
+            # Look at the words immediately before/after this number: skip if closer to a rent/bill word
+            left = clause[:am.start()]
+            right = clause[am.end():am.end() + 35]
+            dep_left = [d.end() for d in DEPOSIT_WORD.finditer(left)]
+            rent_left = [r.end() for r in RENT_WORD.finditer(left)]
+            last_dep = dep_left[-1] if dep_left else -1
+            last_rent = rent_left[-1] if rent_left else -1
+            if last_rent > last_dep:
+                continue
+            if RENT_WORD.search(right) and not DEPOSIT_WORD.search(right):
+                continue
+            if not any(v == val for v, _ in found):
+                abs_m = re.match(r".*", clause[am.start():am.end()])
+                # Store match relative to original text for _is_range
+                found.append((val, am))
+    return found
+
+
+def _deposit_clash(answer: str, words: str, english: str) -> tuple[str, str] | None:
+    """Two conflicting deposit amounts in one reply (never rent beside deposit, range, self-correction, or room types)."""
+    for source in (words, english):
+        if not source:
+            continue
+        for cm in re.finditer(r"[^.!?\n।]+", source):
+            text = cm.group(0)
+            dep_list = _deposit_amounts_in(text)
+            if len(dep_list) == 2:
+                same_clause = dep_list[0][1].string is dep_list[1][1].string
+                if same_clause and _is_range(dep_list[0][1].string, dep_list[0][1], dep_list[1][1]):
+                    continue
+                return f"₹{rupees(dep_list[0][0])}", f"₹{rupees(dep_list[1][0])}"
+    # Fallback: check across clauses of the same reply when deposit is mentioned twice in separate sentences
+    for source in (words, english):
+        if not source:
+            continue
+        dep_list = _deposit_amounts_in(source)
+        if len(dep_list) == 2:
+            # Check range using absolute positions
+            if dep_list[0][1].string is dep_list[1][1].string and _is_range(dep_list[0][1].string, dep_list[0][1], dep_list[1][1]):
+                continue
+            return f"₹{rupees(dep_list[0][0])}", f"₹{rupees(dep_list[1][0])}"
+    return None
+
+
+def _item_mentions(item, text: str) -> bool:
+    low = text.lower()
+    return any(w.lower() in low for w in (*getattr(item, "words", ()), *item.say.values(), item.label) if w)
+
+
+def _item_clash(item, words: str, english: str) -> bool:
+    """Same item called both included and extra in one reply."""
+    for text in (words, english):
+        if not text:
+            continue
+        inc = ext = False
+        for clause in CLAUSE_SPLIT.split(text):
+            if not clause or not _item_mentions(item, clause):
+                continue
+            if NOT_INC_PHRASE.search(clause):
+                ext = True
+                continue
+            if NO_EXTRA_PHRASE.search(clause):
+                inc = True
+                continue
+            if ITEM_INCLUDED.search(clause):
+                inc = True
+            if ITEM_EXTRA.search(clause):
+                ext = True
+        if inc and ext:
+            return True
+    return False
+
+
+def same_turn_clashes(brief, heard: dict, words: str, english: str) -> list[tuple[str, tuple, tuple]]:
+    """Contradictions inside a single reply: (key, before_tuple, after_tuple).
+    Conservative: when not sure, returns nothing."""
+    combined = f"{words} {english}".strip()
+    if SELF_CORRECT.search(words) or SELF_CORRECT.search(english):
+        return []
+    out: list[tuple[str, tuple, tuple]] = []
+    has_exception = bool(EXCEPTION.search(words) or EXCEPTION.search(english))
+    has_weekend = bool(WEEKEND.search(words) or WEEKEND.search(english))
+    has_room_type = bool(ROOM_TYPE.search(words) or ROOM_TYPE.search(english))
+
+    for i, q in enumerate(brief.questions, 1):
+        ans = heard.get(f"answer_{i}")
+        if not isinstance(ans, str) or not ans.strip():
+            continue
+        about = f"{q.label} {q.ask.get('en-IN', '')}"
+        if TIMING_Q.search(about) and not has_exception and not has_weekend:
+            if pair := _time_clash(ans, english, words):
+                out.append((f"answer:{q.label}", (pair[0],), (pair[1],)))
+        elif DEPOSIT_WORD.search(about) and not has_exception and not has_room_type:
+            if pair := _deposit_clash(ans, words, english):
+                out.append((f"answer:{q.label}", (pair[0],), (pair[1],)))
+
+    if not has_exception and not has_room_type and not re.search(r"\b(?:only|except)\b", combined, re.I):
+        for item in brief.must_include:
+            if _item_clash(item, words, english):
+                out.append((f"item:{item.id}", ("included", None, None), ("extra", None, None)))
+        for u in usual_for(brief):
+            if _item_clash(u, words, english):
+                out.append((f"usual:{u.label}", ("included", None, None), ("extra", None, None)))
+    return out
+
+
+def resolve_same_turn(key: str, was: tuple, now: tuple, words: str, english: str, heard: dict, brief) -> str | None:
+    """After asking 'Is it X or Y?': return the single clear answer they gave, or None if still unclear."""
+    check = f"{words} {english}".strip()
+    if UNCLEAR_PICK.search(words) or UNCLEAR_PICK.search(english):
+        return None
+    kind, _, name = key.partition(":")
+    if kind in ("item", "usual"):
+        inc = bool(YES_INCLUDED.search(words) or YES_INCLUDED.search(english)) and not NOT_INC_PHRASE.search(check)
+        ext = bool(YES_EXTRA.search(words) or YES_EXTRA.search(english)) and not NO_EXTRA_PHRASE.search(check)
+        if NOT_INC_PHRASE.search(check):
+            inc, ext = False, True
+        elif NO_EXTRA_PHRASE.search(check):
+            inc, ext = True, False
+        if inc != ext:
+            return "included" if inc else "extra"
+        if (choice := picked(words) or picked(english)) is not None:
+            return was[0] if choice == "first" else now[0]
+        return None
+
+    # answer:* (time or deposit)
+    if (choice := picked(words) or picked(english)) is not None:
+        return was[0] if choice == "first" else now[0]
+
+    # Time answer
+    times: list[tuple[tuple, str]] = []
+    for text in (english, words):
+        for m in CLOCK_TIME.finditer(text):
+            tk, label = _norm_time(m)
+            if not any(t[0] == tk for t in times):
+                times.append((tk, label))
+    if len(times) == 1:
+        return times[0][1]
+
+    # Deposit / amount answer
+    nums = [n for n in numbers(words) | numbers(english) if n >= 100]
+    if len(set(nums)) == 1:
+        return str(nums[0])
+    # If they repeated both numbers with a self-correction, don't guess
+    return None

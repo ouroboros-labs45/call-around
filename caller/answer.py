@@ -80,7 +80,11 @@ def changes(call: Call) -> list[dict]:
     f, b, now = call.facts, call.brief, changed.told(call.facts, call.brief)
     out = []
     for c in f.changed:
-        text = dict(what="Price", before=money(b, c["was"][0]), after=money(b, c["now"])) if c["key"] == "price" else changed.shown(c["key"], b, tuple(tuple(x) if isinstance(x, list) else x for x in c["was"]), now[c["key"]])
+        if c["key"] == "price":
+            text = dict(what="Price", before=money(b, c["was"][0]), after=money(b, c["now"]))
+        else:
+            after = tuple(c["now"]) if c.get("same_turn") else now[c["key"]]
+            text = changed.shown(c["key"], b, tuple(tuple(x) if isinstance(x, list) else x for x in c["was"]), after)
         out.append(text | {k: c[k] for k in ("n_before", "n_after", "r_before", "r_after")})
     return out
 
