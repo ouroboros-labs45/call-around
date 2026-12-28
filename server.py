@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Literal
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
@@ -576,7 +576,7 @@ async def status():
         now["closed"] = dict(code=why, detail=SORRY[why], example="/example/") if why else None
     config = phone_settings()
     return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
-                phone=dict(slots=config.slots, cost=config.total) if config else None,
+                phone=dict(slots=config.slots, cost=config.per_call) if config else None,
                 public=now,
                 share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW, groups=group.ENABLED,
                 owners=[dict(id=o[0], name=o[1], language=LANGUAGES[o[2]].removeprefix("Indian "), note=o[5]) for o in OWNERS])
@@ -771,7 +771,14 @@ class Dial(BaseModel):
     maximum: int
 
 
-@app.post("/api/searches/{search_id}/phone")
+async def phone_access(search_id: str):
+    # Check ownership before FastAPI validates the body, even on a public server.
+    find(search_id)
+    if not phone_settings():
+        raise HTTPException(403, "Phone calls are off.")
+
+
+@app.post("/api/searches/{search_id}/phone", dependencies=[Depends(phone_access)])
 async def dial(search_id: str, body: Dial):
     config = phone_settings()
     if not config:
@@ -783,7 +790,7 @@ async def dial(search_id: str, body: Dial):
         raise HTTPException(422, WORDS["no_medicines"])
     if not all(p.phone and p.name.strip() for p in body.places):
         raise HTTPException(422, "Enter a name and number for each place.")
-    if body.maximum != config.total * len(body.places):
+    if body.maximum != config.per_call * len(body.places):
         raise HTTPException(409, "Check the cost again.")
     try:
         phone.start(s, sarvam(), body.places, config)
