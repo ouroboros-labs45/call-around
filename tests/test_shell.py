@@ -257,6 +257,17 @@ def test_game_opens_and_returns_home(web):
         page.get_by_text("What do you need?").wait_for()
 
 
+def test_short_questions_use_topic_names_and_wrap():
+    import subprocess
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parent.parent / "app" / "request.js").read_text()
+    fn = src[src.index("function shortQuestions"):src.index("\nexport function summary")]
+    script = fn + '\nconsole.log(shortQuestions(["Do you charge a deposit?", "When can someone come and see it?", "What are the night timings?"]));'
+    out = subprocess.run(["node", "--input-type=module"], input=script, capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "Deposit, visit time, night timings"
+
+
 def test_no_places_tab_on_public_service(web):
     with fake_page(web, 390, 844) as page:
         def status(route):
