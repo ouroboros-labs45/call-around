@@ -56,7 +56,7 @@ Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. Fo
 ## Try a search
 
 1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
-2. Tap **Call 5 places**. Under **Change**, choose practice owners or add up to four real places by link.
+2. Review the request, then choose **Call 5 practice owners** or **Real places** to send up to four call links.
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch the prices come down live. The lower a price tag hangs, the lower the price. Tap one to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
@@ -80,9 +80,9 @@ A browser gives a page the microphone only on `localhost` or over https. So for 
 
 ### Search places
 
-Open **Change** and look under **Real places**. **Find places** starts with the kind of place and area from your request. Edit either field before searching. Saved places are already in the list. Under **Add your own**, enter a name and number or paste one place per line. This works anywhere, even without the Hyderabad list.
+On the request screen, choose **Real places**. **Find places** starts with the kind of place and area from your request. Edit either field before searching. Saved places are already in the list. Under **Add your own**, enter a name and number or paste one place per line. This works anywhere, even without the Hyderabad list.
 
-Tick up to four places and choose a language for all. You can change each one. **Make call links** creates links for the ticked places. With [phone calls](docs/phone.md) on, tick up to your phone slot limit and choose **Call for real** to review the calls. Only **Call now** dials. Use **Ring yourself** for a landline.
+Tick up to four places and choose a language for all. You can change each one. **Make 2 call links** creates links for two ticked places. With [phone calls](docs/phone.md) on, tick up to your phone slot limit and choose **Call 2 real places** to review two calls. Only **Call now** dials. Use **Ring yourself** for a landline.
 
 To look up nearby places, download the list first.
 

@@ -1,10 +1,10 @@
 import { words as message } from "./words.js";
 import { h, icon, api, toast, panel, sure, busy, rupees, calm, Trouble, know, caption, code } from "./ui.js";
-import { CALLER, face } from "./faces.js";
+import { CALLER } from "./faces.js";
 import { Stage } from "./stage.js";
 import { Listener, hush } from "./sound.js";
 import { dictation } from "./dictate.js";
-import { sentence, change, unsure, PER, tap } from "./request.js";
+import { summary, change, unsure } from "./request.js";
 import { result } from "./result.js";
 import { talk, tag, wire, invitations } from "./talk.js";
 import { romanise, rememberLetters } from "./roman.js";
@@ -44,13 +44,13 @@ async function route() {
   try {
     if (a === "game") { disconnect(); state.search = null; leave = game((words, body) => show("game", { words, body }), () => turn === going); cast(); stage.setMode("peek"); return; }
     if (a !== "s") {
-      disconnect(); state.search = null; state.people = []; state.off.clear(); state.prep = null;
+      disconnect(); state.search = null; state.people = []; state.real = false; state.picker = null; state.off.clear(); state.prep = null;
       if (a === "searches") return show("searches", { words: h("h1", {}, "Searches"), body: historyList() });
       if (a === "places" && !state.status.public) return show("places", { words: h("h1", {}, "Places"), body: placesPage(state.status) });
       return await home(turn);
     }
     if (state.search?.id !== id) {
-      disconnect(); state.people = []; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false;
+      disconnect(); state.people = []; state.real = false; state.picker = null; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false;
       waitFor("Opening it");
       const got = await api("searches/" + id); if (turn !== going) return;
       state.search = got;
@@ -169,12 +169,12 @@ async function submit(request, example) {
     const got = example === "school" ? await api("searches/school", "POST") : await api("searches", "POST", { request });
     if (turn !== going) return;
     try { localStorage.setItem("asked", "1"); } catch {}
-    state.people = []; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false; state.search = got;
+    state.people = []; state.real = false; state.picker = null; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false; state.search = got;
     history.pushState(null, "", "#/s/" + got.id); check();
   } catch (error) { if (turn === going) home(turn, request, error.message || "Something went wrong. Please try again."); }
 }
 
-// ---- check: the request as one sentence ----
+// ---- check the request and choose who to call ----
 
 /** Works out the exact words for the calls while the user is still reading, so that calling starts at once. */
 function prepare(wait = 700) {
@@ -187,7 +187,7 @@ function prepare(wait = 700) {
       if (state.prep !== turn || state.search?.id !== s.id) return resolve(false);
       state.search = got; turn.state = "ready";
     } catch (error) { turn.state = "wrong"; turn.why = error.message; }
-    if (state.prep === turn && state.phase === "check") { cast(); check.more?.(); }
+    if (state.prep === turn && state.phase === "check") check.more?.();
     resolve(turn.state === "ready");
   }, wait));
 }
@@ -223,33 +223,42 @@ function checkSchool(s) {
 
 function check() {
   if (state.search.find_out) return checkSchool(state.search);
-  const s = state.search, d = s.details, edit = key => change(key, state.search.details, next => { Object.assign(state.search.details, next); prepare(); check(); });
+  const s = state.search, d = s.details, edit = key => change(key, state.search.details, next => {
+    Object.assign(state.search.details, next);
+    state.picker = null;
+    prepare(); check();
+  });
   const go = h("button", { type: "button", class: "main big", id: "go" }), wrong = problem(), more = h("div", { class: "more" });
-  const count = () => (s.practice.length || state.status.owners.length) - state.off.size + state.people.length;
+  const owners = s.practice.length ? s.practice : state.status.owners;
+  const count = () => state.real ? state.people.length : owners.length - state.off.size;
   if (!state.prep && d.area && !unsure(d)) { if (s.plan) state.prep = { state: "ready", done: Promise.resolve(true) }; else prepare(0); }
 
   const label = text => go.replaceChildren(h("span", {}, text));
   check.more = () => {
     const p = state.prep, n = count();
-    const links = state.people.length;
-    label(state.people[0]?.dialled ? "Call for real" : !n ? "Choose who to call" : n === links ? `Make ${links} call link${links > 1 ? "s" : ""}` : links ? "Call and make links" : `Call ${n} place${n > 1 ? "s" : ""}`); go.disabled = !d.area || unsure(d) || p?.state === "wrong";
+    const plural = n === 1 ? "" : "s";
+    label(!n ? "Choose who to call" : !state.real ? `Call ${n} practice owner${plural}` :
+      state.status.phone ? `Call ${n} real place${plural}` : `Make ${n} call link${plural}`);
+    go.disabled = !state.status.live || !n || !d.area?.trim() || unsure(d) || p?.state === "wrong" || go.hasAttribute("aria-busy");
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
-    more.replaceChildren(...[out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
+    more.replaceChildren(...[p?.state === "ready" && state.search.own_quote_note && h("p", { class: "mute small" }, state.search.own_quote_note),
+      out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
   };
   go.onclick = async () => {
-    if (!count()) return who();
+    if (!count()) return;
     const seen = state.search.plan && state.prep?.state === "ready";
-    go.disabled = true; go.setAttribute("aria-busy", "true"); label("Finding the numbers");
+    go.disabled = true; go.setAttribute("aria-busy", "true"); label("Preparing the calls…");
     const ok = await state.prep?.done;
     go.removeAttribute("aria-busy");
+    if (!go.isConnected || state.search?.id !== s.id) return;
     if (!ok) return check.more();
     if (!seen && state.search.plan.left_out.length) return check.more();       // the user has not seen this yet
     const current = state.search;
     try {
-      const body = { practice: state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.people };
+      const body = { practice: state.real ? [] : state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.real ? state.people : [] };
       let next;
-      if (state.people[0]?.dialled) {
+      if (state.real && state.people[0]?.dialled) {
         const places = state.people.map(({ name, phone, lang }) => ({ name, phone, lang }));
         const maximum = places.length * state.status.phone.cost;
         const detail = h("span", {}, places.map(p => h("span", {}, p.name, " · ", p.phone, h("br"))),
@@ -266,25 +275,46 @@ function check() {
   // One question at a time, and never in the way
   const open = d.basics.find((b, i) => !b.answer && !skipped.has(s.id + i)), at = d.basics.indexOf(open);
   const answer = h("input", { type: "text", maxLength: 160, "aria-label": open?.ask, placeholder: "Answer, or skip", enterKeyHint: "done" });
-  const question = !d.area ? h("form", { class: "one", onsubmit: e => { e.preventDefault(); if (!where.value.trim()) return where.focus(); d.area = where.value.trim(); prepare(0); check(); } }, h("label", { htmlFor: "where" }, "Which area should it call in?"), h("div", { class: "line" }, h("input", { id: "where", type: "text", maxLength: 80, placeholder: "Ameerpet" }), h("button", { class: "main" }, "Set")))
+  const question = !d.area?.trim() ? h("p", { class: "calm" }, "Set the area before calling.")
     : unsure(d) ? h("div", { class: "one" }, h("p", {}, "Is ", h("b", {}, `₹${d.budget.toLocaleString("en-IN")}`), ` for each, or for all ${d.count} together?`), h("div", { class: "line" }, [[false, "For each"], [true, `For all ${d.count}`]].map(([all, text]) => h("button", { type: "button", class: "chip", onclick: () => { d.budget_for_all = all; prepare(0); check(); } }, text))))
     : open && h("form", { class: "one", onsubmit: e => { e.preventDefault(); if (!answer.value.trim()) return answer.focus(); open.answer = answer.value.trim(); prepare(); check(); } },
       h("p", {}, "They may ask: ", h("b", {}, open.ask)), h("div", { class: "line" }, answer, h("button", { class: "quiet", type: "submit" }, "Add"), h("button", { type: "button", class: "quiet mute", onclick: () => { skipped.add(s.id + at); check(); } }, "Skip")));
-  const where = question && question.querySelector("#where");
-
-  const adds = [!d.when && ["when", "a day"], d.ask_price && !d.budget && ["price", "a price"], d.ask_price && d.budget && !d.limit && ["price", "a top price"], d.ask_price && !d.must.length && ["must", "a must-have"], d.ask_price && !d.count && state.status.groups && ["count", "how many"], ["questions", "a question"], ["about", d.about || d.who ? null : "about you"]].filter(x => x && x[1]);
+  const choices = h("div", { class: "choices", role: "group", "aria-label": "Who to call" });
+  const people = h("div", { class: "stack" });
+  const pick = real => {
+    state.real = real;
+    for (const button of choices.children) button.setAttribute("aria-pressed", String(button === choices.children[Number(real)]));
+    if (real) {
+      state.picker ||= placePicker(s, state.status, state.people, selected => {
+        state.people = selected;
+        check.more();
+      });
+      people.replaceChildren(h("p", { class: "mute" }, state.status.phone ?
+        "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded." :
+        "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
+        state.picker, !state.status.share ? h("p", { class: "small mute" }, message("link_here_only")) : "");
+    } else {
+      people.replaceChildren(h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
+        h("details", { class: "fold" }, h("summary", {}, "Choose practice owners"),
+          h("ul", { class: "people" }, owners.map(p => h("li", {},
+            h("label", {}, h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, p.language.replace("Indian ", "") + " · " + p.note)),
+              h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => {
+                e.target.checked ? state.off.delete(p.id) : state.off.add(p.id);
+                check.more();
+              } })))))));
+    }
+    check.more();
+  };
+  choices.append(h("button", { type: "button", onclick: () => pick(false) }, "Practice owners (AI, free to try)"),
+    h("button", { type: "button", onclick: () => pick(true) }, "Real places"));
   show("check", {
-    words: sentence(d, edit),
-    body: [question, h("div", { class: "adds" }, h("span", { class: "mute" }, "Add"), adds.map(([key, text]) => h("button", { type: "button", class: "add", onclick: () => edit(key) }, text))),
-      h("button", { type: "button", class: "whom", onclick: who }, h("span", {}, whoText(), h("small", {}, state.off.size === state.status.owners.length ? "" : state.people.length ? "Practice owners are AI, with made-up prices" : "Played by AI, with made-up prices")), h("span", { class: "change" }, "Change")),
-      h("button", { type: "button", class: "add read", onclick: words }, "Read what it will say"), more, wrong, h("div", { class: "dock" }, go)],
+    words: h("h1", {}, "Check your request"),
+    body: [h("div", { class: "review" }, summary(d, edit),
+      h("section", { class: "call-choice stack" }, h("h2", {}, "Who to call"), choices, people, question,
+        h("button", { type: "button", class: "add read", onclick: words }, "Read what it will say"),
+        more, wrong, go))],
   });
-  cast(); stage.setMode("peek"); check.more();
-}
-function whoText() {
-  if (state.people[0]?.dialled) return h("b", {}, state.people.map(p => p.name).join(", ") + " by phone");
-  const n = (state.search.practice.length || state.status.owners.length) - state.off.size, p = state.people.length;
-  return h("b", {}, [n && `${n} practice owner${n > 1 ? "s" : ""}`, p && `${p} ${p > 1 ? "people" : "person"}, by link`].filter(Boolean).join(" and ") || "Nobody yet");
+  pick(!!state.real);
 }
 
 async function words() {
@@ -296,37 +326,6 @@ async function words() {
   const picks = langs.map(l => h("button", { type: "button", class: "chip", value: l, onclick: () => draw(l) }, state.status.languages[l] || l));
   box.replaceChildren(h("div", { class: "row" }, picks), out, h("p", { class: "mute" }, p.bargain_text), p.shares && h("p", { class: "mute" }, "It may also tell them: " + [p.shares].flat().join(" ")), h("p", { class: "small mute" }, "Translated by a model. It says it is an AI whenever it is asked."));
   draw("en-IN");
-}
-
-// ---- who to call ----
-
-function who() {
-  let start = false;
-  panel("Who to call", close => {
-    const s = state.search, all = s.practice.length ? s.practice : state.status.owners;
-    const phone = state.status.phone;
-    const picker = placePicker(s, state.status, state.people, places => {
-      state.people = places;
-      all.forEach(p => state.off.add(p.id));
-      start = true;
-      close();
-    });
-    return h("div", { class: "stack loose" },
-      h("section", { class: "stack" }, h("h3", {}, "Practice owners"), h("p", { class: "mute" }, "Played by AI. Their prices are made up."),
-        h("ul", { class: "people" }, all.map(p => h("li", {}, h("label", {}, face(p.id, "practice"), h("span", { class: "grow" }, h("b", {}, short(p.name)), h("small", {}, `${p.language.replace("Indian ", "")} · ${p.note}`)),
-          h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => { e.target.checked ? state.off.delete(p.id) : state.off.add(p.id); } })))))),
-      h("button", { type: "button", class: "quiet", onclick: () => {
-        state.people = [];
-        close();
-      } }, "Use practice owners"),
-      h("section", { class: "stack" }, h("h3", {}, "Real places"),
-        h("p", { class: "mute" }, phone ? "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded." : "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
-        picker, !state.status.share && h("p", { class: "small mute" }, message("link_here_only"))));
-  }, { onclose: () => {
-    if (state.phase !== "check") return;
-    check();
-    if (start) document.querySelector("#go").click();
-  } });
 }
 
 // ---- live ----

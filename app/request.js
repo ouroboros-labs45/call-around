@@ -1,4 +1,4 @@
-// The request as one sentence. Every part of it can be tapped and changed.
+// Editable rows for the request and its call questions.
 import { h, icon, api, busy, panel, rupees } from "./ui.js";
 import { state } from "./app.js";
 
@@ -6,41 +6,23 @@ import { state } from "./app.js";
 const whose = (d, per = d.per) => !d.count ? PER[per] : `${/^(month|day|visit)$/.test(per) ? PER[per] + " " : ""}${unsure(d) ? "" : d.budget_for_all ? `for all ${d.count}` : "each"}`;
 /** The price is for each or for all of them, and nobody has said which. No call begins before that. */
 export const unsure = d => !!(d.ask_price && d.count && d.budget && d.budget_for_all == null);
-export const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
+const PER = { job: "in total", month: "a month", day: "a day", visit: "a visit", piece: "each" };
 
-/** A piece of running text that works like a button. A real button cannot break across lines. */
-export const tap = (text, label, onclick) => h("span", { role: "button", tabindex: 0, class: "part", "aria-label": label, onclick, onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onclick(); } } }, text);
-
-const listed = a => a.length < 2 ? a[0] : a.slice(0, -1).join(", ") + " and " + a.at(-1);
-export const topic = q => { const t = q.replace(/\?+$/, ""), m = /^(?:how much is|what is|what about|can you tell me|tell me about|what are) (?:the |your )?(.+)$/i.exec(t); return m ? m[1] : t[0].toLowerCase() + t.slice(1); };
-
-export function sentence(d, edit) {
-  const part = (key, text, label) => tap(text, `${label}: ${text}. Change`, () => edit(key));
-  // "PG room with food from 5 January" already has the day and the food in it: they are not said twice
-  const has = x => !!x && d.want.toLowerCase().includes(x.toLowerCase().trim()), inWant = has(d.area), must = d.must.filter(x => !has(x));
-  return [
-    h("h1", { class: "sentence" }, part("want", d.want, "What"), !inWant && [" in ", d.area ? part("area", d.area, "Area") : tap("which area?", "Set the area", () => document.getElementById("where")?.focus())],
-      d.when && !has(d.when) && [", ", part("when", d.when, "When")], d.ask_price && must.length > 0 && [", including ", part("must", listed(must), "Must be in the price")],
-      d.ask_price && d.budget && [", around ", part("price", `${rupees(d.budget)} ${whose(d)}`.trim(), "Price")], "."),
-    h("p", { class: "also" }, [
-      d.ask_price && d.for_one && h("span", {}, icon("tick"), d.for_one),
-      d.ask_price && d.count && h("span", {}, icon("tick"), part("count", `For ${d.count}`, "How many"), d.bargain ? ", so it asks for a lower price each" : ", and it asks the price for each"),
-      d.ask_price && d.limit && h("span", {}, icon("lock"), part("price", `Up to ${rupees(d.limit)}${d.count ? " " + whose(d) : ""}`, "Top price"), ", kept private"),
-      d.questions.length > 0 && h("span", {}, icon("ask"), "Asks: ", part("questions", d.questions.map(topic).filter((t, i, all) => all.findIndex(x => x.replace(/s$/, "") === t.replace(/s$/, "")) === i).join(", "), "Questions")),
-      (d.about || d.who || d.basics.some(b => b.answer)) && h("span", {}, icon("tick"), "Tells them: ", part("about", [d.who && `for ${d.who}`, d.about.replace(/\.$/, ""), ...d.basics.map(b => b.answer && `${b.label.toLowerCase()}: ${b.answer}`)].filter(Boolean).join(", "), "About you")),
-      d.ask_price && !d.bargain && h("span", {}, part("price", "Will not bargain", "Bargaining")),
-    ].filter(Boolean)),
-    d.ask_price && h("p", { class: "also" }, d.own_quote
-      ? h("span", {}, icon("tick"), "Your quote: ", part("quote", [rupees(d.own_quote.amount), d.own_quote.what, d.own_quote.covers, d.own_quote.from && `from ${d.own_quote.from}`].filter(Boolean).join(", "), "Your quote"), quoteNote())
-      : h("span", {}, icon("plus"), tap("I already have a quote", "Add a quote you already have", () => edit("quote")))),
-  ];
-}
-
-/** Why the calls don't use all of the quote. The server says so once it has read the new details. */
-function quoteNote() {
-  const note = h("small", { class: "note", role: "status" }), fill = () => { note.textContent = state.prep?.state === "ready" && state.search?.own_quote_note || ""; };
-  fill(); state.prep?.done?.then(fill);
-  return note;
+export function summary(d, edit) {
+  const row = (key, label, value, hint = "Add") => h("button", { type: "button", class: "detail-row", onclick: () => edit(key) },
+    h("span", {}, label), h("span", { class: value ? "value" : "hint" }, value || hint), icon("next"));
+  const about = [d.who, d.about, ...d.basics.map(b => b.answer)].filter(Boolean).join(", ");
+  const quote = d.own_quote;
+  return h("section", { class: "summary", "aria-label": "Your request" },
+    row("want", "What", d.want), row("area", "Where", d.area, "Set area"), row("when", "When", d.when),
+    d.ask_price && row("price", "Budget", d.budget && `${rupees(d.budget)} ${whose(d)}`),
+    d.ask_price && row("must", "Must have", d.must.join(", ")),
+    d.questions.length > 0 && row("questions", "Questions", d.questions.join(" · ")),
+    d.questions.length < 6 && row("questions", "Add a question", "", ""),
+    d.ask_price && row("price", "Your top price (kept private)", d.limit && "Set"),
+    d.ask_price && row("quote", "I already have a quote", quote && [rupees(quote.amount), quote.what, quote.covers].filter(Boolean).join(" · ")),
+    d.ask_price && (state.status.groups || d.count) && row("count", "How many", d.count),
+    row("about", "About you", about));
 }
 
 /** A photo, made smaller before it is sent. Drawing it again also drops where and when it was taken. */
