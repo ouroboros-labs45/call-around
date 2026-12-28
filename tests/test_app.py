@@ -1784,6 +1784,7 @@ def test_late_pickup_focuses_the_person_who_joined():
 def test_only_unclaimed_or_same_seat_may_decline():
     line = waiting_link()
     links["decl1"] = line
+    line.hunt.brief, line.hunt.known = type("B", (), dict(want="a room", when=None, count=None, area=None))(), {}
     try:
         with TestClient(server.door) as guest:
             assert guest.post("/c/decl1/decline?seat=bbbbbbbb").status_code == 200
