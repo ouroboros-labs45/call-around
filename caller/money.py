@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from .switch import WORD_START, whole
+from .switch import EDGE, WORD_END, WORD_START, whole
 
 THOUSAND = r"(?:k\b(?!\w)|thousand|hazaa?r|हज़ार|हजार|వేలు|వేల|వెయ్యి)"
 HUNDRED = r"(?:hundred|सौ|sau|వందలు|వందల|వంద)"
@@ -247,3 +247,126 @@ def not_a_month_numbers(words: str) -> set[int]:
     """Numbers the owner explicitly says are a total, not a monthly rent (e.g. '11800 महीना नहीं, total है!')."""
     clauses = [c.strip() for c in re.split(r"[.,;!?।\n]+", words) if c.strip()]
     return {n for c in clauses if _NOT_A_MONTH.search(c) for n in numbers(c)}
+
+
+# ---- time of day: hours are never money ----
+
+_HOUR_WORD_VAL = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "छे": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12,
+    "ek": 1, "teen": 3, "chaar": 4, "char": 4, "paanch": 5, "panch": 5, "chhe": 6, "che": 6, "saat": 7, "aath": 8, "aat": 8, "nau": 9, "das": 10, "gyaarah": 11, "gyarah": 11, "baarah": 12, "barah": 12,
+    "ఒకటి": 1, "ఒక": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5, "ఆరు": 6, "ఏడు": 7, "ఎనిమిది": 8, "తొమ్మిది": 9, "పది": 10, "పదకొండు": 11, "పన్నెండు": 12,
+    "okati": 1, "rendu": 2, "moodu": 3, "naalugu": 4, "nalugu": 4, "aidu": 5, "aaru": 6, "edu": 7, "enimidi": 8, "tommidi": 9, "padi": 10, "padakondu": 11, "pannendu": 12,
+}
+_HOUR_WORDS = "|".join(re.escape(w) for w in sorted(_HOUR_WORD_VAL, key=len, reverse=True))
+_TIME_HALF_PRE = r"(?:(?:साढ़े|साढे|सवा|पौने|saadhe|sadhe|sava|paune)\s+)?"
+_NOT_MONEY_UNIT = rf"(?!\s*(?:{THOUSAND}|{HUNDRED}|lakh|lac|लाख|లక్ష|rupees?|rs\.?|inr\b|₹|/-|रुपय|रुपए|రూపాయ))"
+_TIME_POST = (
+    r"(?:am|pm|a\.m\.|p\.m\.|o'?clock|oclock|बजे|baje|"
+    r"గంట(?:లకు|లకి|ల|కు|లు)?|ganta(?:laku|laki|la|ku|lu)?|"
+    r"lopu|lopala?|lopalaki|లోపు|లోపల|లోపట్లో|లోపలికి|"
+    r"(?:ke|k)\s+andar|के\s+(?:अंदर|अन्दर)|"
+    r"se\s+p[ae]h[ae]?le|से\s+पहले|"
+    r"(?:ki\s+|kante\s+)?mundu|(?:కి\s+|కంటే\s+)?ముందు|"
+    r"(?:ke|k)\s+baa?d|के\s+बाद|"
+    r"(?:ki\s+)?t[h]?ar(?:u)?v[ae]t[h]?a|(?:కి\s+)?త(?:ర్వా|రువా)త)"
+)
+_TAK = r"(?:tak|तक|varaku|వరకు)"
+_HOUR_DIGIT = rf"(?<!\d)(?<!\d[.,:])(?<!₹)(?<!₹ ){_TIME_HALF_PRE}(?:[01]?\d|2[0-4])(?:\.5(?=\s*{_TIME_POST})|న్నర)?(?![\d:]|[.,]\d){_NOT_MONEY_UNIT}"
+_HOUR_WORD = rf"(?<!₹)(?<!₹ ){_TIME_HALF_PRE}{WORD_START}(?:{_HOUR_WORDS})(?:న్నర)?{WORD_END}{_NOT_MONEY_UNIT}"
+_HOUR = rf"(?:{_HOUR_DIGIT}|{_HOUR_WORD})"
+_RANGE_SEP = r"(?:\s*(?:-|to|or|ya|या|leda|లేదా|se|से|nunchi|నుంచి|nundi|నుండి)\s*)"
+_TIME_PRE = (
+    rf"(?:{WORD_START}(?:at|by|before|after|till|until|latest(?:\s+by)?|"
+    r"night|morning|evening|afternoon|midnight|raat|rat|subah|shaam|sham|dopahar|"
+    r"raatri|ratri|raathri|udayam|sayantram|madhyahnam|curfew|gate|closing|entry|"
+    rf"रात|सुबह|शाम|दोपहर|गेट|రాత్రి(?:కి)?|ఉదయం|సాయంత్రం|మధ్యాహ్నం|గేట్){WORD_END}"
+    rf"(?:\s+{WORD_START}(?:at|by|night|morning|evening|ko|ke|ki|को|के|కి){WORD_END})?)"
+)
+_COLON_TIME = (
+    rf"(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)"
+    rf"(?:\s*(?:{_TIME_POST}|{_TAK})(?!{EDGE}))*"
+    rf"(?:{_RANGE_SEP}{_HOUR}(?:\s*(?:{_TIME_POST}|{_TAK})(?!{EDGE}))?|"
+    rf"(?:,\s*|\s+){_HOUR}\s*(?:{_TIME_POST}|{_TAK}|కి|కు|ki|ku|ko|को)(?!{EDGE})|"
+    rf",\s*{_HOUR}(?=\s*(?:$|[.?!।])))?"
+)
+_POST_TIME = rf"(?:{_HOUR}{_RANGE_SEP})?{_HOUR}\s*{_TIME_POST}(?!{EDGE})(?:\s*{_TAK}(?!{EDGE}))?"
+_PRE_TIME = rf"{_TIME_PRE}\s+{_HOUR}(?:{_RANGE_SEP}{_HOUR})?(?:\s*(?:{_TIME_POST}|{_TAK})(?!{EDGE}))?"
+_HALF_PAIR = rf"(?:(?:साढ़े|साढे|saadhe|sadhe)\s+(?:{_HOUR_DIGIT}|{_HOUR_WORD})|(?:[01]?\d|2[0-4]|{WORD_START}(?:{_HOUR_WORDS}))న్నర)\s*,\s*{_HOUR}\s*(?:{_TIME_POST}|{_TAK})(?!{EDGE})"
+_SPOKEN_CLOCK = rf"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:fifteen|thirty|forty[- ]?five)\b|\b(?:half past|quarter (?:past|to))\s+{_HOUR}"
+TIME_EXPR = re.compile(rf"{_COLON_TIME}|{_HALF_PAIR}|{_POST_TIME}|{_PRE_TIME}|{_SPOKEN_CLOCK}", re.I)
+
+
+def _ascii_digits(text: str) -> str:
+    """Convert Unicode digits to ASCII 1-to-1, preserving character offsets."""
+    return "".join(str(unicodedata.digit(c)) if c.isdigit() and unicodedata.digit(c, None) is not None else c for c in text)
+
+
+def time_spans(text: str) -> list[tuple[int, int]]:
+    """Sorted, non-overlapping spans of time-of-day expressions in `text`."""
+    spans: list[tuple[int, int]] = []
+    for m in TIME_EXPR.finditer(_ascii_digits(text)):
+        if spans and m.start() <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], m.end()))
+        else:
+            spans.append(m.span())
+    return spans
+
+
+def strip_times(text: str) -> str:
+    """`text` with every time-of-day expression blanked out."""
+    spans = time_spans(text)
+    if not spans:
+        return text
+    out, at = [], 0
+    for a, b in spans:
+        out.extend((text[at:a], " "))
+        at = b
+    out.append(text[at:])
+    return "".join(out)
+
+
+def time_numbers(text: str) -> set[int]:
+    """Numbers that only appear inside a time-of-day expression (e.g. '10:30, 11 lopu' -> {10, 30, 11})."""
+    spans = time_spans(text)
+    if not spans:
+        return set()
+    in_time: set[int] = set()
+    for a, b in spans:
+        chunk = text[a:b]
+        in_time |= said(chunk)
+        for w in re.findall(r"[^\s,.;:!?।()\"'-]+", chunk.lower()):
+            base = w[:-4] if w.endswith("న్నర") else w
+            if base in _HOUR_WORD_VAL:
+                in_time.add(_HOUR_WORD_VAL[base])
+                if w.endswith("న్నర"):
+                    in_time.add(30)
+    return in_time - numbers(strip_times(text))
+
+
+def is_time_amount(amount: int, text: str, english: str = "") -> bool:
+    """True when `amount` only comes from a time of day in `text` (or its translation), e.g. '10:30, 11 lopu' -> 11 or 11000."""
+    if not amount or amount <= 0:
+        return False
+    outside_text = strip_times(text)
+    outside = numbers(outside_text)
+    if amount in outside:
+        return False
+    if amount % 1000 == 500 and re.search(rf"(?<!\d){amount // 1000}\.5(?!\d)", _ascii_digits(outside_text)):
+        return False
+
+    def from_time(t: str) -> bool:
+        t_nums = time_numbers(t)
+        if not t_nums:
+            return False
+        if amount in t_nums or (amount % 1000 == 0 and amount // 1000 in t_nums):
+            return True
+        if amount % 1000 == 500 and amount // 1000 in t_nums and 30 in t_nums:
+            return True
+        if 100 <= amount <= 2359:
+            h, m = divmod(amount, 100)
+            if m < 60 and re.search(rf"(?<!\d)0?{h}:{m:02d}(?!\d)", _ascii_digits(t)):
+                return True
+        return False
+
+    return from_time(text) or (bool(english) and not outside and from_time(english))

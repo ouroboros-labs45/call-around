@@ -181,3 +181,91 @@ def test_a_clock_does_not_split_off_an_unrelated_small_number(words):
 def test_the_same_amount_in_another_form_is_unclear_on_a_cut_in(amount):
     words = f"No, {amount} is too low"
     assert heard("Can it be ₹5,500 a month?", words, cut_in=True) == (words, True)
+
+
+@pytest.mark.parametrize("words, wrong", [
+    ("Gate closes at 10:30, before 11", 11000),
+    ("Gate closes 10:30, 11 lopu", 11000),
+    ("గేట్ 10:30, 11 లోపు క్లోజ్ అవుతుంది", 11000),
+    ("రాత్రి 10:30, 11 లోపల రావాలి", 11000),
+    ("రాత్రి 10:30, పదకొండు లోపు రావాలి", 11000),
+    ("10:30, 11 కి గేట్ క్లోజ్", 11000),
+    ("10 baje gate band hota hai", 10000),
+    ("10 बजे गेट बंद होता है", 10000),
+    ("10 gantalaku gate close", 10000),
+    ("10 గంటలకు గేట్ మూస్తారు", 10000),
+    ("raat 10 tak aa jana", 10000),
+    ("raat ko 10 baje", 10000),
+    ("रात 10 तक आ जाना", 10000),
+    ("రాత్రి 10 వరకు రావాలి", 10000),
+    ("raatri 10 varaku", 10000),
+    ("night 10 curfew", 10000),
+    ("Come before 11", 11000),
+    ("11 se pehle aana hai", 11000),
+    ("11 से पहले आना है", 11000),
+    ("11 ముందు రావాలి", 11000),
+    ("11 lopu vacheyali", 11000),
+    ("11 లోపు వచ్చేయాలి", 11000),
+    ("11 ke andar aa jao", 11000),
+    ("11 के अंदर आ जाओ", 11000),
+    ("Be back by 11", 11000),
+    ("No entry after 9", 9000),
+    ("9 ke baad gate band", 9000),
+    ("9 के बाद गेट बंद", 9000),
+    ("9 tarvata entry ledu", 9000),
+    ("9 తర్వాత ఎంట్రీ లేదు", 9000),
+    ("10:30 tak aa jana", 10000),
+    ("10:30 तक आ जाना", 10000),
+    ("10:30 వరకు రావాలి", 10000),
+    ("10:30, 11 tak aa jana", 11000),
+    ("10:30, 11 వరకు రావాలి", 11000),
+])
+def test_times_in_hindi_telugu_and_english_are_never_money_and_7500_holds(words, wrong):
+    c = pg(dict(available="yes", price=7500, item_1="included"), questions=[])
+    hear(c, "7500 with food")
+    assert c.facts.price == 7500 and c.amount == 7500
+    assert c._in_full_but_hours(words, 7500) == words
+    c.client.notes = [dict(price=wrong)]
+    say = hear(c, words)
+    assert c.facts.price == 7500 and c.amount == 7500
+    assert say.move != "went_up" and not c.muddled and f"{wrong:,}" not in say.text
+
+
+@pytest.mark.parametrize("note", [
+    dict(price=11000),
+    dict(total=11000),
+    dict(price=11),
+    dict(price=1030),
+    dict(price=10500),
+    dict(other_charges=[dict(name="curfew", amount=11000, per="month")]),
+])
+def test_time_note_variants_never_replace_7500_rent(note):
+    c = pg(dict(available="yes", price=7500, item_1="included"), questions=[])
+    hear(c, "7500 with food")
+    c.client.notes = [note]
+    say = hear(c, "Gate closes 10:30, 11 lopu")
+    assert c.facts.price == 7500 and c.amount == 7500
+    assert not c.standing and say.move != "went_up" and not c.muddled
+
+
+@pytest.mark.parametrize("words, price", [
+    ("Rent is 7500, gate closes 10:30, 11 lopu", 7500),
+    ("7,500 అద్దె, రాత్రి 10:30, 11 లోపు రావాలి", 7500),
+    ("7.5 a month, gate shuts 10:30, before 11", 7500),
+    ("7న్నర వేలు అద్దె, 11 లోపు రావాలి", 7500),
+    ("साढ़े सात हज़ार किराया, रात 10 के अंदर आना", 7500),
+    ("Gate closes at 10 baje, rent is 10000", 10000),
+    ("Gate closes at 10 baje, 10 kar do", 10000),
+])
+def test_stated_rent_beside_a_time_still_holds(words, price):
+    c = pg(dict(available="yes", price=9000, item_1="included"), questions=[])
+    hear(c, "9000 with food")
+    c.client.notes = [dict(price=price)]
+    hear(c, words)
+    assert c.facts.price == price and c.amount == price and not c.muddled
+
+
+def test_decimal_half_thousand_outside_time_span_is_not_rejected_as_time():
+    from caller.money import is_time_amount
+    assert not is_time_amount(10500, "Gate closes at 10:30, rent is 10.5")
+    assert is_time_amount(10500, "Gate closes at 10:30")
