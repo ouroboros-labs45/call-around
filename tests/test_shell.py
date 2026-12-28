@@ -200,14 +200,18 @@ def test_manifest_and_icons_are_served_on_the_app_only(web):
     manifest = web.get("/app/manifest.webmanifest")
     assert manifest.headers["content-type"] == "application/manifest+json"
     data = manifest.json()
-    assert data["display"] == "fullscreen" and data["start_url"] == "/watch#/"
+    assert data["display"] == "standalone" and data["start_url"] == "/watch#/"
+    assert web.get(data["start_url"].split("#")[0]).status_code == 200
     assert "manifest.webmanifest" in web.get("/watch").text
     with TestClient(server.door) as door:
         assert door.get("/app/manifest.webmanifest").status_code == 404
+    purposes = set()
     for icon in data["icons"]:
         image = web.get("/app/" + icon["src"])
         assert image.headers["content-type"] == "image/png"
         assert struct.unpack(">II", image.content[16:24]) == tuple(map(int, icon["sizes"].split("x")))
+        purposes.add(icon.get("purpose"))
+    assert "maskable" in purposes
 
 
 def test_recorded_page_can_play_and_reach_the_answer(web):

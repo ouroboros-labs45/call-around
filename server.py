@@ -1000,7 +1000,7 @@ async def part(name: str):
     if name == "words.json":
         return JSONResponse(WORDS, headers={"Cache-Control": "no-cache"})
     path = APP / name
-    install = name in ("manifest.webmanifest", "icon-192.png", "icon-512.png")
+    install = name in ("manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png")
     if not (install or re.fullmatch(r"(?:fonts/)?[\w-]+\.(?:js|css|woff2|svg)", name)) or not path.exists():
         raise HTTPException(404)
     return FileResponse(path, media_type=PARTS[path.suffix], headers={"Cache-Control": "no-cache"})
