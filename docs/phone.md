@@ -4,7 +4,7 @@ Phone calls are off by default. A real phone call is untested. The tests use a l
 
 ## Check eligibility first
 
-Aayan, ask Vobiz whether your account can make these AI calls to Indian mobiles. Its [KYC guide](https://www.vobiz.ai/docs/compliance/india/kyc) offers **Individual** verification with Aadhaar and PAN. Its [India calling rules](https://www.vobiz.ai/docs/compliance/india/calling-regulations) say “Only businesses registered in India” can rent Indian numbers and make domestic calls. They also prohibit cold calls and require explicit digital consent for commercial calls. Personal eligibility is unclear. Leave calls off unless Vobiz confirms your use, number type and consent requirements. A saved number alone gives no permission.
+Ask Vobiz whether your account can make these AI calls to Indian mobiles. Its [KYC guide](https://www.vobiz.ai/docs/compliance/india/kyc) offers **Individual** verification with Aadhaar and PAN. Its [India calling rules](https://www.vobiz.ai/docs/compliance/india/calling-regulations) say “Only businesses registered in India” can rent Indian numbers and make domestic calls. They also prohibit cold calls and require explicit digital consent for commercial calls. Personal eligibility is unclear. Leave calls off unless Vobiz confirms your use, number type and consent requirements. A saved number alone gives no permission.
 
 ## Set up the line
 
