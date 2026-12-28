@@ -66,6 +66,40 @@ GRAMMAR = set("है हैं का की के को में से त
 KYA = re.compile(r"(?<![\u0900-\u097F])क्या(?![\u0900-\u097F])|\bkya\b", re.I)
 
 
+# Reaction words used before a question in live talk: each at most once per call.
+REACTIONS = {
+    "अच्छा": "achha", "अच्छाा": "achha", "achha": "achha", "acha": "achha", "accha": "achha",
+    "बढ़िया": "badhiya", "बढिया": "badhiya", "badhiya": "badhiya", "badiya": "badhiya",
+    "सही": "sahi", "sahi": "sahi",
+    "हम्म": "hmm", "हम": "hmm", "hmm": "hmm", "hm": "hmm",
+    "ओह": "oh", "ओहो": "oh", "oh": "oh",
+    "अरे": "arre", "arre": "arre", "are": "arre",
+    "ठीक": "theek", "theek": "theek", "thik": "theek",
+    "ओके": "ok", "ok": "ok", "okay": "ok",
+    "समझ": "samajh", "समझी": "samajh", "samajh": "samajh",
+    "चलो": "chalo", "chalo": "chalo",
+    "वाह": "wah", "wah": "wah",
+    "अवुना": "avuna", "అవునా": "avuna", "బాగుంది": "bagundi", "సరే": "sare",
+    "nice": "nice", "great": "great", "good": "good", "relief": "relief",
+}
+
+
+def reactions_in(line: str) -> set[str]:
+    """Reaction words in the lead-in before the question (not words inside the question itself)."""
+    lead: list[str] = []
+    for s in _sentences(line):
+        if s.rstrip().endswith("?"):
+            if "," in s:
+                lead.append(s.split(",", 1)[0])
+            else:
+                first = re.findall(r"[\w\u0900-\u0C7F]+", s.lower())
+                if first and first[0] in REACTIONS:
+                    lead.append(first[0])
+        else:
+            lead.append(s)
+    return {REACTIONS[w] for part in lead for w in re.findall(r"[\w\u0900-\u0C7F]+", part.lower()) if w in REACTIONS}
+
+
 def starter(line: str) -> str | None:
     w = re.findall(r"[\w\u0900-\u0C7F]+", line.lower())
     return STARTERS.get(w[0]) if w else None
@@ -205,12 +239,18 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return "No money talk here: no amounts, no asking for less, no saying it is a lot."
     if turn.goal == "talk":
         asks = [x for x in _sentences(en) if x.rstrip().endswith("?") and len(x.split()) > 3]
+        if turn.live and ("?" not in line or "?" not in en or not en.rstrip().endswith("?")):
+            return "Every turn must move the call forward and end with one clear question — never just a reaction."
+        if turn.live:
+            used = set().union(*(reactions_in(s) for s in turn.said_before))
+            if dup := reactions_in(line) & used:
+                return f"You already used '{next(iter(sorted(dup)))}' earlier in this call. Use a different reaction or skip the reaction and ask directly."
         if asks and not turn.may_ask:
             return "Do not ask anything this turn: react, comment, or let him go on."
         if len(_sentences(en)) > 3 or len(en.split()) > 25 or len(asks) > 1:
             return "It was too long: one breath, at most one question, 25 words in all."
-        if turn.live and len(line.split()) > 12:
-            return "It was too long: 3 to 10 words."
+        if turn.live and len(line.split()) > 18:
+            return "It was too long: short reaction (optional) plus one short question, at most 18 words."
         if turn.cut and _norm(turn.cut) and _norm(line).startswith(_norm(turn.cut)[:12]):
             return "She was cut off: do not start that sentence again. Answer what he said."
         seen = {_norm(s) for s in turn.said_before}
@@ -269,13 +309,15 @@ def prompt(turn: Turn) -> list[dict]:
                   + ("" if turn.may_ask else "\nThis turn: no question. React, comment, say a bit back, or let him go on.")
                   + ("\nMention a fact from the request only when it directly connects to his last line (never invent facts, never repeat the same request fact twice)."
                      if turn.recent else "")
-                  + ("\nKeep it very short: 3 to 9 words only, one breath. React first like someone keen to find a good place (interest, relief, or mild surprise), then comment or ask if needed; "
-                     "never say ठीक है, पक्का, fine, good, okay or works (they sound like agreeing), never quote a price or promise to come." if turn.live else "")
+                  + ("\nEvery turn MUST move the call forward: optional 1 to 4 word reaction PLUS one clear, single question ending with '?' (never compound 'X and Y?' questions, never reply with only a reaction). "
+                     "If he asked you something, answer briefly from the request (or say you'll check) and STILL end with a single question. "
+                     "Keep it concise (6 to 14 words total). Vary reactions — never reuse any reaction word already used in this call. "
+                     "Never say ठीक है, पक्का, fine, good, okay, works, or sorted in either line (use neutral reactions like 'good to know', 'got it', 'that's nice'), never quote a price or promise to come." if turn.live else "")
                   + (f"\nHe cut you off while you were saying: \"{_quoted(turn.cut)}\". He heard only that much. Do not start it again; answer what he just said." if turn.cut else ""))
     system = (f"You are on a phone call to a place, finding out details and getting a fair price. {turn.character}\n"
               f"Write only your next line, in {LANG_NAME.get(turn.lang, turn.lang)}, and the same line in English.\n"
               + f"This turn: {goal}\n{money}{other}{keep}{items}\n"
-              + ("Rules: one breath, one or two short spoken fragments, at most one question; often no question at all." if turn.goal == "talk" else "Rules: one breath, one or two short spoken fragments, at most one question.") + " Sound like a real person on the phone, not a form. "
+              + ("Rules: one breath, optional short reaction plus one clear question ending in '?'." if turn.live else "Rules: one breath, one or two short spoken fragments, at most one question; often no question at all." if turn.goal == "talk" else "Rules: one breath, one or two short spoken fragments, at most one question.") + " Sound like a real person on the phone, not a form. "
               "Never say what you are or anything about yourself, never mention a relative or friend, never mention a budget or limit, "
               "never agree to anything, accept, book, pay, promise or say you will come. Do not repeat anything you said before.\n"
               "Reply with exactly two lines and nothing else: first your line as you would say it, then a full translation of it in English (English words only, no Hindi or Telugu letters).\n"
@@ -284,10 +326,12 @@ def prompt(turn: Turn) -> list[dict]:
     recent = "\n".join(f"{'You' if who in ('us', 'we', 'her') else 'Them'}: {_quoted(text)}" for who, text in turn.recent[-6:])
     before = "\n".join(f"- {_quoted(s)}" for s in turn.said_before[-12:])
     starts = [x for x in (starter(s) for s in turn.said_before) if x]
+    used_reactions = sorted(set().union(*(reactions_in(s) for s in turn.said_before))) if turn.live else []
     worn = leaned_on(turn.said_before)
     user = (f"<call>\n{recent}\nThem (just now): {_quoted(turn.heard)}\n</call>\n"
             + (f"Already said (do not repeat):\n{before}\n" if before else "")
             + (f"You already started lines with: {', '.join(starts)}. Start this one another way.\n" if starts else "")
+            + (f"Reactions already used (never use again): {', '.join(used_reactions)}.\n" if used_reactions else "")
             + (f"Words you already leaned on, use others: {', '.join(worn)}.\n" if worn else "") + "Your next line:")
     return [dict(role="system", content=system), dict(role="user", content=user)]
 

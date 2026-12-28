@@ -282,14 +282,31 @@ def test_no_echoing_the_answer_before_asking():
     assert check(t, "हम्म, noted। Electricity अलग से है?", "Hmm, noted. Is electricity separate?") is None
 
 
-def test_live_talk_warm_reactions_and_visit_ask_pass_while_hard_rules_hold():
-    t = turn(goal="talk", move="talk", fallback=("हम्म, समझ गई।", "Hmm, got it."), live=True,
+def test_live_talk_requires_question_varies_reactions_and_keeps_hard_rules():
+    t = turn(goal="talk", move="talk", fallback=("महीने का rent कितना है?", "What is the rent a month?"), live=True,
              need="a room in a PG in Ameerpet for a working woman, from 1 January, with food", numbers=[1])
-    assert check(t, "अच्छा, ये तो बढ़िया है।", "Oh, that's nice.") is None
+    # Reaction-only turns are never allowed in live talk
+    for line, en in [
+        ("बढ़िया है।", "That's great."),
+        ("अच्छा, ये बढ़िया है।", "Oh, that's nice."),
+        ("अच्छा।", "I see."),
+        ("ठीक है।", "Okay."),
+        ("हम्म, समझ गई।", "Hmm, got it."),
+    ]:
+        assert check(t, line, en), line
+    # Brief reaction + clear question passes, and visit-time ask passes
+    assert check(t, "बढ़िया, महीने का rent कितना रहेगा?", "Nice, how much will the monthly rent be?") is None
     assert check(t, "देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?") is None
     assert check(t, "1 January से चाहिए, तो room खाली होगा?", "Need it from 1 January, so will a room be free?") is None
+    # Same reaction word at most once per call
+    t2 = turn(goal="talk", move="talk", fallback=("खाना कौन-कौन से time मिलता है?", "Which meals do you give?"), live=True,
+              said_before=["बढ़िया, महीने का rent कितना रहेगा?", "ओह, बिजली का meter अलग है?"])
+    assert "badhiya" in check(t2, "बढ़िया, खाना कौन-कौन से time मिलता है?", "Nice, which meals are given?")
+    assert "oh" in check(t2, "ओह, रात को gate कब बंद होता है?", "Oh, when does the gate close at night?")
+    assert check(t2, "अच्छा, खाना कौन-कौन से time मिलता है?", "I see, which meals are given?") is None
+    assert check(t2, "खाना कौन-कौन से time मिलता है?", "Which meals are given?") is None
     # Hard rules stay intact: no committing to come, no invented relatives, no prices, no human claims
-    assert check(t, "ठीक है, कल आ रही हूँ देखने।", "Okay, I'm coming tomorrow to see it.")
-    assert check(t, "मेरी बहन के लिए चाहिए।", "Need it for my sister.")
-    assert check(t, "मैं असली इंसान हूँ।", "I am a real human.")
-    assert check(t, "₹8,000 में कर दो।", "Make it ₹8,000.")
+    assert check(t, "ठीक है, कल आ रही हूँ देखने, किस time?", "Okay, I'm coming tomorrow to see it, what time?")
+    assert check(t, "मेरी बहन के लिए चाहिए, rent कितना है?", "Need it for my sister, how much is the rent?")
+    assert check(t, "मैं असली इंसान हूँ, rent कितना है?", "I am a real human, how much is the rent?")
+    assert check(t, "₹8,000 में कर दो, खाना included है?", "Make it ₹8,000, is food included?")

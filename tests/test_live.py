@@ -295,18 +295,28 @@ def test_live_opener_states_the_requests_facts():
     assert "?" in hi and "?" in en
 
 
-def test_live_talk_does_not_ask_every_turn():
+def test_live_talk_every_turn_moves_forward_with_a_question():
     from caller import live as L
     talk = T.Talk(L.ITEMS(), L.NEED, L.LANG, max_turns=12)
-    for i in range(2):
-        T.add(talk, "her", f"सवाल {i}?", f"Question {i}?")
-        talk.log[-1]["asked"] = "rent" if i == 0 else "food"
-        T.add(talk, "him", "हाँ, मिल जाएगा।")
-    assert not T.may_ask(talk, "हाँ, मिल जाएगा।")
-    # Model tries a third question in a row -> rejected by check(), falls back to non-question reaction
-    m = Writer(("पानी कब आता है?", "When does the water come in the morning?"))
-    w = asyncio.run(T.next_line(m, talk, "हाँ, मिल जाएगा।", live=True))
-    assert w.source == "fallback" and "?" not in w.en
+    T.add(talk, "her", *L.OPEN, kind="fixed")
+    T.add(talk, "him", "हाँ जी, room खाली है।")
+    # A reaction-only reply from the model is refused -> fallback is still a clear question on the next open item
+    m = Writer(("अच्छा, ये बढ़िया है।", "Oh, that's nice."))
+    w = asyncio.run(T.next_line(m, talk, "हाँ जी, room खाली है।", live=True))
+    assert w.source == "fallback" and "?" in w.line and "?" in w.en
+    # When the owner asks her a question, prompt tells her to answer from the request and still end with a question
+    seen = []
+
+    class Capturing(Writer):
+        async def chat(self, messages, **kw):
+            seen.append(messages)
+            return await super().chat(messages, **kw)
+
+    ans_and_ask = ("1 January से चाहिए, working ladies के लिए। महीने का rent कितना है?",
+                   "Need it from 1 January for a working woman. What is the monthly rent?")
+    w2 = asyncio.run(T.next_line(Capturing(ans_and_ask), talk, "कब से चाहिए?", live=True))
+    assert w2.source == "model" and w2.en.endswith("?")
+    assert "answer briefly" in seen[0][0]["content"].lower() and "still end with" in seen[0][0]["content"].lower()
 
 
 def test_live_talk_pushes_for_a_visit_time_before_closing():
@@ -322,7 +332,7 @@ def test_live_talk_pushes_for_a_visit_time_before_closing():
     T.add(talk, "him", "बाकी सब ठीक है, और कोई extra charge नहीं।")
     ask = ("देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?")
     w = asyncio.run(T.next_line(Writer(ask), talk, "बाकी सब ठीक है।", live=True))
-    assert w.source == "model" and "visit" in w.en.lower() or "time" in w.en.lower()
+    assert w.source == "model" and ("visit" in w.en.lower() or "time" in w.en.lower())
     assert not T.closing(talk)
     # Near max_turns with other items still open -> still pushes for a visit time before closing
     talk2 = T.Talk(L.ITEMS(), L.NEED, L.LANG, max_turns=4)
@@ -342,7 +352,7 @@ def test_live_talk_pushes_for_a_visit_time_before_closing():
 
 def test_live_reply_wraps_up_cleanly_when_final_item_is_answered(monkeypatch):
     from caller import live as L
-    said = []
+    said, prompts = [], []
 
     async def fake_speak(self, text, en, kind, source="fixed"):
         said.append((text, en, kind))
@@ -352,7 +362,8 @@ def test_live_reply_wraps_up_cleanly_when_final_item_is_answered(monkeypatch):
         async def chat(self, messages, **kw):
             if "JSON only" in messages[0]["content"]:
                 return '{"asked": "visit", "told": {"visit": "tomorrow 5 pm"}}'
-            return "देखने के लिए कब आएं?\nWhen can someone come see it?"
+            prompts.append(messages[0]["content"])
+            return "बढ़िया, सारी details note कर ली हैं, फिर बताती हूँ।\nGreat, noted all the details, will get back to you."
 
         async def decide(self, state, questions):
             return {"risk": {"probabilities": {"fine": 0.9}}, "same": {"probabilities": {"same": 0.95}}}
@@ -366,4 +377,5 @@ def test_live_reply_wraps_up_cleanly_when_final_item_is_answered(monkeypatch):
     T.add(lv.talk, "her", "देखने के लिए किस time आना ठीक रहेगा?", "What time is good to come see the room?")
     lv.heard = ["कल शाम 5 बजे आ जाओ"]
     asyncio.run(lv.reply())
+    assert prompts and "wrap up" in prompts[0].lower()
     assert said[-1][2] == "leave" and "?" not in said[-1][0] and lv.over

@@ -38,7 +38,7 @@ HOLD = 4.0                     # rupees held for one talk
 LONGEST = 180                  # seconds
 SILENCE_MS = 400               # his pause that ends a turn
 FILL_AFTER = 0.6               # seconds of thinking before a "hmm" may cover it
-WRITE_BUDGET = 2.4             # seconds she may take to write and check a line
+WRITE_BUDGET = 3.0             # seconds she may take to write and check a line
 APP = Path(__file__).resolve().parent.parent / "app"
 LANG = "hi-IN"
 
@@ -238,34 +238,36 @@ class Live:
         bye = time.monotonic() - self.started > LONGEST - 20
         if bye:
             self.talk.max_turns = len(self.talk.her)
-        was_closing = T.closing(self.talk)
-        writing = asyncio.create_task(T.next_line(self.client, self.talk, heard, time.monotonic() + WRITE_BUDGET, live=True, cut=self.cut))
+        writing = None
         try:
-            done, _ = await asyncio.wait({writing}, timeout=FILL_AFTER)
+            done, _ = await asyncio.wait({noting}, timeout=FILL_AFTER)
+            filled = False
             if not done:
                 await self.fill()
-            written = await writing
-            wrote = time.monotonic() - began
+                filled = True
             try:
-                asked, told = await asyncio.wait_for(asyncio.shield(noting), 2)
+                asked, told = await asyncio.wait_for(asyncio.shield(noting), 1.2)
                 T.tick(self.talk, asked, told)
             except (asyncio.TimeoutError, ValueError, KeyError, TypeError):
                 pass
+            writing = asyncio.create_task(T.next_line(self.client, self.talk, heard, time.monotonic() + WRITE_BUDGET, live=True, cut=self.cut))
+            if not filled:
+                done, _ = await asyncio.wait({writing}, timeout=max(0.05, FILL_AFTER - (time.monotonic() - began)))
+                if not done:
+                    await self.fill()
+            written = await writing
+            wrote = time.monotonic() - began
         finally:
             for t in (writing, noting):
-                if not t.done():
+                if t and not t.done():
                     t.cancel()
-            await asyncio.gather(writing, noting, return_exceptions=True)     # gone before we go on, nothing left running
+            await asyncio.gather(*(t for t in (writing, noting) if t), return_exceptions=True)     # gone before we go on, nothing left running
         self.cut = ""
         waited = time.monotonic()
         while self.his_voice and time.monotonic() - waited < 3:
             await asyncio.sleep(0.05)              # he started again: let him finish (his next words replace this turn)
         leaving = T.closing(self.talk) or bye
-        if leaving and not was_closing and not bye:
-            line, en, source = *T.LEAVE.get(LANG, BYE), "fixed"
-        else:
-            line, en, source = written.line, written.en, written.source
-        first = await self.speak(line, en, "leave" if leaving else "talk", source)
+        first = await self.speak(written.line, written.en, "leave" if leaving else "talk", written.source)
         await self.send(type="took", write=round(wrote, 2), voice=round((first or time.monotonic()) - began - wrote, 2),
                         total=round((first or time.monotonic()) - began, 2), source=written.source, broke=written.broke[:2])
         if leaving:
