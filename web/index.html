@@ -15,13 +15,11 @@ document.write(`<link rel="icon" href="${ROOT}icon.svg"><link rel="preload" href
 <style>
 .rec { display:grid; gap:14px } .rec h2 { font-size:clamp(26px,7vw,34px); line-height:1.12; text-wrap:balance } .rec .links { display:flex; flex-wrap:wrap; gap:4px 20px } .rec .links a { min-height:44px; display:inline-flex; align-items:center; font-weight:500 }
 .rec.after { border-top:1px solid var(--line); padding-top:18px; margin-top:4px } .rec.after h2 { font-size:22px }
-#say .notice { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin-top:8px; font-size:13px; line-height:1.2; font-weight:500; color:var(--mute) } #say .notice .tag { flex:none }
-#say .caption { margin-top:4px; font-size:17px; line-height:1.22; font-weight:600; min-height:2.45em; max-width:24em; color:var(--ink) } #say .caption.new { animation:rise .4s var(--out) }
 #tools .speed { font-variant-numeric:tabular-nums; min-width:64px }
 /* only with the app running: telling the caller something, ringing real places, sharing your own answer */
 .tell, .notes, #sheet .whom, .acts .main, .mute-call .listen, .no-aloud .aloud, .aloud .lang { display:none !important }
 .acts:not(:has(> :not(.main))) { display:none }
-@media (min-width:900px) { #say .notice { font-size:15px } #say .caption { font-size:21px; min-height:1.3em; max-width:none } .rec h2 { font-size:38px } .rec.after h2 { font-size:24px } }
+@media (min-width:900px) { .rec h2 { font-size:38px } .rec.after h2 { font-size:24px } }
 /* white words on pale pink when pointed at */
 @media (hover:hover) { .byg-flow > .back:not(:disabled):hover { background:var(--deep) } }
 </style>
@@ -80,7 +78,6 @@ async function run() {
     tick() {
       const t = performance.now(); this.at += Math.min(250, t - this.last) / 1000 * speed; this.last = t;      // a hidden tab waits
       while (this.readyState === 1 && this.next < rec.events.length && rec.events[this.next].at <= this.at) this.play(rec.events[this.next++]);
-      tell(this.at);
       if (this.next >= rec.events.length) this.end();
     }
     play(e) {
@@ -103,20 +100,11 @@ async function run() {
 
   // ---- the one thing to see, said in words while it happens ----
 
-  const rupees = n => "₹" + n.toLocaleString("en-IN"), name = id => short(call(id).name), notice = h("p", { class: "notice" }, h("span", { class: "tag" }, "Recorded"), h("span", {}, "AI owners, made-up prices.")), said = h("p", { class: "caption" }), t = rec.story[0];
-  const steps = () => [[0, `${calls.length} places, called at the same time.`], ...(t ? [
-    [t.dropped, `${name(t.from)} came down to ${rupees(t.amount)}`],
-    [t.used, `Now ${name(t.to)} hears about the ${rupees(t.amount)}`],
-    [t.answered, `${name(t.to)} comes down too, to ${rupees(t.after)}`]] : [])];
-  let shown = "";
-  function tell(at) {
-    const text = steps().findLast(([from]) => from <= at)[1]; if (text === shown) return;
-    shown = text; said.textContent = text; said.classList.remove("new"); void said.offsetWidth; said.classList.add("new");
-  }
-
+  const t = rec.story[0];
+  const notice = h("p", { class: "notice small mute" }, h("span", { class: "tag" }, "Recorded"), " AI owners, made-up prices.");
   // ---- what this page adds to the screens ----
 
-  const restart = () => { player?.close(); now = opening(); state.search = null; shown = ""; if (location.hash === "#/s/recorded") dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = "#/s/recorded"; };
+  const restart = () => { player?.close(); now = opening(); state.search = null; if (location.hash === "#/s/recorded") dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = "#/s/recorded"; };
   const links = () => h("div", { class: "links" }, h("a", { href: REPO + "#run-it" }, "Run it yourself"), h("a", { href: VIDEO }, "Watch the video"), h("a", { href: REPO }, "See the code"));
   const foreign = Object.keys(rec.languages).filter(k => k !== "en-IN").map(k => rec.languages[k]);
   const home = () => h("div", { class: "rec" },
@@ -145,7 +133,7 @@ async function run() {
     document.body.classList.toggle("no-aloud", !rec.aloud);
     if (!mine($("tools")) && ($("tools").children.length || phase === "done")) drawTools();
     if (phase === "home" && !mine($("sheet"))) put($("sheet"), [home()]);
-    if (phase === "live" && !notice.isConnected) { $("say").append(notice, said); if (!shown) tell(0); }
+    if (phase === "live" && !notice.isConnected) $("say").querySelector(".mute.small")?.replaceWith(notice);
     if (phase === "live") $("sheet").classList.toggle("mute-call", !(call(state.focus) && voiced(call(state.focus))));
     if (phase === "done" && !mine($("sheet"))) { const a = after(); a.dataset.ours = 1; $("sheet").append(a); }
   }

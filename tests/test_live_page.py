@@ -213,19 +213,18 @@ def test_swap_script_help_documents_the_command():
     assert "make_replay.py" in out and "web/replays/latest/" in out
 
 
-def test_replay_notice_stays_separate_from_changing_caption(site):
+def test_replay_notice_stays_separate_from_changing_prices(site):
     html = (site / "index.html").read_text()
-    assert re.search(r'notice\s*=\s*h\("p",\s*\{\s*class:\s*"notice"\s*\}.*"Recorded".*"AI owners, made-up prices\."', html)
-    assert '$("say").append(notice, said)' in html
-    tell = re.search(r"function tell\(at\)\s*\{([^}]*)\}", html)
-    assert tell and "said.textContent = text" in tell.group(1) and "notice" not in tell.group(1)
+    assert 'class: "notice small mute"' in html
+    assert '"Recorded"' in html and "AI owners, made-up prices." in html
+    assert 'querySelector(".mute.small")?.replaceWith(notice)' in html
 
 
 def test_board_updates_prices_directly_without_rolling_intermediate_numbers(site):
     stage = (site / "app" / "stage.js").read_text()
     app = (site / "app" / "app.js").read_text()
     assert not re.search(r"\broll\(", stage) and not re.search(r"\brollTo\(", app)
-    assert "rupees(price)" in stage and "c.facts?.to_compare" in stage
+    assert "rupees(value)" in stage and "c.facts?.to_compare" in stage
     assert "c.facts?.first_amount" in stage and "c.lines.at(-1)" in stage
 
 

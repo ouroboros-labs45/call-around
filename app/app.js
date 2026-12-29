@@ -417,12 +417,12 @@ function live() {
     $("work").scrollTop = 0;
     $("board").querySelector('[aria-pressed="true"]')?.focus();
   } }, "‹ All places");
-  show("live", { words: [h("h1", {}, s.title), h("p", { id: "lead", role: "status" }),
+  show("live", { words: [h("h1", {}, s.title), h("div", { id: "lead", role: "status" }),
     round().calls.some(c => c.kind === "practice") && h("p", { class: "mute small" },
       s.find_out ? schoolNote : "Practice owners are AI. Their prices are made up."),
     h("p", { class: "offline" }, message("connection_lost"))], bar: [stop], body: [back, ...talk.shell()] });
   $("board").replaceChildren();
-  updateCalls = callList($("board"), id => {
+  updateCalls = callList($("board"), $("lead"), id => {
     if (ear.on && ear.id !== id) ear.stop();
     state.focus = id;
     state.pinned = true;
@@ -455,8 +455,7 @@ function changed(old, c) {
 function drawBoard() {
   const lead = $("lead");
   if (!lead) return;
-  const progress = updateCalls(round().calls, state.focus, state.search.find_out);
-  if (lead.textContent !== progress) lead.textContent = progress;
+  updateCalls(round().calls, state.focus, state.search.find_out, ear.id === state.focus && heard);
 }
 
 function drawTalk() {

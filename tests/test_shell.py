@@ -148,8 +148,16 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         row.get_by_text("Bargaining").wait_for()
         assert "₹1,500" in row.inner_text() and "₹1,300" in row.inner_text()
         assert "₹1,200" not in row.inner_text()
-        assert "Lowest so far ₹1,300" in page.locator("#lead").inner_text()
+        assert "Lowest so far ₹1,300" in page.locator("#lead").text_content()
         assert row.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+        source = web.get("/api/searches/" + search["id"]).json()["rounds"][0]["calls"][0]
+        call["lines"].append(dict(who="us", text="Can you match this?", n=2,
+                                  rival=dict(name=source["name"], amount_text="₹1,000")))
+        sockets[0].send(json.dumps(dict(type="call", call=call)))
+        page.get_by_text("₹1,000 →", exact=False).wait_for()
+        assert rows.first.evaluate("el => el.classList.contains('quoted')")
+        assert row.evaluate("el => el.classList.contains('quoted')")
+        assert "₹1,000" not in row.inner_text()
         row.click()
         assert page.get_by_text("Listen", exact=True).is_visible()
         assert page.get_by_placeholder("Also ask…").is_visible()
