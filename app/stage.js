@@ -51,7 +51,7 @@ function update(row, c, school, heard) {
   if (row.value !== value) {
     price.textContent = value ? rupees(value) : "";
     if (value && row.value > value && !calm.matches) {
-      price.animate([{ transform: "translateY(-.7em)" }, { transform: "none" }],
+      price.animate([{ transform: "translateY(-.45em)" }, { transform: "none" }],
         { duration: 220, easing: "ease-out" });
     }
     row.value = value;
@@ -111,7 +111,7 @@ function travel(board, from, to, price) {
 export function callList(board, lead, onPick) {
   const rows = new Map(), seen = new Set();
   const count = h("span"), lowest = h("b"), name = h("span");
-  const summary = h("span", { class: "lowest" }, "Lowest so far ", lowest, name);
+  const summary = h("span", { class: "lowest" }, "Lowest so far ", h("span", { class: "amount-window" }, lowest), name);
   const link = h("span", { class: "quote-link" });
   let quoted = false;
   lead.append(count, summary, link);
@@ -128,7 +128,7 @@ export function callList(board, lead, onPick) {
     if (lowest.textContent !== total) {
       lowest.textContent = total;
       if (!calm.matches && best) {
-        lowest.animate([{ transform: "translateY(-.6em)" }, { transform: "none" }],
+        lowest.animate([{ transform: "translateY(-.45em)" }, { transform: "none" }],
           { duration: 220, easing: "ease-out" });
       }
     }
