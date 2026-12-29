@@ -1,7 +1,7 @@
 // "Before you go": what to see, what to skip, and what to check yourself. Only what the calls stored.
 // One thing per screen: verdict → a place's file (tea, Prove it) → side by side → what a month costs. The rest is behind a tap.
 // Shown as "Confirmed on the call" (tea in the data) and "Check this yourself" (leaves in the data). The user's own target comes from the search details, never from the page data.
-import { h, api, rupees, spoken } from "./ui.js";
+import { h, api, rupees, spoken, calm } from "./ui.js";
 import { hear } from "./talk.js";
 
 const TEA = "Confirmed on the call", LEAF = "Check this yourself", NOBODY = "Didn’t say";
@@ -24,6 +24,31 @@ function play(s, at) {
 }
 
 /** The words at the top: the verdict, said once. */
+// The final price is available to screen readers throughout the animation.
+const shown = new Set();
+function agreedPrice(s, top, price) {
+  const amount = h("span", { class: "agreed-price" }, rupees(price));
+  const first = top.first_amount;
+  const key = [s.id, top.place.id, top.round, price].join("/");
+  if (calm.matches || !top.firm || !(first > price) || shown.has(key)) return amount;
+  shown.add(key);
+  const digits = h("span", { "aria-hidden": "true" }, rupees(first));
+  amount.replaceChildren(h("span", { class: "unseen" }, rupees(price)), digits);
+  const start = performance.now();
+  function tick(now) {
+    if (!amount.isConnected) return;
+    const progress = Math.min(1, Math.max(0, (now - start) / 550));
+    if (progress === 1 || calm.matches) {
+      amount.textContent = rupees(price);
+      return;
+    }
+    digits.textContent = rupees(Math.round(price + (first - price) * (1 - progress) ** 3));
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  return amount;
+}
+
 export function verdictWords(s, short) {
   if (s.before?.mode === "find_out")
     return [h("h1", {}, "School fees"), h("p", {}, "Practice schools are AI. Fees are made up."),
@@ -41,13 +66,13 @@ export function verdictWords(s, short) {
   const quote = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(s.best?.detail || "")?.[0];
   const totalAmount = pc ? pc.total : price;
   const totalUnit = pc ? ` for ${pc.label}` + (pc.fee_names?.length ? `, with the ${pc.fee_names.join(" and ")}` : "") : per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : "");
-  return [h("p", { class: "kick" }, b.mode === "go" ? "Before you go" : "Before you book"),
+  return [h("p", { class: "kick" }, "Best answer"),
     h("h1", {}, short(top.place.name)),
-    h("p", { class: "total" }, rupees(totalAmount), h("small", {}, totalUnit)),
+    h("p", { class: "total" }, pc ? rupees(totalAmount) : agreedPrice(s, top, price), h("small", {}, totalUnit)),
     pc && h("p", { class: "below" }, `${rupees(pc.monthly)} a month × ${pc.months}` + (pc.fees?.length ? " + " + pc.fees.map(f => `${rupees(f.amount)} ${f.name}`).join(" + ") : "")),
     pc?.deposit && h("p", { class: "below" }, `Refundable deposit (not counted): ${pc.deposit}`),
     !pc && top.first_amount && h("p", { class: "below" }, "First asked ", rupees(top.first_amount),
-      top.first_amount > price && ` · ${rupees(top.first_amount - price)} less`),
+      top.first_amount > price && h("span", { class: "difference" }, `${rupees(top.first_amount - price)} less than first asked`)),
     h("p", { class: "reason" }, reason),
     !pc && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top.count > 1 && top.for_all_text && h("p", { class: "below" }, top.for_all_text),
@@ -79,6 +104,9 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     if (!r.first_amount || r.first_amount === price(r)) return "Agreed at their first price.";
     return `First asked ${rupees(r.first_amount)}.`;
   };
+  const scale = kind => Math.max(1, ...s.results.filter(r => r.kind === kind && r.amount)
+    .map(r => Math.max(r.first_amount || 0, price(r))));
+  const scales = { practice: scale("practice"), person: scale("person") };
   const placeRow = (id, why) => {
     const r = rows[id], f = files[id], top = rows[b.see[0]];
     const included = f.tea.filter(t => /^included$/i.test(t.text)).map(t => t.label);
@@ -87,22 +115,32 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       ? (s.details.ask_price ? `Skip · ${why}` : r.suits && r.available ? "Answered" : r.outcome)
       : (top && id !== b.see[0] && r.amount && top.amount
         ? (price(r) > price(top) ? "Also agreed · costs more" : "Also agreed · same price")
-        : "");
+        : r.firm ? "Agreed" : "");
+    const first = r.first_amount, final = price(r);
+    const bar = r.amount && first && h("span", {
+      class: "price-bar", role: "img",
+      "aria-label": `First asked ${rupees(first)}, last price ${rupees(final)}`,
+      style: `--first:${100 * first / scales[r.kind]}%;--final:${100 * final / scales[r.kind]}%`
+    });
     return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
-      h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, r.kind === "practice" ? "Practice" : "Real person",
+      h("b", {}, name(id)),
+      r.amount && h("span", { class: "num" }, rupees(final), r.count > 1 && h("small", {}, " each")),
+      h("span", { class: "next", "aria-hidden": "true" }, "›"),
+      bar,
+      h("span", { class: "grow" }, h("small", { class: "place-status" }, r.kind === "practice" ? "Practice" : "Real person",
         reason && " · " + reason),
         detail && h("small", {}, detail),
         Object.entries(r.answers || {}).slice(0, 3).map(([ask, said]) => h("small", { class: "said" }, `${cap(ask)}: ${said}`)),
-        beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
-      r.amount && h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")),
-      h("span", { "aria-hidden": "true" }, "›"));
+        beside(r) && h("small", {}, `Not in it: ${beside(r)}`)));
   };
   const home = () => {
     const hasPeriod = b.see.some(id => rows[id]?.period_cost);
     const costsLabel = hasPeriod ? "What it really costs" : "What a month really costs";
     return [
       acts,
-      h("section", { class: "byg comparison" }, h("h2", {}, "All places"),
+      h("section", { class: "byg comparison" }, h("div", { class: "row apart" }, h("h2", {}, "All places"),
+        s.results.some(r => r.amount && r.first_amount) && h("span", { class: "bar-key" },
+          h("span", {}, "First"), h("span", {}, "Last"))),
         b.see.map(id => placeRow(id)), b.skip.map(x => placeRow(x.id, x.why))),
       h("details", { class: "more-actions fold" }, h("summary", {}, "More options"),
         h("div", { class: "byg-more" },

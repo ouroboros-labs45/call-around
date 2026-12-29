@@ -193,6 +193,9 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         assert page.locator("#say.won .acts").is_visible()
         assert page.locator("#say h1").inner_text() == "Sri Sai PG"
         assert "First asked ₹8,500" in page.locator("#say").inner_text()
+        assert page.get_by_text("Best answer", exact=True).is_visible()
+        assert page.get_by_text("₹1,000 less than first asked").is_visible()
+        assert page.locator(".price-bar").first.get_attribute("aria-label") == "First asked ₹8,500, last price ₹7,500"
         assert page.get_by_text("Send on WhatsApp").is_visible() == real
         assert page.get_by_text("Call them").is_visible() == real
         if not real:

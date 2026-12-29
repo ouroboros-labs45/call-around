@@ -257,6 +257,8 @@ input[type=text]:focus,input[type=number]:focus { outline:none; border-color:var
 [data-phase=done] #say h1 { font-size:clamp(26px,4vw,36px); line-height:1.15 }
 #say .kick,.byg .kick,.mine .kick { font-size:14px; font-weight:600; color:var(--mute); margin-bottom:8px }
 #say .total { font-size:clamp(40px,9vw,58px); font-weight:700; font-stretch:88%; line-height:1.12; margin:6px 0; color:var(--deep) }
+#say .agreed-price { font-variant-numeric:tabular-nums }
+#say .difference { display:inline-flex; background:white; color:var(--deep); font-size:15px; font-weight:600; padding:4px 10px; margin:4px 0 0 10px; border-radius:9px }
 #say .total small { font-size:18px; font-weight:500; margin-left:8px; color:var(--ink) }
 #say .below { font-size:17px; margin-top:6px; color:var(--mute) }
 .reason { margin-top:10px; font-weight:500 }
@@ -319,16 +321,34 @@ summary::-webkit-details-marker { display:none }
 .byg .soft { color:var(--mute) }
 .byg .line,.mine .line { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line) }
 .byg .pick,.byg button.line { width:100%; justify-content:space-between; text-align:left; background:var(--paper); border-radius:0; gap:14px; padding:16px 0; min-height:56px; font-weight:400; border-top:1px solid var(--line) }
+.byg .pick { display:grid; grid-template-columns:minmax(0,1fr) auto 12px; align-items:baseline; gap:6px 10px; line-height:1.25; overflow-wrap:anywhere }
+.byg .pick > b { font-size:19px; font-weight:600 }
+.byg .pick .next { grid-column:3; grid-row:1; font-size:24px; color:var(--mute); line-height:1 }
+.byg .pick .grow,.price-bar { grid-column:1/-1 }
+.price-bar { display:block; height:5px; position:relative; border-radius:4px; background:#f2f0f4; margin-block:3px }
+.price-bar::before,.price-bar::after { content:""; display:block; position:absolute; inset:0 auto 0 0; width:var(--first); border-radius:inherit; background:#d1cbd7 }
+.price-bar::after { width:var(--final); background:var(--pink) }
 .byg .pick .grow { display:grid; min-width:0; gap:3px; line-height:1.35 }
-.byg .pick .grow b { font-size:18px; font-weight:600 }
+.byg .pick .place-status { font-weight:500 }
 .byg .pick small { color:var(--mute); font-size:15px; font-weight:400 }
 .byg .pick .said { color:var(--ink) }
 .byg .pick .num { text-align:right; flex:none; font-size:20px }
 .byg .pick .num small { display:block }
 .byg .pick:hover:not(:disabled),.byg button.line:hover:not(:disabled) { background:var(--surface) }
-.byg .pick > :last-child:not(.num) { font-size:24px; color:var(--mute) }
+
 .comparison { gap:0; padding-block:20px 4px }
-.comparison h2 { margin-bottom:12px }
+.comparison > .row { margin-bottom:12px }
+.bar-key { display:flex; gap:12px; font-size:14px; color:var(--mute) }
+.bar-key span::before { content:""; display:inline-block; vertical-align:middle; width:14px; height:5px; border-radius:4px; background:#b5adbd; margin-right:5px }
+.bar-key span:last-child::before { background:var(--pink) }
+@media (min-width:1120px) {
+  [data-phase=done] #work:has(.comparison) { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:24px; padding-top:32px }
+  [data-phase=done] #work:has(.comparison) :is(#say,#sheet) { margin:0; width:100% }
+  [data-phase=done] #say.won { padding:28px }
+}
+@media (max-width:500px) {
+  #say .difference { margin-left:0; display:flex; width:fit-content }
+}
 .byg-flow > .back { justify-self:start; color:var(--deep); padding:0; font-size:17px }
 .byg-flow > .more-actions { background:var(--paper); border-radius:18px; padding:8px 16px; border:1px solid var(--line) }
 .more-actions summary { color:var(--ink); justify-content:space-between }
@@ -366,7 +386,7 @@ summary::-webkit-details-marker { display:none }
   .comparison { padding-bottom:4px }
   .byg .pick { gap:8px }
   .byg .pick .num { font-size:18px }
-  .byg .pick .grow b { font-size:17px }
+  .byg .pick > b { font-size:17px }
   .tea li { grid-template-columns:44px minmax(0,1fr) }
   .tea li > b { grid-column:2; text-align:left }
 }
