@@ -1284,7 +1284,7 @@ def test_a_second_tab_opens_the_calls_already_started():
     app = (server.APP / "app.js").read_text()
     script = """
     const state = { status: {live:true}, search: {id:"mine", practice:[], plan:{asks:[]}} };
-    const problem = () => ({}), fail = () => {}, h = (tag, props, ...kids) => ({...props, kids});
+    const problem = () => ({}), fail = () => {}, h = (tag, props, ...kids) => ({...props, kids, setAttribute() {}, removeAttribute() {}});
     const cast = () => {}, stage = {setMode() {}}, historyTool = () => {};
     let go, drawn;
     const show = (phase, view) => go = view.body.at(-1).kids[0];

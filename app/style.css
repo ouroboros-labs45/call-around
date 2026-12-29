@@ -237,6 +237,7 @@ button:not(:disabled):focus-visible,.button:focus-visible { outline:3px solid cu
 .choices button { padding:12px; line-height:1.25; border:1px solid var(--line); background:var(--paper); border-radius:14px; min-height:64px; font-size:16px }
 .choices button[aria-pressed=true] { color:var(--deep); background:var(--tint); border-color:var(--pink) }
 .call-choice .place-tools { padding:0; border:0 }
+.call-choice .place-tools:not(:has(> form)) > .stack { min-width:0 }
 .call-choice .place-list label { min-height:44px }
 .call-choice .main { min-height:52px; font-size:18px }
 .call-choice .fold summary { color:var(--ink); font-size:16px; min-height:44px }
@@ -254,6 +255,7 @@ button:not(:disabled):focus-visible,.button:focus-visible { outline:3px solid cu
 .script p { font-size:19px }
 @media (min-width:760px) {
   .review:not(:has(.place-tools)) { grid-template-columns:minmax(0,1.08fr) minmax(0,1fr) }
+  .review:has(.place-tools):not(:has(.place-tools > form)) { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) }
   .review:not(:has(.place-tools)) .summary { grid-column:1; grid-row:1 }
   .review:not(:has(.place-tools)) .call-choice { grid-column:2; grid-row:1 }
 }
@@ -509,7 +511,7 @@ summary::-webkit-details-marker { display:none }
 @media (min-width:1120px) {
   [data-phase=done] #work:has(.comparison) { padding-top:24px }
   [data-phase=done] #work:has(.comparison) :is(#say,#sheet) { width:100%; max-width:1200px }
-  [data-phase=done] #say.won { padding:24px 28px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 32px }
+  [data-phase=done] #say.won:not(.byg-small) { padding:24px 28px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 32px }
   [data-phase=done] #say.won > :is(.kick,h1,.total,.below) { grid-column:1; margin:0 }
   [data-phase=done] #say.won > :is(.reason,.lower-note,.practice-note,.acts) { grid-column:2; margin:0 }
   [data-phase=done] #say.won > .reason { grid-row:1/3; align-self:end }

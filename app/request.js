@@ -44,7 +44,7 @@ export function summary(d, edit) {
     h("span", {}, [d.area || "Set area", d.when, d.count && `For ${d.count}`].filter(Boolean).join(" · ")),
     d.ask_price && d.budget && h("span", {}, "Budget ", rupees(d.budget), " ", whose(d)),
     d.ask_price && d.must.length > 0 && h("span", {}, "Must include ", d.must.join(", ")),
-    d.questions.length > 0 && h("span", {}, "Ask about ", shortQuestions(d.questions)));
+    d.questions.length > 0 && h("span", {}, d.questions.join(" ")));
   const editAll = h("button", { type: "button", class: "edit-request", "aria-expanded": "false" }, "Edit");
   editAll.onclick = () => {
     const open = editAll.getAttribute("aria-expanded") === "true";
