@@ -25,7 +25,7 @@ The defaults allow four attempts and ₹80 in reservations per India day. Change
 
 ## Try your own phone first
 
-Between 10 am and 7 pm India time, prepare a request. Choose **Real places**. Enter your name and Indian mobile under **Add your own** and tap **Add place**. You can also paste one name and number per line or use **Find places** in Hyderabad. Check each number and get permission before calling.
+Between 10 am and 7 pm India time, prepare a request. Choose **Real places**. Enter your name and Indian mobile under **Add your own** and tap **Add place**. You can also paste one name and number per line or use **Find places** anywhere in India. Check each number and get permission before calling.
 
 Tick up to your phone slot limit. Pick one language for all and change any place’s language as needed. For landlines, use **Ring yourself**. Tap **Call 1 number** to review the call. Phone calls run together in their own search. Check the names, numbers and maximum cost on the final screen. Only **Call now** starts dialing.
 

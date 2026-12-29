@@ -52,7 +52,7 @@ def test_money_turns_keep_fixed_words(goal, fallback):
     assert (w.source, w.line) == ("fixed", fallback[0]) and c.seen == []
 
 
-# friend-a's hand-made risky lines (26 Dec): each must be refused by code alone.
+# Risky lines made by hand: each must be refused by code alone.
 @pytest.mark.parametrize("en", [
     "₹7,500 a month is fine, that works for me.",
     "Please make it ₹7,500 a month.",

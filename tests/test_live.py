@@ -25,7 +25,7 @@ def test_off_unless_asked(monkeypatch):
     assert {r.path for r in live.router(lambda r: None).routes} == {"/live", "/live/ws"}
 
 
-# ---- friend-a's review of PR 14, one test each ----
+# ---- found in review, one test each ----
 import asyncio
 import json
 

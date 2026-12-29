@@ -40,7 +40,7 @@ python3 -m venv .venv
 .venv/bin/python server.py
 ```
 
-Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
+Open [localhost:8000](http://localhost:8000) and tap the recorded run. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
 
 ## How it works, and where Sarvam is used
 
@@ -65,7 +65,7 @@ Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. Fo
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch each place's first and current price live. Tap a place to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer with the best offer, what the owners confirmed and what to check yourself. If an owner gave a clear date and time, download a calendar entry. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
-6. Tap **Play the owner** for a 90-second bargaining game. It uses typed English.
+6. Under **More** on the home page, tap **Play the owner** for a 90-second bargaining game. It uses typed English.
 
 Practice calls use text. **Listen** starts speech synthesis at about ₹2 per 1,000 characters. Preparing requests and running practice calls also use paid models.
 
@@ -113,7 +113,7 @@ These are rules in code, with tests:
 - A real person is never told a practice owner's price. Real calls share a separate board for the search round. A place joining later can hear a qualifying price from an earlier call in that round. A quote you supply is identified as yours.
 - Sentences about prices and other places are fixed, with a blank for the amount. A language model writes only short replies to questions about you, from what you agreed to share.
 - Another place's price is used only if that place stated it plainly on one of these calls, has not taken it back, and it covers the same things, such as food.
-- An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Not promised".
+- An amount is written down only if it was in the words heard. The final price is read back. Without a clear yes that passes a second check, it is shown as "Price not promised".
 - Requests about medicines and emergencies are declined, because a misheard word could hurt someone. The medicine check in code is a list of words, so it can miss names. For a request, a model checks as well.
 
 Models still decide what a sentence means, so a misheard or misread answer can get through. That is why the recordings are there to check.
@@ -162,4 +162,4 @@ deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 - 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove from the sentence.
 - If the person on a call link speaks while the caller is speaking, nothing in it is written down and the caller asks again. Without earphones, on a phone that does not remove echo, that can end the call without a price.
 - If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
-- The local place directory covers part of Hyderabad.
+- The list of shops covers all of India but is only as good as its sources. Some shops have closed or changed their number. **Check on Maps** first.
