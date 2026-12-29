@@ -236,6 +236,7 @@ def test_manifest_and_icons_are_served_on_the_app_only(web):
 def test_recorded_page_can_play_and_reach_the_answer(web):
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/example/")
+        page.get_by_text("It phones several places at the same time").wait_for()
         page.get_by_text("Watch it call").click()
         page.get_by_text("Skip to answer").click()
         page.get_by_text("That was a recorded run").wait_for()
@@ -266,6 +267,7 @@ def test_game_opens_and_returns_home(web):
         page.get_by_text("You be the owner").wait_for()
         assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert page.get_by_text("She’s an AI").is_visible()
+        assert page.get_by_text("You rent out a room").is_visible()
         page.go_back()
         page.get_by_text("What do you need?").wait_for()
 
