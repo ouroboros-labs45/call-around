@@ -21,7 +21,13 @@ function nextSteps(s, won, share, { onFindReal, live, isPublic }) {
   const to = phone ? phone.replace(/^\+/, "") : "";
   const canFindReal = won?.kind === "practice" && live && !isPublic && onFindReal;
   const realLabel = s.details.area ? `Find real places in ${s.details.area}` : "Find real places";
-  const saveDate = calendar(s, won);
+  const times = s.results.flatMap(r => {
+    const save = calendar(s, r);
+    return save ? [{ r, save }] : [];
+  });
+  const saveDate = times.length === 1 ? times[0].save : times.length && (() => panel("Add to calendar", () =>
+    h("div", { class: "stack" }, times.map(({ r, save }) =>
+      h("button", { type: "button", onclick: save }, r.place.name, r.kind === "practice" && " · Practice")))));
   const hasMain = !!(canFindReal || message || phone || !won);
   return h("div", { class: "acts" },
     canFindReal && h("button", { type: "button", class: "main", onclick: () => onFindReal(s) }, realLabel),

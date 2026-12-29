@@ -361,9 +361,34 @@ def test_calendar_uses_only_an_explicit_owner_slot(web):
         assert "DTSTART:20270105T130000Z" in data
         assert "SUMMARY:Practice owner - Blue Door" in data
         assert "BEGIN:VEVENT" in data and "END:VCALENDAR" in data
-        for ambiguous in ["5 January at 6 pm", "5 January 2027", "31 February 2027 at 6 pm",
+        row["answers"]["Visit time"] = "Tomorrow at 6 pm"
+        call = search.rounds[0]["calls"][who]
+        call.update(since=1799107200, seconds=60)  # 5 January 2027, 5:30 am in India
+        page.reload()
+        with page.expect_download() as download:
+            button.click()
+        assert "DTSTART:20270106T123000Z" in download.value.path().read_text()
+        call.update(seconds=86400)
+        for ambiguous in ["Tomorrow at 6 pm", "5 January at 6 pm", "5 January 2027", "31 February 2027 at 6 pm",
                           "5 January 2027 around 6 pm", "5 January 2027 at 6 pm or 7 pm"]:
             row["answers"]["Visit time"] = ambiguous
             page.reload()
             page.get_by_text("All places", exact=True).wait_for()
             assert not button.count()
+
+
+def test_calendar_offers_each_owners_time(web):
+    from tests.test_answer_page import _pair
+
+    search = _pair(web, dict(answers={"Visit time": "7 January 2027 at 4 pm"}))
+    search.rounds[0]["results"][0]["answers"] = {"Visit time": "6 January 2027 at 4 pm"}
+    for row, name in zip(search.rounds[0]["results"], ["Blue Door", "Neem Tree"]):
+        row["place"]["name"] = name
+        search.rounds[0]["calls"][row["place"]["id"]]["name"] = name
+    with fake_page(web, 1280, 800) as page:
+        page.goto("http://localhost:8000/watch#/s/" + search.id)
+        page.get_by_text("Add to calendar").click()
+        choices = page.get_by_role("dialog")
+        with page.expect_download() as download:
+            choices.get_by_text("Neem Tree").click()
+        assert "DTSTART:20270107T103000Z" in download.value.path().read_text()

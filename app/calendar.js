@@ -3,7 +3,18 @@ const months = "january february march april may june july august september octo
 const date = /\b(\d{1,2})(?:st|nd|rd|th)? (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})\b/gi;
 const time = /\b(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b/gi;
 
-export function appointment(text) {
+// A relative day needs the actual call date, with no midnight crossover.
+const indiaDay = seconds => new Date((seconds + 19800) * 1000).toISOString().slice(0, 10);
+
+export function appointment(text, call) {
+  const relative = [...text.matchAll(/\b(today|tomorrow)\b/gi)];
+  if (relative.length) {
+    if (relative.length !== 1 || !call?.since || !Number.isFinite(call.seconds)) return;
+    if (indiaDay(call.since) !== indiaDay(call.since + call.seconds)) return;
+    const offset = relative[0][0].toLowerCase() === "tomorrow" ? 86400 : 0;
+    const [year, month, day] = indiaDay(call.since + offset).split("-");
+    text = text.replace(relative[0][0], `${day} ${months[month - 1]} ${year}`);
+  }
   if (/\b(?:no|not|never|or|between|before|after|by|around|about|maybe|if|until|till|from|to|ish|roughly|approximately|earliest|latest)\b|[?–—-]/i.test(text)) return;
   const dates = [...text.matchAll(date)], times = [...text.matchAll(time)];
   if (dates.length !== 1 || times.length !== 1) return;
@@ -21,7 +32,10 @@ export function calendar(s, row) {
   if (!row?.available || !row.suits) return;
   const entries = s.before?.places.find(p => p.id === row.place.id)?.tea || [];
   const slots = entries.filter(t => /\b(?:visit|appointment|delivery|pickup|pick up|repair|booking|meeting|arrival|collection|fitting|slot)\b/i.test(t.label))
-    .map(t => appointment(t.text)).filter(Boolean);
+    .map(t => {
+      const round = s.rounds[t.line?.round ?? row.round];
+      return appointment(t.text, round?.calls.find(c => c.id === row.place.id));
+    }).filter(Boolean);
   if (slots.length !== 1) return;
   const title = (row.kind === "practice" ? "Practice owner - " : "") + row.place.name;
   const summary = title.replace(/[\r\n]/g, " ").replace(/[,;\\]/g, "\\$&");
