@@ -55,7 +55,12 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         page.get_by_label("Go", exact=True).click()
         page.wait_for_url("**/watch#/s/*")
         page.go_back()
-        page.get_by_text("A PG room", exact=True).wait_for()
+        page.get_by_text("Movers", exact=True).wait_for()
+        assert page.locator(".try button:visible").count() == 6
+        page.get_by_text("More ideas").click()
+        assert page.locator(".try button:visible").count() == 12
+        assert page.get_by_text("Room to rent").is_visible()
+        assert page.get_by_label("What do you need?").get_attribute("placeholder").startswith("Movers")
         assert not page.locator(".steps").count()
         monkeypatch.setattr(server, "live", lambda: False)
         page.reload()

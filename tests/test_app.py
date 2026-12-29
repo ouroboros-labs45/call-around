@@ -1753,12 +1753,15 @@ def test_whatsapp_drafts_are_localized_and_contain_only_the_notice_and_link(web)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-def test_home_has_three_examples_and_a_quiet_owner_game_link():
+def test_home_has_everyday_examples_and_a_quiet_owner_game_link():
     app = (server.APP / "app.js").read_text()
     examples = app[app.index("const TRY ="):app.index("async function home")]
     got = subprocess.run(["node", "--input-type=module"], input=examples + "console.log(JSON.stringify(TRY))",
                          text=True, capture_output=True, check=True)
-    assert [entry[0] for entry in json.loads(got.stdout)] == ["A PG room", "Geyser repair", "School fees"]
+    entries = json.loads(got.stdout)
+    assert [entry[0] for entry in entries[:6]] == ["Movers", "Cake", "Cab", "Laptop repair", "Geyser repair", "In stock?"]
+    assert all(len(entry[1]) > 40 for entry in entries)
+    assert "no bargaining" in entries[5][1]
     assert 'href: "#/game" }, "Play the owner"' in app
     assert "What do you need?" in app
 

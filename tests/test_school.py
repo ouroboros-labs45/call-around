@@ -14,13 +14,11 @@ from tests.test_app import Pretend, folders, web  # noqa: F401
 from tests.test_inquiry import CLEAR
 
 
-def test_first_two_examples_still_send_the_same_requests():
+def test_school_example_still_uses_the_fixed_schools():
     source = Path("app/app.js").read_text()
     examples = json.loads("[" + source.split("const TRY = [")[1].split("];")[0].strip().rstrip(",") + "]")
-    assert examples[:3] == [
-        ["A PG room", " in Ameerpet with food from 5 January, around ₹7,500 a month. Ask about the deposit and night timing."],
-        ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
-        ["School fees", " for class 1 in Kukatpally. Three AI practice schools with made-up fees.", "school"],
+    assert [entry for entry in examples if entry[2:] == ["school"]] == [
+        ["School fees", " for class 1 in Kukatpally. Ask about admission, tuition, books and bus fees.", "school"],
     ]
 
 

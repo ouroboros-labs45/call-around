@@ -116,14 +116,23 @@ function lost(yes) { app.classList.toggle("lost", yes); }
 // ---- home ----
 
 const TRY = [
-  ["A PG room", " in Ameerpet with food from 5 January, around ₹7,500 a month. Ask about the deposit and night timing."],
+  ["Movers", " for a 2BHK from Kondapur to Gachibowli on Saturday. Ask for the total with packing and unloading."],
+  ["Cake", " for a birthday in Jubilee Hills by tomorrow evening. Can they deliver a 1 kg eggless chocolate cake under ₹1,200?"],
+  ["Cab", " for a day trip from Hyderabad to Warangal and back this Sunday. Ask for the fare for four with tolls."],
+  ["Laptop repair", " in Ameerpet. How much to replace a 14-inch Dell screen and can they finish by Friday?"],
   ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
-  ["School fees", " for class 1 in Kukatpally. Three AI practice schools with made-up fees.", "school"],
+  ["In stock?", " Which shop in Begumpet has a 65W USB-C laptop charger in stock today? Just check stock, no bargaining."],
+  ["Gym", " in Madhapur with a trainer after 7 pm. Ask for the monthly fee including training."],
+  ["Tailor", " in Banjara Hills to stitch a lined blouse by Friday. Ask about fittings and the total cost."],
+  ["Room to rent", " in Ameerpet with food for one person from next month. Ask about rent, deposit and night timings."],
+  ["School fees", " for class 1 in Kukatpally. Ask about admission, tuition, books and bus fees.", "school"],
+  ["Wedding photographer", " in Hyderabad for a wedding next month. Ask about a full day of photos and video for ₹40,000."],
+  ["Function hall", " in Secunderabad for 100 guests next Saturday evening. Ask if the price includes chairs and cleaning."],
 ];
 
 async function home(turn, text = "", trouble = "") {
   const wrong = problem(), on = state.status.live;
-  const box = h("textarea", { id: "need", rows: 3, maxLength: 800, placeholder: "For example, a PG room in Ameerpet with food", "aria-label": "What do you need?", value: text });
+  const box = h("textarea", { id: "need", rows: 3, maxLength: 800, placeholder: TRY[0].join(""), "aria-label": "What do you need?", value: text });
   const send = h("button", { class: "send main", "aria-label": "Go" }, "Go", icon("up"));
   const grow = () => {
     box.style.height = "auto";
@@ -139,28 +148,36 @@ async function home(turn, text = "", trouble = "") {
     h("div", { class: "voice" }, speak.button, h("label", {}, "Speaking only", speak.pick)), send));
   box.oninput = grow;
   box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
-  const examples = h("div", { class: "try" }, TRY.map(([a, b, example]) =>
-    h("button", { type: "button", class: "chip", disabled: !on, onclick: () => submit(a + b, example) }, a)));
+  const ideas = (group) => h("div", { class: "try" }, group.map(([a, b, example]) =>
+    h("button", { type: "button", class: "chip", title: a + b, disabled: !on, onclick: () => submit(a + b, example) }, a)));
+  const examples = h("div", { class: "stack" }, ideas(TRY.slice(0, 6)),
+    h("details", { class: "fold" }, h("summary", {}, "More ideas"), ideas(TRY.slice(6))));
+  let example = 0;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const rotate = setInterval(() => {
+    if (!motion.matches && !box.value && document.activeElement !== box)
+      box.placeholder = TRY[++example % 3].join("");
+  }, 7000);
   speak.button.disabled = speak.pick.disabled = !on;
   let firstUse = true;
   try { firstUse = !localStorage.getItem("asked"); } catch {}
   const steps = firstUse && h("ol", { class: "steps" },
-    [["mic", "Say what you need"], ["phone", "The AI calls several places"], ["tick", "Get one answer"]]
+    [["mic", "Say what you need"], ["phone", "Compare replies"], ["tick", "Get one answer"]]
       .map(([symbol, text]) => h("li", {}, icon(symbol), text)));
   show("home", {
-    words: h("h1", {}, "What do you need?"),
+    words: [h("h1", {}, "What do you need?"), h("p", {}, "It phones several places at the same time. Ask a question or get the AI to bargain for you.")],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
       form, wrong, on && examples, on && h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
       on && steps, h("div", { class: "home-links" }, h("a", { href: "example/" }, "Hear a recorded run"), on && h("a", { href: "#/game" }, "Play the owner"))],
   });
   fail(wrong, trouble); grow();
-  leave = () => speak.stop();
+  leave = () => { clearInterval(rotate); speak.stop(); };
   if (trouble) box.focus();
   const fresh = await api("status").catch(e => { if (turn === going) fail(wrong, e.message); return null; });
   if (fresh && turn === going) {
     const changed = fresh.live !== state.status.live;
     state.status = fresh;
-    if (changed) home(turn, box.value);
+    if (changed) { leave(); home(turn, box.value); }
   }
 }
 
