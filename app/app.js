@@ -32,7 +32,7 @@ function show(phase, { words, body, bar = [] }) {
   const moved = state.phase !== phase, opened = !state.phase; state.phase = phase; app.dataset.phase = phase;
   for (const [el, kids] of [[say, words], [sheet, body], [tools, bar]]) el.replaceChildren(...[kids].flat(9).filter(Boolean));
   if (!document.activeElement?.matches("input,textarea")) app.classList.remove("typing");      // the box that was typed in is gone
-  if (moved) { $("work").scrollTop = 0; app.classList.remove("in"); void app.offsetWidth; app.classList.add("in"); }
+  if (moved) $("work").scrollTop = 0;
   navigation(phase);
   $("action")?.replaceChildren();
   if (phase !== "live") { $("board").replaceChildren(); app.removeAttribute("data-transcript"); }
@@ -139,18 +139,18 @@ function preview() {
   const stop = () => { clearInterval(timer); request++; };
   async function load() {
     stop();
-    if (!wide.matches || !link.isConnected) return;
+    if (!link.isConnected) return;
     const current = request;
     try {
       const response = await fetch("example/replays/latest/replay.json");
       if (!response.ok) return;
       const rec = await response.json();
-      if (current !== request || !link.isConnected || !wide.matches) return;
+      if (current !== request || !link.isConnected) return;
       const calls = rec.search.rounds[0].calls;
       const prices = rec.events.filter(e => e.facts?.to_compare || e.facts?.available === false);
       if (!prices.some(e => e.facts.to_compare)) return;
       const rows = calls.map(c => h("span", { class: "preview-row" },
-        h("span", {}, c.name), h("b")));
+        h("span", { class: "sign" }, c.name), h("span", { class: "awning", "aria-hidden": "true" }), h("b")));
       const lowest = h("b");
       const story = rec.story[0];
       const start = prices.find(e => e.facts.to_compare).at;
@@ -158,11 +158,11 @@ function preview() {
         [start, rec.seconds];
       const caption = h("span", { class: "preview-caption" });
       link.replaceChildren(
-        h("span", { class: "row apart" }, h("b", {}, "Recorded run, AI owners"), icon("play")),
+        h("span", { class: "preview-label" }, icon("play"), h("b", {}, "Recorded run, AI owners"), "Made-up prices"),
         h("span", { class: "preview-title" }, rec.search.title),
         h("span", { class: "preview-prices" }, rows),
         h("span", { class: "preview-low" }, "Lowest so far", lowest),
-        caption, h("span", { class: "small" }, "Made-up prices · Watch the run"));
+        caption);
       let index = 0;
       const showFrame = () => {
         const time = frames[index];
@@ -189,11 +189,9 @@ function preview() {
       // The regular recording link still works when the preview is unavailable.
     }
   }
-  wide.addEventListener("change", load);
   calm.addEventListener("change", load);
   return { link, load, stop() {
     stop();
-    wide.removeEventListener("change", load);
     calm.removeEventListener("change", load);
   } };
 }
@@ -201,7 +199,7 @@ function preview() {
 async function home(turn, text = "", trouble = "") {
   const wrong = problem(), on = state.status.live;
   const box = h("textarea", { id: "need", rows: 3, maxLength: 800, placeholder: TRY[0].join(""), "aria-label": "What do you need?", value: text });
-  const send = h("button", { class: "send main", "aria-label": "Go" }, "Go", icon("up"));
+  const send = h("button", { class: "send main", "aria-label": "Go" }, "Go");
   const grow = () => {
     box.style.height = "auto";
     box.style.height = box.scrollHeight + "px";
@@ -241,7 +239,7 @@ async function home(turn, text = "", trouble = "") {
       .map(([symbol, text]) => h("li", {}, icon(symbol), text)));
   const rec = $("navigation") && preview();
   show("home", {
-    words: [h("h1", {}, "What do you need?"), h("p", {}, "It phones several places at the same time. Ask a question or get the AI to bargain for you.")],
+    words: [h("h1", {}, "What do you need?"), h("p", {}, "Ask the AI to call several places at once and bargain for you.")],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
       form, wrong, on && examples, on && h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
       on && steps, h("div", { class: "home-links" }, h("a", { href: "example/" }, "Hear a recorded run"), on && h("a", { href: "#/game" }, "Play the owner")), rec?.link],
@@ -384,7 +382,7 @@ function check() {
       if (state.real && state.status.phone) {
         const places = state.people.map(({ name, phone, lang }) => ({ name, phone, lang }));
         const maximum = places.length * state.status.phone.cost;
-        const detail = h("span", {}, places.map(p => h("span", {}, p.name, " · ", p.phone, h("br"))),
+        const detail = h("span", {}, places.map(p => h("span", {}, p.name, " / ", p.phone, h("br"))),
           h("b", {}, `Up to ₹${maximum} for these calls.`), h("br"), "The AI will record each call. Only call people who agreed.");
         if (!await sure("Call these places?", detail, "Call now") || state.search !== current) {
           go.removeAttribute("aria-busy");
@@ -421,7 +419,7 @@ function check() {
     } else {
       people.replaceChildren(h("details", { class: "fold" }, h("summary", {}, "Choose practice owners"),
           h("ul", { class: "people" }, owners.map(p => h("li", {},
-            h("label", {}, h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, p.language.replace("Indian ", "") + " · " + p.note)),
+            h("label", {}, h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, p.language.replace("Indian ", "") + " / " + p.note)),
               h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => {
                 e.target.checked ? state.off.delete(p.id) : state.off.add(p.id);
                 check.more();
@@ -463,7 +461,7 @@ function phoneOptions(s, people) {
         h("button", { class: "main", onclick: choose("practice") }, "Try it with practice owners"),
         h("details", { class: "fold" }, h("summary", {}, "Call them yourself"),
           h("div", { class: "stack" },
-            people.map(p => h("a", { href: "tel:" + p.phone }, p.name, " · ", p.phone)),
+            people.map(p => h("a", { href: "tel:" + p.phone }, p.name, " / ", p.phone)),
             best && h("p", {}, "Best price so far ", best.amount_text),
             h("p", {}, "Ask about ", s.title), h("ol", { class: "stack school-asks" }, questions))),
         !state.status.share && h("p", { class: "small mute" }, message("link_here_only")),
@@ -503,7 +501,7 @@ function live() {
     state.pinned = false;
     $("work").scrollTop = 0;
     $("board").querySelector('[aria-pressed="true"]')?.focus();
-  } }, "‹ All places");
+  } }, "All places");
   show("live", { words: [h("h1", {}, s.title), h("div", { id: "lead", role: "status" }),
     round().calls.some(c => c.kind === "practice") && h("p", { class: "mute small" },
       s.find_out ? schoolNote : "Practice owners are AI. Their prices are made up."),
@@ -520,7 +518,8 @@ function live() {
       history[change](null, "", "#/s/" + s.id + "/call/" + id);
     }
     drawLive();
-    if (!sideBySide.matches) { $("work").scrollTop = 0; back.focus({ preventScroll: true }); }
+    if (!sideBySide.matches) $("work").scrollTop = 0;
+    back.focus({ preventScroll: true });
   });
   talk.open({ onListen: listen, onNudge: s.find_out ? null : nudge,
     onAim: all => { if (!all) state.pinned = true; drawTalk(); },
@@ -605,30 +604,30 @@ function done() {
 // ---- earlier searches ----
 
 const HOW = { details: "Not called yet", who: "Not called yet", calls: "Calling now", result: "Finished" };
-function pastAnswer(p, compact) {
+function pastAnswer(p) {
   const text = p.answer || HOW[p.step];
-  const match = !compact && text.match(/^(.+?): (₹[\d,]+)(.*)$/);
+  const match = text.match(/^(.+?): (₹[\d,]+)(.*)$/);
   if (!match) return h("span", {}, text);
   return [h("span", {}, match[1]), h("b", { class: "past-price" }, match[2], h("small", {}, match[3].trim()))];
 }
 
-function historyList(compact = false) {
+function historyList() {
   const box = h("div", { class: "history" }, h("p", { class: "mute", role: "status" }, "Loading searches…"), waitingRows());
   async function load() {
     try {
       const past = await api("searches");
       const rows = past.map(p => h("li", {},
         h("a", { href: "#/s/" + p.id, "aria-current": p.id === state.search?.id ? "page" : null },
-          h("b", {}, p.title), pastAnswer(p, compact),
+          h("b", {}, p.title), pastAnswer(p),
           h("small", {}, new Date(p.created * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-            p.kind && (p.kind === "person" ? " · Real person" : " · Practice"))),
-        !compact && h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => {
+            p.kind && (p.kind === "person" ? " / Real person" : " / Practice"))),
+        h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => {
           if (!await sure("Delete this?", message("delete"), "Delete")) return;
-          try { await api("searches/" + p.id, "DELETE"); load(); refreshHistory(); } catch (e) { toast(e.message); }
+          try { await api("searches/" + p.id, "DELETE"); load(); } catch (e) { toast(e.message); }
         } }, icon("bin"))));
       box.replaceChildren(rows.length ? h("ul", { class: "past" }, rows) :
-        h("div", { class: "stack empty-searches" }, !compact && icon("clock"), h("p", { class: "mute" }, message("nothing_yet")),
-          !compact && h("a", { class: "button main", href: "#/" }, "New search")));
+        h("div", { class: "stack empty-searches" }, icon("clock"), h("p", { class: "mute" }, message("nothing_yet")),
+          h("a", { class: "button main", href: "#/" }, "New search")));
     } catch (e) {
       box.replaceChildren(h("p", { class: "error" }, e.message), h("button", { onclick: load }, "Try again"));
     }
@@ -637,14 +636,6 @@ function historyList(compact = false) {
   return box;
 }
 
-function refreshHistory() {
-  const sidebar = $("recent");
-  if (sidebar) sidebar.replaceChildren(h("h2", {}, "Past searches"), historyList(true));
-}
-
-const wide = matchMedia("(min-width:900px)");
-wide.addEventListener("change", () => navigation(state.phase));
-
 function navigation(phase) {
   const nav = $("navigation");
   if (!nav) return;
@@ -652,14 +643,13 @@ function navigation(phase) {
     const pages = [["home", "#/", "plus", "New"], ["searches", "#/searches", "clock", "Searches"]];
     if (!state.status.public) pages.push(["places", "#/places", "search", "Places"]);
     nav.replaceChildren(...pages.map(([key, href, symbol, text]) =>
-      h("a", { href, "data-page": key }, icon(symbol), text)), h("aside", { id: "recent" }));
+      h("a", { href, "data-page": key }, icon(symbol), text)));
   }
   nav.hidden = phase === "live" || phase === "error";
   for (const link of nav.querySelectorAll(":scope > a")) {
     if (link.dataset.page === phase) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  if (phase !== "live" && wide.matches) refreshHistory();
 }
 
 addEventListener("hashchange", route);
