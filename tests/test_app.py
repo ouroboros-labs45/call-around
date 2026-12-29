@@ -711,7 +711,7 @@ def test_a_charge_is_counted_and_read_back_however_it_was_said(words):
     early = finished(*START[:2], dict(other_charges=charge), dict(agreed_to_our_amount=True), words=[*SAID[:2], words, "Yes, fixed"], **JOB)
     for c, r in (late, early):
         assert r["to_compare"] == 8800 + amount and r["firm"] and r["reply"]["said"] == "Yes, fixed"
-        assert f"₹{amount} extra on top" in [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
+        assert f"₹{8800 + amount:,} in total" in [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
 
 
 @pytest.mark.parametrize("words", ORDERS)
@@ -740,7 +740,10 @@ def test_only_charges_for_the_same_thing_are_added_and_all_are_read_back(price_p
     assert r["to_compare"] == 8820 + 500 * times and r["firm"] == (c.outcome == "price agreed") == bool(times or apart), "agreed only when the total is known"
     assert bool(r["separate"]) == apart and ("setup separate" in answer(c.brief, [r])["title"]) == apart
     asked = c.history[-3]["text"]
-    assert "₹500" in asked and "₹20" in asked and "₹500" in r["other_charges"]
+    if price_per == "job" and per == "once":
+        assert "₹9,320 in total" in asked and "setup" in asked and "bag" in asked and "₹500" in r["other_charges"]
+    else:
+        assert "₹500" in asked and "₹20" in asked and "₹500" in r["other_charges"]
 
 
 def test_a_rate_is_worked_out_from_the_price():
@@ -760,7 +763,7 @@ def test_two_charges_stay_two_even_if_they_share_a_word(first, second, late):
     other = finished(dict(available="yes"), dict(price=120, item_1="included"), dict(other_charges="none"), dict(agreed_to_our_amount=True), words=["Yes", "120 with food", "nothing else", "Yes, fixed"], **JOB)[1]
     assert r["firm"] and r["to_compare"] == 150 and [x["to_compare"] for x in sorted([r, other], key=rank)] == [120, 150]
     asked = [h for h in c.history if h.get("move") == "confirm"][-1]["text"]
-    assert "₹40" in asked and "₹10 " in asked
+    assert "₹150 in total" in asked and first.split()[-1] in asked and second.split()[-1] in asked
     for unclear in (note(second, None, "unclear"), note(second, None), note(second, 10, "unclear")):
         c, r = one(unclear, "insurance varies, maybe 10")
         assert not r["firm"] and c.outcome != "price agreed" and "amount unclear" in r["other_charges"] and "₹40" in r["other_charges"]

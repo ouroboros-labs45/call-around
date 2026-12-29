@@ -519,8 +519,11 @@ def test_only_stage_directions_are_removed_from_a_practice_place():
 
 
 def test_notes_are_told_to_keep_conditions():
-    assert "keep any limit or condition" in Call(None, AC.brief, Place("a", "A", "hi-IN"), Board()).prompt
-    assert "5000, only for students" in Call(None, PG.brief, Place("a", "A", "hi-IN"), Board()).prompt
+    prompt = Call(None, AC.brief, Place("a", "A", "hi-IN"), Board()).prompt
+    assert "conditions the owner actually said" in prompt
+    pg_prompt = Call(None, PG.brief, Place("a", "A", "hi-IN"), Board()).prompt
+    assert "only any condition the owner actually said" in pg_prompt
+    assert "only for students" not in pg_prompt
 
 
 def test_a_condition_on_an_amount_is_shown():

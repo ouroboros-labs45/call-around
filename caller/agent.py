@@ -203,7 +203,11 @@ def listen_prompt(brief: Brief, lang: str) -> str:
     items = "".join(f'- item_{i}: about "{x.label}": "included" if the price already covers it or there is no charge for it, "extra" if it costs more on top, "none" if they do not offer it at all. '
                     f'item_{i}_cost: what they charge for it separately, in rupees. Never a percentage.\n' for i, x in enumerate(brief.must_include, 1))
     items += "".join(f'- usual_{i}: about "{x.label}": "included", "extra" or "none" in the same way, only if they say so. An amount for it goes in other_charges.\n' for i, x in enumerate(usual_for(brief), 1))
-    kinds = {"yes_no": "yes or no, with any number or condition they add, like \"yes, 30 days\"", "amount": "the amount in digits, or like \"2 months\", with any condition, like \"5000, only for students\"", "text": "in as few English words as possible, like \"30 days\", \"by 6 pm\" or \"separate\", but keep any limit or condition, like \"30 days, only on the gas\""}
+    kinds = {
+        "yes_no": "yes or no, plus only any exact time, number, or condition the owner actually said in this reply (never invent one)",
+        "amount": "the amount in digits, or the duration they said, plus only any condition the owner actually said in this reply (\"only\" after an amount means nothing else, not a condition)",
+        "text": "in as few English words as possible, copying only facts, times, numbers, and conditions the owner actually said in this reply (never invent one)",
+    }
     if brief.find_out:
         kinds = dict.fromkeys(kinds, "copy their exact words from this reply, including units and conditions. Include corrections to earlier answers. Never infer or convert a fee")
     questions = "".join(f'- answer_{i}: their answer to "{q.ask["en-IN"]}", if they gave it: {kinds[q.kind]}.\n' for i, q in enumerate(brief.questions, 1))
@@ -351,6 +355,37 @@ def talks_of(item: Item, words: str) -> bool:
     return any(w.lower() in low for w in (*item.words, *item.say.values(), item.label) if w)
 
 
+_DURATION_IN_ANSWER = re.compile(r"(?:,\s*|\s+and\s+)?\b(\d+)\s*(?:days?|weeks?|months?|years?)\b", re.I)
+_ONLY_COND = re.compile(r"(?:,\s*|\s+)\bonly\s+(?:for|on|to|with|in|if)\s+([^,.;!?]+)", re.I)
+_COND_STOP = {"the", "a", "an", "of", "to", "is", "are", "be", "all", "your", "their", "this", "that", "it", "they", "you"}
+
+
+def _clean_answer(answer: str, words: str, english: str = "") -> tuple[str, bool]:
+    """Drop duration clauses taken from a clock time (e.g. '6:30 AM' -> '30 days')
+    and invented 'only for ...' conditions not present in the owner's words."""
+    changed = False
+    cleaned = answer.strip()
+    def _drop_time_dur(m: re.Match) -> str:
+        nonlocal changed
+        if is_time_amount(int(m[1]), words, english):
+            changed = True
+            return ""
+        return m[0]
+    cleaned = _DURATION_IN_ANSWER.sub(_drop_time_dur, cleaned)
+    haystack = f"{words} {english}".lower()
+    if is_english(words) or is_english(english):
+        def _drop_unheard_cond(m: re.Match) -> str:
+            nonlocal changed
+            cwords = [w for w in re.findall(r"[a-z]+", m[1].lower()) if len(w) > 2 and w not in _COND_STOP]
+            if cwords and not any((w in haystack or (len(w) > 3 and w.rstrip("s") in haystack)) for w in cwords):
+                changed = True
+                return ""
+            return m[0]
+        cleaned = _ONLY_COND.sub(_drop_unheard_cond, cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;")
+    return cleaned, changed
+
+
 def _heading(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -454,6 +489,7 @@ class Call:
         self.said_bye = False
         self.place_turns = 0
         self.read_back_unanswered = False
+        self.reconfirm_total: int | None = None
         self.unclear = 0                    # times in a row that both of us were talking
         self.no_more = False                # a "no" while we were talking: we stop asking for less
         self.confirmed: tuple | None = None      # the amount, what it covers and the other charges, as last read back
@@ -579,6 +615,28 @@ class Call:
 
     # ---- speaking -----------------------------------------------------
 
+    def _single_total_extras(self) -> list[Charge] | None:
+        """For a one-time job with clear one-time extras, return them so we read back one total instead of two parts.
+        Monthly prices (or any unclear/separate charge) stay as two parts."""
+        b = self.brief
+        if b.per != "job" or b.count or self.separate or not self.total or not self.extra:
+            return None
+        extras = [c for c in self.standing if not c.deposit]
+        if not extras or not all(c.clear and c.per == "once" for c in extras):
+            return None
+        return extras
+
+    def _known_charge_amounts(self) -> tuple[int, ...]:
+        """Amounts of charges already named and counted in our call (e.g. stairs 500 already inside 8700)."""
+        found = {c.cost for c in self.facts.covers.values() if c.cost}
+        for c in self.standing:
+            if c.clear and c.amount and not c.deposit and in_unit(c, self.brief.per, self.facts.price) is not None:
+                found.add(c.amount)
+        for q in self.brief.questions:
+            if (c := self._charge_in(q)) and c.clear and c.amount and not c.deposit and in_unit(c, self.brief.per, self.facts.price) is not None:
+                found.add(c.amount)
+        return tuple(sorted(found))
+
     def _words(self, lang: str, move: str, amount: int | None = None, covers: tuple[str, ...] | None = None, pick: int = 0, plain: bool = False, separate: tuple = (), rival: Quote | None = None) -> str:
         """The fixed line for this move, in one language. `separate`: what the amount leaves out, and we say so."""
         b = self.brief
@@ -613,10 +671,19 @@ class Call:
                 blanks["covers"] = covers_text(lang, inside, []) if inside else ""
         extras = [c for c in self.standing if not c.deposit]
         if move == "confirm" and extras and not plain:
-            move = "confirm_extra"
-            if self.separate:
-                blanks["price"] = not_total(lang, blanks["price"])
-            blanks["extra"] = spoken(extras, lang, b.per, self.amount)
+            if one_extras := self._single_total_extras():
+                one_total = self.total
+                blanks["price"] = price_text(lang, one_total, b.per, f"{b.want} {b.want_in.get(lang, '')}")
+                inside = [i.say[lang] for i in b.must_include if self.facts.covers[i.id].state == "included" or (self.facts.covers[i.id].state == "extra" and self.facts.covers[i.id].cost)]
+                extra_names = [n for c in one_extras if (n := by_name([c.name], lang))]
+                names = list(dict.fromkeys([*inside, *extra_names]))
+                if names:
+                    blanks["covers"] = covers_text(lang, names, []) if inside else (f"with {together(lang, names)}" if lang == "en-IN" else covers_text(lang, names, []))
+            else:
+                move = "confirm_extra"
+                if self.separate:
+                    blanks["price"] = not_total(lang, blanks["price"])
+                blanks["extra"] = spoken(extras, lang, b.per, self.amount)
         name, _, item = move.partition(":")
         if name == "covers":
             blanks["item"] = together(lang, [i.say[lang] for i in [*self._unknown(), *self._usual_unknown()]])
@@ -1043,7 +1110,14 @@ class Call:
         if self._would_agree():
             await self._check_price()
         else:       # "before that, where are you calling from?": or "the deposit is 8500": the price still needs its yes
-            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(hesitates or not_yes or heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
+            denied_same_total = (
+                before["move"] == "confirm" and not price_changed and self.asked.get("confirm", 0) == 1
+                and self.total is not None and self.total in numbers(words)
+                and not (numbers(trust.strip_times(words)) - non_rent_numbers(words) - {self.total, self.amount, self.facts.price, *self._known_charge_amounts()})
+            )
+            if denied_same_total:
+                self.reconfirm_total = self.total
+            self.read_back_unanswered = before["move"] == "confirm" and not price_changed and bool(denied_same_total or hesitates or not_yes or heard["asked_us_something"] or heard["asks_who_is_calling"] or heard["asks_about_recording"] or _is_question(words) or mood == "unrelated" and not self._asked_what_we_are(heard, words))
         return self._next(prefix)
 
     def _find_out(self, heard: dict, words: str) -> Say:
@@ -1586,7 +1660,11 @@ class Call:
                     self.asked_back.add(f"ask:{q.label}")
                     self.dropped.append(f"{q.label}={answer} (their question)")
                 elif numbers(answer) <= said(words):
-                    f.answers[q.label] = answer
+                    cleaned, dropped_part = _clean_answer(answer, words, heard.get("english") or "")
+                    if dropped_part:
+                        self.dropped.append(f"{q.label}={answer} -> {cleaned or 'dropped'}")
+                    if cleaned:
+                        f.answers[q.label] = cleaned
                 else:
                     self.dropped.append(f"{q.label}={answer}")
 
@@ -2222,11 +2300,20 @@ class Call:
                      and SAYS_YES.search(reply["text"]) and not trust.not_a_yes(reply["text"]))
         if (quote.clip or timed_yes) and source is not None and self.history[source] is not reply and (amount in numbers(quote.said) or whole(quote.said)):
             tries.append((self.history[source - 1].get("line", ""), self.history[source], [h["text"] for h in self.history[source + 1:] if h["who"] == "them"]))
+        exact_total = self.total if self.total and self.total != amount else None
+        known_parts = tuple(sorted(set(self._known_charge_amounts()) - {amount}))
         for question, h, later in tries:
             try:
                 value = base if base and h is reply else whole(h["text"]) or amount
-                claim = f"the price is {value} rupees" + (f" for all {n}" if value != amount else " for one" if n else "") if not (base and h is reply) else f"the price is {base} rupees plus {amount - base} for the extras named, {amount} rupees in all"
-                self.trust = await trust.check(self.client, claim, value, question, self._without_parts(h["text"], self._open_line()) if h is reply else h["text"], h["words"], h["clip"], later)
+                et = exact_total if exact_total and exact_total != value else None
+                kp = tuple(n for n in known_parts if n != value)
+                if base and h is reply:
+                    claim = f"the price is {base} rupees plus {amount - base} for the extras named, {amount} rupees in all"
+                elif et is not None and et in numbers(h["text"]) and value not in numbers(h["text"]):
+                    claim = f"the total is {et} rupees ({value} plus {et - value} extra)"
+                else:
+                    claim = f"the price is {value} rupees" + (f" for all {n}" if value != amount else " for one" if n else "")
+                self.trust = await trust.check(self.client, claim, value, question, self._without_parts(h["text"], self._open_line()) if h is reply else h["text"], h["words"], h["clip"], later, known=kp, exact_total=et)
             except (KeyError, RuntimeError) as error:
                 self.trust = trust.Check(trust.NOT_SURE, None, reasons=[f"the check did not run: {type(error).__name__}"])
             if self.trust.verdict == trust.SUPPORTED:
@@ -2517,9 +2604,17 @@ class Call:
 
     def _read_back(self, prefix: tuple[str, str]) -> Say:
         self.confirmed = self.terms
+        short_total = self.reconfirm_total
+        self.reconfirm_total = None
+        if short_total and short_total == self.total:
+            say = self._say("confirm", amount=short_total, prefix=prefix)
+            self.history[-1] |= dict(in_parts=False, terms=[self.amount, self.facts.other_charges],
+                                     price_only=self._words(self.place.lang, "confirm", short_total, self.covers, plain=True))
+            return say
         say = self._say("confirm", amount=self.amount, prefix=prefix)
+        price_amount = self.total if self._single_total_extras() else self.amount
         self.history[-1] |= dict(in_parts=bool(self.has_extras and numbers(say.text) >= {self.facts.price, self.amount}), terms=[self.amount, self.facts.other_charges],       # which price their next words are about
-                                 price_only=self._words(self.place.lang, "confirm", self.amount, self.covers, plain=True))
+                                 price_only=self._words(self.place.lang, "confirm", price_amount, self.covers, plain=True))
         return say
 
     def _must_read_back(self) -> bool:
