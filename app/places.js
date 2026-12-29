@@ -2,15 +2,16 @@ import { h, api, toast, busy, unchecked } from "./ui.js";
 import { words as message } from "./words.js";
 
 const shown = p => p.shown || p.phone?.replace(/^(\+91)(\d{5})/, "$1 $2 ");
-const mobile = p => /^\+91[6-9]\d{9}$/.test(p.phone);
+const mobile = p => /^\+91(?!80[2-4])[6-9]\d{9}$/.test(p.phone);      // 080 2… is a Bengaluru landline
+const check = p => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([p.name, p.address, p.city].filter(Boolean).join(", "));
 
 function searchForm(s, status, show) {
-  if (status.public || !status.places)
+  if (!status.places)
     return null;
   const kind = h("input", { type: "text", maxLength: 120, value: s.details.place_type || s.details.want || "", required: true });
-  const area = h("input", { type: "text", maxLength: 80, value: s.details.area || "" });
+  const area = h("input", { type: "text", maxLength: 80, value: s.details.area || "", placeholder: "Indiranagar, Bengaluru", required: true });
   const find = h("button", { class: "quiet" }, "Find places");
-  const note = h("p", { class: "small mute", role: "status" }, "Hyderabad only. Check the numbers first.");
+  const note = h("p", { class: "small mute", role: "status" }, "Anywhere in India. Add the city if the area name is common.");
   return h("form", { class: "stack", onsubmit: e => {
     e.preventDefault();
     busy(find, note, async () => {
@@ -19,7 +20,7 @@ function searchForm(s, status, show) {
       if (s.id) query.set("search_id", s.id);
       const got = await api("places?" + query);
       show(got.places);
-      note.textContent = got.credit || "No places found. Try a simpler word or a bigger area.";
+      note.textContent = got.credit || "Nothing found there. Try a simpler word or a bigger area.";
       note.hidden = false;
     });
   } }, h("label", { class: "field" }, "Kind of place", kind), h("label", { class: "field" }, "Area", area), find, note);
@@ -66,7 +67,13 @@ function unique(places, key) {
 
 function info(p) {
   return h("span", { class: "grow" }, h("b", {}, p.name),
-    h("small", {}, [shown(p), p.km != null && `about ${p.km} km`, p.note, p.source].filter(Boolean).join(" · ")));
+    h("small", {}, [shown(p), p.km != null && `about ${p.km} km away`, p.note].filter(Boolean).join(", ")),
+    p.address != null && h("small", {}, [p.address, p.city].filter(Boolean).join(", ")));
+}
+
+// The list can be out of date, so checking a shop is one tap.
+function look(p) {
+  return p.address != null && h("a", { class: "place-check", href: check(p), target: "_blank", rel: "noopener noreferrer", "aria-label": `Check ${p.name} on Google Maps` }, "Check on Maps");
 }
 
 function ring(p) {
@@ -96,11 +103,11 @@ export function placePicker(s, status, people, apply) {
     for (const select of list.querySelectorAll("select")) select.value = common.value;
   };
   function row(p) {
-    const landline = p.phone?.startsWith("+9140");
+    const landline = !!p.phone && !mobile(p);
     if (!p.phone) return h("li", {}, info(p), h("small", {}, "Add a number to call."));
     if (phone && !mobile(p)) {
       return h("li", {}, info(p), h("small", {}, landline ?
-        "Landline. The AI can only call mobiles." : "The AI can only call Indian mobiles."), p.phone && ring(p));
+        "Landline. The AI can only call mobiles." : "The AI can only call Indian mobiles."), look(p), p.phone && ring(p));
     }
     const id = key(p);
     const tick = h("input", { type: "checkbox", checked: chosen.has(id), "aria-label": `Select ${p.name}` });
@@ -114,7 +121,7 @@ export function placePicker(s, status, people, apply) {
       lang.hidden = !tick.checked;
       update();
     };
-    return h("li", {}, h("label", {}, tick, info(p)), lang, landline && ring(p));
+    return h("li", {}, h("label", {}, tick, info(p)), lang, look(p), landline && ring(p));
   }
   function draw() {
     const rows = unique([...own, ...found, ...s.saved, ...saved], key);
@@ -141,7 +148,7 @@ export function placePicker(s, status, people, apply) {
   draw();
   return h("div", { class: "stack" },
     h("h3", {}, "Call your own places"),
-    h("p", {}, search ? "Find shops in Hyderabad, or add your own numbers." : "Add the shops you want called."),
+    h("p", {}, search ? "Find shops anywhere in India, or add your own numbers." : "Add the shops you want called."),
     !phone && h("p", { class: "calm" }, "Phone calls aren't connected in this demo. Try AI owners, or call the numbers yourself."),
     phone && h("p", { class: "mute" }, "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded."),
     h("div", { class: "place-tools" }, search, h("div", { class: "stack" }, search && h("h3", {}, "Add your own"), add)),
@@ -150,7 +157,6 @@ export function placePicker(s, status, people, apply) {
 }
 
 function savedHere(status) {
-  if (status.public) return [];
   try {
     return JSON.parse(localStorage.getItem("savedPlaces") || "[]").filter(p =>
       typeof p.name === "string" && p.name.length <= 160 && /^\+91[1-9]\d{9}$/.test(p.phone));
@@ -172,7 +178,7 @@ export function placesPage(status) {
     note.textContent = mine.length ? "Saved on this device" : "No saved places yet.";
     list.replaceChildren(...unique([...mine, ...found], p => p.phone).map(p => {
       const saved = mine.some(x => x.phone === p.phone);
-      return h("li", {}, info(p), ring(p),
+      return h("li", {}, info(p), look(p), ring(p),
         h("button", { class: "chip", onclick: () => save(saved ? mine.filter(x => x.phone !== p.phone) : [...mine, p]) }, saved ? "Remove" : "Save"));
     }));
   }

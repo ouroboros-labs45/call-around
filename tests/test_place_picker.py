@@ -60,7 +60,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
         assert box.get_by_label("Area").input_value() == "Kondapur"
         find = box.get_by_text("Find places", exact=True)
         find.click()
-        box.get_by_text("Hyderabad only", exact=False).wait_for()
+        box.get_by_text("where Kondapur is", exact=False).wait_for()
         box.get_by_label("Area").fill("Ameerpet")
         box.get_by_label("Kind of place").fill("tailors")
         find.click()

@@ -9,7 +9,7 @@
   "delete": ["What was said and any recordings are removed from this computer.", "What was said and any recordings are removed."],
   "nothing_yet": ["Nothing yet. What you ask for is kept here, on this computer only.", "Nothing yet. What you ask for is kept here, and only this browser can open it."],
   "link_here_only": ["For now a link opens only on this computer.", ""],
-  "no_places": ["The list of places is not on this computer yet. Run scripts/get_places.py first.", "The list of places is not here yet."],
+  "no_places": ["The list of places is not on this computer yet. Run scripts/get_places.py first.", "Searching for shops is off right now. Add the shop yourself."],
   "no_answer": ["The app is not answering. Is it still running on this computer?", "Can’t reach Call Around. Check your internet and try again."],
   "where_voice_goes": ["Your voice goes to Sarvam, a speech service, to be turned into text. The recording and the text stay with the person who sent you this link, on their computer, until they delete them.", "Your voice goes to Sarvam, a speech service, to be turned into text. The recording and the text are kept on the Call Around server, where the person who sent you this link can open them, until they delete them."],
 
