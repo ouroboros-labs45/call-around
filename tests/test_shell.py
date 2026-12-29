@@ -69,6 +69,23 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         assert page.get_by_label("Speak", exact=True).is_disabled()
 
 
+def test_home_rotates_examples_only_with_motion(web):
+    with fake_page(web, 390, 844) as page:
+        page.clock.install()
+        page.goto("http://localhost:8000/watch")
+        box = page.get_by_label("What do you need?")
+        box.wait_for()
+        page.clock.fast_forward(7000)
+        assert box.get_attribute("placeholder").startswith("Movers")
+        page.emulate_media(reduced_motion="no-preference")
+        page.clock.fast_forward(7000)
+        assert box.get_attribute("placeholder").startswith("Cake")
+        box.fill("A request")
+        page.clock.fast_forward(7000)
+        assert box.input_value() == "A request"
+        assert box.get_attribute("placeholder").startswith("Cake")
+
+
 def test_review_edits_and_practice_choices(web):
     search = web.post("/api/searches", json=dict(request=ASKED)).json()
     with fake_page(web, 390, 844) as page:

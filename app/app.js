@@ -117,8 +117,8 @@ function lost(yes) { app.classList.toggle("lost", yes); }
 
 const TRY = [
   ["Movers", " for a 2BHK from Kondapur to Gachibowli on Saturday. Ask for the total with packing and unloading."],
-  ["Cake", " for a birthday in Jubilee Hills by tomorrow evening. Can they deliver a 1 kg eggless chocolate cake under ₹1,200?"],
-  ["Cab", " for a day trip from Hyderabad to Warangal and back this Sunday. Ask for the fare for four with tolls."],
+  ["Cake", " by tomorrow evening in Jubilee Hills. Can they deliver a 1 kg eggless cake for ₹1,200?"],
+  ["Cab", " for a day trip from Hyderabad to Warangal on Sunday. Fare for four, return with tolls?"],
   ["Laptop repair", " in Ameerpet. How much to replace a 14-inch Dell screen and can they finish by Friday?"],
   ["Geyser repair", " in Kukatpally today. It heats very slowly. Around ₹800, visit charge included."],
   ["In stock?", " Which shop in Begumpet has a 65W USB-C laptop charger in stock today? Just check stock, no bargaining."],
