@@ -293,6 +293,17 @@ def test_no_places_tab_on_public_service(web):
         page.get_by_text("What do you need?").wait_for()
         assert not page.get_by_role("navigation").get_by_text("Places").count()
         assert not page.get_by_text("Find places").count()
+        page.get_by_label("What do you need?").fill(ASKED)
+        page.get_by_label("Go", exact=True).click()
+        page.get_by_text("Real places", exact=True).click()
+        assert not page.get_by_text("Find places").count()
+        page.get_by_label("Name", exact=True).fill("My shop")
+        page.get_by_label("Phone number").fill("9000000001")
+        page.get_by_text("Add place", exact=True).click()
+        page.get_by_text("Call 1 number").click()
+        page.get_by_text("nothing was called").wait_for()
+        page.get_by_text("Call them yourself").click()
+        assert page.locator("a[href='tel:+919000000001']").is_visible()
 
 
 def test_failed_preparation_is_readable_above_the_action(web):

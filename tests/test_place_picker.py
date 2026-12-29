@@ -66,7 +66,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
         find.click()
         box.get_by_text("may be out of date").wait_for()
         assert "Overture Maps" in box.inner_text() and "about " in box.inner_text()
-        assert "food" in box.inner_text() and "on the call" in box.inner_text()
+        assert "your request" in box.inner_text() and "on the call" in box.inner_text()
         assert box.evaluate("el => el.scrollWidth <= el.clientWidth")
         box.get_by_label("Name", exact=True).fill("Mine")
         box.get_by_label("Phone number").fill("90000 00003")
@@ -90,7 +90,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             assert box.get_by_label("Select Mine").is_disabled()
             assert box.get_by_label("Ring Desk Tailors").get_attribute("href").startswith("tel:")
             assert "Landline" in box.inner_text()
-            page.get_by_text("Call 2 real places", exact=True).click()
+            page.get_by_text("Call 2 numbers", exact=True).click()
             confirm = page.get_by_role("dialog", name="Call these places?")
             confirm.get_by_text("Up to ₹36").wait_for()
             assert not calls
@@ -101,8 +101,15 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             box.get_by_label("Select Mine").check()
             box.get_by_label("Select One").check()
             assert box.get_by_label("Select Two").is_disabled()
+            page.get_by_text("Call 4 numbers").click()
+            dialog = page.get_by_role("dialog")
+            dialog.get_by_text("nothing was called").wait_for()
+            assert not web.get(url).json()["rounds"]
+            dialog.get_by_text("Call them yourself").click()
+            assert dialog.locator("a[href^='tel:']").count() == 4
+            assert dialog.locator("ol li").count()
             with page.expect_response(lambda res: res.url.endswith("/calls")) as response:
-                page.get_by_text("Make 4 call links").click()
+                dialog.get_by_text("Send a call link instead").click()
             assert response.value.ok
             body = response.value.request.post_data_json
             assert not body["practice"] and [p["lang"] for p in body["people"]] == ["te-IN", "hi-IN", "hi-IN", "hi-IN"]
@@ -118,4 +125,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             box.get_by_label("Phone number").fill("9000000006")
             box.get_by_text("Add place", exact=True).click()
             assert box.get_by_label("Select Another").is_checked()
-            assert page.get_by_text("Make 1 call link").is_enabled()
+            page.get_by_text("Call 1 number").click()
+            page.get_by_text("Try it with practice owners").click()
+            assert page.get_by_text("Practice owners are AI.", exact=False).is_visible()
+            assert page.get_by_text("Call 5 practice owners").is_enabled()

@@ -259,7 +259,7 @@ function check() {
     const p = state.prep, n = count();
     const plural = n === 1 ? "" : "s";
     label(!n ? "Choose who to call" : !state.real ? `Call ${n} practice owner${plural}` :
-      state.status.phone ? `Call ${n} real place${plural}` : `Make ${n} call link${plural}`);
+      `Call ${n} number${plural}`);
     go.disabled = !state.status.live || !n || !d.area?.trim() || unsure(d) || p?.state === "wrong" || go.hasAttribute("aria-busy");
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
@@ -282,10 +282,16 @@ function check() {
       return;
     }
     const current = state.search;
+    if (state.real && !state.status.phone) {
+      const choice = await phoneOptions(current, state.people);
+      if (!go.isConnected || state.search !== current) return;
+      if (choice === "practice") return pick(false);
+      if (choice !== "link") return check.more();
+    }
     try {
       const body = { practice: state.real ? [] : state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.real ? state.people : [] };
       let next;
-      if (state.real && state.people[0]?.dialled) {
+      if (state.real && state.status.phone) {
         const places = state.people.map(({ name, phone, lang }) => ({ name, phone, lang }));
         const maximum = places.length * state.status.phone.cost;
         const detail = h("span", {}, places.map(p => h("span", {}, p.name, " · ", p.phone, h("br"))),
@@ -318,8 +324,8 @@ function check() {
       });
       people.replaceChildren(h("p", { class: "mute" }, state.status.phone ?
         "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded." :
-        "Send a link on WhatsApp. They answer by voice. The AI call is recorded."),
-        state.picker, !state.status.share ? h("p", { class: "small mute" }, message("link_here_only")) : "");
+        "Find places or add numbers, then tick who to call."),
+        state.picker);
     } else {
       people.replaceChildren(h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
         h("details", { class: "fold" }, h("summary", {}, "Choose practice owners"),
@@ -353,6 +359,28 @@ function setAction() {
   (compact.matches ? action : sheet.querySelector(".call-choice")).append(go);
 }
 compact.addEventListener("change", setAction);
+
+function phoneOptions(s, people) {
+  return new Promise(resolve => {
+    let choice;
+    const best = s.results.find(r => r.place.id === s.best?.place && r.kind === "person" && r.firm && r.amount);
+    const questions = s.plan.asks.map(a => h("li", {}, a.text["en-IN"]));
+    panel("Phone calls", close => {
+      const choose = value => () => { choice = value; close(); };
+      return h("div", { class: "stack" },
+        h("p", {}, "Phone calls need a paid phone line. It isn't connected on this copy, so nothing was called."),
+        h("p", { class: "small mute" }, "Phone calling is built in. We haven’t tried it on a live line because an Indian calling number costs money and needs ID checks. We ran everything else with Sarvam and AI practice owners."),
+        h("button", { class: "main", onclick: choose("practice") }, "Try it with practice owners"),
+        h("details", { class: "fold" }, h("summary", {}, "Call them yourself"),
+          h("div", { class: "stack" },
+            people.map(p => h("a", { href: "tel:" + p.phone }, p.name, " · ", p.phone)),
+            best && h("p", {}, "Best price so far ", best.amount_text),
+            h("p", {}, "Ask about ", s.title), h("ol", { class: "stack school-asks" }, questions))),
+        !state.status.share && h("p", { class: "small mute" }, message("link_here_only")),
+        h("button", { class: "quiet small mute", onclick: choose("link") }, "Send a call link instead"));
+    }, { onclose: () => resolve(choice) });
+  });
+}
 
 async function words() {
   const box = h("div", { class: "stack" }, h("p", { class: "mute", role: "status" }, "Writing it out…"));
@@ -480,7 +508,7 @@ function done() {
   const view = !onlyLinks && result(state.search, { short, live: state.status.live, isPublic: !!state.status.public,
     onFindReal: findReal,
     onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
-  show("done", { words: onlyLinks ? h("h1", {}, "Send your call links") : view.words,
+  show("done", { words: onlyLinks ? h("h1", {}, "Waiting for replies") : view.words,
     body: onlyLinks ? [links] : [links, ...view.body], bar: [] });
   say.classList.toggle("won", hasWinner);
 }
