@@ -32,6 +32,7 @@ def build(out: Path) -> None:
     (out / "app" / "fonts").mkdir(parents=True)
     shutil.copy(ROOT / "web" / "index.html", out)
     shutil.copy(ROOT / "web" / "demo.mp4", out)
+    shutil.copy(ROOT / "web" / "bulbul-telugu.mp3", out)                 # the clip in our feedback to Sarvam
     shutil.copytree(ROOT / "web" / "replays" / "latest", out / "replays" / "latest")
     for name in (*scripts(app), "style.css", "icon.svg", *(f"fonts/{f}" for f in FONTS)):
         shutil.copy(app / name, out / "app" / name)
