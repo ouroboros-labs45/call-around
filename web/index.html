@@ -20,8 +20,13 @@ document.write(`<link rel="icon" href="${ROOT}icon.svg"><link rel="preload" href
 .tell, .notes, #sheet .whom, .acts .main, .mute-call .listen, .no-aloud .aloud, .aloud .lang { display:none !important }
 .acts:not(:has(> :not(.main))) { display:none }
 @media (min-width:900px) { .rec h2 { font-size:38px } .rec.after h2 { font-size:24px } }
-/* white words on pale pink when pointed at */
-@media (hover:hover) { .byg-flow > .back:not(:disabled):hover { background:var(--deep) } }
+[data-phase=home] #say,[data-phase=home] #sheet { max-width:760px }
+[data-phase=home] #say { margin-block:0 20px; padding-top:4vh }
+[data-phase=home] h1 { font-size:clamp(42px,6vw,76px) }
+[data-phase=home] .rec .mute { color:var(--ink) }
+.rec .main { width:fit-content }
+.rec .links { gap:0 16px }
+.rec .links a { font-size:16px }
 </style>
 </head>
 <body>
@@ -100,7 +105,6 @@ async function run() {
 
   // ---- the one thing to see, said in words while it happens ----
 
-  const t = rec.story[0];
   const notice = h("p", { class: "notice small mute" }, h("span", { class: "tag" }, "Recorded"), " AI owners, made-up prices.");
   // ---- what this page adds to the screens ----
 
@@ -108,7 +112,7 @@ async function run() {
   const links = () => h("div", { class: "links" }, h("a", { href: REPO + "#run-it" }, "Run it yourself"), h("a", { href: VIDEO }, "Watch the video"), h("a", { href: REPO }, "See the code"));
   const foreign = Object.keys(rec.languages).filter(k => k !== "en-IN").map(k => rec.languages[k]);
   const home = () => h("div", { class: "rec" },
-    h("p", {}, "Ask about stock, book a cab or bargain for a repair."),
+
     h("p", { class: "label" }, `A recorded run, ${rec.recorded}`), h("h2", {}, rec.need), rec.asks.length > 0 && h("p", { class: "mute" }, `It also asks about ${rec.asks.join(", ").replace(/, ([^,]*)$/, " and $1")}.`),
     h("button", { type: "button", class: "main big", onclick: restart }, `Watch it call ${calls.length} practice owners`),
     h("p", { class: "small mute" }, `${rec.seconds} seconds, as it happened. The owners are played by AI and their prices are made up. ${foreign.length ? `${foreign.join(" and ")} ${foreign.length > 1 ? "are" : "is"} shown with English translations.` : ""}`),
@@ -132,7 +136,10 @@ async function run() {
     const { phase } = state;
     document.body.classList.toggle("no-aloud", !rec.aloud);
     if (!mine($("tools")) && ($("tools").children.length || phase === "done")) drawTools();
-    if (phase === "home" && !mine($("sheet"))) put($("sheet"), [home()]);
+    if (phase === "home" && !mine($("sheet"))) {
+      put($("say"), [h("h1", {}, "Call Around"), h("p", {}, "It phones several places at the same time and bargains for you.")]);
+      put($("sheet"), [home()]);
+    }
     if (phase === "live" && !notice.isConnected) $("say").querySelector(".mute.small")?.replaceWith(notice);
     if (phase === "live") $("sheet").classList.toggle("mute-call", !(call(state.focus) && voiced(call(state.focus))));
     if (phase === "done" && !mine($("sheet"))) { const a = after(); a.dataset.ours = 1; $("sheet").append(a); }

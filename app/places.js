@@ -82,12 +82,17 @@ function ring(p) {
 
 export function placePicker(s, status, people, apply) {
   const phone = status.phone, max = phone?.slots ?? 4;
-  const saved = savedHere(status);
+  let saved = savedHere();
   const list = h("ul", { class: "people place-list" });
   const count = h("p", { role: "status", class: "small mute" });
   const language = label => h("select", { "aria-label": label },
     Object.entries(status.languages).map(([k, v]) => h("option", { value: k }, unchecked(k) ? `${v} (new)` : v)));
   const common = language("Language for all");
+  const remember = lang => {
+    try { localStorage.lang = lang; } catch {}
+  };
+  if (status.languages["hi-IN"]) common.value = "hi-IN";
+  try { if (status.languages[localStorage.lang]) common.value = localStorage.lang; } catch {}
   const chosen = new Map();
   const own = [...people];
   let found = [];
@@ -99,32 +104,44 @@ export function placePicker(s, status, people, apply) {
     for (const tick of list.querySelectorAll("input")) tick.disabled = !tick.checked && chosen.size >= max;
   }
   common.onchange = () => {
+    remember(common.value);
     for (const p of chosen.values()) p.lang = common.value;
     for (const select of list.querySelectorAll("select")) select.value = common.value;
   };
   function row(p) {
-    const landline = !!p.phone && !mobile(p);
-    if (!p.phone) return h("li", {}, info(p), h("small", {}, "Add a number to call."));
+    const actions = [look(p), p.phone && ring(p), p.phone && saveButton(p, saved, next => {
+      saved = next;
+      draw();
+    }, () => chosen.get(key(p))?.lang || p.lang || common.value)];
+    if (!p.phone) return h("li", {}, info(p), h("small", {}, "Add a number to call."), actions);
     if (phone && !mobile(p)) {
-      return h("li", {}, info(p), h("small", {}, landline ?
-        "Landline. The AI can only call mobiles." : "The AI can only call Indian mobiles."), look(p), p.phone && ring(p));
+      return h("li", {}, info(p), h("small", {}, "Landline. The AI can only call Indian mobiles."), actions);
     }
     const id = key(p);
     const tick = h("input", { type: "checkbox", checked: chosen.has(id), "aria-label": `Select ${p.name}` });
     const lang = language(`Language for ${p.name}`);
-    lang.value = chosen.get(id)?.lang || common.value;
+    const savedLang = saved.find(place => place.phone === id)?.lang || p.lang;
+    lang.value = chosen.get(id)?.lang || (status.languages[savedLang] ? savedLang : common.value);
     lang.hidden = !tick.checked;
-    lang.onchange = () => { chosen.get(id).lang = lang.value; };
+    lang.onchange = () => {
+      chosen.get(id).lang = lang.value;
+      remember(lang.value);
+      if (saved.some(place => place.phone === id)) {
+        savePlaces(saved.map(place => place.phone === id ? { ...place, lang: lang.value } : place),
+          next => { saved = next; });
+      }
+    };
     tick.onchange = () => {
       if (tick.checked) chosen.set(id, { name: p.name, phone: p.phone, lang: lang.value });
       else chosen.delete(id);
       lang.hidden = !tick.checked;
       update();
     };
-    return h("li", {}, h("label", {}, tick, info(p)), lang, look(p), landline && ring(p));
+    return h("li", {}, h("label", {}, tick, info(p)), lang, actions);
   }
+  const results = () => unique([...found, ...own, ...s.saved, ...saved], key);
   function draw() {
-    const rows = unique([...own, ...found, ...s.saved, ...saved], key);
+    const rows = results();
     list.replaceChildren(...rows.map(row));
     common.parentElement?.toggleAttribute("hidden", !rows.length);
     count.hidden = !rows.length;
@@ -142,7 +159,7 @@ export function placePicker(s, status, people, apply) {
       if (chosen.size < max && (!phone || mobile(p)) && !chosen.has(key(p))) chosen.set(key(p), { name: p.name, phone: p.phone, lang: common.value });
     }
     draw();
-    const at = unique([...own, ...found, ...s.saved, ...saved], key).findIndex(p => key(p) === key(places[0] || {}));
+    const at = results().findIndex(p => key(p) === key(places[0] || {}));
     list.children[at]?.scrollIntoView({ block: "center" });
   });
   draw();
@@ -151,42 +168,54 @@ export function placePicker(s, status, people, apply) {
     h("p", {}, search ? "Find shops anywhere in India, or add your own numbers." : "Add the shops you want called."),
     !phone && h("p", { class: "calm" }, "Phone calls aren't connected in this demo. Try AI owners, or call the numbers yourself."),
     phone && h("p", { class: "mute" }, "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded."),
-    h("div", { class: "place-tools" }, search, h("div", { class: "stack" }, search && h("h3", {}, "Add your own"), add)),
+    search && h("div", { class: "place-tools" }, search),
     search && h("p", { class: "mute" }, "The AI asks about your request on the call."),
-    h("label", { class: "call-language", hidden: !list.children.length }, "Language for all", common), list, count);
+    h("label", { class: "call-language", hidden: !list.children.length }, "Language for all", common),
+    list, count, addOwn(add, search));
 }
 
-function savedHere(status) {
+function savedHere() {
   try {
     return JSON.parse(localStorage.getItem("savedPlaces") || "[]").filter(p =>
       typeof p.name === "string" && p.name.length <= 160 && /^\+91[1-9]\d{9}$/.test(p.phone));
   } catch { return []; }
 }
 
+function addOwn(add, search) {
+  return h("details", { class: "fold add-own", open: !search },
+    h("summary", {}, "Add your own"), h("div", { class: "place-tools" }, add));
+}
+
+function savePlaces(next, apply) {
+  try {
+    localStorage.setItem("savedPlaces", JSON.stringify(next));
+    apply(next);
+  } catch { toast("Could not save on this device."); }
+}
+
+function saveButton(p, saved, apply, language = () => p.lang) {
+  const has = saved.some(x => x.phone === p.phone);
+  return h("button", { class: "quiet", type: "button", onclick: () => savePlaces(
+    has ? saved.filter(x => x.phone !== p.phone) : [...saved, { ...p, lang: language() }], apply) }, has ? "Remove" : "Save");
+}
+
 export function placesPage(status) {
   const list = h("ul", { class: "people place-list" });
   const note = h("p", { class: "mute", role: "status" });
-  let mine = savedHere(status), found = [];
-  function save(next) {
-    try {
-      localStorage.setItem("savedPlaces", JSON.stringify(next));
-      mine = next;
-      draw();
-    } catch { toast("Could not save on this device."); }
-  }
+  let mine = savedHere(), found = [];
+  const apply = next => {
+    mine = next;
+    draw();
+  };
   function draw() {
     note.textContent = mine.length ? "Saved on this device" : "No saved places yet.";
-    list.replaceChildren(...unique([...mine, ...found], p => p.phone).map(p => {
-      const saved = mine.some(x => x.phone === p.phone);
-      return h("li", {}, info(p), look(p), ring(p),
-        h("button", { class: "chip", onclick: () => save(saved ? mine.filter(x => x.phone !== p.phone) : [...mine, p]) }, saved ? "Remove" : "Save"));
-    }));
+    list.replaceChildren(...unique([...found, ...mine], p => p.phone).map(p =>
+      h("li", {}, info(p), look(p), p.phone && ring(p), p.phone && saveButton(p, mine, apply))));
   }
   draw();
+  const search = searchForm({ details: {} }, status, places => { found = places; draw(); });
+  const add = addForm(places => savePlaces(unique([...mine, ...places], p => p.phone), apply));
   return h("div", { class: "stack loose" },
-    h("div", { class: "place-tools" },
-      searchForm({ details: {} }, status, places => { found = places; draw(); }),
-      h("div", { class: "stack" }, h("h2", {}, "Add your own"),
-        addForm(places => save(unique([...mine, ...places], p => p.phone))))),
-    note, list);
+    search && h("div", { class: "place-tools" }, search),
+    note, list, addOwn(add, search));
 }

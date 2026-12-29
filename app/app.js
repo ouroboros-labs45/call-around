@@ -248,7 +248,7 @@ async function home(turn, text = "", trouble = "") {
   speak.button.disabled = speak.pick.disabled = !on;
   const rec = $("navigation") && preview();
   show("home", {
-    words: h("h1", {}, "What do you need?"),
+    words: [h("h1", {}, "What do you need?"), h("p", {}, "AI phones several shops at once, bargains, and brings back one answer.")],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
       form, wrong, on && examples, h("a", { class: "recording", href: "example/" }, "Hear a recorded run"), rec?.link],
   });
@@ -549,6 +549,8 @@ function changed(old, c) {
 function drawBoard() {
   const lead = $("lead");
   if (!lead) return;
+  const stop = tools.querySelector(".stop");
+  if (stop) stop.hidden = round().calls.every(c => c.state === "ended");
   updateCalls(round().calls, state.focus, state.search.find_out, ear.id === state.focus && heard);
 }
 

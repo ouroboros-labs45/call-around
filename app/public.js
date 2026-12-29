@@ -77,7 +77,12 @@ function draw() {
   const left = now.searches_left, key = JSON.stringify([left, now.closed, now.keep_hours]), old = sheet.querySelector(".visitor");
   if (old?.dataset.key === key) return;
   old?.remove(); sheet.querySelector(".shut-today")?.remove();
-  if (now.closed && now.closed.code !== "off") sheet.prepend(h("p", { class: "calm shut-today" }, now.closed.detail));          // when all is off the page says so itself
+  if (now.closed && now.closed.code !== "off") {
+    const { example, detail } = now.closed;
+    const link = example && h("a", { href: example }, "Watch the recorded example");
+    const text = link ? detail.replace(/, or watch the recorded example\.$/i, ".") : detail;
+    sheet.prepend(h("p", { class: "calm shut-today" }, text, " ", link));
+  }
   const note = h("div", { class: "visitor small mute" }, h("p", {}, !now.closed && `${left} search${left === 1 ? "" : "es"} left today. `, `Searches are deleted after ${now.keep_hours} hours.`),
     h("button", { type: "button", class: "add", onclick: forget }, "Delete everything now"));
   note.dataset.key = key; sheet.append(note);

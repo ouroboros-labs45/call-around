@@ -68,6 +68,7 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
         assert "Overture Maps" in box.inner_text() and "about " in box.inner_text()
         assert "your request" in box.inner_text() and "on the call" in box.inner_text()
         assert box.evaluate("el => el.scrollWidth <= el.clientWidth")
+        box.get_by_text("Add your own", exact=True).click()
         box.get_by_label("Name", exact=True).fill("Mine")
         box.get_by_label("Phone number").fill("90000 00003")
         box.get_by_text("Add place", exact=True).click()

@@ -43,7 +43,7 @@ export const talk = {
     if (parts.heading !== heading) {
       parts.heading = heading;
       parts.head.classList.toggle("long", name.length > 18);
-      parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} `, isNew(c.lang), !(live && isNew(c.lang)) && ` · ${wire.state(c)}`)),
+      parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} `, isNew(c.lang), !(live && isNew(c.lang)) && ` / ${wire.state(c)}`)),
       ...[live && (c.kind === "practice" || listening || c.lines.some(l => l.clip)) && h("button", { type: "button", class: "listen", "aria-pressed": String(!!listening), onclick: talk.on.onListen }, icon(listening ? "mute" : "sound"), listening ? "Mute" : "Listen"),
         c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));
     }
@@ -67,7 +67,7 @@ export const talk = {
     if (talk.foot !== foot) {
       talk.foot = foot;
       const typed = parts.foot.querySelector("input")?.value || "", had = parts.foot.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
-      const box = h("input", { type: "text", maxLength: 160, value: typed, placeholder: "Also ask…", "aria-label": "Tell your caller something", enterKeyHint: "send" }), send = h("button", { class: "round main", "aria-label": "Send" }, icon("up"));
+      const box = h("input", { type: "text", maxLength: 160, value: typed, placeholder: "Also ask…", "aria-label": "Tell your caller something", enterKeyHint: "send" }), send = h("button", { class: "main", "aria-label": "Send" }, "Send");
       const all = h("button", { type: "button", class: "chip", "aria-label": talk.everyone ? "Goes to every call. Change to this call only" : `Goes to ${name} only. Change to every call`, onclick: () => { talk.everyone = !talk.everyone; talk.on.onAim(talk.everyone); } }, talk.everyone ? "To all" : "Only here");
       box.oninput = () => { if (talk.why) { talk.why = ""; parts.foot.querySelector(".error")?.remove(); } };
       parts.foot.replaceChildren(...[
@@ -119,7 +119,7 @@ export function invitations(calls, stop) {
 
 /** A finished call, to read or to hear. */
 export function readCall(search, number, call, name) {
-  panel(name, () => h("div", { class: "stack" }, h("p", { class: "mute" }, tag(call.kind), ` ${call.language.replace("Indian ", "")} `, isNew(call.lang), ` · ${wire.state(call)}`),
+  panel(name, () => h("div", { class: "stack" }, h("p", { class: "mute" }, tag(call.kind), ` ${call.language.replace("Indian ", "")} `, isNew(call.lang), ` / ${wire.state(call)}`),
     h("ol", { class: "lines all" }, spoken(call.lines, call.lang).map(l => { const row = said(l, name); if (l.clip) row.append(hear(async () => l.clip)); return row; })), !call.lines.length && h("p", { class: "mute" }, "Nothing was said.")));
 }
 

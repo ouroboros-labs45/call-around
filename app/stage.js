@@ -117,7 +117,7 @@ export function callList(board, lead, onPick) {
   const count = h("span"), lowest = h("b"), name = h("span");
   const summary = h("span", { class: "lowest" }, h("span", { class: "lowest-label" }, "Lowest so far "), h("span", { class: "amount-window" }, lowest), name);
   const link = h("span", { class: "quote-link" });
-  let quoted = false;
+  let quoted = false, timer;
   lead.append(count, summary, link);
   return (calls, focus, school, heard) => {
     const done = calls.filter(c => c.state === "ended").length;
@@ -131,7 +131,7 @@ export function callList(board, lead, onPick) {
     summary.hidden = school;
     const total = best ? rupees(amount(best)) : "";
     if (lowest.textContent !== total) lowest.textContent = total;
-    const place = best ? " at " + best.name : "Waiting for a price";
+    const place = best ? " at " + best.name : "Waiting for the first price";
     if (name.textContent !== place) name.textContent = place;
     summary.classList.toggle("unpriced", !best);
     for (const c of calls) {
@@ -155,6 +155,12 @@ export function callList(board, lead, onPick) {
     }
     if (quote) {
       quoted = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        quoted = false;
+        link.textContent = "";
+        for (const { button } of rows.values()) button.classList.remove("quoted");
+      }, 6000);
       const { from, to, amount } = quote;
       const shortPrice = amount.match(/^₹[\d,]+/)?.[0] || amount;
       link.textContent = `Using ${from.name}’s ${shortPrice} at ${to.name}`;

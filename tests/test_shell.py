@@ -59,7 +59,7 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         page.wait_for_url("**/watch#/s/*")
         page.go_back()
         page.get_by_text("Movers", exact=True).wait_for()
-        assert page.locator(".try button:visible").count() == 3
+        assert page.locator(".try button:visible").count() == 6
         page.get_by_role("button", name="More ideas").click()
         assert page.locator(".try button:visible").count() == 12
         assert page.get_by_text("Room to rent").is_visible()
@@ -204,7 +204,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         page.goto("http://localhost:8000/watch#/s/" + search.id)
         page.get_by_text("All places", exact=True).wait_for()
         assert page.locator("#say.won").is_visible()
-        assert page.locator("#say.won").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(201, 0, 89)"
+        assert page.locator(".winning-sign").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(255, 200, 0)"
         assert page.locator("#say.won .acts").is_visible()
         assert page.locator("#say h1").inner_text() == "Sri Sai PG"
         assert "First asked ₹8,500" in page.locator("#say").inner_text()
@@ -221,7 +221,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         rows = page.locator(".comparison .pick")
         assert rows.count() == 2
         assert "Night timing: back by 10 pm" in " ".join(rows.all_inner_texts())
-        assert "Skip · Price not promised" in rows.nth(1).inner_text()
+        assert "Skip / Price not promised" in rows.nth(1).inner_text()
         for text in rows.all_inner_texts():
             for line in text.splitlines():
                 if line.startswith("Includes "):
@@ -354,13 +354,14 @@ def test_places_work_on_the_public_service(web):
         assert page.get_by_role("button", name="Find places").is_visible()
         assert page.get_by_text("Find shops anywhere in India", exact=False).is_visible()
         assert page.get_by_text("Phone calls aren't connected in this demo.", exact=False).is_visible()
+        page.get_by_text("Add your own", exact=True).click()
         page.get_by_label("Name", exact=True).fill("My shop")
         page.get_by_label("Phone number").fill("9000000001")
         page.get_by_text("Add place", exact=True).click()
         page.get_by_text("See call options").click()
         page.get_by_text("Nothing was called").wait_for()
         page.get_by_text("Call them yourself").click()
-        assert page.locator("a[href='tel:+919000000001']").is_visible()
+        assert page.locator("dialog a[href='tel:+919000000001']").is_visible()
 
 
 def test_failed_preparation_is_readable_above_the_action(web):
