@@ -474,10 +474,41 @@ summary::-webkit-details-marker { display:none }
 .bar-key { display:flex; gap:12px; font-size:14px; color:var(--mute) }
 .bar-key span::before { content:""; display:inline-block; vertical-align:middle; width:14px; height:5px; border-radius:4px; background:#b5adbd; margin-right:5px }
 .bar-key span:last-child::before { background:var(--pink) }
+.place-table { display:none }
 @media (min-width:1120px) {
-  [data-phase=done] #work:has(.comparison) { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:24px; padding-top:32px }
-  [data-phase=done] #work:has(.comparison) :is(#say,#sheet) { margin:0; width:100% }
-  [data-phase=done] #say.won { padding:28px }
+  [data-phase=done] #work:has(.comparison) { padding-top:24px }
+  [data-phase=done] #work:has(.comparison) :is(#say,#sheet) { width:100%; max-width:1200px }
+  [data-phase=done] #say.won { padding:24px 28px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 32px }
+  [data-phase=done] #say.won > :is(.kick,h1,.total,.below) { grid-column:1; margin:0 }
+  [data-phase=done] #say.won > :is(.reason,.lower-note,.practice-note,.acts) { grid-column:2; margin:0 }
+  [data-phase=done] #say.won > .reason { grid-row:1/3; align-self:end }
+  [data-phase=done] #say.won > .reason + .lower-note { grid-row:3; align-self:start }
+  [data-phase=done] #say.won > .practice-note { align-self:end }
+  [data-phase=done] #say.won > .acts { align-self:end; margin-top:8px }
+  [data-phase=done] #say.won > .total { font-size:clamp(42px,4.4vw,60px) }
+  [data-phase=done] #say.won > .practice-note { margin-top:6px }
+  .comparison .pick { display:none }
+  .comparison { padding:20px 22px 12px }
+  .place-table { display:table; border-collapse:separate; border-spacing:0; table-layout:fixed; width:100%; text-align:left; overflow-wrap:anywhere; font-size:16px; line-height:1.3 }
+  .place-table thead th { color:var(--mute); font-size:15px; font-weight:500; padding:10px }
+  .place-table th:nth-child(1) { width:23% }
+  .place-table th:nth-child(2) { width:11% }
+  .place-table th:nth-child(3) { width:14% }
+  .place-table th:nth-child(4) { width:16% }
+  .place-table th:nth-child(5) { width:20% }
+  .place-table th:nth-child(6) { width:16% }
+  .place-table tbody tr { cursor:pointer }
+  .place-table tbody :is(th,td) { padding:8px 10px; border-top:1px solid var(--line); vertical-align:middle }
+  .place-table tbody th { font-weight:600 }
+  .place-table tbody tr:hover { background:var(--surface) }
+  .place-table tbody .best-row { background:var(--tint) }
+  .place-table tbody .best-row > :first-child { border-radius:12px 0 0 12px }
+  .place-table tbody .best-row > :last-child { border-radius:0 12px 12px 0 }
+  .place-table tbody .best-row > * { border:0 }
+  .place-table .quiet { justify-content:start; text-align:left; padding:0; min-height:44px; border-radius:8px; font-size:17px; line-height:1.2 }
+  .place-table small { display:block; font-weight:400; font-size:15px; color:var(--mute) }
+  .place-table td b { font-size:19px; font-variant-numeric:tabular-nums }
+  .place-table .price-bar { margin-top:8px }
 }
 @media (max-width:500px) {
   #say .difference { margin-left:0; display:flex; width:fit-content }

@@ -107,7 +107,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
   const scale = kind => Math.max(1, ...s.results.filter(r => r.kind === kind && r.amount)
     .map(r => Math.max(r.first_amount || 0, price(r))));
   const scales = { practice: scale("practice"), person: scale("person") };
-  const placeRow = (id, why) => {
+  const placeRow = (id, why, desktop = false) => {
     const r = rows[id], f = files[id], top = rows[b.see[0]];
     const included = f.tea.filter(t => /^included$/i.test(t.text)).map(t => t.label);
     const detail = included.length ? "Includes " + included.map(t => t.toLowerCase()).join(", ") : r.covers_text;
@@ -122,26 +122,44 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       "aria-label": `First asked ${rupees(first)}, last price ${rupees(final)}`,
       style: `--first:${100 * first / scales[r.kind]}%;--final:${100 * final / scales[r.kind]}%`
     });
+    const answers = Object.entries(r.answers || {}).slice(0, 3)
+      .map(([ask, said]) => h("small", { class: "said" }, `${cap(ask)}: ${said}`));
+    const kind = r.kind === "practice" ? "Practice" : "Real person";
+    if (desktop) {
+      const show = () => open(file, id);
+      return h("tr", { class: id === b.see[0] ? "best-row" : "", onclick: show },
+        h("th", { scope: "row" }, h("button", { type: "button", class: "quiet" }, name(id)), h("small", {}, kind)),
+        h("td", {}, first ? rupees(first) : "—"),
+        h("td", {}, r.amount ? h("b", {}, rupees(final), r.count > 1 && " each") : "—", bar),
+        h("td", {}, detail || "—", beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
+        h("td", {}, answers.length ? answers : "—"),
+        h("td", {}, reason || "Done"));
+    }
     return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
       h("b", {}, name(id)),
       r.amount && h("span", { class: "num" }, rupees(final), r.count > 1 && h("small", {}, " each")),
       h("span", { class: "next", "aria-hidden": "true" }, "›"),
       bar,
-      h("span", { class: "grow" }, h("small", { class: "place-status" }, r.kind === "practice" ? "Practice" : "Real person",
+      h("span", { class: "grow" }, h("small", { class: "place-status" }, kind,
         reason && " · " + reason),
         detail && h("small", {}, detail),
-        Object.entries(r.answers || {}).slice(0, 3).map(([ask, said]) => h("small", { class: "said" }, `${cap(ask)}: ${said}`)),
+        answers,
         beside(r) && h("small", {}, `Not in it: ${beside(r)}`)));
   };
   const home = () => {
     const hasPeriod = b.see.some(id => rows[id]?.period_cost);
     const costsLabel = hasPeriod ? "What it really costs" : "What a month really costs";
+    const places = desktop => [...b.see.map(id => placeRow(id, null, desktop)), ...b.skip.map(x => placeRow(x.id, x.why, desktop))];
     return [
       acts,
       h("section", { class: "byg comparison" }, h("div", { class: "row apart" }, h("h2", {}, "All places"),
         s.results.some(r => r.amount && r.first_amount) && h("span", { class: "bar-key" },
           h("span", {}, "First"), h("span", {}, "Last"))),
-        b.see.map(id => placeRow(id)), b.skip.map(x => placeRow(x.id, x.why))),
+        places(false),
+        h("table", { class: "place-table", "aria-label": "All places" },
+          h("thead", {}, h("tr", {}, ["Place", "First asked", "Last price", "Included", "Answers", "Status"]
+            .map(label => h("th", { scope: "col" }, label)))),
+          h("tbody", {}, places(true)))),
       h("details", { class: "more-actions fold" }, h("summary", {}, "More options"),
         h("div", { class: "byg-more" },
           b.places.filter(p => rows[p.id].amount && rows[p.id].kind === (b.practice ? "practice" : "person")).length > 1 &&

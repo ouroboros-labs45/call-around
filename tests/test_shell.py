@@ -255,6 +255,11 @@ def test_practice_answer_in_public_mode_only_offers_share(web):
         share_btn = page.locator("#say .acts .main")
         assert share_btn.inner_text() == "Share"
         assert share_btn.bounding_box()["width"] < page.locator("#say").bounding_box()["width"] * 0.5
+        table = page.get_by_role("table", name="All places")
+        assert table.locator("tbody tr").count() == 2
+        assert table.locator(".best-row").get_by_text("₹7,500", exact=True).is_visible()
+        table.get_by_role("button", name="Sri Sai PG").click()
+        page.get_by_text("Read the call").wait_for()
 
 
 def test_manifest_and_icons_are_served_on_the_app_only(web):
