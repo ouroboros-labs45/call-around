@@ -164,7 +164,7 @@ def fresh(folder: Path, run: Path, roman: dict, ask=None, checked=False) -> tupl
         for x in p["leaves"]:
             x["lines"] = [m for m in x.get("lines") or [] if (m["place"], m["n"]) in heard]
     timed = events(json.loads((run / "tape.json").read_text()), calls)
-    need = d.get("want", "") + (f" in {d['area']}" if d.get("area") else "") + (f" {d['when']}" if d.get("when") else "") + (", with " + " and ".join(d["must"]) if d.get("must") else "")
+    need = d.get("want", "") + (f" in {d['area']}" if d.get("area") and d["area"].lower() not in d.get("want", "").lower() else "") + (f" {d['when']}" if d.get("when") else "") + (", with " + " and ".join(d["must"]) if d.get("must") else "")
     data = dict(recorded=f"{day.tm_mday} {time.strftime('%B %Y', day)}", need=need[:1].upper() + need[1:], asks=[q.label.lower() for q in s.brief.questions], languages={x["lang"]: LANGUAGES[x["lang"]] for c in calls.values() for x in [c, *c["lines"]]},
                 seconds=round(timed[-1]["at"]), voiced=len(heard) == sum(len(c["lines"]) for c in calls.values()), story=story(timed, calls), events=timed, search=without(view))
     best = s.best()             # the answer read out in English, if it was played in the app. Its name holds its words, so one that spoke of your target is not found here
