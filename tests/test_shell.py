@@ -164,6 +164,12 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         assert rows.first.evaluate("el => el.classList.contains('quoted')")
         assert row.evaluate("el => el.classList.contains('quoted')")
         assert "₹1,000" not in row.inner_text()
+        source.update(state="ended", outcome="not available",
+                      lines=[dict(who="us", text="Thank you, bye.", n=1)])
+        sockets[0].send(json.dumps(dict(type="call", call=source)))
+        rows.first.get_by_text("No deal").wait_for()
+        assert rows.first.locator(".latest").inner_text() == "AI Thank you, bye."
+        assert not any(word in rows.first.inner_text() for word in ("false", "null", "undefined"))
         row.click()
         assert page.get_by_text("Listen", exact=True).is_visible()
         assert page.get_by_placeholder("Also ask…").is_visible()

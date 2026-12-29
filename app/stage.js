@@ -67,7 +67,7 @@ function update(row, c, school, heard) {
     latest.textContent = c.state === "ringing" ? "Calling…" : "";
     return;
   }
-  latest.replaceChildren(h("b", {}, speaker), c.state === "live" && wave(), " ", text);
+  latest.replaceChildren(h("b", {}, speaker), ...(c.state === "live" ? [wave()] : []), " ", text);
 }
 
 // A rival is attached to the actual line that used it. Never guess from matching prices.
