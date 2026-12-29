@@ -1270,6 +1270,8 @@ class Call:
         """The notes say they asked who is calling, but nothing in their words does: check, so that nobody hears the same line after every sentence."""
         flags = dict(asks_who_is_calling=False, asks_about_recording=False)
         suspected = heard["asks_who_is_calling"] or heard["asks_about_recording"] or heard["asked_us_something"] and IDENTITY.search(heard["our_answer"] or "")
+        if self._just_told() and not self._asks_again(words):
+            return flags
         if not suspected or self._asked_what_we_are(flags, words):
             return {}
         if self._just_told() and (heard["price"] or heard["total"]) and numbers(words):
@@ -1642,6 +1644,16 @@ class Call:
             f.price = group.each(f.price, self.brief.count) if whose == "all" else f.price
         before = f.price
         moves = self._open_line()["moves"]
+        if move in HAGGLE or move in ("confirm", "all_in", "went_up"):
+            for i, q in enumerate(self.brief.questions, 1):
+                key = f"answer_{i}"
+                if q.kind != "yes_no" or not heard[key]:
+                    continue
+                # A refusal of our offer cannot answer a separate question.
+                subject = _content(q.label + " " + q.ask["en-IN"]) - {"check", "now", "today", "right", "available", "availability"}
+                spoken = _content(words + " " + (heard["english"] or ""))
+                if not subject & spoken and not (GONE.search(words) or GONE.search(heard["english"] or "")):
+                    heard[key] = None
         self._note_available(heard, words)
         self._only_if_needed(heard, words)
         power = lambda: any(is_electricity(c.name) for c in self.standing)
@@ -1668,6 +1680,19 @@ class Call:
                 else:
                     self.dropped.append(f"{q.label}={answer}")
 
+        if move in ("all_in", "confirm") and (ALL_TOLD.search(words) or self._everything(words)):
+            amounts = numbers(words) - percents(words)
+            if len(amounts) == 1 and not (_is_question(words) or DENIES.search(NO_EXTRA.sub("", words))
+                    or ON_TOP.search(NO_EXTRA.sub("", words)) or self._doubtful_offer(words, heard["english"])):
+                whole = next(iter(amounts))
+                if whole == self.so_far or whole == self.last_amount or move == "all_in" and whole >= (f.price or 0) / 2:
+                    # A repeated total is not a new charge or a second price.
+                    heard["total"], heard["price"] = whole, None
+                    heard["other_charges"] = [x for x in heard["other_charges"] or () if x.get("amount") != whole] or None
+                    if move == "all_in":
+                        self._take_whole(whole, words)
+                        self.asked["all_in"] = 0
+                        return self._deal() != old
         if move == "all_in" and self.muddled and not self._amounts(words) and heard["other_charges"]:       # "okay, no maintenance"
             f.note_charges([c for c in f.charges or () if not any(x.get("amount") == 0 and _key(str(x.get("name") or "")) == _key(c.name) and any(changed.taken_back(t, c.name) for t in (words, heard["english"] or "")) for x in heard["other_charges"])] if f.charges is not None else None, self.brief.per)
             self._drop_elsewhere(heard, words)
@@ -2365,9 +2390,19 @@ class Call:
 
     def _asked_what_we_are(self, heard: dict, words: str) -> bool:
         """Who or what is calling, or is it recorded? If the notes or the words say so, the one line with both answers is said."""
+        if self._just_told() and not self._asks_again(words):
+            return False
         return bool(heard["asks_who_is_calling"] or heard["asks_about_recording"] or ASKS_WHO.search(words) or self._asks_recorded(words))
 
+    @staticmethod
+    def _asks_again(words: str) -> bool:
+        return bool(_is_question(words) or re.search(
+            r"\b(?:are you|is this|is it|am i|do you|can you|did you|will you)\b.*"
+            r"\b(?:robot|bot|ai|machine|human|person|record\w*)\b|क्या|నా\s*$", words, re.I))
+
     def _just_told(self) -> bool:
+        if not self.history:
+            return False
         last = self._open_line()
         return last["move"] == "ai_reason" or self._fixed("am_ai")[0] in last["text"]
 

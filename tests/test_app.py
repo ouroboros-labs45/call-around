@@ -922,7 +922,7 @@ def test_only_the_current_recording_is_served(web):
 
 
 def test_model_errors_do_not_print_private_words(web, monkeypatch, capsys):
-    async def fail(*args):
+    async def fail(*args, **kwargs):
         raise RuntimeError("Sarvam /v2/chat/completions 500: private words")
 
     monkeypatch.setattr(server, "draft", fail)
