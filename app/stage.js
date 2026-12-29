@@ -1,5 +1,5 @@
 // Only an owner's reported price belongs on the board.
-import { h, rupees, calm } from "./ui.js";
+import { h, rupees, calm, icon } from "./ui.js";
 
 function status(c, school) {
   if (c.state === "ended") {
@@ -21,28 +21,27 @@ function amount(c) {
   return c.facts?.to_compare ?? c.facts?.amount ?? null;
 }
 
-function wave() {
-  return h("span", { class: "wave", "aria-hidden": "true" }, Array.from({ length: 5 }, () => h("i")));
-}
-
 function row(c, onPick) {
   const state = h("span", { class: "call-state" });
   const language = h("span", { class: "small mute" });
   const price = h("b"), first = h("s");
   const latest = h("span", { class: "latest" });
+  const earlier = h("span", { class: "earlier" });
   const button = h("button", { class: "call-row", type: "button", onclick: () => onPick(c.id) },
-    h("span", { class: "call-top" }, h("b", {}, c.name), state),
-    language, h("span", { class: "call-price" }, price, first),
-    latest);
-  return { button, state, language, price, first, latest };
+    h("span", { class: "call-top sign" }, h("b", {}, c.name), language),
+    h("span", { class: "shutter", "aria-hidden": "true" }),
+    h("span", { class: "call-state-wrap" }, icon("phone"), state),
+    h("span", { class: "call-price" }, first, price), h("span", { class: "exchange" }, earlier, latest));
+  return { button, state, language, price, first, latest, earlier };
 }
 
-function update(row, c, school, heard) {
+function update(row, c, school, heard, mixed) {
   const { button, state, language, price, first, latest } = row;
   const label = status(c, school);
   if (state.textContent !== label) state.textContent = label;
   button.dataset.state = label;
-  const lang = c.language.replace("Indian ", "") + (c.kind === "practice" ? " · Practice" : "");
+  button.classList.toggle("open", c.state === "live" || c.state === "ended" && label !== "No deal");
+  const lang = c.language.replace("Indian ", "") + (mixed && c.kind === "practice" ? " / Practice" : "");
   if (language.textContent !== lang) language.textContent = lang;
   const value = school ? null : amount(c);
   const initial = c.facts?.first_amount ?? c.lines.find(l => l.price)?.price;
@@ -51,7 +50,7 @@ function update(row, c, school, heard) {
   if (row.value !== value) {
     price.textContent = value ? rupees(value) : "";
     if (value && row.value > value && !calm.matches) {
-      price.animate([{ transform: "translateY(-.45em)" }, { transform: "none" }],
+      price.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }],
         { duration: 220, easing: "ease-out" });
     }
     row.value = value;
@@ -60,15 +59,20 @@ function update(row, c, school, heard) {
   const partial = !heard && c.partial;
   const text = partial || line?.en || line?.text;
   const speaker = partial || line?.who !== "us" ? "Owner" : "AI";
-  const key = JSON.stringify([line?.n, text, speaker, c.state, !!heard, !!partial]);
+  const upto = heard ? c.lines.filter(l => l.n <= heard.n) : c.lines;
+  const previous = (partial ? upto : upto.slice(0, -1)).slice(-3);
+  const key = JSON.stringify([previous, line?.n, text, speaker, c.state, !!heard, !!partial]);
   if (row.key === key) return;
   row.key = key;
-  button.classList.toggle("speaking", !!text && c.state === "live");
+  row.earlier.replaceChildren(...previous.map(l => h("span", {},
+    h("b", {}, l.who === "us" ? "AI" : "Owner"), " ", l.en || l.text)));
   if (!text) {
-    latest.textContent = c.state === "ringing" ? "Calling…" : "";
+    latest.textContent = "";
     return;
   }
-  latest.replaceChildren(h("b", {}, speaker), ...(c.state === "live" ? [wave()] : []), " ", text);
+  latest.replaceChildren(h("b", {}, speaker), " ", text);
+  const exchange = latest.parentElement;
+  exchange.scrollTop = exchange.scrollHeight;
 }
 
 // A rival is attached to the actual line that used it. Never guess from matching prices.
@@ -91,7 +95,7 @@ function usedQuote(calls, seen) {
 function travel(board, from, to, price) {
   if (calm.matches || !board.clientWidth) return;
   const first = from.getBoundingClientRect(), last = to.getBoundingClientRect();
-  const visible = rect => rect.top >= 0 && rect.bottom <= innerHeight;
+  const visible = rect => rect.top < innerHeight && rect.bottom > 0;
   if (!visible(first) || !visible(last)) return;
   const chip = h("span", { class: "in-flight", "aria-hidden": "true" }, price);
   const startX = first.left + first.width / 2, startY = first.top + first.height / 2;
@@ -111,29 +115,25 @@ function travel(board, from, to, price) {
 export function callList(board, lead, onPick) {
   const rows = new Map(), seen = new Set();
   const count = h("span"), lowest = h("b"), name = h("span");
-  const summary = h("span", { class: "lowest" }, "Lowest so far ", h("span", { class: "amount-window" }, lowest), name);
+  const summary = h("span", { class: "lowest" }, h("span", { class: "lowest-label" }, "Lowest so far "), h("span", { class: "amount-window" }, lowest), name);
   const link = h("span", { class: "quote-link" });
-  let quoted = false;
+  let quoted = false, timer;
   lead.append(count, summary, link);
   return (calls, focus, school, heard) => {
     const done = calls.filter(c => c.state === "ended").length;
     const kind = calls.some(c => c.kind === "person") ? "person" : "practice";
+    const mixed = kind === "person" && calls.some(c => c.kind === "practice");
     const priced = school ? [] : calls.filter(c => amount(c) && c.kind === kind);
     const best = priced.reduce((a, c) => !a || amount(c) < amount(a) ? c : a, null);
     board.style.setProperty("--places", calls.length);
     const progress = `${done} of ${calls.length} done`;
     if (count.textContent !== progress) count.textContent = progress;
     summary.hidden = school;
-    const total = best ? rupees(amount(best)) : "—";
-    if (lowest.textContent !== total) {
-      lowest.textContent = total;
-      if (!calm.matches && best) {
-        lowest.animate([{ transform: "translateY(-.45em)" }, { transform: "none" }],
-          { duration: 220, easing: "ease-out" });
-      }
-    }
-    const place = best ? " at " + best.name : " Waiting for a price";
+    const total = best ? rupees(amount(best)) : "";
+    if (lowest.textContent !== total) lowest.textContent = total;
+    const place = best ? " at " + best.name : "Waiting for the first price";
     if (name.textContent !== place) name.textContent = place;
+    summary.classList.toggle("unpriced", !best);
     for (const c of calls) {
       if (!rows.has(c.id)) {
         const item = row(c, onPick);
@@ -143,7 +143,8 @@ export function callList(board, lead, onPick) {
       const item = rows.get(c.id);
       const selected = String(c.id === focus);
       if (item.button.getAttribute("aria-pressed") !== selected) item.button.setAttribute("aria-pressed", selected);
-      update(item, c, school, c.id === focus && heard);
+      item.button.classList.toggle("best", c === best);
+      update(item, c, school, c.id === focus && heard, mixed);
     }
     const quote = usedQuote(calls, seen);
     if (!quoted && !quote) {
@@ -154,9 +155,15 @@ export function callList(board, lead, onPick) {
     }
     if (quote) {
       quoted = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        quoted = false;
+        link.textContent = "";
+        for (const { button } of rows.values()) button.classList.remove("quoted");
+      }, 6000);
       const { from, to, amount } = quote;
       const shortPrice = amount.match(/^₹[\d,]+/)?.[0] || amount;
-      link.textContent = `${from.name}’s ${shortPrice} → ${to.name}`;
+      link.textContent = `Using ${from.name}’s ${shortPrice} at ${to.name}`;
       for (const [id, { button }] of rows) {
         button.classList.toggle("quoted", id === from.id || id === to.id);
       }

@@ -3,43 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Talk to her</title>
+<title>Talk to her | Call Around</title>
+<meta name="theme-color" content="#FFC800">
+<link rel="stylesheet" href="app/style.css">
 <link rel="icon" href="app/icon.svg">
 <style>
-  :root { --ink: #1d1b16; --paper: #f6f1e7; --sun: #e8a33d; --soft: #6f6758; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--paper); color: var(--ink);
-         min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
-  main { width: 100%; max-width: 460px; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 18px; }
-  h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 0; }
-  .role { font-size: 15px; color: var(--soft); margin: 0; }
-  .note { background: #fff; border-radius: 14px; padding: 14px 16px; font-size: 15px; }
-  .note b { display: block; font-size: 16px; margin-bottom: 4px; }
-  button.big { width: 100%; border: 0; border-radius: 999px; padding: 22px; font: 600 21px system-ui, sans-serif;
-               background: var(--ink); color: var(--paper); cursor: pointer; }
-  button.big:disabled { opacity: .5; }
-  #talk { display: none; flex-direction: column; gap: 14px; }
-  #orb { width: 150px; height: 150px; border-radius: 50%; margin: 10px auto; background: var(--sun);
-         display: grid; place-items: center; font-weight: 600; color: var(--ink); transition: transform .08s, opacity .2s; user-select: none; cursor: pointer; }
-  #state { text-align: center; color: var(--soft); font-size: 15px; min-height: 22px; }
-  #lines { display: flex; flex-direction: column; gap: 8px; max-height: 42vh; overflow-y: auto; }
-  .l { padding: 9px 13px; border-radius: 14px; max-width: 88%; }
-  .l small { display: block; color: var(--soft); font-size: 13px; }
-  .her { background: #fff; align-self: flex-start; }
-  .him { background: #e9dfcc; align-self: flex-end; }
-  .him.partial { opacity: .55; }
-  .cut { text-decoration: line-through; text-decoration-color: #b4553a; }
-  button.quiet { background: none; border: 1px solid var(--soft); border-radius: 999px; padding: 12px; font-size: 16px; color: var(--ink); }
-  #end { display: none; flex-direction: column; gap: 10px; }
-  h1 { line-height: 1.15; }
-  .facts { background: #fff; border-radius: 14px; padding: 6px 16px; margin: 0; list-style: none; }
-  .facts li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee4d3; font-size: 16px; }
-  .facts li:last-child { border: 0; }
-  .facts span { color: var(--soft); }
-  .found { margin: 0; padding-left: 18px; }
-  a.watch { display: block; text-align: center; color: var(--ink); font-size: 16px; text-decoration: none; border: 1px solid var(--soft); border-radius: 999px; padding: 14px; min-height: 48px; box-sizing: border-box; }
-  details.had { width: 100%; max-width: 30rem; text-align: left; }
-  details.had summary { cursor: pointer; min-height: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid currentColor; border-radius: 12px; font-weight: 600; }
+  body { background:white; color:var(--ink); min-height:100dvh }
+  main { max-width:600px; padding:24px var(--gutter); margin-inline:auto }
+  #start,#talk,#end { display:flex; flex-direction:column; gap:16px }
+  #talk,#end { display:none }
+  h1 { font-size:clamp(38px,6vw,64px) }
+  .role,.note { font-size:17px; color:var(--ink) }
+  .note b { display:block }
+  .facts { border-top:2px solid var(--blue) }
+  .facts li { display:flex; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line) }
+  .facts b { color:var(--blue); text-align:right }
+  button.big { background:var(--blue); color:white }
+  #orb { width:140px; height:140px; border-radius:50%; margin:20px auto; background:var(--yellow); display:grid; place-items:center; font-weight:700; color:var(--blue); user-select:none; cursor:pointer }
+  #state { text-align:center; color:var(--blue) }
+  #lines { max-height:42dvh; overflow:auto }
+  .l { padding:12px 0; border-bottom:1px solid var(--line) }
+  .l small { display:block; color:var(--mute) }
+  .her { color:var(--blue) }
+  .cut { text-decoration:line-through }
+  .found { padding-left:20px; list-style:disc }
+  a.watch { display:flex; align-items:center; justify-content:center; min-height:44px }
+  @media (prefers-reduced-motion:reduce) { #orb { transform:none !important } }
 </style>
 </head>
 <body>

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#FFC800">
 <meta name="robots" content="noindex">
-<title>A call for you · Call Around</title>
+<title>A call for you / Call Around</title>
 <link rel="icon" href="/app/icon.svg">
 <link rel="stylesheet" href="/app/style.css">
 <style>
@@ -14,20 +14,19 @@ body { background:var(--surface) }
 #say,#sheet { max-width:540px }
 #say h1 { font-size:clamp(28px,5vw,36px) }
 #say > p { font-size:18px; line-height:1.45 }
-#sheet { padding:20px; background:var(--paper); border:1px solid var(--line); border-radius:18px }
+#sheet { padding:20px 0; background:white; border-top:2px solid var(--blue) }
 .asker { width:48px; height:48px; display:block; margin-bottom:16px }
-.asker.talking { animation:speaking .7s ease-in-out infinite alternate }
-@keyframes speaking { to { transform:scale(1.1) } }
+.asker.talking .disc { fill:var(--blue) }
 #words .words { font-size:clamp(23px,5vw,32px); font-weight:600; line-height:1.25 }
 #words .original { margin-top:8px; font-size:16px }
 #time { font-variant-numeric:tabular-nums; font-weight:600 }
-.notice { background:var(--tint); border-radius:14px; padding:16px; color:var(--ink) }
+.notice { padding:12px 0; color:var(--ink) }
 .notice b { font-size:19px; display:block; margin-bottom:4px }
 .notice p { font-size:16px }
 .pair { display:grid; grid-template-columns:auto 1fr; gap:8px }
 .pair button { min-height:52px; padding-inline:12px }
-.meter { height:8px; border-radius:9px; background:var(--tint); overflow:hidden }
-.meter i { display:block; height:100%; width:0; background:var(--pink); border-radius:9px }
+.meter { height:8px; background:var(--steel); overflow:hidden }
+.meter i { display:block; height:100%; width:0; background:var(--blue); border-radius:0 }
 @media (max-width:420px) { #sheet { padding:14px } .pair button { font-size:16px } }
 </style>
 </head>

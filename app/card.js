@@ -8,7 +8,7 @@ const picture = () => new Promise((ok, no) => {
   image.onload = () => ok(image);
   image.onerror = no;
   const svg = CALLER.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" ')
-    .replace('class="disc"', 'fill="#c90059"').replace('class="hole"', 'fill="#fff"');
+    .replace('class="disc"', 'fill="#1B2A8A"').replace('class="hole"', 'fill="#1B2A8A"');
   image.src = "data:image/svg+xml," + encodeURIComponent(svg);
 });
 
@@ -20,26 +20,26 @@ export async function draw({ title, rows, per, off, first, practice, apart }) {
   canvas.height = 740 + 112 * others.length;
   g.fillStyle = "#fff";
   g.fillRect(0, 0, canvas.width, canvas.height);
-  const text = (value, x, y, size, weight = 600, max = 930, color = "#251e2b") => {
+  const text = (value, x, y, size, weight = 600, max = 930, color = "#14183A") => {
     g.fillStyle = color;
     g.font = `${weight} ${size}px Anek, sans-serif`;
     g.fillText(value, x, y, max);
   };
   g.drawImage(await picture(), 72, 68, 62, 62);
-  text("Call Around", 154, 115, 50, 700, 730, "#c90059");
+  text("Call Around", 154, 115, 50, 700, 730, "#1B2A8A");
   text(title, 72, 220, 42, 500);
   text(winner.name, 72, 333, 66, 700);
-  text(rupees(winner.price) + " " + per, 72, 445, 88, 700, 930, "#a00047");
-  if (off) text(`First asked ${rupees(first)} · ${rupees(off)} less`, 72, 518, 41, 500);
+  text(rupees(winner.price) + " " + per, 72, 445, 88, 700, 930, "#D8291C");
+  if (off) text(`First asked ${rupees(first)} / ${rupees(off)} less`, 72, 518, 41, 500);
   if (apart) text(apart, 72, 582, 36, 500);
   for (const [i, row] of others.entries()) {
     const y = 650 + i * 112;
-    g.fillStyle = "#e4e2e8";
+    g.fillStyle = "#9DB0BA";
     g.fillRect(72, y - 40, 930, 2);
     text(row.name, 72, y + 26, 40, 500, 590);
     text(row.price ? rupees(row.price) : "No price", 720, y + 26, 42, 600, 280);
   }
-  if (practice) text("Practice run. The owners are AI and the prices are made up.", 72, canvas.height - 38, 34, 500, 930, "#665f70");
+  if (practice) text("Practice run. The owners are AI and the prices are made up.", 72, canvas.height - 38, 34, 500, 930, "#14183A");
   return new Promise(ok => canvas.toBlob(ok, "image/png"));
 }
 

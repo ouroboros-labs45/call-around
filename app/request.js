@@ -31,17 +31,17 @@ function shortQuestions(questions) {
 
 export function summary(d, edit) {
   const row = (key, label, value, hint = "Add", valueClass = "") => h("button", { type: "button", class: "detail-row", onclick: () => edit(key) },
-    h("span", {}, label), h("span", { class: (value ? "value" : "hint") + (valueClass ? " " + valueClass : "") }, value || hint), icon("next"));
+    h("span", {}, label), h("span", { class: (value ? "value" : "hint") + (valueClass ? " " + valueClass : "") }, value || hint));
   const about = [d.who, d.about, ...d.basics.map(b => b.answer)].filter(Boolean).join(", ");
   const quote = d.own_quote;
   const more = [
     d.questions.length < 6 && row("questions", "Add a question", "", ""),
-    d.ask_price && row("quote", "I already have a quote", quote && [rupees(quote.amount), quote.what, quote.covers].filter(Boolean).join(" · ")),
+    d.ask_price && row("quote", "I already have a quote", quote && [rupees(quote.amount), quote.what, quote.covers].filter(Boolean).join(" / ")),
     row("about", "About you", about),
   ].filter(Boolean);
   const brief = h("div", { class: "brief" },
     h("b", {}, d.want),
-    h("span", {}, [d.area || "Set area", d.when, d.count && `For ${d.count}`].filter(Boolean).join(" · ")),
+    h("span", {}, [d.area || "Set area", d.when, d.count && `For ${d.count}`].filter(Boolean).join(" / ")),
     d.ask_price && d.budget && h("span", {}, "Budget ", rupees(d.budget), " ", whose(d)),
     d.ask_price && d.must.length > 0 && h("span", {}, "Must include ", d.must.join(", ")),
     d.questions.length > 0 && h("span", {}, d.questions.join(" ")));

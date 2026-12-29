@@ -24,28 +24,14 @@ function play(s, at) {
 }
 
 /** The words at the top: the verdict, said once. */
-// The final price is available to screen readers throughout the animation.
 const shown = new Set();
 function agreedPrice(s, top, price) {
   const amount = h("span", { class: "agreed-price" }, rupees(price));
-  const first = top.first_amount;
   const key = [s.id, top.place.id, top.round, price].join("/");
-  if (calm.matches || !top.firm || !(first > price) || shown.has(key)) return amount;
-  shown.add(key);
-  const digits = h("span", { "aria-hidden": "true" }, rupees(first));
-  amount.replaceChildren(h("span", { class: "unseen" }, rupees(price)), digits);
-  const start = performance.now();
-  function tick(now) {
-    if (!amount.isConnected) return;
-    const progress = Math.min(1, Math.max(0, (now - start) / 550));
-    if (progress === 1 || calm.matches) {
-      amount.textContent = rupees(price);
-      return;
-    }
-    digits.textContent = rupees(Math.round(price + (first - price) * (1 - progress) ** 3));
-    requestAnimationFrame(tick);
+  if (!calm.matches && top.firm && top.first_amount > price && !shown.has(key)) {
+    shown.add(key);
+    amount.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }], { duration: 320 });
   }
-  requestAnimationFrame(tick);
   return amount;
 }
 
@@ -66,13 +52,14 @@ export function verdictWords(s, short) {
   const quote = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(s.best?.detail || "")?.[0];
   const totalAmount = pc ? pc.total : price;
   const totalUnit = pc ? ` for ${pc.label}` + (pc.fee_names?.length ? `, with the ${pc.fee_names.join(" and ")}` : "") : per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : "");
-  return [h("p", { class: "kick" }, "Best answer"),
+  return [h("div", { class: "winning-sign" }, h("p", { class: "kick" }, "Best answer"),
     h("h1", {}, short(top.place.name)),
     h("p", { class: "total" }, pc ? rupees(totalAmount) : agreedPrice(s, top, price), h("small", {}, totalUnit)),
+    !pc && top.first_amount && h("p", { class: "below" }, "First asked ",
+      top.first_amount > price ? h("s", {}, rupees(top.first_amount)) : rupees(top.first_amount),
+      top.first_amount > price && h("span", { class: "difference" }, `${rupees(top.first_amount - price)} less than first asked`))),
     pc && h("p", { class: "below" }, `${rupees(pc.monthly)} a month × ${pc.months}` + (pc.fees?.length ? " + " + pc.fees.map(f => `${rupees(f.amount)} ${f.name}`).join(" + ") : "")),
     pc?.deposit && h("p", { class: "below" }, `Refundable deposit (not counted): ${pc.deposit}`),
-    !pc && top.first_amount && h("p", { class: "below" }, "First asked ", rupees(top.first_amount),
-      top.first_amount > price && h("span", { class: "difference" }, `${rupees(top.first_amount - price)} less than first asked`)),
     h("p", { class: "reason" }, reason),
     !pc && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top.count > 1 && top.for_all_text && h("p", { class: "below" }, top.for_all_text),
@@ -98,7 +85,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       document.getElementById("work").scrollTop = 0;
     }
   };
-  const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
+  const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "All places");
   const voice = r => {
     if (!r.firm) return "Price not promised.";
     if (!r.first_amount || r.first_amount === price(r)) return "Agreed at their first price.";
@@ -112,9 +99,9 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     const included = f.tea.filter(t => /^included$/i.test(t.text)).map(t => t.label);
     const detail = included.length ? "Includes " + included.map(t => t.toLowerCase()).join(", ") : r.covers_text;
     const reason = why
-      ? (s.details.ask_price ? `Skip · ${why}` : r.suits && r.available ? "Answered" : r.outcome)
+      ? (s.details.ask_price ? `Skip / ${why}` : r.suits && r.available ? "Answered" : r.outcome)
       : (top && id !== b.see[0] && r.amount && top.amount
-        ? (price(r) > price(top) ? "Also agreed · costs more" : "Also agreed · same price")
+        ? (price(r) > price(top) ? "Also agreed / costs more" : "Also agreed / same price")
         : r.firm ? "Agreed" : "");
     const first = r.first_amount, final = price(r);
     const bar = r.amount && first && h("span", {
@@ -138,10 +125,9 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     return h("button", { type: "button", class: "pick", onclick: () => open(file, id) },
       h("b", {}, name(id)),
       r.amount && h("span", { class: "num" }, rupees(final), r.count > 1 && h("small", {}, " each")),
-      h("span", { class: "next", "aria-hidden": "true" }, "›"),
       bar,
       h("span", { class: "grow" }, h("small", { class: "place-status" }, kind,
-        reason && " · " + reason),
+        reason && " / " + reason),
         detail && h("small", {}, detail),
         answers,
         beside(r) && h("small", {}, `Not in it: ${beside(r)}`)));
@@ -178,7 +164,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       draw(); return h("li", {}, h("span", { class: "lv" + (c.level === NOBODY ? " none" : "") }, c.level), h("p", { class: "q" }, cap(c.label)), c.why && h("p", { class: "small" }, c.why),
         (c.lines || []).length > 0 && h("div", { class: "heard" }, c.lines.map((at, i) => { const b = play(s, at); return b && h("span", {}, b, c.lines.length > 1 ? (i ? "Later" : "First") : "Hear it"); })), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
     return [back(),
-      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.kind === "practice" && h("p", { class: "practice-note" }, "Practice owner. Prices are made up by AI."), r.amount && h("p", { class: "num huge2" }, rupees(price(r)), h("small", {}, per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
+      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.kind === "practice" && h("p", { class: "practice-note" }, "The owner is AI. The prices are made up."), r.amount && h("p", { class: "num huge2" }, rupees(price(r)), h("small", {}, per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
       tea.length > 0 && h("section", { class: "byg" }, h("p", { class: "kick" }, TEA), h("ul", { class: "tea" }, tea)),
       checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Check this yourself"), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the phone couldn’t settle.`),
         h("ul", { class: "checks" }, checks.map(check)), h("p", { class: "small" }, "Visit as a normal customer. No recording, no going where you’re not let in, no pretending to be someone else.")),
@@ -224,11 +210,11 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
           h("p", { class: "small" }, `For ${pc.label}` + (pc.fee_names?.length ? `, with the ${pc.fee_names.join(" and ")}` : "")),
           pc.deposit && h("p", { class: "small" }, `Refundable deposit (not counted): ${pc.deposit}`));
       }).filter(Boolean);
-      return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, "What it really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), pCards,
+      return [back(), h("section", { class: "byg" }, h("h2", { class: "huge" }, "What it really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), pCards,
         h("p", { class: "small" }, "Only what they said on the call. A refundable deposit is shown apart and never counted as cost."))];
     }
     const cards = picks.map(card); draw();
-    return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, "What a month really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), cards,
+    return [back(), h("section", { class: "byg" }, h("h2", { class: "huge" }, "What a month really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), cards,
       h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Anything they didn’t say is left out of the total, not guessed. Your travel stays on this phone."))]; };
 
   const [, , , screen, id] = location.hash.split("/");
@@ -255,7 +241,7 @@ export function findOut(s, { acts, extra = [] }) {
     if (box.isConnected) box.querySelector("button")?.focus({ preventScroll: true });
     box.scrollIntoView({ block: "start" });
   };
-  const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "‹ All places");
+  const back = () => h("button", { type: "button", class: "quiet back", onclick: () => open(home) }, "All places");
   const period = { once: "once", year: "a year", month: "a month", term: "a term" };
   const fee = (amount, per) => amount ? `${rupees(amount)} ${period[per]}` : "None";
   const said = i => {

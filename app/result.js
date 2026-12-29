@@ -27,7 +27,7 @@ function nextSteps(s, won, share, { onFindReal, live }) {
   });
   const saveDate = times.length === 1 ? times[0].save : times.length > 1 && (() => panel("Add to calendar", () =>
     h("div", { class: "stack" }, times.map(({ r, save }) =>
-      h("button", { type: "button", onclick: save }, r.place.name, r.kind === "practice" && " · Practice")))));
+      h("button", { type: "button", onclick: save }, r.place.name, r.kind === "practice" && " / Practice")))));
   const hasMain = !!(canFindReal || message || phone || !won);
   return h("div", { class: "acts" },
     canFindReal && h("button", { type: "button", class: "main", onclick: () => onFindReal(s) }, realLabel),
@@ -72,7 +72,7 @@ export function result(s, { short, live, onCalls, onFindReal }) {
   const words = [...verdictWords(s, short), ...(won && acts ? [acts] : [])];
   if (s.before?.places.length) return { words, body: [beforeYouGo(s, { short, callOf, acts: won ? null : acts, extra })] };
   return { words, body: [!won && acts, rows.length > 0 && h("ul", { class: "people" }, rows.map(r =>
-    h("li", {}, h("button", { class: "quiet", onclick: callOf(r) }, r.place.name, " · ", wire.ended(r.outcome))))),
+    h("li", {}, h("button", { class: "quiet", onclick: callOf(r) }, r.place.name, " / ", wire.ended(r.outcome))))),
     ...extra, !best && h("a", { href: "#/", class: "button main" }, "New search")] };
 }
 

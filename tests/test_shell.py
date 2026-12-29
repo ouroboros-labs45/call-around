@@ -11,7 +11,7 @@ def test_shell(web, width, height):
         page.goto("http://localhost:8000/watch")
         nav = page.get_by_role("navigation")
         nav.wait_for()
-        assert nav.get_by_text("Past searches").is_visible() == (width >= 900)
+        assert not nav.get_by_text("Past searches").count()
         nav.get_by_text("Searches", exact=True).click()
         assert page.url.endswith("#/searches")
         page.reload()
@@ -25,7 +25,7 @@ def test_shell(web, width, height):
         assert page.url.endswith("#/places")
         page.locator(".place-tools label", has_text="Name").wait_for()
         assert page.locator(".place-tools label", has_text="Phone number").is_visible()
-        assert page.get_by_label("Name", exact=True).evaluate("el => parseFloat(getComputedStyle(el).borderTopWidth) >= 1 && getComputedStyle(el).borderRadius === '14px'")
+        assert page.get_by_label("Name", exact=True).evaluate("el => parseFloat(getComputedStyle(el).borderTopWidth) >= 1 && getComputedStyle(el).borderRadius === '0px'")
         page.get_by_label("Name", exact=True).fill("My shop")
         page.get_by_label("Phone number").fill("9000000001")
         page.get_by_text("Add place", exact=True).click()
@@ -49,7 +49,7 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
 
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/watch")
-        page.locator(".steps").wait_for()
+        page.locator(".preview-row").first.wait_for()
         assert page.get_by_text("Dictate in").is_visible()
         assert page.get_by_label("Go", exact=True).is_disabled()
         page.get_by_label("What do you need?").fill(ASKED)
@@ -60,11 +60,10 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         page.go_back()
         page.get_by_text("Movers", exact=True).wait_for()
         assert page.locator(".try button:visible").count() == 6
-        page.get_by_text("More ideas").click()
+        page.get_by_role("button", name="More ideas").click()
         assert page.locator(".try button:visible").count() == 12
         assert page.get_by_text("Room to rent").is_visible()
         assert page.get_by_label("What do you need?").get_attribute("placeholder").startswith("Movers")
-        assert not page.locator(".steps").count()
         page.get_by_text("Movers", exact=True).click()
         assert page.get_by_label("What do you need?").input_value().startswith("Movers")
         assert page.get_by_label("Go", exact=True).evaluate("el => el === document.activeElement")
@@ -164,7 +163,7 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         call["lines"].append(dict(who="us", text="Can you match this?", n=2,
                                   rival=dict(name=source["name"], amount_text="₹1,000")))
         sockets[0].send(json.dumps(dict(type="call", call=call)))
-        page.get_by_text("₹1,000 →", exact=False).wait_for()
+        page.get_by_text("₹1,000 at", exact=False).wait_for()
         assert rows.first.evaluate("el => el.classList.contains('quoted')")
         assert row.evaluate("el => el.classList.contains('quoted')")
         assert "₹1,000" not in row.inner_text()
@@ -205,7 +204,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         page.goto("http://localhost:8000/watch#/s/" + search.id)
         page.get_by_text("All places", exact=True).wait_for()
         assert page.locator("#say.won").is_visible()
-        assert page.locator("#say.won").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(201, 0, 89)"
+        assert page.locator(".winning-sign").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(255, 200, 0)"
         assert page.locator("#say.won .acts").is_visible()
         assert page.locator("#say h1").inner_text() == "Sri Sai PG"
         assert "First asked ₹8,500" in page.locator("#say").inner_text()
@@ -222,7 +221,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         rows = page.locator(".comparison .pick")
         assert rows.count() == 2
         assert "Night timing: back by 10 pm" in " ".join(rows.all_inner_texts())
-        assert "Skip · Price not promised" in rows.nth(1).inner_text()
+        assert "Skip / Price not promised" in rows.nth(1).inner_text()
         for text in rows.all_inner_texts():
             for line in text.splitlines():
                 if line.startswith("Includes "):
@@ -314,6 +313,7 @@ def test_call_link_page_keeps_the_ai_and_recording_notice(web):
 def test_game_opens_and_returns_home(web):
     with fake_page(web, 844, 390) as page:
         page.goto("http://localhost:8000/watch")
+        page.get_by_role("button", name="More ideas").click()
         page.get_by_text("Play the owner").click()
         page.get_by_text("You be the owner").wait_for()
         assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -354,13 +354,14 @@ def test_places_work_on_the_public_service(web):
         assert page.get_by_role("button", name="Find places").is_visible()
         assert page.get_by_text("Find shops anywhere in India", exact=False).is_visible()
         assert page.get_by_text("Phone calls aren't connected in this demo.", exact=False).is_visible()
+        page.get_by_text("Add your own", exact=True).click()
         page.get_by_label("Name", exact=True).fill("My shop")
         page.get_by_label("Phone number").fill("9000000001")
         page.get_by_text("Add place", exact=True).click()
         page.get_by_text("See call options").click()
         page.get_by_text("Nothing was called").wait_for()
         page.get_by_text("Call them yourself").click()
-        assert page.locator("a[href='tel:+919000000001']").is_visible()
+        assert page.locator("dialog a[href='tel:+919000000001']").is_visible()
 
 
 def test_failed_preparation_is_readable_above_the_action(web):
