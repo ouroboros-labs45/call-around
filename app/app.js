@@ -75,7 +75,9 @@ async function route() {
 
   }
 }
-const waitFor = text => { show("wait", { words: h("p", { class: "reading", role: "status" }, text), body: null }); };
+const waitingRows = () => h("div", { class: "waiting-rows", "aria-hidden": "true" },
+  h("span"), h("span"), h("span"));
+const waitFor = text => show("wait", { words: h("p", { class: "reading", role: "status" }, text), body: waitingRows() });
 
 /** The phase follows the search: nothing called yet, calling, or done. */
 function draw() {
@@ -209,13 +211,20 @@ async function home(turn, text = "", trouble = "") {
   const form = h("form", { class: "ask", onsubmit: e => {
     e.preventDefault(); speak.stop();
     if (box.value.trim().length < 3) return box.focus();
-    submit(box.value.trim());
+    submit(box.value.trim(), schoolExample === box.value ? "school" : null);
   } }, box, h("div", { class: "keys" },
     h("div", { class: "voice" }, speak.button, h("label", {}, "Dictate in", speak.pick)), send));
   box.oninput = grow;
   box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
-  const ideas = (group) => h("div", { class: "try" }, group.map(([a, b, example]) =>
-    h("button", { type: "button", class: "chip", title: a + b, disabled: !on, onclick: () => submit(a + b, example) }, a)));
+  let schoolExample;
+  const ideas = group => h("div", { class: "try" }, group.map(([a, b, example]) =>
+    h("button", { type: "button", class: "chip", title: a + b, disabled: !on, onclick: () => {
+      speak.stop();
+      box.value = a + b;
+      schoolExample = example === "school" ? box.value : null;
+      grow();
+      send.focus();
+    } }, a)));
   const examples = h("div", { class: "stack" }, ideas(TRY.slice(0, 6)),
     h("details", { class: "fold" }, h("summary", {}, "More ideas"), ideas(TRY.slice(6))));
   let example = 0;
@@ -252,7 +261,12 @@ async function home(turn, text = "", trouble = "") {
 async function submit(request, example) {
   leave?.(); leave = null;
   const turn = ++going;
-  show("wait", { words: h("p", { class: "reading", role: "status", "aria-label": "Reading your request" }, h("span", {}, request)), body: h("p", { class: "mute" }, "Working out what to ask…"), bar: [] });
+  show("wait", {
+    words: h("h1", {}, "Check your request"),
+    body: h("section", { class: "pending-request", "aria-busy": "true" },
+      h("p", { class: "reading" }, request), waitingRows(),
+      h("p", { class: "small", role: "status" }, "Working out what to ask…"))
+  });
   try {
     const got = example === "school" ? await api("searches/school", "POST") : await api("searches", "POST", { request });
     if (turn !== going) return;
@@ -298,10 +312,12 @@ async function callFailed(s, error, wrong, go) {
 function checkSchool(s) {
   const wrong = problem(), go = h("button", { type: "button", class: "main", disabled: !state.status.live, onclick: async () => {
     go.disabled = true;
+    go.setAttribute("aria-busy", "true");
     try {
       const next = await api(`searches/${s.id}/calls`, "POST", { practice: s.practice.map(p => p.id) });
       if (state.search === s) { state.search = next; draw(); }
     } catch (e) { await callFailed(s, e, wrong, go); }
+    finally { go.removeAttribute("aria-busy"); }
   } }, "Call all three schools");
   show("check", { words: [h("h1", {}, "School fees"), h("p", {}, schoolNote)],
     body: [h("h2", {}, "Class 1 in Kukatpally"), h("p", {}, "We’ll ask each school these questions. No bargaining."),
@@ -332,7 +348,8 @@ function check() {
     go.disabled = !state.status.live || !n || !d.area?.trim() || unsure(d) || p?.state === "wrong" || go.hasAttribute("aria-busy");
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
-    more.replaceChildren(...[p?.state === "wrong" && h("button", { onclick: () => { prepare(0); check.more(); } }, "Try again"),
+    more.replaceChildren(...[p?.state === "working" && h("p", { class: "small mute", role: "status" }, "Preparing what to say…"),
+      p?.state === "wrong" && h("button", { onclick: () => { prepare(0); check.more(); } }, "Try again"),
       p?.state === "ready" && state.search.own_quote_note && h("p", { class: "mute small" }, state.search.own_quote_note),
       out.length > 0 && h("div", { class: "calm" }, h("b", {}, "Will not be said"), out.map(x => h("p", {}, x.text ? `“${x.text}” ${x.why}` : `${x.label}: ${x.why}`)))].filter(Boolean));
     if (p?.state === "wrong" && wrong.isConnected) wrong.scrollIntoView({ block: "center" });
@@ -360,6 +377,7 @@ function check() {
       go.disabled = true;
       label("Preparing the links…");
     }
+    go.setAttribute("aria-busy", "true");
     try {
       const body = { practice: state.real ? [] : state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.real ? state.people : [] };
       let next;
@@ -368,13 +386,17 @@ function check() {
         const maximum = places.length * state.status.phone.cost;
         const detail = h("span", {}, places.map(p => h("span", {}, p.name, " · ", p.phone, h("br"))),
           h("b", {}, `Up to ₹${maximum} for these calls.`), h("br"), "The AI will record each call. Only call people who agreed.");
-        if (!await sure("Call these places?", detail, "Call now") || state.search !== current) return check.more();
+        if (!await sure("Call these places?", detail, "Call now") || state.search !== current) {
+          go.removeAttribute("aria-busy");
+          return check.more();
+        }
         next = await api(`searches/${current.id}/phone`, "POST", { places, maximum, confirmed: true });
       } else {
         next = await api(`searches/${current.id}/calls`, "POST", body);
       }
       if (state.search === current) { state.search = next; state.people = []; draw(); }
     } catch (error) { if (state.search === current) { check.more(); await callFailed(current, error, wrong, go); } }
+    finally { go.removeAttribute("aria-busy"); }
   };
 
   // One question at a time, and never in the way
@@ -584,7 +606,7 @@ function done() {
 
 const HOW = { details: "Not called yet", who: "Not called yet", calls: "Calling now", result: "Finished" };
 function historyList(compact = false) {
-  const box = h("div", { class: "history" }, h("p", { class: "mute", role: "status" }, "Loading searches…"));
+  const box = h("div", { class: "history" }, h("p", { class: "mute", role: "status" }, "Loading searches…"), waitingRows());
   async function load() {
     try {
       const past = await api("searches");

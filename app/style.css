@@ -110,6 +110,20 @@ input[type=text]:focus,input[type=number]:focus { outline:none; border-color:var
 .home-links a { display:inline-flex; min-height:44px; align-items:center; color:var(--deep); font-size:16px; font-weight:500 }
 .reading { font-size:clamp(26px,5vw,38px); font-weight:600; line-height:1.2 }
 [data-phase=wait] #sheet { color:var(--mute) }
+.pending-request { display:grid; gap:16px; padding:20px; border-radius:18px; background:var(--ink); color:white; overflow-wrap:anywhere }
+.pending-request .reading { font-size:clamp(21px,3vw,28px); line-height:1.25 }
+.pending-request .small { color:#eee6f1 }
+.waiting-rows { display:grid; gap:10px; padding-block:12px }
+.waiting-rows span { height:14px; width:80%; border-radius:6px; background:#ded9e3; animation:breathe .65s ease-in-out infinite alternate }
+.waiting-rows span:nth-child(2) { width:56%; animation-delay:.1s }
+.waiting-rows span:nth-child(3) { width:68%; animation-delay:.2s }
+.pending-request .waiting-rows span { background:#594e62 }
+@media (max-width:759px) {
+  [data-phase=wait] #work:has(.pending-request) { padding-top:18px }
+  [data-phase=wait] #say:has(h1) { margin-bottom:14px }
+  [data-phase=wait] #say h1 { font-size:clamp(28px,7.5vw,36px) }
+  .pending-request { padding:14px 16px; gap:8px }
+}
 @media (max-width:580px) {
   .steps { grid-template-columns:1fr; gap:12px; padding-top:16px; margin-top:0 }
   .ask { padding:14px }
