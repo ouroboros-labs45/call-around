@@ -63,6 +63,7 @@ function update(row, c, school, heard) {
   const key = JSON.stringify([line?.n, text, speaker, c.state, !!heard, !!partial]);
   if (row.key === key) return;
   row.key = key;
+  button.classList.toggle("speaking", !!text && c.state === "live");
   if (!text) {
     latest.textContent = c.state === "ringing" ? "Calling…" : "";
     return;
@@ -86,22 +87,51 @@ function usedQuote(calls, seen) {
   return quote;
 }
 
+// Animate a copy of the quote only when both places are on screen.
+function travel(board, from, to, price) {
+  if (calm.matches || !board.clientWidth) return;
+  const first = from.getBoundingClientRect(), last = to.getBoundingClientRect();
+  const visible = rect => rect.top >= 0 && rect.bottom <= innerHeight;
+  if (!visible(first) || !visible(last)) return;
+  const chip = h("span", { class: "in-flight", "aria-hidden": "true" }, price);
+  const startX = first.left + first.width / 2, startY = first.top + first.height / 2;
+  const dx = last.left + last.width / 2 - startX, dy = last.top + last.height / 2 - startY;
+  chip.style.left = startX + "px";
+  chip.style.top = startY + "px";
+  board.append(chip);
+  const motion = chip.animate([
+    { transform: "translate(-50%, -50%) scale(.8)", opacity: 0 },
+    { transform: "translate(-50%, -50%)", opacity: 1, offset: .12 },
+    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`, opacity: 1, offset: .85 },
+    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.8)`, opacity: 0 }
+  ], { duration: 650, easing: "ease-in-out" });
+  motion.onfinish = motion.oncancel = () => chip.remove();
+}
+
 export function callList(board, lead, onPick) {
   const rows = new Map(), seen = new Set();
   const count = h("span"), lowest = h("b"), name = h("span");
   const summary = h("span", { class: "lowest" }, "Lowest so far ", lowest, name);
   const link = h("span", { class: "quote-link" });
+  let quoted = false;
   lead.append(count, summary, link);
   return (calls, focus, school, heard) => {
     const done = calls.filter(c => c.state === "ended").length;
     const kind = calls.some(c => c.kind === "person") ? "person" : "practice";
     const priced = school ? [] : calls.filter(c => amount(c) && c.kind === kind);
     const best = priced.reduce((a, c) => !a || amount(c) < amount(a) ? c : a, null);
+    board.style.setProperty("--places", calls.length);
     const progress = `${done} of ${calls.length} done`;
     if (count.textContent !== progress) count.textContent = progress;
     summary.hidden = school;
     const total = best ? rupees(amount(best)) : "—";
-    if (lowest.textContent !== total) lowest.textContent = total;
+    if (lowest.textContent !== total) {
+      lowest.textContent = total;
+      if (!calm.matches && best) {
+        lowest.animate([{ transform: "translateY(-.6em)" }, { transform: "none" }],
+          { duration: 220, easing: "ease-out" });
+      }
+    }
     const place = best ? " at " + best.name : " Waiting for a price";
     if (name.textContent !== place) name.textContent = place;
     for (const c of calls) {
@@ -116,14 +146,21 @@ export function callList(board, lead, onPick) {
       update(item, c, school, c.id === focus && heard);
     }
     const quote = usedQuote(calls, seen);
+    if (!quoted && !quote) {
+      const active = calls.filter(c => c.state === "live").length;
+      const ringing = calls.filter(c => c.state === "ringing").length;
+      const state = active ? `${active} on the call` : ringing ? `${ringing} ringing` : "";
+      if (link.textContent !== state) link.textContent = state;
+    }
     if (quote) {
+      quoted = true;
       const { from, to, amount } = quote;
       const shortPrice = amount.match(/^₹[\d,]+/)?.[0] || amount;
       link.textContent = `${from.name}’s ${shortPrice} → ${to.name}`;
       for (const [id, { button }] of rows) {
         button.classList.toggle("quoted", id === from.id || id === to.id);
       }
-      if (!calm.matches) link.animate([{ transform: "translateY(5px)" }, { transform: "none" }], 180);
+      travel(board, rows.get(from.id).button, rows.get(to.id).button, shortPrice);
     }
   };
 }
