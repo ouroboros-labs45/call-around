@@ -134,7 +134,10 @@ export function callList(board, lead, onPick) {
     const done = calls.filter(c => c.state === "ended").length;
     const kind = calls.some(c => c.kind === "person") ? "person" : "practice";
     const mixed = kind === "person" && calls.some(c => c.kind === "practice");
-    const priced = school ? [] : calls.filter(c => amount(c) && c.kind === kind);
+    const heardPrices = school ? [] : calls.filter(c => amount(c) && c.kind === kind);
+    // A price nobody stood by at the end is not the lowest, as in the answer, unless there is nothing better.
+    const stands = heardPrices.filter(c => c.state !== "ended" || status(c) === "Agreed");
+    const priced = stands.length ? stands : heardPrices;
     const best = priced.reduce((a, c) => !a || amount(c) < amount(a) ? c : a, null);
     board.style.setProperty("--places", calls.length);
     const progress = `${done} of ${calls.length} done`;

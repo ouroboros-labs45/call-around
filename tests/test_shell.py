@@ -5,7 +5,10 @@ from tests.test_place_picker import fake_page
 
 
 @pytest.mark.parametrize("width,height", [(390, 844), (1280, 800)])
-def test_shell(web, width, height):
+def test_shell(web, monkeypatch, tmp_path, width, height):
+    import server
+
+    monkeypatch.setattr(server.places, "DATA", tmp_path / "none.sqlite")        # the same with or without the real list on this computer
     search = web.post("/api/searches", json=dict(request=ASKED)).json()
     with fake_page(web, width, height) as page:
         page.goto("http://localhost:8000/watch")

@@ -619,7 +619,7 @@ function pastAnswer(p) {
   const text = p.answer || HOW[p.step];
   const match = text.match(/^(.+?): (₹[\d,]+)(.*)$/);
   if (!match) return h("span", {}, text);
-  return [h("span", {}, match[1]), h("b", { class: "past-price" }, match[2], h("small", {}, match[3].trim()))];
+  return [h("span", {}, match[1]), h("b", { class: "past-price" }, match[2], h("small", {}, match[3].trim().replace(/\.$/, "")))];
 }
 
 function historyList() {
