@@ -113,12 +113,20 @@ OWNERS = [
 
 # What a practice owner's place is called, so that it fits the trade. Made up, like everything else about them
 TRADE_NAMES = [
+    (re.compile(r"\b(?:cab|taxi|car rental|car hire|day trip)\b", re.I), ("Car Rental", "Cabs", "Taxi Service", "Travels", "Car Hire")),
+    (re.compile(r"laptop|computer|notebook", re.I), ("Laptop Repairs", "Computer Care", "Tech Centre", "Laptop Service", "Computers")),
+    (re.compile(r"\bgym\b|fitness|trainer", re.I), ("Fitness", "Gym", "Fitness Centre", "Health Club", "Training Studio")),
+    (re.compile(r"photograph|videograph|photo studio", re.I), ("Photography", "Photo Studio", "Wedding Films", "Photography Studio", "Pictures")),
+    (re.compile(r"function hall|banquet|wedding hall|venue", re.I), ("Function Hall", "Banquets", "Event Hall", "Wedding Hall", "Convention Centre")),
+    (re.compile(r"\bschool\b", re.I), ("School", "Public School", "Academy", "Primary School", "High School")),
+    (re.compile(r"charger|electronics|mobile phone", re.I), ("Electronics", "Digital Store", "Mobile Shop", "Tech Store", "Accessories")),
     (re.compile(r"\bpg\b|paying guest|hostel", re.I), ("Residency", "PG", "Hostel", "Rooms", "Guest House")),
     (re.compile(r"geyser|water heater|washing machine|appliance|\bro\b|purifier", re.I), ("Electricals", "Appliances", "Home Service", "Repairs", "Service Centre")),
     (re.compile(r"\bac\b|air ?condition|fridge|cooling", re.I), ("Cooling", "Cool Care", "Electricals", "Appliances", "Refrigeration")),
     (re.compile(r"tailor|stitch|blouse", re.I), ("Tailors", "Stitching", "Tailoring", "Fashions", "Boutique")),
     (re.compile(r"baker|cake", re.I), ("Bakery", "Cakes", "Bakers", "Bake House", "Cake Shop")),
     (re.compile(r"mover|packer|shifting", re.I), ("Movers", "Shifting", "Transport", "Packers", "Carriers")),
+    (re.compile(r"\broom (?:to rent|for rent)\b|flat for rent|rental room|^room\b", re.I), ("Residency", "Rooms", "Apartments", "Homes", "Guest House")),
     (re.compile(r"plumb", re.I), ("Plumbing", "Plumbers", "Pipe Works", "Sanitary", "Plumbing Care")),
     (re.compile(r"clean", re.I), ("Cleaners", "Cleaning", "Home Care", "Shine", "House Care")),
     (re.compile(r"tuition|tutor|coaching", re.I), ("Tuitions", "Classes", "Coaching", "Study Point", "Tutorials")),
