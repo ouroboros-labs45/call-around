@@ -6,7 +6,7 @@ const mobile = p => /^\+91[6-9]\d{9}$/.test(p.phone);
 
 function searchForm(s, status, show) {
   if (status.public || !status.places)
-    return h("p", { class: "mute" }, "The Hyderabad list is not available here.");
+    return null;
   const kind = h("input", { type: "text", maxLength: 120, value: s.details.place_type || s.details.want || "", required: true });
   const area = h("input", { type: "text", maxLength: 80, value: s.details.area || "" });
   const find = h("button", { class: "quiet" }, "Find places");
@@ -119,6 +119,8 @@ export function placePicker(s, status, people, apply) {
   function draw() {
     const rows = unique([...own, ...found, ...s.saved, ...saved], key);
     list.replaceChildren(...rows.map(row));
+    common.parentElement?.toggleAttribute("hidden", !rows.length);
+    count.hidden = !rows.length;
     update();
   }
   const search = searchForm(s, status, places => {
@@ -138,9 +140,13 @@ export function placePicker(s, status, people, apply) {
   });
   draw();
   return h("div", { class: "stack" },
-    h("div", { class: "place-tools" }, search, h("div", { class: "stack" }, h("h3", {}, "Add your own"), add)),
-    h("p", { class: "mute" }, "The AI asks about your request on the call."),
-    h("label", {}, "Language for all", common), list, count);
+    h("h3", {}, "Call your own places"),
+    h("p", {}, search ? "Find shops in Hyderabad, or add your own numbers." : "Add the shops you want called."),
+    !phone && h("p", { class: "calm" }, "Phone calls aren't connected in this demo. Try AI owners, or call the numbers yourself."),
+    phone && h("p", { class: "mute" }, "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded."),
+    h("div", { class: "place-tools" }, search, h("div", { class: "stack" }, search && h("h3", {}, "Add your own"), add)),
+    search && h("p", { class: "mute" }, "The AI asks about your request on the call."),
+    h("label", { class: "call-language", hidden: !list.children.length }, "Language for all", common), list, count);
 }
 
 function savedHere(status) {

@@ -328,7 +328,7 @@ function check() {
     const p = state.prep, n = count();
     const plural = n === 1 ? "" : "s";
     label(!n ? "Choose who to call" : !state.real ? `Call ${n} practice owner${plural}` :
-      `Call ${n} number${plural}`);
+      state.status.phone ? `Call ${n} number${plural}` : "See call options");
     go.disabled = !state.status.live || !n || !d.area?.trim() || unsure(d) || p?.state === "wrong" || go.hasAttribute("aria-busy");
     fail(wrong, p?.state === "wrong" ? p.why : "");
     const out = state.search.plan && p?.state === "ready" ? state.search.plan.left_out : [];
@@ -395,10 +395,7 @@ function check() {
         state.people = selected;
         check.more();
       });
-      people.replaceChildren(h("p", { class: "mute" }, state.status.phone ?
-        "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded." :
-        "Find places or add numbers, then tick who to call."),
-        state.picker);
+      people.replaceChildren(state.picker);
     } else {
       people.replaceChildren(h("details", { class: "fold" }, h("summary", {}, "Choose practice owners"),
           h("ul", { class: "people" }, owners.map(p => h("li", {},
@@ -440,8 +437,7 @@ function phoneOptions(s, people) {
     panel("Phone calls", close => {
       const choose = value => () => { choice = value; close(); };
       return h("div", { class: "stack" },
-        h("p", {}, "Phone calls need a paid phone line. It isn't connected on this copy, so nothing was called."),
-        h("p", { class: "small mute" }, "Phone calling is built in. We haven’t tried it on a live line because an Indian calling number costs money and needs ID checks. We ran everything else with Sarvam and AI practice owners."),
+        h("p", {}, "Phone calls aren’t connected here. Nothing was called."),
         h("button", { class: "main", onclick: choose("practice") }, "Try it with practice owners"),
         h("details", { class: "fold" }, h("summary", {}, "Call them yourself"),
           h("div", { class: "stack" },
