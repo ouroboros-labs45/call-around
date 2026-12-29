@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from caller.brief import NeedMore, make_brief
-from caller.places import credit, number, pasted, search
+from caller.places import credit, listed, number, pasted, search
 from scripts.get_places import fetch, save
 
 HERE, AWAY = (17.43, 78.44), (17.31, 78.60)
@@ -50,7 +50,7 @@ def names(*asked, data, **more):
 
 def test_finds_the_kind_of_place_near_the_area_and_leaves_out_the_rest(data):
     got = names("a PG room for my friend", "ameerpet", data=data)
-    assert got == ["Blue Kite Boys Hostel", "Dusty Hostel", "Paper Boat P.G. for Women", "Quiet Corner"]
+    assert got == ["Blue Kite Boys Hostel", "Paper Boat P.G. for Women", "Dusty Hostel", "Quiet Corner"]
     assert not {"Red Lamp PG College", "Faraway Hostel", "Doubtful Hostel", "Abroad Hostel", "Blue Kite Hostel (new)"} & set(got)
     assert "Faraway Hostel" in names("hostel", data=data)
 
@@ -154,7 +154,7 @@ def test_pharmacies_and_hospitals_are_never_kept_or_shown(tmp_path):
     shops = [place(1, "Blue Kite Traders", "pharmacy"), place(2, "Kite Medicals", "shop"), place(3, "Kite Hospital", "clinic"), place(4, "Kite Tailors", "tailor")]
     assert save(shops, path) == 1
     with sqlite3.connect(path) as db:
-        db.execute("insert into places select 'Kite Chemist', category, '[\"+914000000009\"]', address, lat, lon, confidence, source, updated from places")
+        db.execute("insert into places select 'Kite Chemist', category, '[\"+914000000009\"]', address, lat, lon, confidence, source, updated, city, website from places")
     assert names("kite", data=path) == ["Kite Tailors"]
 
 
@@ -196,19 +196,19 @@ def test_an_area_name_used_all_over_the_city_is_not_guessed(tmp_path):
         search("hostel", "Gandhi Road", data=path)
 
 
-def test_the_download_keeps_only_open_hyderabad_places_with_a_phone(tmp_path):
+def test_the_download_keeps_only_open_indian_places_with_a_phone(tmp_path):
     duckdb = pytest.importorskip("duckdb")
     made = [("Good Tailor", "tailor", 78.4, 17.4, 0.9, None, True), ("Open Tailor", "tailor", 78.4, 17.4, 0.9, "open", True),
-            ("Closed Tailor", "tailor", 78.4, 17.4, 0.9, "permanently_closed", True), ("Far Tailor", "tailor", 77.5, 12.9, 0.9, None, True),
+            ("Closed Tailor", "tailor", 78.4, 17.4, 0.9, "permanently_closed", True), ("Far Tailor", "tailor", -0.1, 51.5, 0.9, None, True),
             ("Doubtful Tailor", "tailor", 78.4, 17.4, 0.2, None, True), ("Silent Tailor", "tailor", 78.4, 17.4, 0.9, None, False),
             ("Some Shop", "pharmacy", 78.4, 17.4, 0.9, None, True)]
     db, file = duckdb.connect(), tmp_path / "made.parquet"
     rows = " union all ".join(
         f"select {{'primary': '{n}'}} as names, {{'primary': '{c}'}} as taxonomy, '{c}' as basic_category, {['+914000000001'] if p else []}::varchar[] as phones, "
-        f"[{{'freeform': 'Old Mill Lane'}}] as addresses, {{'xmin': {x}::double, 'ymin': {y}::double}} as bbox, {k}::double as confidence, "
+        f"[{{'freeform': 'Old Mill Lane', 'locality': 'Hyderabad', 'country': 'IN'}}] as addresses, ['https://example.org'] as websites, '{n}' as id, {{'xmin': {x}::double, 'ymin': {y}::double}} as bbox, {k}::double as confidence, "
         f"[{{'dataset': 'meta', 'update_time': '2026-12-01'}}] as sources, {repr(s) if s else 'null'}::varchar as operating_status" for n, c, x, y, k, s, p in made)
     db.execute(f"copy ({rows}) to '{file}' (format parquet)")
-    rows = fetch(db, str(file))
+    rows = fetch(db, str(file)).fetchall()
     assert sorted(r[0] for r in rows) == ["Good Tailor", "Open Tailor", "Some Shop"] and save(rows, tmp_path / "places.sqlite") == 2
 
 
@@ -230,17 +230,72 @@ def test_request_prefers_the_right_hostel_without_assuming_food_or_price(tmp_pat
 def test_specific_kind_and_distance_come_before_source_confidence(tmp_path):
     path = tmp_path / "places.sqlite"
     save([place(1, "A Appliance Repair", "appliance repair service"),
-          place(2, "B Geyser Service", "appliance repair service", confidence=0.5),
+          place(2, "B Geyser Service", "appliance repair service", confidence=0.75),
           place(3, "C Geyser Service", "appliance repair service", at=(17.44, 78.44)),
           place(4, "D Tailors", "tailor"), place(5, "E Tailors", "tailor")], path)
     assert names("geyser repair", "Ameerpet", data=path) == ["B Geyser Service", "C Geyser Service", "A Appliance Repair"]
 
 
-def test_public_server_cannot_return_local_numbers(data, monkeypatch):
+def city(n, name, town, at, area="Lake Road", count=160):
+    """A made-up city of tailors, all in one area."""
+    return [(*place(i % 40, f"{name} {i}", "tailor", at, address=area, phone=f"+91{n}{i:08}"), town, "") for i in range(count)]
+
+
+@pytest.fixture
+def india(tmp_path):
+    path = tmp_path / "places.sqlite"
+    save(city(98, "South Tailor", "Bangalore", (12.97, 77.59)) + city(97, "North Tailor", "Delhi", (28.61, 77.20)), path)
+    return path
+
+
+@pytest.mark.parametrize("area, request_, first", [
+    ("Bangalore", "", "South"), ("Bengaluru", "", "South"), ("New Delhi", "", "North"), ("Lake Road, Delhi", "", "North"), ("lake road bangalore", "", "South"),
+    ("Lake Road", "a tailor on Lake Road in Delhi", "North"), ("Some Unknown Street, Delhi", "", "North")])
+def test_finds_the_right_city(india, area, request_, first):
+    got = names("tailor", area, data=india, request=request_)
+    assert got and all(n.startswith(first) for n in got)
+
+
+def test_the_same_area_name_in_two_cities_asks_which(india):
+    with pytest.raises(NeedMore, match="Add the city"):
+        search("tailor", "Lake Road", data=india)
+
+
+def test_a_long_list_needs_an_area(india, monkeypatch):
+    monkeypatch.setattr("caller.places.SCAN", 100)
+    with pytest.raises(NeedMore, match="Which area or city"):
+        search("tailor", data=india)
+
+
+def test_looks_further_when_nothing_is_near(tmp_path):
+    path = tmp_path / "places.sqlite"
+    save([place(n, f"Shop {n}", "shop") for n in range(1, 8)] + [place(9, "Far Tailor", "tailor", (17.53, 78.44), address="Lake End")], path)
+    got = search("tailor", "Ameerpet", data=path)
+    assert [p["name"] for p in got] == ["Far Tailor"] and 9 < got[0]["km"] < 13
+
+
+@pytest.mark.parametrize("raw, read", [("+91 90000 00001", "+919000000001"), ("+918025550000", "+918025550000"), ("+911141234567", "+911141234567"), ("022-41234567", "+912241234567"),
+                                       ("+9118605005555", None), ("+1 555 000 0000", None), ("12345", None), ("+919999999999", None)])
+def test_numbers_in_the_list(raw, read):
+    assert listed(raw) == read
+
+
+def test_the_public_site_finds_places_but_not_the_whole_list(data, monkeypatch):
+    from types import SimpleNamespace
+
     import server
 
     monkeypatch.setattr(server.places, "DATA", data)
     monkeypatch.setattr(server, "PUBLIC", "example.org")
+    monkeypatch.setattr(server, "visitors", object())
+    monkeypatch.setattr(server, "looks", {})
+    monkeypatch.setattr(server, "LOOKS", 2)
+    server.visit.set(SimpleNamespace(network="one"))
+    for _ in range(2):
+        assert asyncio.run(server.look_up("hostel"))["places"]
     with pytest.raises(server.HTTPException) as error:
         asyncio.run(server.look_up("hostel"))
-    assert error.value.status_code == 422
+    assert error.value.status_code == 429
+    server.visit.set(SimpleNamespace(network="two"))
+    assert asyncio.run(server.look_up("hostel"))["places"]
+    server.visit.set(None)

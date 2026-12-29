@@ -52,7 +52,7 @@ async function route() {
     if (a !== "s") {
       disconnect(); state.search = null; state.people = []; state.real = false; state.picker = null; state.off.clear(); state.prep = null;
       if (a === "searches") return show("searches", { words: h("h1", {}, "Searches"), body: historyList() });
-      if (a === "places" && !state.status.public) return show("places", { words: h("h1", {}, "Places"), body: placesPage(state.status) });
+      if (a === "places") return show("places", { words: h("h1", {}, "Places"), body: placesPage(state.status) });
       return await home(turn);
     }
     if (state.search?.id !== id) {
@@ -593,7 +593,7 @@ function done() {
   const onlyLinks = waiting && !state.search.results.length;
   const hasWinner = !onlyLinks && !!state.search.best && state.search.before?.mode !== "find_out" &&
     state.search.results.some(r => r.place.id === (state.search.before ? state.search.before.see[0] : state.search.best?.place));
-  const view = !onlyLinks && result(state.search, { short, live: state.status.live, isPublic: !!state.status.public,
+  const view = !onlyLinks && result(state.search, { short, live: state.status.live,
     onFindReal: findReal,
     onCalls: next => { state.search = next; state.focus = null; state.pinned = false; draw(); } });
   show("done", { words: onlyLinks ? h("h1", {}, "Waiting for replies") : view.words,
@@ -641,7 +641,7 @@ function navigation(phase) {
   if (!nav) return;
   if (!nav.children.length) {
     const pages = [["home", "#/", "plus", "New"], ["searches", "#/searches", "clock", "Searches"]];
-    if (!state.status.public) pages.push(["places", "#/places", "search", "Places"]);
+    pages.push(["places", "#/places", "search", "Places"]);
     nav.replaceChildren(...pages.map(([key, href, symbol, text]) =>
       h("a", { href, "data-page": key }, icon(symbol), text)));
   }

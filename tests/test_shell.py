@@ -238,7 +238,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         page.get_by_text("Listen to the answer").wait_for()
 
 
-def test_practice_answer_in_public_mode_only_offers_share(web):
+def test_practice_answer_in_public_mode_offers_real_places(web):
     from tests.test_answer_page import _pair
 
     search = _pair(web, dict(firm=False, outcome="price not fixed"))
@@ -251,9 +251,8 @@ def test_practice_answer_in_public_mode_only_offers_share(web):
         page.route("**/api/status", status)
         page.goto("http://localhost:8000/watch#/s/" + search.id)
         page.locator("#say.won").wait_for()
-        assert not page.get_by_text("Find real places").count()
         share_btn = page.locator("#say .acts .main")
-        assert share_btn.inner_text() == "Share"
+        assert share_btn.inner_text().startswith("Find real places") and page.locator("#say .acts").get_by_text("Share").is_visible()
         assert share_btn.bounding_box()["width"] < page.locator("#say").bounding_box()["width"] * 0.5
         table = page.get_by_role("table", name="All places")
         assert table.locator("tbody tr").count() == 2
@@ -335,25 +334,25 @@ def test_short_questions_use_topic_names_and_wrap():
     assert out == "Deposit, visit time, night timings"
 
 
-def test_no_places_tab_on_public_service(web):
+def test_places_work_on_the_public_service(web):
     with fake_page(web, 390, 844) as page:
         def status(route):
             data = web.get("/api/status").json()
             data["public"] = dict(searches_left=1, keep_hours=12, human=True)
+            data["places"] = True
             route.fulfill(json=data)
 
         page.route("**/api/status", status)
         page.goto("http://localhost:8000/watch#/places")
-        page.get_by_text("What do you need?").wait_for()
-        assert not page.get_by_role("navigation").get_by_text("Places").count()
-        assert not page.get_by_role("button", name="Find places").count()
+        page.get_by_role("navigation").get_by_text("Places").wait_for()
+        page.get_by_role("button", name="Find places").wait_for()
+        page.goto("http://localhost:8000/watch")
         page.get_by_label("What do you need?").fill(ASKED)
         page.get_by_label("Go", exact=True).click()
         page.get_by_text("Real places", exact=True).click()
-        assert not page.get_by_role("button", name="Find places").count()
-        assert not page.get_by_text("Hyderabad list").count()
         page.get_by_text("Call your own places").wait_for()
-        assert page.get_by_text("Add the shops you want called.").is_visible()
+        assert page.get_by_role("button", name="Find places").is_visible()
+        assert page.get_by_text("Find shops anywhere in India", exact=False).is_visible()
         assert page.get_by_text("Phone calls aren't connected in this demo.", exact=False).is_visible()
         page.get_by_label("Name", exact=True).fill("My shop")
         page.get_by_label("Phone number").fill("9000000001")

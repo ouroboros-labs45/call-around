@@ -85,21 +85,21 @@ A browser gives a page the microphone only on `localhost` or over https. So for 
 
 ### Search places
 
-On the request screen, choose **Real places**. **Find places** starts with the kind of place and area from your request. Edit either field before searching. Saved places are already in the list. Under **Add your own**, enter a name and number or paste one place per line. This works anywhere, even without the Hyderabad list.
+On the request screen, choose **Real places**. **Find places** starts with the kind of place and area from your request. Edit either field before searching. Saved places are already in the list. Under **Add your own**, enter a name and number or paste one place per line. **Check on Maps** opens the shop on Google Maps, so you can see that it is still there.
 
 Tick up to four places and choose a language for all. You can change each one. **Call 2 numbers** opens the review with a phone line set up. Only **Call now** dials. Without a line, try practice owners, call the numbers yourself or send a link. Use **Ring yourself** for a landline.
 
-To look up nearby places, download the list first.
+The search covers all of India: about 25 lakh places with a phone number. Download the list once.
 
 ```bash
 .venv/bin/pip install duckdb
-.venv/bin/python scripts/get_places.py                     # about 15 MB, no account needed
-.venv/bin/python -m caller.places "bakery" Ameerpet      # the same search, in the terminal
+.venv/bin/python scripts/get_places.py                     # about 2 minutes and 800 MB, no account needed
+.venv/bin/python -m caller.places "bakery" "Indiranagar, Bengaluru"      # the same search, in the terminal
 ```
 
-It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown. The search uses the kind of place, women’s or men’s hostel names where relevant, and rough distance from the middle of the area. The AI asks about prices and your other needs on the call. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
+Run it again to get the newest monthly list. The numbers are not verified. Up to 10 places are shown, and it looks further away when there are few nearby. The search uses the kind of place, women’s or men’s hostel names where relevant, and rough distance from the middle of the area. The AI asks about prices and your other needs on the call. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
 
-The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. Only Indian mobile numbers and Hyderabad landlines are kept. The list stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
+The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. Toll-free and call-centre numbers are left out. The list stays in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish the file. On a public server each network can search 60 times an hour.
 
 ## How it stays honest
 

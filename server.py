@@ -575,7 +575,7 @@ async def status():
         why = "off" if not (live() and now["enabled"]) else "budget" if not now["budget_left"] else "daily_searches" if not now["searches_left"] else None
         now["closed"] = dict(code=why, detail=SORRY[why], example="/example/") if why else None
     config = phone_settings()
-    return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=not PUBLIC and places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
+    return dict(live=live() and (not now or now["enabled"]), key=None if PUBLIC else bool(setting("SARVAM_API_KEY")), places=places.DATA.exists(), spent=round(client.spent, 2) if client else 0, most=client.max_rupees if client else 0,
                 phone=dict(slots=config.slots, cost=config.per_call) if config else None,
                 public=now,
                 share=bool(PUBLIC or setting("SHARE_URL")), languages={k: LANGUAGES[k].removeprefix("Indian ") for k in LANGS}, new=NEW, groups=group.ENABLED,
@@ -681,11 +681,23 @@ async def quote_photo(request: Request):
     return await asking(bill.from_file(sarvam(), bytes(data)))
 
 
+LOOKS = 60                              # place searches an hour from one network, in public
+looks: dict[str, list[float]] = {}
+
+
 @app.get("/api/places")
 async def look_up(want: str, area: str = "", search_id: str = ""):
-    """Use the local list only on the local app."""
-    if PUBLIC or not places.DATA.exists():
+    """Shops with a phone number, from the list beside the app. In public each network gets a fair number of looks an hour, so the list can't be copied out."""
+    if not places.DATA.exists():
         raise HTTPException(422, WORDS["no_places"])
+    if visitors:
+        now, who = time.time(), visit.get().network
+        for key in [k for k, at in looks.items() if at[-1] < now - 3600]:
+            del looks[key]
+        recent = [t for t in looks.get(who, []) if t > now - 3600]
+        if len(recent) >= LOOKS:
+            raise HTTPException(429, "That's a lot of searches. Try again in an hour, or add the shop yourself.")
+        looks[who] = [*recent, now]
     request = find(search_id).request if search_id else ""
     try:
         got = await asyncio.to_thread(places.search, want[:200], area[:80], data=places.DATA, request=request)

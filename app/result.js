@@ -14,12 +14,12 @@ function aloud(s) {
   return h("div", { class: "aloud" }, hear(async () => (await api(`searches/${s.id}/aloud`, "POST", { lang: pick.value })).clip, "Listen to the answer"), pick);
 }
 
-function nextSteps(s, won, share, { onFindReal, live, isPublic }) {
+function nextSteps(s, won, share, { onFindReal, live }) {
   const phone = won?.kind === "person" && (won.place.phone || s.rounds[won.round].calls.find(c => c.id === won.place.id)?.phone);
   const message = won?.kind === "person" && won.firm && won.amount &&
     `Hello, I’m following up about ${s.title}. You agreed to ${won.amount_text}${won.covers_text ? ", " + won.covers_text : ""}. Is that still available?`;
   const to = phone ? phone.replace(/^\+/, "") : "";
-  const canFindReal = won?.kind === "practice" && live && !isPublic && onFindReal;
+  const canFindReal = won?.kind === "practice" && live && onFindReal;
   const realLabel = s.details.area ? `Find real places in ${s.details.area}` : "Find real places";
   const times = s.results.flatMap(r => {
     const save = calendar(s, r);
@@ -39,7 +39,7 @@ function nextSteps(s, won, share, { onFindReal, live, isPublic }) {
     h("button", { type: "button", class: hasMain ? "" : "main", onclick: share }, icon("share"), "Share"));
 }
 
-export function result(s, { short, live, isPublic, onCalls, onFindReal }) {
+export function result(s, { short, live, onCalls, onFindReal }) {
   if (s.before?.mode === "find_out")
     return { words: verdictWords(s, short), body: [beforeYouGo(s, { short })] };
   const rows = s.results, best = s.best;
@@ -68,7 +68,7 @@ export function result(s, { short, live, isPublic, onCalls, onFindReal }) {
     live && again.length > 0 && s.rounds.length < 5 && h("button", { type: "button", onclick: () => bargain(s, again, total, short, onCalls) }, "Bargain again"),
     best && aloud(s)
   ].filter(Boolean);
-  const acts = best && nextSteps(s, won, share, { onFindReal, live, isPublic });
+  const acts = best && nextSteps(s, won, share, { onFindReal, live });
   const words = [...verdictWords(s, short), ...(won && acts ? [acts] : [])];
   if (s.before?.places.length) return { words, body: [beforeYouGo(s, { short, callOf, acts: won ? null : acts, extra })] };
   return { words, body: [!won && acts, rows.length > 0 && h("ul", { class: "people" }, rows.map(r =>
