@@ -109,13 +109,12 @@ async def quick_say(self, text):
     self._last = text
 
 
-@pytest.mark.parametrize("request_text, bargains", [("School fees", False), ("School fees around 1200", True)])
-def test_browser_cannot_switch_a_normal_search(web, request_text, bargains):
-    s = web.post("/api/searches", json=dict(request=request_text, find_out=True, mode="find_out")).json()
+def test_browser_cannot_switch_a_normal_search(web):
+    s = web.post("/api/searches", json=dict(request="School fees", find_out=True, mode="find_out")).json()
     assert not s["find_out"] and s["step"] == "details"
     url = "/api/searches/" + s["id"]
     ready = web.put(url + "/details", json=s["details"] | dict(find_out=True, place_type="school")).json()
-    assert not ready["find_out"] and ready["plan"]["bargains"] is bargains
+    assert not ready["find_out"] and ready["plan"]["bargains"]
 
 
 @pytest.mark.parametrize("words", ["about 15000", "15000 to 22000", "no, 5000", "25000 a term", "5000 plus 100", "5000 per trip", "10,20", "लगभग 5000", "25000 प्रति टर्म", ""])

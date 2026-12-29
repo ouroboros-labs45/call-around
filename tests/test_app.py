@@ -52,8 +52,10 @@ class Pretend:
             return json.dumps(DRAFT)
         if "want_in" in fields:
             return json.dumps(self.words.pop(0) if self.words else WORDS)
-        if "usual_price" in fields:
-            return json.dumps(dict(usual_price=1200, q1=["yes"] * 5))
+        if "low" in fields:
+            return json.dumps(dict(what_it_involves="cloth and stitching", low=1100, high=1400))
+        if "q1" in fields:
+            return json.dumps({k: ["yes"] * 5 for k in fields})
         if "available" in fields:
             words = json.loads(messages[1]["content"])["Their latest words"]
             amounts = [int(n) for n in re.findall(r"\d{3,}", words)]
@@ -922,7 +924,7 @@ def test_only_the_current_recording_is_served(web):
 
 
 def test_model_errors_do_not_print_private_words(web, monkeypatch, capsys):
-    async def fail(*args, **kwargs):
+    async def fail(*args):
         raise RuntimeError("Sarvam /v2/chat/completions 500: private words")
 
     monkeypatch.setattr(server, "draft", fail)

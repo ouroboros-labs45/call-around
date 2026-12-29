@@ -33,4 +33,4 @@ def test_no_bargaining_when_they_ask_for_none(request_):
 
 
 def test_no_price_means_no_bargaining():
-    assert bargains(ASKED, ask_price=False, bargain=True) is False
+    assert bargains("Is the tailor in Kondapur open on Sunday?", ask_price=False, bargain=True) is False

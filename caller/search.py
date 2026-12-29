@@ -41,7 +41,6 @@ class Search:
     def __init__(self, request: str, details: dict):
         self.id, self.created, self.request = secrets.token_urlsafe(9), time.time(), request
         self.details = details
-        self.practice_prices = None  # Only for the initial practice owners, never saved or shown
         self.edit = 0
         self.brief: Brief | None = None
         self.left_out: list[dict] = []

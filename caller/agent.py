@@ -1666,7 +1666,7 @@ class Call:
         self._own_meters(words, moves)
         for i, q in enumerate(self.brief.questions, 1):
             if answer := heard[f"answer_{i}"]:
-                if answer.strip(" .").lower() in NO_ANSWER or q.kind == "amount" and answer.strip(" .").lower() == "yes" and numbers(f.answers.get(q.label, "")):       # "yes" to an amount we have
+                if answer.strip(" .").lower() in NO_ANSWER or re.fullmatch(r"[a-z]+(?:_[a-z]+)+", answer.strip()) or q.kind == "amount" and answer.strip(" .").lower() == "yes" and numbers(f.answers.get(q.label, "")):       # "yes" to an amount we have
                     continue
                 if asked_back.is_theirs(answer, words, heard["english"]):
                     self.asked_back.add(f"ask:{q.label}")

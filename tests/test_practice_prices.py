@@ -1,4 +1,5 @@
 import asyncio
+import re
 import json
 from dataclasses import replace
 
@@ -14,12 +15,15 @@ from tests.test_calls import call, hear
 class Reader(Pretend):
     def __init__(self, **change):
         super().__init__()
+        self.low, self.high = change.pop("usual_low", 0), change.pop("usual_high", 0)
         self.details = DRAFT | dict(budget=None, basics=[], must=[], questions=[], when="") | change
 
     async def chat(self, messages, schema=None, **kwargs):
         fields = schema["properties"]
         if "refuse" in fields:
             return json.dumps(self.details)
+        if "low" in fields:
+            return json.dumps(dict(what_it_involves="work", low=self.low, high=self.high))
         if "want_in" in fields:
             ask = json.loads(messages[1]["content"])
             want = ask["want"]
@@ -30,10 +34,9 @@ class Reader(Pretend):
 
 def read(request, **change):
     client = Reader(**change)
-    prices = []
-    details = asyncio.run(draft(client, request, practice_prices=prices))
+    details = asyncio.run(draft(client, request))
     brief, _ = asyncio.run(finish(client, details))
-    places = asyncio.run(invent_places(client, brief, seed=7, prices=prices))
+    places = asyncio.run(invent_places(client, brief, seed=7))
     return details, brief, places
 
 
@@ -69,7 +72,6 @@ def test_normal_budget_and_explicit_bargaining():
 def test_bad_estimates_fall_back_and_no_price_means_no_quote():
     _, brief, places = read("What is the repair price?", usual_low=0, usual_high=100000)
     assert all(p.asks >= 500 for p in places)
-    assert not brief.bargain
     assert all(p.asks is None for p in asyncio.run(invent_places(None, replace(brief, ask_price=False))))
 
 
@@ -127,8 +129,44 @@ def test_private_prices_through_app(request_text, change, monkeypatch, tmp_path)
         result = web.put(f"/api/searches/{s['id']}/details", json=s["details"])
         assert result.status_code == 200
         search = server.open_searches[s["id"]]
-        assert search.brief.bargain == bool(change.get("budget"))
+        assert search.brief.bargain == (not re.search("stock|open", request_text))
         if change.get("want", "").startswith("Dell"):
             assert search.brief.want_in["en-IN"].startswith("Dell")
         assert all(change["usual_low"] <= p.asks <= change["usual_high"] for p in search.practice)
         assert "usual_low" not in made.text + result.text and "usual_high" not in made.text + result.text
+
+
+@pytest.mark.parametrize("request_text, price, bargain", [
+    ("Movers for a 2BHK from Kondapur to Gachibowli on Saturday. Ask for the total with packing.", True, True),
+    ("Geyser repair in Kukatpally today. Around ₹800, visit charge included.", True, True),
+    ("Cab to Warangal on Sunday. Fare for four, return with tolls?", True, True),
+    ("Gym in Madhapur. Ask for the monthly fee. No bargaining.", True, False),
+    ("Is the pool in Kondapur open at 6 am?", False, False),
+    ("Is the cooker in stock in Kukatpally? Ask the price.", True, False)])
+def test_the_price_is_asked_even_when_the_model_says_it_does_not_matter(request_text, price, bargain):
+    brief = read(request_text, ask_price=False, bargain=True)[1]
+    assert (brief.ask_price, brief.bargain) == (price, bargain)
+
+
+def drafted(request, **change):
+    return asyncio.run(draft(Reader(**change), request))
+
+
+def test_the_price_is_not_also_a_question():
+    details = drafted("Gym in Madhapur. Ask for the monthly fee including training.", questions=[
+        "What is the total with packing and unloading?", "What is the joining fee?", "What is the total and the deposit?"])
+    assert details["questions"] == ["What is the joining fee?", "What is the total and the deposit?"]
+
+
+@pytest.mark.parametrize("request_text, want", [
+    ("Movers for a 2BHK from Kondapur to Gachibowli on Saturday", "2 BHK house shift from Kondapur to Gachibowli"),
+    ("Movers for a 2BHK, free from Monday to Friday", "2 BHK house shift")])
+def test_movers_hear_where_it_goes(request_text, want):
+    assert drafted(request_text, want="2 BHK house shift", area="Kondapur")["want"] == want
+
+
+def test_a_field_name_is_never_an_answer():
+    ask = Question("Total cost", "text", {"en-IN": "What is the total cost?"})
+    c = call(dict(available="yes", price=4500, answer_1="agreed_to_our_amount"), questions=[ask], per="job", must_include=[])
+    hear(c, "Yes, 4500 rupees")
+    assert not c.facts.answers

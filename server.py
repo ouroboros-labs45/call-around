@@ -589,9 +589,7 @@ async def history():
 
 @app.post("/api/searches")
 async def create(body: Ask):
-    prices = []
-    s = Search(body.request, await asking(draft(sarvam(), body.request, practice_prices=prices)))
-    s.practice_prices = prices
+    s = Search(body.request, await asking(draft(sarvam(), body.request)))
     return keep_search(s)
 
 
@@ -650,9 +648,7 @@ async def details(search_id: str, body: Details):
 
     async def work():
         brief, left_out = await finish(sarvam(), new)
-        same = all(new.get(k) == s.details.get(k) for k in ("want", "per", "count", "area", "place_type", "must", "about"))
-        prices = s.practice_prices if same else None
-        return brief, left_out, await invent_places(sarvam(), brief, owners=OWNERS, prices=prices)
+        return brief, left_out, await invent_places(sarvam(), brief, owners=OWNERS)
     brief, left_out, practice = await asking(work())
     if find(search_id).rounds:                   # deleted, or started from another tab, while the model was working
         raise HTTPException(409, WORDS["calls_started"])
@@ -660,7 +656,6 @@ async def details(search_id: str, body: Details):
         raise HTTPException(409, "These details changed while they were being read.")
     s.brief, s.left_out, s.practice = brief, left_out, practice
     s.details = new
-    s.practice_prices = None
     s.save()
     return shown(s)
 
