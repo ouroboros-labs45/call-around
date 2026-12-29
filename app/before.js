@@ -92,6 +92,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       h("span", { class: "grow" }, h("b", {}, name(id)), h("small", {}, r.kind === "practice" ? "Practice" : "Real person",
         reason && " · " + reason),
         detail && h("small", {}, detail),
+        Object.entries(r.answers || {}).slice(0, 3).map(([ask, said]) => h("small", { class: "said" }, `${cap(ask)}: ${said}`)),
         beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
       r.amount && h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")),
       h("span", { "aria-hidden": "true" }, "›"));

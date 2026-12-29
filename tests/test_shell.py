@@ -171,6 +171,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
     from tests.test_answer_page import _pair
 
     search = _pair(web, dict(firm=False, outcome="price not fixed"))
+    search.rounds[0]["results"][0]["answers"] = {"night timing": "back by 10 pm"}
     if real:
         result = search.rounds[0]["results"][0]
         result.update(kind="person")
@@ -193,6 +194,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
             assert page.locator("#say .acts .main").inner_text() == "Send on WhatsApp"
         rows = page.locator(".comparison .pick")
         assert rows.count() == 2
+        assert "Night timing: back by 10 pm" in " ".join(rows.all_inner_texts())
         assert "Skip · Price not promised" in rows.nth(1).inner_text()
         for text in rows.all_inner_texts():
             for line in text.splitlines():

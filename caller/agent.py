@@ -238,6 +238,7 @@ AFTER_LOOKING = trust.AFTER_LOOKING
 SAYS_YES = re.compile(whole(r"yes|yeah|yep|correct|right|of course|included|हाँ|हां|जी|बिल्कुल|बिलकुल|हाँजी|అవును|అవునండి|ఆ|హా|ఉంటుంది|ఉన్నాయి|కలిపే"), re.I)
 NO_PROBLEM = re.compile(r"\bno problem\b|कोई बात नहीं|कोई दिक्कत नहीं|పర్వాలేదు", re.I)
 BUSY = re.compile(r"\bbusy\b|(?:other|many|more) calls\b|calls? (?:ఉన్నాయి|వస్తున్నాయి|आ रहे|आ रही)|త్వరగా|(?:टाइम|time|समय) नहीं|जल्दी (?:बोल|बता|कर)|बिज़ी|बिजी|బిజీ", re.I)
+INDIC = re.compile(r"[\u0900-\u0D7F]")
 NO_ANSWER = ("none", "null", "n/a", "na", "unknown", "not mentioned", "not said", "not specified")
 STOP = re.compile(r"(?:don't|do not|stop|never) call|(?<!will )(?<!'ll )hang up|(?:call|phone|फ़ोन|फोन|कॉल) (?:मत|बंद|रख)|(?:call|phone|ఫోన్|కాల్) (?:చేయ(?:కండి|వద్దు)|పెట్టే)", re.I)
 CLEAR_NO = re.compile(whole(r"no|nope|stop|nahi+n?|नहीं|नही|मत|बस|బస్|లేదు|వద్దు|చాలు|ఆపండి"), re.I)
@@ -1675,6 +1676,9 @@ class Call:
                     cleaned, dropped_part = _clean_answer(answer, words, heard.get("english") or "")
                     if dropped_part:
                         self.dropped.append(f"{q.label}={answer} -> {cleaned or 'dropped'}")
+                    english = next(iter(sentences(heard["english"] or "")), "").strip(" .")
+                    if INDIC.search(cleaned or "") and not numbers(cleaned) and not numbers(english) and 0 < len(english) <= 90 and not INDIC.search(english):
+                        cleaned = english                        # the answer is shown in English, not half in another script
                     if cleaned:
                         f.answers[q.label] = cleaned
                 else:

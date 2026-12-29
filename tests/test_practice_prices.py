@@ -170,3 +170,11 @@ def test_a_field_name_is_never_an_answer():
     c = call(dict(available="yes", price=4500, answer_1="agreed_to_our_amount"), questions=[ask], per="job", must_include=[])
     hear(c, "Yes, 4500 rupees")
     assert not c.facts.answers
+
+
+def test_a_mixed_answer_is_kept_in_english():
+    ask = Question("Boxes", "text", {"en-IN": "Do you bring boxes?"})
+    c = call(dict(available="yes", answer_1="yes, basic boxes package में included हैं", english="Yes, basic boxes are included. Anything else?"),
+             questions=[ask], per="job", must_include=[])
+    hear(c, "हाँ, basic boxes package में included हैं। और कुछ?")
+    assert c.facts.answers == {"Boxes": "Yes, basic boxes are included"}

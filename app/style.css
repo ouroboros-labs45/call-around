@@ -296,6 +296,7 @@ summary::-webkit-details-marker { display:none }
 .byg .pick .grow { display:grid; min-width:0; gap:3px; line-height:1.35 }
 .byg .pick .grow b { font-size:18px; font-weight:600 }
 .byg .pick small { color:var(--mute); font-size:15px; font-weight:400 }
+.byg .pick .said { color:var(--ink) }
 .byg .pick .num { text-align:right; flex:none; font-size:20px }
 .byg .pick .num small { display:block }
 .byg .pick:hover:not(:disabled),.byg button.line:hover:not(:disabled) { background:var(--surface) }
