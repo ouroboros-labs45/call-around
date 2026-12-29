@@ -605,6 +605,13 @@ function done() {
 // ---- earlier searches ----
 
 const HOW = { details: "Not called yet", who: "Not called yet", calls: "Calling now", result: "Finished" };
+function pastAnswer(p, compact) {
+  const text = p.answer || HOW[p.step];
+  const match = !compact && text.match(/^(.+?): (₹[\d,]+)(.*)$/);
+  if (!match) return h("span", {}, text);
+  return [h("span", {}, match[1]), h("b", { class: "past-price" }, match[2], h("small", {}, match[3].trim()))];
+}
+
 function historyList(compact = false) {
   const box = h("div", { class: "history" }, h("p", { class: "mute", role: "status" }, "Loading searches…"), waitingRows());
   async function load() {
@@ -612,7 +619,7 @@ function historyList(compact = false) {
       const past = await api("searches");
       const rows = past.map(p => h("li", {},
         h("a", { href: "#/s/" + p.id, "aria-current": p.id === state.search?.id ? "page" : null },
-          h("b", {}, p.title), h("span", {}, p.answer || HOW[p.step]),
+          h("b", {}, p.title), pastAnswer(p, compact),
           h("small", {}, new Date(p.created * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
             p.kind && (p.kind === "person" ? " · Real person" : " · Practice"))),
         !compact && h("button", { type: "button", class: "round quiet", "aria-label": `Delete ${p.title}`, onclick: async () => {
@@ -620,7 +627,7 @@ function historyList(compact = false) {
           try { await api("searches/" + p.id, "DELETE"); load(); refreshHistory(); } catch (e) { toast(e.message); }
         } }, icon("bin"))));
       box.replaceChildren(rows.length ? h("ul", { class: "past" }, rows) :
-        h("div", { class: "stack" }, h("p", { class: "mute" }, message("nothing_yet")),
+        h("div", { class: "stack empty-searches" }, !compact && icon("clock"), h("p", { class: "mute" }, message("nothing_yet")),
           !compact && h("a", { class: "button main", href: "#/" }, "New search")));
     } catch (e) {
       box.replaceChildren(h("p", { class: "error" }, e.message), h("button", { onclick: load }, "Try again"));
