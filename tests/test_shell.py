@@ -38,6 +38,9 @@ def test_shell(web, width, height):
         nav.get_by_text("New", exact=True).click()
         assert page.url.endswith("#/")
         assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
+        if width >= 900:
+            page.get_by_text("Recorded run, AI owners").wait_for()
+            assert page.locator(".preview").get_attribute("href") == "example/#/s/recorded"
         assert web.get("/api/searches/" + search["id"]).status_code == 404
 
 
@@ -47,7 +50,7 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/watch")
         page.locator(".steps").wait_for()
-        assert page.get_by_text("Speaking only").is_visible()
+        assert page.get_by_text("Dictate in").is_visible()
         assert page.get_by_label("Go", exact=True).is_disabled()
         page.get_by_label("What do you need?").fill(ASKED)
         assert page.get_by_label("Go", exact=True).is_enabled()

@@ -130,6 +130,72 @@ const TRY = [
   ["Function hall", " in Secunderabad for 100 guests next Saturday evening. Ask if the price includes chairs and cleaning."],
 ];
 
+// A silent, shortened view of the actual recording. Only use prices already heard at each point.
+function preview() {
+  const link = h("a", { class: "preview", href: "example/#/s/recorded", "aria-label": "Watch recorded run, AI owners, made-up prices" });
+  let timer, request = 0;
+  const stop = () => { clearInterval(timer); request++; };
+  async function load() {
+    stop();
+    if (!wide.matches || !link.isConnected) return;
+    const current = request;
+    try {
+      const response = await fetch("example/replays/latest/replay.json");
+      if (!response.ok) return;
+      const rec = await response.json();
+      if (current !== request || !link.isConnected || !wide.matches) return;
+      const calls = rec.search.rounds[0].calls;
+      const prices = rec.events.filter(e => e.facts?.to_compare || e.facts?.available === false);
+      if (!prices.some(e => e.facts.to_compare)) return;
+      const rows = calls.map(c => h("span", { class: "preview-row" },
+        h("span", {}, c.name), h("b")));
+      const lowest = h("b");
+      const story = rec.story[0];
+      const start = prices.find(e => e.facts.to_compare).at;
+      const frames = story ? [start, story.dropped, story.used, story.answered, rec.seconds] :
+        [start, rec.seconds];
+      const caption = h("span", { class: "preview-caption" });
+      link.replaceChildren(
+        h("span", { class: "row apart" }, h("b", {}, "Recorded run, AI owners"), icon("play")),
+        h("span", { class: "preview-title" }, rec.search.title),
+        h("span", { class: "preview-prices" }, rows),
+        h("span", { class: "preview-low" }, "Lowest so far", lowest),
+        caption, h("span", { class: "small" }, "Made-up prices · Watch the run"));
+      let index = 0;
+      const showFrame = () => {
+        const time = frames[index];
+        const amounts = calls.map(c => {
+          const facts = prices.findLast(e => e.place === c.id && e.at <= time)?.facts;
+          return facts?.available === false ? null : facts?.to_compare;
+        });
+        rows.forEach((row, i) => {
+          const value = amounts[i] ? rupees(amounts[i]) : "—";
+          row.lastChild.textContent = value;
+          row.classList.toggle("quoted", !!story && time >= story.used && time <= story.answered &&
+            [story.from, story.to].includes(calls[i].id));
+        });
+        const offered = amounts.filter(Boolean);
+        lowest.textContent = offered.length ? rupees(Math.min(...offered)) : "—";
+        caption.textContent = story && time >= story.used
+          ? `${calls.find(c => c.id === story.from).name}’s ${rupees(story.amount)} → ${calls.find(c => c.id === story.to).name}`
+          : `${calls.length} calls at the same time`;
+        index = (index + 1) % frames.length;
+      };
+      showFrame();
+      if (!calm.matches) timer = setInterval(showFrame, 2600);
+    } catch {
+      // The regular recording link still works when the preview is unavailable.
+    }
+  }
+  wide.addEventListener("change", load);
+  calm.addEventListener("change", load);
+  return { link, load, stop() {
+    stop();
+    wide.removeEventListener("change", load);
+    calm.removeEventListener("change", load);
+  } };
+}
+
 async function home(turn, text = "", trouble = "") {
   const wrong = problem(), on = state.status.live;
   const box = h("textarea", { id: "need", rows: 3, maxLength: 800, placeholder: TRY[0].join(""), "aria-label": "What do you need?", value: text });
@@ -145,7 +211,7 @@ async function home(turn, text = "", trouble = "") {
     if (box.value.trim().length < 3) return box.focus();
     submit(box.value.trim());
   } }, box, h("div", { class: "keys" },
-    h("div", { class: "voice" }, speak.button, h("label", {}, "Speaking only", speak.pick)), send));
+    h("div", { class: "voice" }, speak.button, h("label", {}, "Dictate in", speak.pick)), send));
   box.oninput = grow;
   box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
   const ideas = (group) => h("div", { class: "try" }, group.map(([a, b, example]) =>
@@ -164,14 +230,16 @@ async function home(turn, text = "", trouble = "") {
   const steps = firstUse && h("ol", { class: "steps" },
     [["mic", "Say what you need"], ["phone", "Compare replies"], ["tick", "Get one answer"]]
       .map(([symbol, text]) => h("li", {}, icon(symbol), text)));
+  const rec = $("navigation") && preview();
   show("home", {
     words: [h("h1", {}, "What do you need?"), h("p", {}, "It phones several places at the same time. Ask a question or get the AI to bargain for you.")],
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
       form, wrong, on && examples, on && h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
-      on && steps, h("div", { class: "home-links" }, h("a", { href: "example/" }, "Hear a recorded run"), on && h("a", { href: "#/game" }, "Play the owner"))],
+      on && steps, h("div", { class: "home-links" }, h("a", { href: "example/" }, "Hear a recorded run"), on && h("a", { href: "#/game" }, "Play the owner")), rec?.link],
   });
   fail(wrong, trouble); grow();
-  leave = () => { clearInterval(rotate); speak.stop(); };
+  rec?.load();
+  leave = () => { clearInterval(rotate); speak.stop(); rec?.stop(); };
   if (trouble) box.focus();
   const fresh = await api("status").catch(e => { if (turn === going) fail(wrong, e.message); return null; });
   if (fresh && turn === going) {
