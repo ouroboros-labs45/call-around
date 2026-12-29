@@ -269,13 +269,13 @@ class Search:
                 self.save()
                 self.tell(type="round")
 
-    def stop(self, place_id: str | None = None) -> None:
+    def stop(self, place_id: str | None = None, reason: str = "you stopped this call") -> None:
         if self.deferred:
             for card in self.rounds[-1]["calls"].values():
                 if card.get("link") and place_id in (None, card["id"]):
-                    self.end_wait(links[card["link"]], "you stopped this call")
+                    self.end_wait(links[card["link"]], reason)
         if self.busy:
-            self.hunt.stop(place_id)
+            self.hunt.stop(place_id, reason=reason)
 
     def listened(self, number: int, place_id: str, n: int, seconds: float) -> None:
         """Someone is playing this line of a written call now. If the call is still going, it keeps to their pace."""

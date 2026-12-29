@@ -111,6 +111,8 @@ def skip_reason(row: dict, limit: int | None = None) -> str:
         return "Asked us to stop"
     if outcome == "you stopped this call":
         return "Stopped by you"
+    if outcome == "the app was closed during this call":
+        return "App closed during call"
     if outcome == "stopped at the spending limit":
         return "Stopped at the spending limit"
     if outcome in ("could not hear them", "did not answer", "no answer", "busy"):

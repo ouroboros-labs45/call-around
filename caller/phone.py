@@ -96,7 +96,9 @@ class Settings:
             db.executemany("INSERT INTO attempts VALUES (?,?,?)", [(day, n, self.per_call) for n in numbers])
 
     def block(self, number):
+        self.ledger.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.ledger)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS blocked (number TEXT PRIMARY KEY)")
             db.execute("INSERT OR IGNORE INTO blocked VALUES (?)", (number,))
 
 

@@ -134,7 +134,13 @@ def _text(area: str) -> str:
 
 
 def cities(db: sqlite3.Connection) -> dict[str, tuple]:
-    return {name: (lat, lon) for name, lat, lon in db.execute("select name, lat, lon from cities") if name not in NOT_CITIES}
+    try:
+        rows = db.execute("select name, lat, lon from cities")
+    except sqlite3.OperationalError as error:
+        if "no such table" in str(error):
+            raise NeedMore("The list of places on this computer is out of date. Run scripts/get_places.py again to update it.") from None
+        raise
+    return {name: (lat, lon) for name, lat, lon in rows if name not in NOT_CITIES}
 
 
 def _spots(db: sqlite3.Connection, area: str) -> list[tuple]:
@@ -163,6 +169,8 @@ def _groups(spots: list[tuple]) -> list[list[tuple]]:
 
 def middle(db: sqlite3.Connection, area: str, request: str = "") -> tuple | None:
     """Roughly where an area is, and how far around it to look first. "Indiranagar, Bangalore", "Indiranagar" and "Bangalore" all work."""
+    if re.search(r"[\u0900-\u0DFF]", area):
+        raise NeedMore("Type the area in English letters, like Ameerpet, Hyderabad, or use a 6-digit pin code.")
     area, known = _text(area), cities(db)
     if not area:
         return None

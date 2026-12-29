@@ -181,6 +181,7 @@ class Hunt:
         self.listening: dict[str, tuple[int, float]] = {}   # calls someone is listening to: the last line they asked for, and when it has been played
         self.running: dict[str, asyncio.Task] = {}
         self.stopped: set[str] = set()
+        self.stop_reason: str = "you stopped this call"
         self.begun: set[str] = set()
         self.known: dict[str, Facts] = {}    # places we have spoken to before
         self.offers: dict[str, str] = {}     # "price agreed" and so on, from last time
@@ -203,7 +204,8 @@ class Hunt:
     def board_for(self, place_id: str) -> Board:
         return self.people if self.lines[place_id][1].kind == "person" else self.board
 
-    def stop(self, place_id: str | None = None) -> None:
+    def stop(self, place_id: str | None = None, reason: str = "you stopped this call") -> None:
+        self.stop_reason = reason
         for key in self.lines:
             task = self.running.get(key)
             if place_id in (None, key) and not (task and task.done()):
@@ -378,7 +380,7 @@ class Hunt:
         except asyncio.CancelledError:
             if place.id not in self.stopped:
                 raise
-            call.outcome = "you stopped this call"
+            call.outcome = self.stop_reason
         except OverBudget:
             call.outcome = "stopped at the spending limit"
         except ConnectionError as error:

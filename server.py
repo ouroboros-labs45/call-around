@@ -25,7 +25,7 @@ from typing import Literal
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from websockets.exceptions import WebSocketException
 
 from caller import bill, dictate, group, phone, places
@@ -82,7 +82,7 @@ async def life(app):
     if visitors:
         tidying.cancel()
     for s in open_searches.values():
-        s.stop()
+        s.stop(reason="the app was closed during this call")
     if app.state.sarvam:
         await app.state.sarvam.http.aclose()
 
@@ -341,6 +341,14 @@ async def asking(work):
 
 class Ask(BaseModel):
     request: str = Field(min_length=3, max_length=800)
+
+    @field_validator("request")
+    @classmethod
+    def non_blank(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Write a short request first.")
+        return value
 
 
 class Basic(BaseModel):
