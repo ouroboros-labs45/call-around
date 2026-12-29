@@ -45,7 +45,7 @@ PROMPT = """Someone in India wants an everyday thing done and would normally pho
 - when: the day, date or time it is needed: "today", "by Friday", "on 14 January", "for Sunday", "from the 5th". Keep the small word in front. Not how long or how often. Empty if they did not say.
 - who: the first name of the person it is for, only if given. Otherwise empty.
 - budget: the price in rupees they hope to pay, or null. "15k" is 15000. limit: the most they would pay, only if they gave a second, higher amount, as in "7500, can go to 8000". Otherwise null.
-- per: what the price is for. "job" is one total price for everything and is usual, also for several of the same thing. "month" for rent, tuition and subscriptions, "day" for hire by the day.
+- per: what the price is for. "job" is one total price for everything and is usual, also for a day trip, a cake, a repair, a wedding, a function, a shoot or several of the same thing. "month" for rent, tuition and subscriptions, "day" ONLY for hire charged per day across multiple days (not "a day trip" or "a full day").
 - ask_price: true whenever they want to buy, hire, book, rent, repair or get anything done, even if they do not mention money, and whenever they mention any price, fare, fee, rent or total. false only if the whole request is a plain question where price does not matter, such as "is it open at 5 am?" or "just check stock". bargain: false if they say so, if ask_price is false, or if they only want to check stock, opening hours or official fees. Otherwise true.
 - about: every other fact from the request a place may be told and that is NOT already in want, when, area or must — including number of people, size, model, colour, occasion, floor, lift, landmark or address part — written as short plain sentence(s) starting with "They" or "Their" (for example: "They are 4 people.", "Their fridge is a Samsung double door.", "It is for a birthday.", "They are on the 3rd floor, no lift."). It may also be what the person does or how they live if the request says so, or what is wrong with a thing ("Their fridge runs but does not cool."). Empty only if every fact from the request is already in want, when, area or must. Never the budget, a phone number, or something to ask the place (that goes in questions).
 - must: 0 to 2 things that some places charge extra for and that this person needs: "food" in a PG, "visit charge" for a repair at home, "delivery" of a cake, "packing" for a move, "pickup" for a bike. A part the request says is needed or probably needed belongs here too: "AC not cooling, gas refill probably" gives "gas refill" and "visit charge". A noun of 1 to 3 words. Never the thing itself, its size or its quality.
@@ -97,6 +97,15 @@ class NeedMore(ValueError):
     pass
 
 
+class TryAgain(NeedMore):
+    """A translation came back unusable. `reason` is told to the model on the next try; `trouble` is shown to the user if all tries fail."""
+
+    def __init__(self, reason: str, trouble: str):
+        super().__init__(trouble)
+        self.reason = reason
+        self.trouble = trouble
+
+
 def _langs(got: dict) -> dict:
     return {code: got[k].strip() for k, code in LANGS.items()}
 
@@ -141,16 +150,22 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     area = got["area"].strip()
     keep = set(re.findall(r"[A-Za-z]+", f"{who} {area} {got['want']}"))
     if not spoken_mix(_langs(got["want_in"]), keep):
-        raise NeedMore("I could not put that into Hindi and Telugu properly. Please say it another way.")
+        bad = [k for k, code in (("hi", "hi-IN"), ("te", "te-IN")) if not got["want_in"][k].strip() or not right_language(got["want_in"][k].strip(), code, keep, phrase=True)]
+        raise TryAgain(f"want_in ({', '.join(bad) or 'en'}) was empty or in the wrong script/language for {got['want']!r}. Write hi in Devanagari script and te in Telugu script.", "I could not put that into Hindi and Telugu properly. Please say it another way.")
     when_in = _langs(got["when_in"]) if any(got.get("when_in", {}).values()) else {}
     if when_in and (not spoken_mix(when_in, keep) or not _same_time(when_in)):
-        raise NeedMore("I could not put the day into Hindi and Telugu properly. Please say it another way.")
+        if not spoken_mix(when_in, keep):
+            bad = [k for k, code in (("hi", "hi-IN"), ("te", "te-IN")) if not when_in[code] or not right_language(when_in[code], code, keep, phrase=True)]
+            reason = f"when_in ({', '.join(bad) or 'en'}) was empty or in the wrong script/language for {got.get('when', '')!r}."
+        else:
+            reason = f"when_in changed the time preposition (e.g. 'from' vs 'by' vs 'for') compared to {when_in['en-IN']!r}."
+        raise TryAgain(reason, "I could not put the day into Hindi and Telugu properly. Please say it another way.")
     area_in = _langs(got["area_in"])
     area_in = {g: name if in_script(g, name, keep) and same_name(area, name) else area for g, name in area_in.items()}      # else as it was typed
     for text in (got["want"], *got["want_in"].values(), *when_in.values(), area, *area_in.values()):
         # one phrase, not a sentence. "a maths book" is fine, "book it" is not
         if re.search(r"[.?!।]", text) or len(text) > 120 or unsafe(re.sub(r"\bbooks?\b(?! (?:it|me|this|now|for))", "", text) or " ", allowed):
-            raise NeedMore("I could not put that into words I can safely say on a call. Please say it another way.")
+            raise TryAgain(f"{text!r} must be one short phrase with no punctuation (no ., ?, !, ।) and no changed numbers.", "I could not put that into words I can safely say on a call. Please say it another way.")
     left_out: list[dict] = []
 
     def keep_item(label: str, say: dict, question=False, thing=False) -> bool:
@@ -249,9 +264,10 @@ PHRASES = _obj(want_in=_obj(hi=_S, te=_S), when_in=_obj(hi=_S, te=_S), area_in=_
 class WrongScript(Exception):
     """A question came back in the letters of another language. `result` is the brief without it."""
 
-    def __init__(self, result):
-        super().__init__("wrong script")
+    def __init__(self, result, reason: str = ""):
+        super().__init__(reason or "wrong script")
         self.result = result
+        self.reason = reason
 
 
 async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=lambda got: got, longest: int = 1800, part: bool = False):
@@ -269,7 +285,13 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
         except WrongScript as error:
             if temperature == 0.6:                               # say what was left out rather than stop
                 return error.result
-            again = "\n\nYour last answer had a line in the wrong language or letters, or with a changed number. " + ("Write every one in the exact language asked for (not a neighbouring language), as a question where it is one." if part else "hi: Hindi (not Marathi), only in Devanagari letters. te: Telugu, only in Telugu letters.")
+            why = f" {error.reason}" if error.reason else ""
+            again = "\n\nYour last answer had a line in the wrong language or letters, or with a changed number." + why + " " + ("Write every one in the exact language asked for (not a neighbouring language), as a question where it is one." if part else "hi: Hindi (not Marathi), only in Devanagari letters. te: Telugu, only in Telugu letters.")
+            continue
+        except TryAgain as error:
+            trouble = error.trouble
+            again = "\n\nYour last answer was rejected: " + error.reason + " Fix that exact problem; keep all numbers, names and dates the same."
+            print("words not usable:", len(raw), "characters:", error.reason, flush=True)
             continue
         except NeedMore as error:
             trouble = str(error)
@@ -363,11 +385,41 @@ NO_BARGAIN = re.compile(r"bargain|negotiat|haggl|discount|\bfixed\b|\b(?:just|on
 
 
 ROUTE = re.compile(r"\bfrom (?!(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)[A-Z][a-z]+(?: [A-Z][a-z]+)? to [A-Z][a-z]+(?: [A-Z][a-z]+)?\b")
-PRICE_AGAIN = re.compile(r"(?:what(?:.s| is| are| will be)|how much is)\s+(?:the|your)\s+(?:total|price|cost|fare|rate|rent|(?:monthly |total )?(?:fee|cost|price|rent|charge))s?\b(?!.*\b(?:deposit|joining|extra|separate|cancel\w*)\b)", re.I)
+PRICE_AGAIN = re.compile(r"(?:what(?:.s| is| are| will be| about)|how much (?:is|will|would|do|does))\s+(?:the |your |it |you )?(?:total|price|cost|fare|rate|rent|charge|(?:monthly |total )?(?:fee|cost|price|rent|charge))s?\b(?!.*\b(?:deposit|joining|extra|separate|cancel\w*|admission|tuition|books?|bus|stairs?|visit|exam|uniform|transport|parking|late)\b)", re.I)
 PRICE_WORDS = re.compile(r"\b(?:how much|prices?|cost|fares?|rent|fees?|rates?|charges?|total|quotes?|cheap\w*|kitna|kitne|entha)\b|कितन|दाम|किराया|ఎంత|ధర|₹|\brs\b", re.I)
 JUST_CHECK = re.compile(r"\b(?:in stock|stock|(?:are|is) (?:you|they|it) open|open (?:at|on|now|today|till|until)|opening (?:hours|time))\b", re.I)
 NO_HAGGLE = re.compile(r"\b(?:no|don.t|do not|without|avoid|skip|never)\s+(?:any )?(?:bargain|negotiat|haggl|discount)", re.I)
 WANTS_LESS = re.compile(r"\b(?:bargain\w*|negotiat\w*|haggl\w*|discount|cheaper|lower price|reduce|bring down|best (?:deal|price)|cut the price)\b", re.I)
+_MUST_ASK = re.compile(r"\b(?:includ\w*|cover\w*|extra|separate|free|charg\w*|with)\b", re.I)
+_ONE_OFF = re.compile(r"\b(?:day\s+trip|round\s+trip|trip|full\s+day|one\s+day|cake|repair\w*|servic\w*|stitch\w*|shift\w*|mov\w*|wedding|function|event|photographer|videographer|hall|banquet|screen|geyser|fridge|laptop|blouse|cooker|charger)\b", re.I)
+_BY_THE_DAY = re.compile(r"\b(?:per|each|every)\s+day\b|\bdaily\b|\bfor\s+(?:[2-9]|\d{2,})\s+days\b|\ba\s+day\b(?!\s+(?:trip|out|tour|excursion)\b)", re.I)
+
+
+def _fixed_per(per: str, text: str) -> str:
+    """A trip, cake, repair or event is one total price ('job'), not 'a day'."""
+    if per == "day" and _ONE_OFF.search(text) and not _BY_THE_DAY.search(text):
+        return "job"
+    return per
+
+
+def _merge_must_questions(questions: list[str], must: list[str], want: str) -> tuple[list[str], list[str], str]:
+    """Merge questions that ask whether a must-have item is included into must/want so the caller never argues twice."""
+    if not must:
+        return questions, must, want
+    m_words = _telling(" ".join(must))
+    out_q: list[str] = []
+    out_m = list(must)
+    for q in questions:
+        q_words = _telling(q)
+        if q_words & m_words and _MUST_ASK.search(q):
+            if "return" in q_words and not ({"return", "back", "round"} & _telling(want + " " + " ".join(out_m))):
+                if len(out_m) < 2:
+                    out_m.append("return")
+                else:
+                    want = f"{want} and back"
+            continue
+        out_q.append(q)
+    return out_q, out_m, want
 
 
 def _asks_price(request: str, budget: int | None, asked: bool) -> bool:
@@ -438,8 +490,10 @@ async def draft(client, request: str) -> dict:
         got["want"] = group.only_one(got["want"].strip(), count)
         about = " ".join(s for s in sentences(about) if not group.names_several(s)).strip()
         count, for_all = None, None
+    got["per"] = _fixed_per(got["per"], request)
     if got["ask_price"]:                                        # the price is asked anyway
         got["questions"] = [q for q in got["questions"] if not PRICE_AGAIN.match(q.strip())]
+        got["questions"], got["must"], got["want"] = _merge_must_questions(got["questions"], got["must"], got["want"])
     questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q))
                  and (new(q, covered_) or _availability(_telling(q)) == {"now"})]
     if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(TO_SEE_IT.search(q) and not NOT_THE_PLACE.search(q) for q in questions):
@@ -467,6 +521,9 @@ async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
     """The brief, from the details as the user left them, and what was left out of it with the reason."""
     d = details | {k: clean(details[k], keep="\u200c\u200d").strip() for k in ("want", "place_type", "area", "when", "who", "about")}
     d["questions"] = [q for i, q in enumerate(d["questions"]) if not _again(q, d["questions"][:i])]
+    if d["ask_price"]:
+        d["questions"] = [q for q in d["questions"] if not PRICE_AGAIN.match(q.strip()) and not PRICE_ITSELF.fullmatch(q)]
+        d["questions"], d["must"], d["want"] = _merge_must_questions(d["questions"], d["must"], d["want"])
     basics = [dict(b, answer=clean(b["answer"], keep="\u200c\u200d").strip()) for b in d["basics"]]
     texts = [d["want"], d["place_type"], d["when"], d["about"], *d["must"], *d["questions"], *(b["answer"] for b in basics)]
     if about_medicine(" . ".join(texts)):
@@ -600,16 +657,30 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
             x[k] = known_words(label).get(g, x[k])
             if not spoken_mix({g: x[k], "en-IN": label}):    # in the wrong script: people know the English word too
                 x[k] = label
-    for text, own in ((new[part][k], d[field]) for part, field in (("want_in", "want"), *([("when_in", "when")] if apart else [])) for k in ("hi", "te")):
+    for part, field in (("want_in", "want"), *([("when_in", "when")] if apart else [])):
+        own = d[field]
         ours = _telling(own)
-        strange = {w for w in _telling(" ".join(re.findall(r"(?<![\dA-Za-z])[A-Za-z]+", text))) if not any(w[:4] == o[:4] for o in ours)}
-        if not text or strange or not numbers(text) <= numbers(own) or not numbers(own) <= said(text):
-            raise NeedMore("I could not put that into Hindi and Telugu correctly. Please say it more simply.")
+        for k in ("hi", "te"):
+            text = new[part][k]
+            lang_name = "Hindi (Devanagari)" if k == "hi" else "Telugu (Telugu script)"
+            if not text:
+                raise TryAgain(f"{part}.{k} is empty. Translate {own!r} into {lang_name}.", "I could not put that into Hindi and Telugu correctly. Please say it more simply.")
+            strange = sorted({w for w in _telling(" ".join(re.findall(r"(?<![\dA-Za-z])[A-Za-z]+", text))) if not any(w[:4] == o[:4] for o in ours)})
+            if strange:
+                raise TryAgain(f"{part}.{k} ({text!r}) used unexpected English word(s) {strange} not in {own!r}. Write them in {lang_name} script or keep only words from {own!r}.", "I could not put that into Hindi and Telugu correctly. Please say it more simply.")
+            extra_nums = sorted(numbers(text) - numbers(own))
+            if extra_nums:
+                raise TryAgain(f"{part}.{k} ({text!r}) added number(s) {extra_nums} that are not in {own!r}. Do not add numbers (for example, do not write '1 दिन' for 'a day').", "I could not put that into Hindi and Telugu correctly. Please say it more simply.")
+            missing_nums = sorted(numbers(own) - said(text))
+            if missing_nums:
+                raise TryAgain(f"{part}.{k} ({text!r}) dropped number(s) {missing_nums} from {own!r}. Keep every number from {own!r}.", "I could not put that into Hindi and Telugu correctly. Please say it more simply.")
+    dropped_questions = []
+    if len(new["questions"]) < len(d["questions"]):
+        for own in d["questions"][len(new["questions"]):]:
+            dropped_questions.append(dict(label=_short(own), why="It could not be put into Hindi and Telugu."))
     for q, own in zip(new["questions"], d["questions"]):
         if own == COME_AND_SEE["en-IN"]:
             q |= dict(kind="text", label="Visit time", hi=COME_AND_SEE["hi-IN"], te=COME_AND_SEE["te-IN"])
-    if len(new["questions"]) != len(d["questions"]):
-        raise NeedMore("I could not put all of that into Hindi and Telugu. Please make the questions simpler.")
     got = new | dict(
         refuse="no", reason={}, want=want, kind=d["kind"], place_type=d["place_type"], area=d["area"], when=d["when"], who=d["who"],
         budget=d["budget"], limit=d["limit"], per=d["per"], ask_price=d["ask_price"], bargain=d["bargain"], about="",
@@ -617,6 +688,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         questions=[dict(q, label=_named(q.get("label"), own), en=own if own.endswith("?") else own + "?") for q, own in zip(new["questions"], d["questions"])])
     request = " . ".join([*texts, d["area"], d["who"], str(d["budget"] or ""), str(d["limit"] or "")])
     brief, left_out = from_model(got, request)
+    left_out += dropped_questions
     brief = replace(brief, bargain=brief.ask_price and d["bargain"])
     if d.get("count") and brief.ask_price:
         brief = replace(brief, count=d["count"], per="piece" if brief.per == "job" else brief.per)
@@ -632,8 +704,11 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
     spoken = [brief.want, brief.when, brief.area, brief.who, brief.told, *brief.want_in.values(), *brief.when_in.values(), *brief.area_in.values(), *(s for i in brief.must_include for s in i.say.values()), *(s for q in brief.questions for s in q.ask.values())]
     if any(reveals(text, brief.limit) for text in spoken):       # everything that can be said, in all three languages, once more at the end
         raise NeedMore("Your upper limit came up in what would be said on the calls. Please put the details another way.")
+    if dropped_questions:
+        raise WrongScript((brief, left_out), f"Return all {len(d['questions'])} questions in the exact same order (you returned {len(new['questions'])}).")
     if len(brief.questions) < len(d["questions"]) and any(x["why"] == WRONG_SCRIPT for x in left_out):
-        raise WrongScript((brief, left_out))
+        bad_labels = [x["label"] for x in left_out if x["why"] == WRONG_SCRIPT]
+        raise WrongScript((brief, left_out), f"Question(s) {bad_labels} were not in valid Hindi (Devanagari) and Telugu (Telugu script).")
     return brief, left_out
 
 
