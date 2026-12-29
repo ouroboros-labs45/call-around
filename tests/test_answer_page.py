@@ -183,6 +183,11 @@ def test_the_winners_own_lower_price_is_explained(web, extra, line):
 def test_answer_page_shows_the_lower_price_line_for_every_route(web, tmp_path):
     views = {route: web.get(f"/api/searches/{_pair(web, extra).id}").json() for route, extra, _ in LOWER_ROUTES}
     expected = {route: line for route, _, line in LOWER_ROUTES}
+    base = next(iter(views.values()))
+    for said in ("no", "yes", "not sure"):      # the winner's answer to a question the person asked
+        view = json.loads(json.dumps(base))
+        next(r for r in view["results"] if r["place"]["id"] == view["before"]["see"][0])["answers"] = {"Return trip": said}
+        views[said] = view
     app_url = server.APP.as_uri()
     (tmp_path / "run.mjs").write_text(
         "globalThis.localStorage = {};\n"
@@ -211,3 +216,5 @@ def test_answer_page_shows_the_lower_price_line_for_every_route(web, tmp_path):
         assert line in got[route]["byg"], (route, got[route]["byg"])
         assert line in got[route]["plain"], (route, got[route]["plain"])
         assert "7,500" in got[route]["byg"] and "7,500" in got[route]["plain"]
+    assert "Before you book: Return trip: no." in got["no"]["byg"] and "for what you asked for" not in got["no"]["byg"]
+    assert all("Before you book" not in got[said]["byg"] for said in ("yes", "not sure"))

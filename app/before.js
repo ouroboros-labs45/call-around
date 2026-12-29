@@ -49,6 +49,8 @@ export function verdictWords(s, short) {
   const pc = top.period_cost;
   const others = b.see.length > 1;
   const reason = pc ? "Lowest total cost for what you asked for." : others ? "Lowest agreed price for what you asked for." : "Agreed to cover what you asked for.";
+  // The lowest price can come from a place that said no to a question. Say so beside the price. A no can be good news, so it is not judged.
+  const nos = Object.entries(top.answers || {}).filter(([, v]) => /^no(?:[,.]|$)/i.test(String(v).trim())).map(([k, v]) => `${k}: ${v}`);
   const quote = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(s.best?.detail || "")?.[0];
   const totalAmount = pc ? pc.total : price;
   const totalUnit = pc ? ` for ${pc.label}` + (pc.fee_names?.length ? `, with the ${pc.fee_names.join(" and ")}` : "") : per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : "");
@@ -60,7 +62,8 @@ export function verdictWords(s, short) {
       top.first_amount > price && h("span", { class: "difference" }, `${rupees(top.first_amount - price)} less than first asked`))),
     pc && h("p", { class: "below" }, `${rupees(pc.monthly)} a month × ${pc.months}` + (pc.fees?.length ? " + " + pc.fees.map(f => `${rupees(f.amount)} ${f.name}`).join(" + ") : "")),
     pc?.deposit && h("p", { class: "below" }, `Refundable deposit (not counted): ${pc.deposit}`),
-    h("p", { class: "reason" }, reason),
+    h("p", { class: "reason" }, nos.length ? reason.replace(" for what you asked for", "").replace("Agreed to cover what you asked for", "Agreed on a price") : reason),
+    nos.length > 0 && h("p", { class: "below" }, `Before you book: ${nos.join("; ").replace(/\.$/, "")}.`),
     !pc && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top.count > 1 && top.for_all_text && h("p", { class: "below" }, top.for_all_text),
     quote && h("p", { class: "below" }, quote),
