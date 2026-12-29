@@ -103,28 +103,43 @@ def find_span(value: int, timing: list[dict]) -> tuple[float, float] | None:
     return best and (best[1], best[2])
 
 
-def code_check(value: int, words: str, later: Sequence[str] = (), question: str = "") -> tuple[str | None, list[str]]:
+def code_check(value: int, words: str, later: Sequence[str] = (), question: str = "", known: Sequence[int] = (), exact_total: int | None = None) -> tuple[str | None, list[str]]:
     """'no' if the amount was never said, 'unsure' if it was said in a way we can't rely on, else None.
 
     A bare "yes" to our read-back ("So 7500 a month, fixed?" / "Yes, fixed.") counts as saying it,
-    but only when the owner names no other price (a time or a deposit is not one) and our question had exactly this one.
+    but only when the owner names no other price (a time, a deposit, or an already-counted charge is not one)
+    and our question had exactly this one. If `exact_total` is given (base + named extras), restating that exact
+    sum counts as the same deal; any other amount stays "no".
     """
-    low, why = words.lower(), []
-    if value not in numbers(words):
-        others = numbers(strip_times(words)) - non_rent_numbers(words)      # "Yes, fixed. Come at 4 PM, 2000 deposit" names no other price
-        if others or numbers(question) != {value}:
-            return "no", ["the amount is not in the owner's words"]
-        why_yes = ["owner answered our read-back without repeating the amount"]
-        if reason := not_a_yes(words):
-            return "unsure", why_yes + [reason]
-        if numbers(words) and not (_HAS_YES.search(_POLITE_NO.sub(" ", words)) or _HOLDS.search(words)):
-            return "no", ["the amount is not in the owner's words"]        # "Come at 3 PM" alone agrees to nothing
-        if any(h in low for h in HEDGES):
-            return "unsure", why_yes + ["said as an estimate"]
-        for text in later:
-            if {n for n in numbers(text) if value / 2 <= n <= value * 2} - {value}:
-                return "unsure", why_yes + ["a different amount came later"]
-        return None, why_yes
+    low, why, note = words.lower(), [], []
+    found = numbers(words)
+    allowed = {value} | ({exact_total} if exact_total is not None else set())
+    known_set = set(known)
+    if value not in found:
+        if exact_total is not None and exact_total in found:
+            others = numbers(strip_times(words)) - non_rent_numbers(words) - {exact_total} - known_set
+            if others:
+                return "no", ["the amount is not in the owner's words"]
+            note.append("owner restated the same total")
+            if reason := not_a_yes(words):
+                return "unsure", note + [reason]
+        else:
+            others = numbers(strip_times(words)) - non_rent_numbers(words) - known_set      # "Yes, fixed. Come at 4 PM, 2000 deposit" names no other price
+            qnums = numbers(question)
+            q_ok = bool(qnums) and (qnums == {value} or (qnums - known_set) == {value} or (exact_total is not None and qnums <= allowed))
+            if others or not q_ok:
+                return "no", ["the amount is not in the owner's words"]
+            why_yes = ["owner answered our read-back without repeating the amount"]
+            if reason := not_a_yes(words):
+                return "unsure", why_yes + [reason]
+            if found and not (_HAS_YES.search(_POLITE_NO.sub(" ", words)) or _HOLDS.search(words)):
+                return "no", ["the amount is not in the owner's words"]        # "Come at 3 PM" alone agrees to nothing
+            if any(h in low for h in HEDGES):
+                return "unsure", why_yes + ["said as an estimate"]
+            for text in later:
+                if {n for n in numbers(text) if value / 2 <= n <= value * 2} - allowed:
+                    return "unsure", why_yes + ["a different amount came later"]
+            return None, why_yes
     if AFTER_LOOKING.search(words):
         why.append("only after a look")
     if is_range(words) or WORD_RANGE.search(words):
@@ -136,11 +151,11 @@ def code_check(value: int, words: str, later: Sequence[str] = (), question: str 
     if has_spelled_thousand(words):
         why.append("amount in words, not checked digit by digit")
     for text in later:
-        other = {n for n in numbers(text) if n != value and value / 2 <= n <= value * 2}
-        if other and value not in numbers(text):
+        other = {n for n in numbers(text) if n not in allowed and value / 2 <= n <= value * 2}
+        if other and not (allowed & numbers(text)):
             why.append(f"a different amount came later: {sorted(other)[0]}")
             break
-    return ("unsure" if why else None), why
+    return ("unsure" if why else None), note + why
 
 
 def prism_question(claim: str) -> dict:
@@ -170,11 +185,12 @@ def decide(probabilities: dict, code: str | None, threshold: float = THRESHOLD) 
 
 
 async def check(client, claim: str, value: int, question: str, words: str, timing: list[dict] | None = None,
-                clip: str | None = None, later: Sequence[str] = (), threshold: float = THRESHOLD) -> Check:
+                clip: str | None = None, later: Sequence[str] = (), threshold: float = THRESHOLD,
+                known: Sequence[int] = (), exact_total: int | None = None) -> Check:
     """Is `claim` (with amount `value`) backed by what the owner said in this clip?"""
-    span = find_span(value, timing or [])
+    span = find_span(value, timing or []) or (exact_total is not None and find_span(exact_total, timing or [])) or None
     start, end = span if span else (None, None)
-    code, why = code_check(value, words, later, question)
+    code, why = code_check(value, words, later, question, known=known, exact_total=exact_total)
     if code == "no":
         return Check(NOT_SUPPORTED, None, start, end, clip, why)
     state = {"caller asked": question, "owner's words": words, "owner's later words": list(later) or "none"}
