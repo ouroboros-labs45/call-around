@@ -318,6 +318,7 @@ function check() {
     prepare(); check();
   });
   const go = h("button", { type: "button", class: "main big", id: "go" }), wrong = problem(), more = h("div", { class: "more" });
+  const notice = h("p", { class: "practice-notice" }, "Practice owners are AI. Their prices are made up.");
   const owners = s.practice.length ? s.practice : state.status.owners;
   const count = () => state.real ? state.people.length : owners.length - state.off.size;
   if (!state.prep && d.area && !unsure(d)) { if (s.plan) state.prep = { state: "ready", done: Promise.resolve(true) }; else prepare(0); }
@@ -387,6 +388,7 @@ function check() {
   const people = h("div", { class: "stack" });
   const pick = real => {
     state.real = real;
+    notice.hidden = real;
     for (const button of choices.children) button.setAttribute("aria-pressed", String(button === choices.children[Number(real)]));
     if (real) {
       state.picker ||= placePicker(s, state.status, state.people, selected => {
@@ -398,8 +400,7 @@ function check() {
         "Find places or add numbers, then tick who to call."),
         state.picker);
     } else {
-      people.replaceChildren(h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
-        h("details", { class: "fold" }, h("summary", {}, "Choose practice owners"),
+      people.replaceChildren(h("details", { class: "fold" }, h("summary", {}, "Choose practice owners"),
           h("ul", { class: "people" }, owners.map(p => h("li", {},
             h("label", {}, h("span", { class: "grow" }, h("b", {}, p.name), h("small", {}, p.language.replace("Indian ", "") + " · " + p.note)),
               h("input", { type: "checkbox", class: "switch", checked: !state.off.has(p.id), onchange: e => {
@@ -414,10 +415,9 @@ function check() {
   show("check", {
     words: h("h1", {}, "Check your request"),
     body: [h("div", { class: "review" },
-      h("section", { class: "call-choice stack" }, h("h2", {}, "Who to call"), choices, people, question,
+      summary(d, edit), h("section", { class: "call-choice stack" }, h("h2", {}, "Who to call"), choices, people, question,
         h("button", { type: "button", class: "add read", onclick: words }, "Read what it will say"),
-        more, wrong, go),
-      summary(d, edit))],
+        more, wrong, notice, go))],
   });
   pick(!!state.real);
   setAction();
@@ -427,7 +427,8 @@ const compact = matchMedia("(max-width:759px)");
 function setAction() {
   const go = $("go"), action = $("action");
   if (!go || !action) return;
-  (compact.matches ? action : sheet.querySelector(".call-choice")).append(go);
+  const target = compact.matches ? action : sheet.querySelector(".call-choice");
+  target.append(document.querySelector(".practice-notice"), go);
 }
 compact.addEventListener("change", setAction);
 

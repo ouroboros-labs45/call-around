@@ -39,7 +39,20 @@ export function summary(d, edit) {
     d.ask_price && row("quote", "I already have a quote", quote && [rupees(quote.amount), quote.what, quote.covers].filter(Boolean).join(" · ")),
     row("about", "About you", about),
   ].filter(Boolean);
+  const brief = h("div", { class: "brief" },
+    h("b", {}, d.want),
+    h("span", {}, [d.area || "Set area", d.when, d.count && `For ${d.count}`].filter(Boolean).join(" · ")),
+    d.ask_price && d.budget && h("span", {}, "Budget ", rupees(d.budget), " ", whose(d)),
+    d.ask_price && d.must.length > 0 && h("span", {}, "Must include ", d.must.join(", ")),
+    d.questions.length > 0 && h("span", {}, "Ask about ", shortQuestions(d.questions)));
+  const editAll = h("button", { type: "button", class: "edit-request", "aria-expanded": "false" }, "Edit");
+  editAll.onclick = () => {
+    const open = editAll.getAttribute("aria-expanded") === "true";
+    editAll.setAttribute("aria-expanded", String(!open));
+    editAll.textContent = open ? "Edit" : "Done";
+  };
   return h("section", { class: "summary", "aria-label": "Your request" },
+    h("div", { class: "summary-head" }, brief, editAll),
     row("want", "What", d.want), row("area", "Where", d.area, "Set area"), row("when", "When", d.when),
     d.ask_price && row("price", "Budget", d.budget && `${rupees(d.budget)} ${whose(d)}`),
     d.ask_price && row("must", "Must have", d.must.join(", ")),

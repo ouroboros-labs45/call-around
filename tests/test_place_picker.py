@@ -127,5 +127,5 @@ def test_picker(web, monkeypatch, tmp_path, width, phone):
             assert box.get_by_label("Select Another").is_checked()
             page.get_by_text("Call 1 number").click()
             page.get_by_text("Try it with practice owners").click()
-            assert page.get_by_text("Practice owners are AI.", exact=False).is_visible()
+            page.get_by_text("Practice owners are AI.", exact=False).wait_for()
             assert page.get_by_text("Call 5 practice owners").is_enabled()

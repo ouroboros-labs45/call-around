@@ -97,7 +97,10 @@ def test_review_edits_and_practice_choices(web):
         choice_box = page.locator(".call-choice").bounding_box()
         summary_box = page.locator(".summary").bounding_box()
         go_box = page.locator("#go").bounding_box()
-        assert choice_box["y"] < summary_box["y"]
+        assert summary_box["y"] < choice_box["y"]
+        assert page.locator(".brief").get_by_text("Kondapur", exact=False).is_visible()
+        assert page.locator("#action .practice-notice").is_visible()
+        page.get_by_role("button", name="Edit", exact=True).click()
         assert choice_box["y"] + choice_box["height"] <= go_box["y"] + 8
         assert page.get_by_text("Your top price (kept private)").is_visible()
         assert not page.get_by_text("I already have a quote").is_visible()
@@ -109,7 +112,7 @@ def test_review_edits_and_practice_choices(web):
         page.get_by_text("Where", exact=True).click()
         page.get_by_label("Area", exact=True).fill("Ameerpet")
         page.get_by_role("dialog").get_by_text("Done").click()
-        page.get_by_text("Ameerpet", exact=True).wait_for()
+        page.locator(".brief").get_by_text("Ameerpet", exact=False).wait_for()
         page.get_by_text("Choose practice owners").click()
         page.locator(".people .switch").first.uncheck()
         assert page.get_by_text("Call 4 practice owners").is_enabled()
