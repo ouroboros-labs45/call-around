@@ -25,7 +25,7 @@ function nextSteps(s, won, share, { onFindReal, live, isPublic }) {
     const save = calendar(s, r);
     return save ? [{ r, save }] : [];
   });
-  const saveDate = times.length === 1 ? times[0].save : times.length && (() => panel("Add to calendar", () =>
+  const saveDate = times.length === 1 ? times[0].save : times.length > 1 && (() => panel("Add to calendar", () =>
     h("div", { class: "stack" }, times.map(({ r, save }) =>
       h("button", { type: "button", onclick: save }, r.place.name, r.kind === "practice" && " · Practice")))));
   const hasMain = !!(canFindReal || message || phone || !won);
