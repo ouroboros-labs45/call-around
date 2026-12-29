@@ -324,3 +324,29 @@ def test_failed_preparation_is_readable_above_the_action(web):
         page.unroute("**/details")
         page.get_by_text("Try again", exact=True).click()
         page.locator("#go:enabled").wait_for()
+
+
+def test_calendar_uses_only_an_explicit_owner_slot(web):
+    from tests.test_answer_page import told
+
+    search, who = told(web, answers={"Visit time": "At 6 pm"})
+    row = search.rounds[0]["results"][0]
+    with fake_page(web, 390, 844) as page:
+        page.goto("http://localhost:8000/watch#/s/" + search.id)
+        page.get_by_text("All places", exact=True).wait_for()
+        button = page.get_by_text("Add to calendar")
+        assert not button.count()
+        row["answers"]["Visit time"] = "On 5 January 2027 at 6:30 pm"
+        page.reload()
+        with page.expect_download() as download:
+            button.click()
+        data = download.value.path().read_text()
+        assert "DTSTART:20270105T130000Z" in data
+        assert "SUMMARY:Practice owner - Blue Door" in data
+        assert "BEGIN:VEVENT" in data and "END:VCALENDAR" in data
+        for ambiguous in ["5 January at 6 pm", "5 January 2027", "31 February 2027 at 6 pm",
+                          "5 January 2027 around 6 pm", "5 January 2027 at 6 pm or 7 pm"]:
+            row["answers"]["Visit time"] = ambiguous
+            page.reload()
+            page.get_by_text("All places", exact=True).wait_for()
+            assert not button.count()

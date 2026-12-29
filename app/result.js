@@ -1,5 +1,6 @@
 // One answer first. Everything else comes after it.
 import { h, icon, api, panel, copy, rupees, languages, unchecked } from "./ui.js";
+import { calendar } from "./calendar.js";
 import { sharing } from "./card.js";
 import { hear, readCall, wire } from "./talk.js";
 import { beforeYouGo, verdictWords } from "./before.js";
@@ -20,6 +21,7 @@ function nextSteps(s, won, share, { onFindReal, live, isPublic }) {
   const to = phone ? phone.replace(/^\+/, "") : "";
   const canFindReal = won?.kind === "practice" && live && !isPublic && onFindReal;
   const realLabel = s.details.area ? `Find real places in ${s.details.area}` : "Find real places";
+  const saveDate = calendar(s, won);
   const hasMain = !!(canFindReal || message || phone || !won);
   return h("div", { class: "acts" },
     canFindReal && h("button", { type: "button", class: "main", onclick: () => onFindReal(s) }, realLabel),
@@ -27,6 +29,7 @@ function nextSteps(s, won, share, { onFindReal, live, isPublic }) {
     message && h("button", { type: "button", onclick: () => copy(message) }, icon("copy"), "Copy message"),
     phone && h("a", { class: "button" + (message ? "" : " main"), href: "tel:" + phone }, icon("phone"), "Call them"),
     !won && h("a", { class: "button main", href: "#/" }, "New search"),
+    saveDate && h("button", { type: "button", onclick: saveDate }, "Add to calendar"),
     h("button", { type: "button", class: hasMain ? "" : "main", onclick: share }, icon("share"), "Share"));
 }
 
