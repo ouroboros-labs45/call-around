@@ -283,10 +283,13 @@ function check() {
     }
     const current = state.search;
     if (state.real && !state.status.phone) {
+      check.more();
       const choice = await phoneOptions(current, state.people);
       if (!go.isConnected || state.search !== current) return;
       if (choice === "practice") return pick(false);
-      if (choice !== "link") return check.more();
+      if (choice !== "link") return;
+      go.disabled = true;
+      label("Preparing the links…");
     }
     try {
       const body = { practice: state.real ? [] : state.search.practice.map(p => p.id).filter(id => !state.off.has(id)), people: state.real ? state.people : [] };

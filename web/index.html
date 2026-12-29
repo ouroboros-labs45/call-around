@@ -120,7 +120,7 @@ async function run() {
   const links = () => h("div", { class: "links" }, h("a", { href: REPO + "#run-it" }, "Run it yourself"), h("a", { href: VIDEO }, "Watch the video"), h("a", { href: REPO }, "See the code"));
   const foreign = Object.keys(rec.languages).filter(k => k !== "en-IN").map(k => rec.languages[k]);
   const home = () => h("div", { class: "rec" },
-    h("p", {}, "It phones several places at the same time. Ask about stock, book a cab or bargain for a repair."),
+    h("p", {}, "Ask about stock, book a cab or bargain for a repair."),
     h("p", { class: "label" }, `A recorded run, ${rec.recorded}`), h("h2", {}, rec.need), rec.asks.length > 0 && h("p", { class: "mute" }, `It also asks about ${rec.asks.join(", ").replace(/, ([^,]*)$/, " and $1")}.`),
     h("button", { type: "button", class: "main big", onclick: restart }, `Watch it call ${calls.length} practice owners`),
     h("p", { class: "small mute" }, `${rec.seconds} seconds, as it happened. The owners are played by AI and their prices are made up. ${foreign.length ? `${foreign.join(" and ")} ${foreign.length > 1 ? "are" : "is"} shown with English translations.` : ""}`),
