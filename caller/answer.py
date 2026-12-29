@@ -3,7 +3,7 @@ import re
 
 from . import changed, group
 from .agent import NOT_ALL_KNOWN, RIVALS, Brief, Call
-from .charges import Charge, beside_it
+from .charges import THE_DEPOSIT, Charge, beside_it
 from .lines import covers_text, not_total, price_text, together
 from .money import rupees
 from .own import as_quote
@@ -93,6 +93,148 @@ def not_mentioned(brief: Brief, r: dict) -> list[str]:
     """Everything the user may still have to pay for that the place said nothing about."""
     out = [u["label"].lower() for u in r.get("usual", []) if not u["state"]] + [q.label.lower() for q in brief.questions if q.kind == "amount" and q.label not in r["answers"]]
     return out + ["other charges"] * (r["other_charges"] is None)
+
+
+_NUM_WORD = {"one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+_PERIOD_MONTHS = re.compile(r"\b(?:for\s+)?(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+months?\b|(\d{1,2})\s*महीन[ेों]|(\d{1,2})\s*నెల(?:లు|ల|కి)?", re.I)
+_PERIOD_YEARS = re.compile(r"\b(?:for\s+)?(\d{1,2}|a|one|two|three)\s+years?\b|\b(?:yearly|annual(?:ly)?)\b|(एक|\d{1,2})\s*साल|(ఒక|\d{1,2})\s*సంవత్సర", re.I)
+_FEE_QUESTION = re.compile(r"\b(?:joining|registration|admission|brokerage|membership|setup|installation)\b|\b(?:one[- ]?time|non[- ]?refundable)\s+(?:fee|charge)\b", re.I)
+_REFUNDABLE = re.compile(r"\brefundable\b|वापस|రిఫండబుల్", re.I)
+_NON_REFUNDABLE = re.compile(r"\bnon[- ]?refundable\b|वापस नहीं|నాన్[- ]?రిఫండబుల్", re.I)
+_NO_FEE = re.compile(r"\b(?:no|none|zero|free|waived|nil)\b|^0$|नहीं|फ्री|మాఫీ|లేదు|ఉచిత", re.I)
+
+
+def period_months(brief: Brief) -> tuple[int, str] | None:
+    """If the request states a length for a monthly price (e.g. 'for 3 months', 'a year'), return (months, label)."""
+    if brief.per != "month":
+        return None
+    text = " ".join(x for x in (brief.when_in.get("en-IN", ""), brief.want, brief.want_in.get("en-IN", ""), brief.when_in.get("hi-IN", ""), brief.when_in.get("te-IN", "")) if x)
+    if m := _PERIOD_MONTHS.search(text):
+        raw = (m[1] or m[2] or m[3]).lower()
+        n = _NUM_WORD.get(raw) or int(raw)
+        if 1 <= n <= 60:
+            return n, f"{n} month" if n == 1 else f"{n} months"
+    if m := _PERIOD_YEARS.search(text):
+        raw = (m[1] or m[2] or m[3] or "1").lower()
+        if raw in ("एक", "ఒక"):
+            n = 1
+        else:
+            n = _NUM_WORD.get(raw) or int(raw)
+        if 1 <= n <= 5:
+            return n * 12, "1 year" if n == 1 else f"{n} years"
+    return None
+
+
+def _is_deposit_item(name: str, text: str = "") -> bool:
+    if _NON_REFUNDABLE.search(f"{name} {text}"):
+        return False
+    return bool(THE_DEPOSIT.fullmatch(name) or (_REFUNDABLE.search(f"{name} {text}") and "deposit" in f"{name} {text}".lower()))
+
+
+def deposit_text(brief: Brief, r: dict) -> str | None:
+    """Refundable deposit shown apart, never counted as cost."""
+    for x in r.get("separate") or ():
+        if _is_deposit_item(x.get("name", ""), x.get("text", "")):
+            return x.get("text") or (f"₹{rupees(x['amount'])}" if x.get("amount") else x.get("name"))
+    for q in brief.questions:
+        if _is_deposit_item(q.label):
+            ans = (r.get("answers") or {}).get(q.label)
+            if ans and not _NO_FEE.search(ans):
+                return ans
+    return None
+
+
+def one_time_fees(brief: Brief, r: dict) -> tuple[list[dict], list[str]]:
+    """Return (known non-refundable one-time fees, missing fee descriptions)."""
+    fees: list[dict] = []
+    missing: list[str] = []
+    if r.get("charges_clear") is False:
+        missing.append("extra charge amount unclear")
+    for x in r.get("separate") or ():
+        name = (x.get("name") or "").strip()
+        if _is_deposit_item(name, x.get("text", "")) or x.get("per") in ("meter", "if"):
+            continue
+        if x.get("per") == "once":
+            if x.get("amount") is not None:
+                fees.append(dict(name=name or "one-time fee", amount=x["amount"]))
+            else:
+                missing.append(name or "one-time fee")
+        elif x.get("per") == "unclear":
+            missing.append(name or "extra charge")
+    # Check if the brief asked about a joining/registration fee and this place didn't answer it
+    fee_names_seen = {f["name"].lower() for f in fees}
+    for q in brief.questions:
+        if not _FEE_QUESTION.search(f"{q.label} {q.ask.get('en-IN', '')}"):
+            continue
+        if _is_deposit_item(q.label):
+            continue
+        label_low = q.label.lower()
+        if any(label_low in s or s in label_low for s in fee_names_seen):
+            continue
+        ans = (r.get("answers") or {}).get(q.label)
+        if not ans:
+            if (r.get("other_charges") or "").lower() != "none":
+                missing.append(label_low)
+        elif _NO_FEE.search(ans):
+            continue
+        elif not any(label_low in s or s in label_low for s in fee_names_seen):
+            nums = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", ans)]
+            if len(nums) == 1 and nums[0] > 0:
+                fees.append(dict(name=label_low, amount=nums[0]))
+            else:
+                missing.append(label_low)
+    return fees, list(dict.fromkeys(missing))
+
+
+def period_ranking(brief: Brief, rows: list[dict]) -> dict | None:
+    """Compute true cost over `period_months(brief)` when all compared places have known one-time non-refundable fees."""
+    period = period_months(brief)
+    if not period:
+        return None
+    months, label = period
+    compared = [r for r in rows if r.get("available") and r.get("clear") and r.get("covers_all") and r.get("firm") and r.get("to_compare") is not None]
+    if not compared:
+        return None
+    costs: dict[str, dict] = {}
+    missing: list[str] = []
+    for r in compared:
+        fees, miss = one_time_fees(brief, r)
+        if miss:
+            missing.append(f"{r['place']['name']} ({', '.join(miss)})")
+            continue
+        monthly = r["to_compare"]
+        fee_sum = sum(f["amount"] for f in fees)
+        costs[r["place"]["id"]] = dict(
+            months=months,
+            label=label,
+            monthly=monthly,
+            fees=fees,
+            fee_names=[f["name"].lower() for f in fees],
+            fee_total=fee_sum,
+            total=monthly * months + fee_sum,
+            deposit=deposit_text(brief, r),
+        )
+    ranked = not missing and len(costs) == len(compared)
+    return dict(months=months, label=label, costs=costs, missing=missing, ranked=ranked)
+
+
+def sort_rows(brief: Brief | None, rows: list[dict]) -> list[dict]:
+    """Rank rows by true cost over the stated period when every compared place's one-time fees are known; else today's rank."""
+    base = sorted(rows, key=rank)
+    if not brief:
+        return base
+    info = period_ranking(brief, base)
+    if not info or not info["ranked"]:
+        return base
+    costs = info["costs"]
+
+    def key(r: dict) -> tuple:
+        pc = costs.get(r["place"]["id"])
+        if pc is not None:
+            return (0, pc["total"], (r["other_charges"] or "").lower() != "none")
+        return (1, rank(r))
+
+    return sorted(base, key=key)
 
 
 def rank(r: dict) -> tuple:
@@ -189,6 +331,9 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         if all(r.get("outcome") == "you stopped this call" for r in can):
             return dict(title="You stopped the calls before getting a price.", detail=f"{_names(can)} can do it.", place=None)
         return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but there is no price from the call.", place=None)
+    pinfo = period_ranking(brief, rows)
+    if pinfo and pinfo["ranked"]:
+        clear = sorted(clear, key=lambda r: (0, pinfo["costs"][r["place"]["id"]]["total"]) if r["place"]["id"] in pinfo["costs"] else (1, r["to_compare"] or 0))
     best = clear[0]
     name, detail = best["place"]["name"], []
     more = f"{best['extra_text']} extra" if best.get("extra_text") else ""
@@ -196,9 +341,24 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         more += (" and an" if more else "an") + " extra charge, amount unclear"
     price = f"{best['amount_text']}{', ' + best['covers_text'] if best['covers_text'] else ''}{f', plus {more}' if more else ''}"
     named = best["amount_text"] + (f" plus {more}" if more else "")
-    if best["firm"]:
+    best_pc = pinfo["costs"].get(best["place"]["id"]) if pinfo and pinfo["ranked"] else None
+    if best["firm"] and best_pc:
+        fee_clause = f", with the {together('en-IN', best_pc['fee_names'])}" if best_pc["fee_names"] else ""
+        title = f"{name}: ₹{rupees(best_pc['total'])} for {best_pc['label']}{fee_clause}"
+        fee_parts = " + ".join(f"₹{rupees(f['amount'])} {f['name']}" for f in best_pc["fees"])
+        breakdown = f"₹{rupees(best_pc['monthly'])} a month for {best_pc['label']}" + (f" + {fee_parts}" if fee_parts else "")
+        detail.append(f"That is {breakdown}, agreed when read back.")
+        if best_pc.get("deposit"):
+            detail.append(f"Refundable deposit (not counted): {best_pc['deposit']}.")
+        for r in clear[1:]:
+            if rpc := pinfo["costs"].get(r["place"]["id"]):
+                rfee = " + ".join(f"₹{rupees(f['amount'])} {f['name']}" for f in rpc["fees"])
+                detail.append(f"{r['place']['name']} is ₹{rupees(rpc['total'])} for {rpc['label']} (₹{rupees(rpc['monthly'])} a month" + (f" + {rfee}" if rfee else "") + ").")
+    elif best["firm"]:
         title = f"{name}: {with_separate(named, best)}"
         detail.append(f"They said yes to {price}, when it was read back." + f" Not in that amount: {beside(best)}." * bool(beside(best)))
+        if pinfo and pinfo["missing"]:
+            detail.append(f"Could not compare {pinfo['label']} total: missing {', '.join(pinfo['missing'])}.")
     elif best.get("outcome") == NOT_ALL_KNOWN:
         title = f"{name}: {with_separate(named, best)}, but not everything is counted"
         detail.append(f"They said yes to {price}, when it was read back. Not in that amount: {beside(best)}. So the full total is not known.")
@@ -225,7 +385,7 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
         if best["firm"] and r["firm"] and r["amount"] == best["amount"] and r["covers"] == best["covers"] and (r["other_charges"] or "").lower() not in ("", "none"):
             detail.append(f"{r['place']['name']} agreed to the same price, but with this extra: {r['other_charges']}.")
     other = next((r for r in clear[1:] if r["firm"] and r.get("covers") == best.get("covers") and beside(r) != beside(best)), None)
-    if best["firm"] and other:                  # a lower price may leave out more
+    if best["firm"] and other and not best_pc:                  # a lower price may leave out more
         power = any(x["per"] == "meter" for x in best.get("separate") or ()) and any(u["state"] == "included" and u["label"] == "Electricity" for u in other["usual"])
         other_price = f"{other['amount_text']} plus {other['extra_text']} extra" if other.get("extra_text") else other["total_text"]
         detail.append(f"{other['place']['name']} agreed to {other_price}" + (f", and separate there: {beside(other)}." if beside(other) else ", with electricity in it." if power else ", and named nothing separate."))

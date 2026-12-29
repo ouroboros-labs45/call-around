@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import before as visit, hunt as hunts, inquiry
 from .agent import Brief, Cover, Facts, Item, Place, Question
-from .answer import answer, money, rank, with_separate
+from .answer import answer, money, period_ranking, rank, sort_rows, with_separate
 from .board import Quote
 from . import group as group_deals
 from .charges import Charge
@@ -391,7 +391,12 @@ class Search:
                     first = old or row
                     latest[row["place"]["id"]] = row | dict(round=n, first_amount=first["first_amount"], first_text=first["first_text"],
                                                             came_down=bool(row["to_compare"] and first["first_amount"] and row["to_compare"] < first["first_amount"]))
-        return sorted(latest.values(), key=rank)
+        rows = sort_rows(self.brief, list(latest.values()))
+        if self.brief:
+            pinfo = period_ranking(self.brief, rows)
+            if pinfo and pinfo["ranked"]:
+                rows = [r | dict(period_cost=pinfo["costs"][r["place"]["id"]]) if r["place"]["id"] in pinfo["costs"] else r for r in rows]
+        return rows
 
     def best(self) -> dict | None:
         """The answer comes from real people when any took a call. A practice price is never set against a real one."""

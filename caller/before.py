@@ -144,13 +144,14 @@ def page(brief: Brief, rows: list[dict]) -> dict:
     Same group rule as Search.best(): real people first, and a practice price is never set against a real one."""
     people, practice = ([r for r in rows if r.get("kind") == k] for k in ("person", "practice"))
     group = people if any(r.get("available") for r in people) or not practice else practice
+    p_cost = lambda r: r["period_cost"]["total"] if r.get("period_cost") else (r.get("to_compare") or r["amount"])
     see = [r["place"]["id"] for r in group if r.get("to_compare") and not skip_reason(r, brief.limit)][:2]
-    best_price = min((r.get("to_compare") or r["amount"] for r in group if r["place"]["id"] in see), default=None)
+    best_price = min((p_cost(r) for r in group if r["place"]["id"] in see), default=None)
 
     def _other_why(r: dict) -> str:
         if r not in group:
             return "Practice call, not compared"
-        price = r.get("to_compare") or r.get("amount")
+        price = p_cost(r)
         if best_price is not None and price == best_price:
             return "Same price, also agreed"
         return "Costs more"

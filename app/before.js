@@ -35,16 +35,21 @@ export function verdictWords(s, short) {
     h("h1", {}, s.best?.title || "No call was finished."),
     s.best?.detail && h("p", { class: "below" }, s.best.detail), note];
   const price = top.to_compare ?? top.amount;
+  const pc = top.period_cost;
   const others = b.see.length > 1;
-  const reason = others ? "Lowest agreed price for what you asked for." : "Agreed to cover what you asked for.";
+  const reason = pc ? "Lowest total cost for what you asked for." : others ? "Lowest agreed price for what you asked for." : "Agreed to cover what you asked for.";
   const quote = s.details.own_quote && /[^.]*quote you already have[^.]*\./.exec(s.best?.detail || "")?.[0];
+  const totalAmount = pc ? pc.total : price;
+  const totalUnit = pc ? ` for ${pc.label}` + (pc.fee_names?.length ? `, with the ${pc.fee_names.join(" and ")}` : "") : per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : "");
   return [h("p", { class: "kick" }, b.mode === "go" ? "Before you go" : "Before you book"),
     h("h1", {}, short(top.place.name)),
-    h("p", { class: "total" }, rupees(price), h("small", {}, per(top) + (top.count > 1 && !/each/.test(per(top)) ? " each" : ""))),
-    top.first_amount && h("p", { class: "below" }, "First asked ", rupees(top.first_amount),
+    h("p", { class: "total" }, rupees(totalAmount), h("small", {}, totalUnit)),
+    pc && h("p", { class: "below" }, `${rupees(pc.monthly)} a month × ${pc.months}` + (pc.fees?.length ? " + " + pc.fees.map(f => `${rupees(f.amount)} ${f.name}`).join(" + ") : "")),
+    pc?.deposit && h("p", { class: "below" }, `Refundable deposit (not counted): ${pc.deposit}`),
+    !pc && top.first_amount && h("p", { class: "below" }, "First asked ", rupees(top.first_amount),
       top.first_amount > price && ` · ${rupees(top.first_amount - price)} less`),
     h("p", { class: "reason" }, reason),
-    beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
+    !pc && beside(top) && h("p", { class: "below" }, `Not in this price: ${beside(top)}`),
     top.count > 1 && top.for_all_text && h("p", { class: "below" }, top.for_all_text),
     quote && h("p", { class: "below" }, quote),
     s.best?.lower && h("p", { class: "below lower-note" }, s.best.lower), note];
@@ -91,16 +96,20 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       r.amount && h("span", { class: "num" }, rupees(price(r)), r.count > 1 && h("small", {}, " each")),
       h("span", { "aria-hidden": "true" }, "›"));
   };
-  const home = () => [
-    acts,
-    h("section", { class: "byg comparison" }, h("h2", {}, "All places"),
-      b.see.map(id => placeRow(id)), b.skip.map(x => placeRow(x.id, x.why))),
-    h("details", { class: "more-actions fold" }, h("summary", {}, "More options"),
-      h("div", { class: "byg-more" },
-        b.places.filter(p => rows[p.id].amount && rows[p.id].kind === (b.practice ? "practice" : "person")).length > 1 &&
-          h("button", { type: "button", onclick: () => open(compare) }, "Side by side"),
-        go && b.see.length > 0 && h("button", { type: "button", onclick: () => open(costs) }, "What a month really costs")),
-      ...extra)];
+  const home = () => {
+    const hasPeriod = b.see.some(id => rows[id]?.period_cost);
+    const costsLabel = hasPeriod ? "What it really costs" : "What a month really costs";
+    return [
+      acts,
+      h("section", { class: "byg comparison" }, h("h2", {}, "All places"),
+        b.see.map(id => placeRow(id)), b.skip.map(x => placeRow(x.id, x.why))),
+      h("details", { class: "more-actions fold" }, h("summary", {}, "More options"),
+        h("div", { class: "byg-more" },
+          b.places.filter(p => rows[p.id].amount && rows[p.id].kind === (b.practice ? "practice" : "person")).length > 1 &&
+            h("button", { type: "button", onclick: () => open(compare) }, "Side by side"),
+          go && b.see.length > 0 && h("button", { type: "button", onclick: () => open(costs) }, costsLabel)),
+        ...extra)];
+  };
 
   // one place: its price in that voice, tea with the line it was said in, then Prove it
   const file = id => { const f = files[id], r = rows[id];
@@ -144,6 +153,23 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
         h("label", { class: "line" }, h("span", {}, "Your travel a month"), h("input", { type: "number", inputmode: "numeric", min: 0, placeholder: "₹", value: travel.get(id) || "", oninput: e => { travel.set(id, e.target.value); draw(); } })),
         sum[i], notes[i],
         (beside(r) || onTop(r).length > 0) && h("p", { class: "small" }, "Also not in the total: " + (beside(r) || onTop(r).join(", ").toLowerCase() + ", extra, amount not said") + ".")); };
+    if (b.see.some(id => rows[id]?.period_cost)) {
+      const pCards = picks.map(r => {
+        const pc = r.period_cost;
+        if (!pc) return null;
+        const parts = [
+          [`Monthly price (× ${pc.months})`, `${rupees(pc.monthly)} × ${pc.months} = ${rupees(pc.monthly * pc.months)}`],
+          ...(pc.fees || []).map(f => [cap(f.name), rupees(f.amount)]),
+        ];
+        return h("div", { class: "cost-card" }, h("h3", { class: "big2" }, name(r.place.id)),
+          h("ul", { class: "parts" }, parts.map(([l, v]) => h("li", { class: "line" }, h("span", {}, l), h("b", {}, v)))),
+          h("b", { class: "num huge2" }, rupees(pc.total)),
+          h("p", { class: "small" }, `For ${pc.label}` + (pc.fee_names?.length ? `, with the ${pc.fee_names.join(" and ")}` : "")),
+          pc.deposit && h("p", { class: "small" }, `Refundable deposit (not counted): ${pc.deposit}`));
+      }).filter(Boolean);
+      return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, "What it really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), pCards,
+        h("p", { class: "small" }, "Only what they said on the call. A refundable deposit is shown apart and never counted as cost."))];
+    }
     const cards = picks.map(card); draw();
     return [back(), h("section", { class: "byg pink" }, h("h2", { class: "huge" }, "What a month really costs"), b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."), cards,
       h("p", { class: "small" }, "Only what they said on the call, plus the travel you type. Anything they didn’t say is left out of the total, not guessed. Your travel stays on this phone."))]; };
