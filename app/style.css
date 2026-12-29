@@ -853,3 +853,7 @@ input[type=range] { accent-color:var(--blue); min-height:44px; width:100% }
 .game-off { font-size:clamp(44px,8vw,94px) }
 .game-from { flex-wrap:wrap }
 .game .quiet { justify-self:start }
+/* What is under "More options": one column, one width */
+.more-actions .aloud,.more-actions .byg-more { display:grid; gap:8px }
+.more-actions :is(button,select) { width:100%; justify-content:center }
+@media (min-width:700px) { .more-actions > :not(summary) { max-width:360px } }

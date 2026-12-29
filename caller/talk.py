@@ -1,4 +1,4 @@
-"""A conversation, not a questionnaire (hackathons-hq/out/sarvam-conversation.md).
+"""A conversation, not a questionnaire.
 
 Her list of things to find out stays silent. After each thing he says, a quick note-taker ticks off anything he told
 her, even unasked or out of order, so she never asks it again. Each of her turns starts from what he just said:

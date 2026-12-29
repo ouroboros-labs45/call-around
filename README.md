@@ -40,7 +40,7 @@ python3 -m venv .venv
 .venv/bin/python server.py
 ```
 
-Open [localhost:8000](http://localhost:8000) and tap the recorded run. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
+Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
 
 ## How it works, and where Sarvam is used
 

@@ -167,7 +167,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.kind === "practice" && h("p", { class: "practice-note" }, "The owner is AI. The prices are made up."), r.amount && h("p", { class: "num huge2" }, rupees(price(r)), h("small", {}, " ", per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
       tea.length > 0 && h("section", { class: "byg" }, h("p", { class: "kick" }, TEA), h("ul", { class: "tea" }, tea)),
       checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Check this yourself"), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the call didn’t settle.`),
-        h("ul", { class: "checks" }, checks.map(check)), h("p", { class: "small" }, "Visit as a normal customer. No recording, no going where you’re not let in, no pretending to be someone else.")),
+        h("ul", { class: "checks" }, checks.map(check)), h("p", { class: "small" }, "Ask the place directly before you pay.")),
       mine(s, r), h("button", { type: "button", class: "quiet", onclick: callOf(r) }, "Read the call")]; };
 
   // one detail across every place that gave a price: fits a phone, no wide table

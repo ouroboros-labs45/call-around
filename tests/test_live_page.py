@@ -150,7 +150,9 @@ def test_a_call_with_a_real_person_is_never_published(tmp_path):
 def test_the_page_asks_for_nothing_outside(site):
     """Everything it loads is its own. Links to the code and the video are only followed when pressed."""
     html = (site / "index.html").read_text()
-    outside = set(re.findall(r"https?://[^\s\"'`<)]+", html))
+    # Link previews need full addresses. The page itself never loads them.
+    body = re.sub(r'<meta property="og:(?:url|image)" content="https://ouroboros-labs45\.github\.io/call-around/[\w.]*">', "", html)
+    outside = set(re.findall(r"https?://[^\s\"'`<)]+", body))
     assert outside <= {"https://github.com/ouroboros-labs45/call-around", "https://ouroboros-labs45.github.io/call-around/demo.mp4"}
     assert not re.search(r"""(?:src|import|fetch)\s*[=(]\s*["'`]https?:""", html)
     for f in (site / "app").glob("*.*"):

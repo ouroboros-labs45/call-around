@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FFC800">
-<title>Call Around</title>
+<title>Call Around: AI that phones several places and bargains for you</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Call Around">
+<meta property="og:description" content="Say what you need once. AI phones several places at the same time, bargains, and brings back one answer.">
+<meta property="og:url" content="https://ouroboros-labs45.github.io/call-around/">
+<meta property="og:image" content="https://ouroboros-labs45.github.io/call-around/card.png">
+<meta property="og:image:alt" content="Five calls at once, with each owner's first and latest price">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="It phones several places at the same time. Ask about stock, book a cab or bargain for a repair. Watch a recorded run with AI practice owners.">
 <!-- The real screens of the app (app/), with a recorded run in place of the server. scripts/build_page.py puts the two together; scripts/make_replay.py makes the recording.
      The app itself serves this page at /example/, where the screens are at /app/. -->
@@ -110,17 +117,17 @@ async function run() {
   // ---- what this page adds to the screens ----
 
   const restart = () => { player?.close(); now = opening(); state.search = null; if (location.hash === "#/s/recorded") dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = "#/s/recorded"; };
-  const links = () => h("div", { class: "links" }, h("a", { href: REPO + "#run-it" }, "Run it yourself"), h("a", { href: VIDEO }, "Watch the video"), h("a", { href: REPO }, "See the code"));
+  const links = () => h("div", { class: "links" }, h("a", { href: REPO + "#run-it" }, "Try it with your own key"), h("a", { href: VIDEO }, "Watch the video"), h("a", { href: REPO }, "See the code"));
   const foreign = Object.keys(rec.languages).filter(k => k !== "en-IN").map(k => rec.languages[k]);
   const home = () => h("div", { class: "rec" },
 
     h("p", { class: "label" }, `A recorded run, ${rec.recorded}`), h("h2", {}, rec.need), rec.asks.length > 0 && h("p", { class: "mute" }, `It also asks about ${rec.asks.join(", ").replace(/, ([^,]*)$/, " and $1")}.`),
     h("button", { type: "button", class: "main big", onclick: restart }, `Watch it call ${calls.length} practice owners`),
     h("p", { class: "small mute" }, `${rec.seconds} seconds, as it happened. The owners are played by AI and their prices are made up. ${foreign.length ? `${foreign.join(" and ")} ${foreign.length > 1 ? "are" : "is"} shown with English translations.` : ""}`),
-    h("p", {}, "To ask for something of your own, run the app on your computer with your own Sarvam key."), links());
+    links());
   const after = () => {
     const c = [...calls].sort((a, b) => b.lines.filter(l => l.clip).length - a.lines.filter(l => l.clip).length)[0], n = c.lines.filter(l => l.clip).length;
-    return h("div", { class: "rec after" }, h("h2", {}, "That was a recorded run"), h("p", { class: "mute" }, "Run the app on your computer to ask for something of your own, or to play the owner yourself."),
+    return h("div", { class: "rec after" }, h("h2", {}, "That was a recorded run"), h("p", { class: "mute" }, "The code is open. Run it with a Sarvam key to try your own request."),
       n > 0 && h("div", {}, h("button", { type: "button", onclick: () => readCall(now, 0, c, short(c.name)) }, `Hear ${short(c.name)}’s call`), n < c.lines.length && h("p", { class: "small mute", style: "margin-top:6px" }, `The first ${n} lines have sound. The rest is to read.`)), links());
   };
 
@@ -138,7 +145,7 @@ async function run() {
     document.body.classList.toggle("no-aloud", !rec.aloud);
     if (!mine($("tools")) && ($("tools").children.length || phase === "done")) drawTools();
     if (phase === "home" && !mine($("sheet"))) {
-      put($("say"), [h("h1", {}, "Call Around"), h("p", {}, "It phones several places at the same time and bargains for you.")]);
+      put($("say"), [h("h1", {}, "One request. Five calls at once."), h("p", {}, "AI phones several places at the same time, bargains, and brings back one answer.")]);
       put($("sheet"), [home()]);
     }
     if (phase === "live" && !notice.isConnected) $("say").querySelector(".mute.small")?.replaceWith(notice);
