@@ -4,7 +4,7 @@
 
 [▶ Play a recorded run of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [Watch the 2-minute video](https://ouroboros-labs45.github.io/call-around/demo.mp4)
 
-![Station Road Transport comes down to ₹5,200 after hearing another place's price](docs/bargain.png)
+![Five calls at once. Station Road Transport comes down to ₹5,200 after hearing another place's price](docs/bargain.png)
 
 > "Okay, you can pay 5200 including packing. It won't be any less than that."
 > A practice mover who first asked ₹6,400, after hearing that another place had agreed to ₹5,400.
