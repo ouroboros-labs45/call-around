@@ -317,6 +317,8 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     if not can:
         later = [f"{r['place']['name']} offered {r['instead']}." for r in rows if r["instead"]]
         heard = [r for r in rows if r["available"] is False]
+        if rows and all(r.get("outcome") == "the app was closed during this call" for r in rows):
+            return dict(title="The app closed during these calls.", detail="Start a new search to try again.", place=None)
         title = "None of them can do it." if len(heard) == total else "No one said yes this time."
         return dict(title=title, detail=" ".join(later), place=None)
     if not brief.ask_price:
@@ -330,6 +332,8 @@ def answer(brief: Brief, rows: list[dict]) -> dict:
     if not clear:
         if all(r.get("outcome") == "you stopped this call" for r in can):
             return dict(title="You stopped the calls before getting a price.", detail=f"{_names(can)} can do it.", place=None)
+        if all(r.get("outcome") == "the app was closed during this call" for r in can):
+            return dict(title="The app closed before getting a price.", detail=f"{_names(can)} can do it.", place=None)
         return dict(title="No one gave a clear price this time.", detail=f"{_names(can)} can do it, but there is no price from the call.", place=None)
     pinfo = period_ranking(brief, rows)
     if pinfo and pinfo["ranked"]:
