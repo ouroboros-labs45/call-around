@@ -1,6 +1,6 @@
 # Calling an Indian mobile
 
-Phone calls are off by default. A real phone call is untested. The tests use a local fake for both the carrier and Sarvam.
+It phones several places at the same time. The phone line is off by default. Calling is built in, but we haven’t tried a live line because an Indian calling number costs money and needs ID checks. The tests use a local fake for both the carrier and Sarvam.
 
 ## Check eligibility first
 
@@ -27,7 +27,7 @@ The defaults allow four attempts and ₹80 in reservations per India day. Change
 
 Between 10 am and 7 pm India time, prepare a request. Choose **Real places**. Enter your name and Indian mobile under **Add your own** and tap **Add place**. You can also paste one name and number per line or use **Find places** in Hyderabad. Check each number and get permission before calling.
 
-Tick up to your phone slot limit. Pick one language for all and change any place’s language as needed. For landlines, use **Ring yourself**. Tap **Call 1 real place** to review the call. Phone calls run together in their own search. Check the names, numbers and maximum cost on the final screen. Only **Call now** starts dialing.
+Tick up to your phone slot limit. Pick one language for all and change any place’s language as needed. For landlines, use **Ring yourself**. Tap **Call 1 number** to review the call. Phone calls run together in their own search. Check the names, numbers and maximum cost on the final screen. Only **Call now** starts dialing.
 
 Answer and listen for the AI and recording notice first. Try interrupting. Say “don't call again” and check that the assistant thanks you and ends the call. This permanently blocks that number in the app. Check the recording and charge before using the line again. Speech recognition and voicemail detection can miss things.
 

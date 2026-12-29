@@ -1,9 +1,9 @@
 # Shopkeeper game, practice version: plan
 
-**What it is:** "Try her yourself." You play the PG owner, and our caller rings you and bargains, the same way she does on real calls. It takes about a minute, all typed, nothing spoken, so it costs very little.
+**What it is:** "Play the owner." You play the landlord, and our caller rings you and bargains, the same way she does on real calls. It takes about a minute, all typed, nothing spoken, so it costs very little.
 
 **What the player does**
-1. On the answer page or home page: tap "Try her yourself". The game card says: *You own a PG room in Ameerpet with food. Don't let her bring you down.*
+1. On the answer page or home page: tap "Play the owner". The game card says: *You rent out a room in Ameerpet. Don't let her bring you down.*
 2. She opens the call. You type replies (or tap a ready one: "₹9,500, food included", "Not less than that", "Okay, final"). She asks what's included, reacts and pushes, the same way as on real calls.
 3. You can hang up any time.
 
@@ -16,7 +16,7 @@
 - "Play again" and "Back". Nothing is saved after the page closes, and no share card in this version.
 
 **What we reuse, without touching agent.py or the files the limit fix touches**
-- `Hunt` + `Call` exactly as they are, with the PG example brief (`caller/examples.py`), so she behaves exactly like on real calls.
+- `Hunt` + `Call` exactly as they are, with the room rental example brief (`caller/examples.py`), so she behaves exactly like on real calls.
 - A new `PlayerLine` (in a new `caller/game.py`), shaped like `TextLine`: `say()` stores her line, `hear()` waits for the player's typed reply (silent after 60 s = hung up). `knows_ai = True`, so she's honest that she's an AI.
 - Events from `Hunt.tell` go into a list the page polls. Three small routes in their own router: start, say, read. server.py only gains the `include_router` line, plus the same per-visitor spending hold as other written calls.
 - Page: new `app/game.js` using `ui.js` helpers and the calm pink look; her lines are shown with romanised Hindi via `roman.js` when the game is in Hindi (English first).

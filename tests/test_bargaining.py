@@ -364,6 +364,11 @@ def test_a_recording_goes_with_its_search(tmp_path, monkeypatch):
 def test_practice_owners_have_names_that_fit_the_trade():
     from caller.practice import trade_name
     assert trade_name("Blue Door", 0, PG.brief) == "Blue Door Residency" and trade_name("Blue Door", 0, AC.brief) == "Blue Door Cooling"
+    for kind, expected in [("car rental", "Car Rental"), ("laptop repair", "Laptop Repairs"),
+                           ("gym", "Fitness"), ("wedding photographer", "Photography"),
+                           ("function hall", "Function Hall"), ("school", "School"),
+                           ("charger shop", "Electronics"), ("room to rent", "Residency")]:
+        assert trade_name("Neem Tree", 0, replace(PG.brief, place_type=kind, want=kind)) == "Neem Tree " + expected
     assert trade_name("Blue Door", 0, replace(PG.brief, place_type="book binder", want="a bound thesis")) == "Blue Door book binder"
 
 

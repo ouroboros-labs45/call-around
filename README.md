@@ -1,6 +1,6 @@
 # Call Around
 
-**Say what you need once. An AI phones several places at the same time, asks your questions, and uses one place's offer to bargain with the others. You get one answer.**
+**It phones several places at the same time.** Tell Call Around what you need once. The AI asks your questions, bargains if you want and gives you one answer.
 
 [▶ Play a recorded run of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [Watch the 1-minute video](https://ouroboros-labs45.github.io/call-around/demo.mp4)
 
@@ -9,19 +9,24 @@
 > "Okay, I'll do it for 5500 with food included. It won't be less than this."
 > A practice owner who first asked ₹7,900, after hearing that another place had agreed to ₹5,600.
 
-Finding a PG room, a geyser repair or school fees means phoning place after place, asking the same things and remembering who said what. Call Around does those calls together, so a good price in one call helps in the next while both are still on the line.
+Ask which shop has a charger in stock, get a cake delivered by tomorrow evening or compare movers for a 2BHK. A price from one call can help on another while both are still on the line.
 
-- **Calls in parallel**, in Hindi, Telugu, English and 8 more Indian languages.
-- **Bargains with live offers.** Every other place's price it mentions was said on one of its own calls, or is a quote you gave it.
-- **You can follow every line**, in English with the original words below.
-- **One answer:** where to go, what to skip and why, and what to check yourself.
-- **Send a call on WhatsApp.** A real owner taps the link and talks to it in the browser.
-
-> **What is real today:** by default you try it on five practice owners, who are AI with made-up prices. A real owner can take the call in a browser through a link you send. [Optional phone calls](docs/phone.md) are off by default, local only and untested on a real line.
-
-| The answer | A call link |
+| Language | Example request |
 |---|---|
-| ![The best place and its price, then all five compared](docs/answer.png) | ![Adding a place, sending the link, and what the owner sees](docs/link.png) |
+| Hindi | Find a cab for four to Warangal and back on Sunday. Ask about tolls. |
+| Telugu | Get a price to replace a laptop screen by Friday. |
+| English | Ask three schools about fees for class 1, including books and the bus. |
+| Tamil, Kannada, Malayalam | Find a gym with a trainer after 7 pm. |
+| Marathi, Bengali, Gujarati | Ask a tailor to stitch a lined blouse by Friday. |
+| Punjabi, Odia | Find a function hall for 100 guests and check what’s included. |
+
+- **Practice owners** are played by AI. Their prices are made up.
+- **Real places** lets you pick numbers to call. With a [paid phone line](docs/phone.md), the AI introduces itself and says the call is recorded.
+- **Follow every line** in English with the original words below. See what each place confirmed and what to check before you order, book or visit.
+
+![The best place and its price, then all five compared](docs/answer.png)
+
+> Phone calling is built in, but we haven’t tried it on a live line because an Indian calling number costs money and needs ID checks. We ran everything else with Sarvam and practice owners played by AI.
 
 ## Run it
 
@@ -56,10 +61,10 @@ Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. Fo
 ## Try a search
 
 1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
-2. Review the request, then choose **Call 5 practice owners** or **Real places** to send up to four call links.
+2. Review the request, then choose **Call 5 practice owners** or **Real places** to choose numbers.
 3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch each place's first and current price live. Tap a place to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
-5. Get one answer, **Before you go**: which places to see, which to skip and why, what they confirmed on the call, and what to check yourself. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
+5. Get one answer with the best offer, what the owners confirmed and what to check yourself. If an owner gave a clear date and time, download a calendar entry. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
 6. Tap **Play the owner** for a 90-second bargaining game. It uses typed English.
 
 Practice calls use text. **Listen** starts speech synthesis at about ₹2 per 1,000 characters. Preparing requests and running practice calls also use paid models.
@@ -70,7 +75,7 @@ Searches are kept in `data/searches/` and recordings in `runs/`, on your compute
 
 ### Call links
 
-Pick a language for all the places and change it for any one of them. You can leave the WhatsApp number blank when adding your own place. **Send on WhatsApp** opens a draft in that language. You send it yourself. It contains only the link and a short notice about the AI and recording.
+Pick a language for all the places and change it for any one of them. If the phone line is off, choose **Send a call link instead** in the phone panel. **Send on WhatsApp** opens a draft in that language. You send it yourself. It contains only the link and a short notice about the AI and recording.
 
 A link works once and waits up to 24 hours. Restarting the app ends waiting links. They use no call slot while waiting. The answer updates when a person finishes. Cancel waiting links before bargaining again. Public hosting limits visitors to one link a day and checks the spending limits when the call starts.
 
@@ -82,17 +87,17 @@ A browser gives a page the microphone only on `localhost` or over https. So for 
 
 On the request screen, choose **Real places**. **Find places** starts with the kind of place and area from your request. Edit either field before searching. Saved places are already in the list. Under **Add your own**, enter a name and number or paste one place per line. This works anywhere, even without the Hyderabad list.
 
-Tick up to four places and choose a language for all. You can change each one. **Make 2 call links** creates links for two ticked places. With [phone calls](docs/phone.md) on, tick up to your phone slot limit and choose **Call 2 real places** to review two calls. Only **Call now** dials. Use **Ring yourself** for a landline.
+Tick up to four places and choose a language for all. You can change each one. **Call 2 numbers** opens the review with a phone line set up. Only **Call now** dials. Without a line, try practice owners, call the numbers yourself or send a link. Use **Ring yourself** for a landline.
 
 To look up nearby places, download the list first.
 
 ```bash
 .venv/bin/pip install duckdb
 .venv/bin/python scripts/get_places.py                     # about 15 MB, no account needed
-.venv/bin/python -m caller.places "PG room" Ameerpet     # the same search, in the terminal
+.venv/bin/python -m caller.places "bakery" Ameerpet      # the same search, in the terminal
 ```
 
-It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown. The search uses the kind of place, women’s or men’s hostel names where relevant, and rough distance from the middle of the area. The AI asks about prices, food and other needs on the call. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
+It covers a rectangle around Hyderabad only, and the numbers are not verified. Up to 10 places are shown. The search uses the kind of place, women’s or men’s hostel names where relevant, and rough distance from the middle of the area. The AI asks about prices and your other needs on the call. Doubtful or old entries are marked "may be out of date". Places that look like pharmacies or hospitals are left out, and searches for medicines are refused.
 
 The list comes from [Overture Maps](https://docs.overturemaps.org/attribution/), with data from Meta, Microsoft, Foursquare and others. Only Indian mobile numbers and Hyderabad landlines are kept. The list stays on your computer in `data/`, which git ignores. Many of the numbers are someone's own mobile, so please do not publish it.
 
@@ -119,7 +124,7 @@ Measured on 25 December. The bargaining rules have changed since then.
 
 Each simulated place has a hidden price and hidden answers, so what was written down can be compared with them. On 25 December 2026 we ran 24 text calls for each example, with random places. In each set two places could not help, which leaves 22 calls with prices. Eight earlier calls for each example were used to find and fix mistakes, and are not counted.
 
-| Passed the number check | PG room | AC repair |
+| Passed the number check | Room rental | AC repair |
 |---|---|---|
 | First price | 22 of 22 | 22 of 22 |
 | Answers to the questions | 66 of 66 | 44 of 44 |
@@ -133,7 +138,7 @@ These runs test accuracy and honesty, not savings: practice owners are told to c
 
 ```bash
 .venv/bin/python -m pytest                          # no key needed
-PYTHONPATH=. .venv/bin/python eval/score.py pg 2 6  # 8 calls, about ₹2; use ac for AC repair
+PYTHONPATH=. .venv/bin/python eval/score.py ac 2 6  # 8 calls, about ₹2
 ```
 
 ## Project layout
@@ -151,7 +156,7 @@ deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 ## Limits
 
 - Call links were tested with recorded clips of an owner played into a phone-sized browser, with noise, echo, an interruption and a dropped connection.
-- Practice owners are easier to talk to than real people. It has not been tested on a phone line.
+- Practice owners are easier to talk to than real people.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read what it will say" shows them before the calls.
 - The app also speaks Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia. These are new: at least one voice call each with a simulated owner, not checked by native speakers. Tamil, Malayalam, Marathi, Gujarati, Punjabi and Odia agreed the right price on the first try. Kannada took three: the first call ended too early because "I will hang up" was taken as "don't call again", the second broke on a missing line, and the third agreed the right price. In Marathi, "60 days" of warranty was once heard as "7 days", so such numbers are now read back. The Bengali call ended with the price not fixed, because the cost of electricity stayed open.
 - 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove from the sentence.

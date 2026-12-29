@@ -37,6 +37,10 @@ def test_the_readme_matches_the_current_example_and_buttons():
     recording = json.loads((LATEST / "replay.json").read_text())
     count = len(recording["search"]["rounds"][0]["calls"])
     assert f"{count} practice calls" in readme
+    for path in ("README.md", "web/index.html", "docs/phone.md", "app/app.js"):
+        content = (ROOT / path).read_text()
+        assert "It phones several places at the same time" in content
+        assert "PG room" not in content
     for file, label in (("app.js", "Hear a recorded run"), ("roman.js", "Show in English letters")):
         assert label in (ROOT / "app" / file).read_text() and label in readme
     assert not re.search(r"pytest.*\d[\d,]* tests", readme)

@@ -55,13 +55,35 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         page.get_by_label("Go", exact=True).click()
         page.wait_for_url("**/watch#/s/*")
         page.go_back()
-        page.get_by_text("A PG room", exact=True).wait_for()
+        page.get_by_text("Movers", exact=True).wait_for()
+        assert page.locator(".try button:visible").count() == 6
+        page.get_by_text("More ideas").click()
+        assert page.locator(".try button:visible").count() == 12
+        assert page.get_by_text("Room to rent").is_visible()
+        assert page.get_by_label("What do you need?").get_attribute("placeholder").startswith("Movers")
         assert not page.locator(".steps").count()
         monkeypatch.setattr(server, "live", lambda: False)
         page.reload()
         page.get_by_text("Calls are off.").wait_for()
         assert page.get_by_label("Language you will speak").is_disabled()
         assert page.get_by_label("Speak", exact=True).is_disabled()
+
+
+def test_home_rotates_examples_only_with_motion(web):
+    with fake_page(web, 390, 844) as page:
+        page.clock.install()
+        page.goto("http://localhost:8000/watch")
+        box = page.get_by_label("What do you need?")
+        box.wait_for()
+        page.clock.fast_forward(7000)
+        assert box.get_attribute("placeholder").startswith("Movers")
+        page.emulate_media(reduced_motion="no-preference")
+        page.clock.fast_forward(7000)
+        assert box.get_attribute("placeholder").startswith("Cake")
+        box.fill("A request")
+        page.clock.fast_forward(7000)
+        assert box.input_value() == "A request"
+        assert box.get_attribute("placeholder").startswith("Cake")
 
 
 def test_review_edits_and_practice_choices(web):
@@ -231,6 +253,7 @@ def test_manifest_and_icons_are_served_on_the_app_only(web):
 def test_recorded_page_can_play_and_reach_the_answer(web):
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/example/")
+        page.get_by_text("It phones several places at the same time").wait_for()
         page.get_by_text("Watch it call").click()
         page.get_by_text("Skip to answer").click()
         page.get_by_text("That was a recorded run").wait_for()
@@ -261,6 +284,7 @@ def test_game_opens_and_returns_home(web):
         page.get_by_text("You be the owner").wait_for()
         assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert page.get_by_text("She’s an AI").is_visible()
+        assert page.get_by_text("You rent out a room").is_visible()
         page.go_back()
         page.get_by_text("What do you need?").wait_for()
 
@@ -287,7 +311,18 @@ def test_no_places_tab_on_public_service(web):
         page.goto("http://localhost:8000/watch#/places")
         page.get_by_text("What do you need?").wait_for()
         assert not page.get_by_role("navigation").get_by_text("Places").count()
-        assert not page.get_by_text("Find places").count()
+        assert not page.get_by_role("button", name="Find places").count()
+        page.get_by_label("What do you need?").fill(ASKED)
+        page.get_by_label("Go", exact=True).click()
+        page.get_by_text("Real places", exact=True).click()
+        assert not page.get_by_role("button", name="Find places").count()
+        page.get_by_label("Name", exact=True).fill("My shop")
+        page.get_by_label("Phone number").fill("9000000001")
+        page.get_by_text("Add place", exact=True).click()
+        page.get_by_text("Call 1 number").click()
+        page.get_by_text("nothing was called").wait_for()
+        page.get_by_text("Call them yourself").click()
+        assert page.locator("a[href='tel:+919000000001']").is_visible()
 
 
 def test_failed_preparation_is_readable_above_the_action(web):
@@ -306,3 +341,54 @@ def test_failed_preparation_is_readable_above_the_action(web):
         page.unroute("**/details")
         page.get_by_text("Try again", exact=True).click()
         page.locator("#go:enabled").wait_for()
+
+
+def test_calendar_uses_only_an_explicit_owner_slot(web):
+    from tests.test_answer_page import told
+
+    search, who = told(web, answers={"Visit time": "At 6 pm"})
+    row = search.rounds[0]["results"][0]
+    with fake_page(web, 390, 844) as page:
+        page.goto("http://localhost:8000/watch#/s/" + search.id)
+        page.get_by_text("All places", exact=True).wait_for()
+        button = page.get_by_text("Add to calendar")
+        assert not button.count()
+        row["answers"]["Visit time"] = "On 5 January 2027 at 6:30 pm"
+        page.reload()
+        with page.expect_download() as download:
+            button.click()
+        data = download.value.path().read_text()
+        assert "DTSTART:20270105T130000Z" in data
+        assert "SUMMARY:Practice owner - Blue Door" in data
+        assert "BEGIN:VEVENT" in data and "END:VCALENDAR" in data
+        row["answers"]["Visit time"] = "Tomorrow at 6 pm"
+        call = search.rounds[0]["calls"][who]
+        call.update(since=1799107200, seconds=60)  # 5 January 2027, 5:30 am in India
+        page.reload()
+        with page.expect_download() as download:
+            button.click()
+        assert "DTSTART:20270106T123000Z" in download.value.path().read_text()
+        call.update(seconds=86400)
+        for ambiguous in ["Tomorrow at 6 pm", "5 January at 6 pm", "5 January 2027", "31 February 2027 at 6 pm",
+                          "5 January 2027 around 6 pm", "5 January 2027 at 6 pm or 7 pm"]:
+            row["answers"]["Visit time"] = ambiguous
+            page.reload()
+            page.get_by_text("All places", exact=True).wait_for()
+            assert not button.count()
+
+
+def test_calendar_offers_each_owners_time(web):
+    from tests.test_answer_page import _pair
+
+    search = _pair(web, dict(answers={"Visit time": "7 January 2027 at 4 pm"}))
+    search.rounds[0]["results"][0]["answers"] = {"Visit time": "6 January 2027 at 4 pm"}
+    for row, name in zip(search.rounds[0]["results"], ["Blue Door", "Neem Tree"]):
+        row["place"]["name"] = name
+        search.rounds[0]["calls"][row["place"]["id"]]["name"] = name
+    with fake_page(web, 1280, 800) as page:
+        page.goto("http://localhost:8000/watch#/s/" + search.id)
+        page.get_by_text("Add to calendar").click()
+        choices = page.get_by_role("dialog")
+        with page.expect_download() as download:
+            choices.get_by_text("Neem Tree").click()
+        assert "DTSTART:20270107T103000Z" in download.value.path().read_text()

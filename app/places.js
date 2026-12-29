@@ -25,10 +25,10 @@ function searchForm(s, status, show) {
   } }, h("label", { class: "field" }, "Kind of place", kind), h("label", { class: "field" }, "Area", area), find, note);
 }
 
-function addForm(phone, add) {
+function addForm(add) {
   const name = h("input", { type: "text", maxLength: 160, placeholder: "Name", "aria-label": "Name", required: true });
-  const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, required: !!phone,
-    placeholder: phone ? "Indian number" : "WhatsApp number (optional)", "aria-label": "Phone number" });
+  const number = h("input", { type: "text", inputMode: "tel", maxLength: 18, required: true,
+    placeholder: "Indian number", "aria-label": "Phone number" });
   const paste = h("textarea", { rows: 3, maxLength: 5000, placeholder: "One name and number per line", "aria-label": "Your own numbers" });
   const read = h("button", { type: "button", class: "quiet", onmousedown: e => e.preventDefault() }, "Read the numbers");
   const error = h("p", { class: "error", role: "alert", hidden: true });
@@ -50,8 +50,8 @@ function addForm(phone, add) {
       if (!name.value.trim()) return name.focus();
       const digits = number.value.replace(/[\s()-]/g, "");
       const value = digits.replace(/^(?:\+?91|0)?([1-9]\d{9})$/, "+91$1");
-      if (value && !/^\+91[1-9]\d{9}$/.test(value)) return warn("Enter a 10-digit Indian number.");
-      add([{ name: name.value.trim(), phone: value || null }], true);
+      if (!/^\+91[1-9]\d{9}$/.test(value)) return warn("Enter a 10-digit Indian number.");
+      add([{ name: name.value.trim(), phone: value }], true);
       name.value = number.value = "";
       warn("");
     } }, h("label", { class: "field" }, "Name", name), h("label", { class: "field" }, "Phone number", number), h("button", { class: "quiet" }, "Add place")),
@@ -97,6 +97,7 @@ export function placePicker(s, status, people, apply) {
   };
   function row(p) {
     const landline = p.phone?.startsWith("+9140");
+    if (!p.phone) return h("li", {}, info(p), h("small", {}, "Add a number to call."));
     if (phone && !mobile(p)) {
       return h("li", {}, info(p), h("small", {}, landline ?
         "Landline. The AI can only call mobiles." : "The AI can only call Indian mobiles."), p.phone && ring(p));
@@ -108,7 +109,7 @@ export function placePicker(s, status, people, apply) {
     lang.hidden = !tick.checked;
     lang.onchange = () => { chosen.get(id).lang = lang.value; };
     tick.onchange = () => {
-      if (tick.checked) chosen.set(id, { name: p.name, phone: p.phone, lang: lang.value, dialled: !!phone });
+      if (tick.checked) chosen.set(id, { name: p.name, phone: p.phone, lang: lang.value });
       else chosen.delete(id);
       lang.hidden = !tick.checked;
       update();
@@ -125,11 +126,11 @@ export function placePicker(s, status, people, apply) {
     found = places;
     draw();
   });
-  const add = addForm(phone, (places, typed) => {
+  const add = addForm((places, typed) => {
     own.push(...places);
     if (typed) {                       // a place typed in by hand is one they want to call
       const p = places[0];
-      if (chosen.size < max && (!phone || mobile(p)) && !chosen.has(key(p))) chosen.set(key(p), { name: p.name, phone: p.phone, lang: common.value, dialled: !!phone });
+      if (chosen.size < max && (!phone || mobile(p)) && !chosen.has(key(p))) chosen.set(key(p), { name: p.name, phone: p.phone, lang: common.value });
     }
     draw();
     const at = unique([...own, ...found, ...s.saved, ...saved], key).findIndex(p => key(p) === key(places[0] || {}));
@@ -138,7 +139,7 @@ export function placePicker(s, status, people, apply) {
   draw();
   return h("div", { class: "stack" },
     h("div", { class: "place-tools" }, search, h("div", { class: "stack" }, h("h3", {}, "Add your own"), add)),
-    h("p", { class: "mute" }, "The AI asks about prices, food and other needs on the call."),
+    h("p", { class: "mute" }, "The AI asks about your request on the call."),
     h("label", {}, "Language for all", common), list, count);
 }
 
@@ -174,6 +175,6 @@ export function placesPage(status) {
     h("div", { class: "place-tools" },
       searchForm({ details: {} }, status, places => { found = places; draw(); }),
       h("div", { class: "stack" }, h("h2", {}, "Add your own"),
-        addForm(true, places => save(unique([...mine, ...places], p => p.phone))))),
+        addForm(places => save(unique([...mine, ...places], p => p.phone))))),
     note, list);
 }

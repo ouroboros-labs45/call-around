@@ -1,6 +1,6 @@
 import { h, api, rupees, Trouble, calm } from "./ui.js";
 
-// The shopkeeper game: you own the PG, she rings you and bargains. Typed, so nothing is spoken.
+// The shopkeeper game: you rent out a room, she rings you and bargains. Typed, so nothing is spoken.
 const QUICK = ["₹9,500 a month, food included.", "Not less than that.", "Okay, ₹8,500. Last.", "Fine. Final."];
 
 const LIMIT = 90;   // seconds, from her first line; the server keeps the same clock
@@ -38,7 +38,7 @@ export function game(show, alive) {
   };
 
   const words = [h("p", { class: "label" }, "You be the owner"), h("h1", { class: "huge" }, h("span", {}, "Don’t let her "), h("span", {}, "bring you down."))];
-  const card = h("p", {}, "You own a PG room in Ameerpet with food. She calls for a room. Type what an owner would say. She’s an AI, and nothing here is a real call.");
+  const card = h("p", {}, "You rent out a room in Ameerpet. She asks for a room with meals. Type what an owner would say. She’s an AI, and nothing here is a real call.");
   show(words, [h("section", { class: "game" }, card, h("div", { class: "game-top" }, status, clock), lines, h("div", { class: "game-dock" }, quick, form), hang)]);
 
   const startClock = () => {
