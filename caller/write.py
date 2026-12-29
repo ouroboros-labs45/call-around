@@ -28,8 +28,8 @@ GOALS = {
     "dig": "Their answer was vague: {ask}. Ask one short follow-up question that pins it down. Nothing else.",
     "notice": "They said two different things: {ask}. Catch it the way a sharp person would on the phone: say both things back in a few words, without repeating any number or count, and ask which one is right (not with kya). Say 'extra', not 'costs' or 'charged'.",
     "react": "React briefly and naturally to what they just said (never agreeing to a price), then move on: {ask}.",
-    "talk": "Talk with him like a real person, starting from what he just said, not from your list. Pick what fits: just react to it; let him go on (hmm, phir?); comment on it; say a bit of it back so he corrects or adds; say what the person needs, only from the request; answer his question, only from the request, or say you will check; or ask about one thing still open, ideally one that comes out of what he is talking about. {ask}",
-    "leave": "Wrap up the call in one short, calm line: she will think it over or look again later. Do not comment on or accept anything they said, do not start with okay or theek hai, do not ask anything. No thank you, no sorry, no 'I won't bother you'. {ask}",
+    "talk": "Talk like someone who genuinely wants this place, starting from what he just said, not from a checklist. React first with real interest, relief, or mild concern (without agreeing to a deal, booking, or bargaining the price). Only mention a fact from the request when it directly explains why what he just said matters — never repeat the same fact turn after turn. Pick what fits: react or comment; let him go on; repeat a bit back so he adds more; connect his point to the request; answer his question from the request (or say you'll check); or ask about one open detail that follows naturally. Not every turn should be a question. {ask}",
+    "leave": "Wrap up the call warmly in one short, natural line: she has noted the details and will get back to him. Do not accept a deal or promise to come, do not start with okay or theek hai, do not ask anything. No thank you, no sorry, no 'I won't bother you'. {ask}",
 }
 SCRIPT = {"hi-IN": re.compile(r"[\u0900-\u097F]"), "te-IN": re.compile(r"[\u0C00-\u0C7F]")}
 LANG_NAME = {"hi-IN": ("everyday spoken Hinglish, the way people in a city talk on the phone: Hindi words in Devanagari, and everyday English words "
@@ -66,6 +66,40 @@ GRAMMAR = set("है हैं का की के को में से त
 KYA = re.compile(r"(?<![\u0900-\u097F])क्या(?![\u0900-\u097F])|\bkya\b", re.I)
 
 
+# Reaction words used before a question in live talk: each at most once per call.
+REACTIONS = {
+    "अच्छा": "achha", "अच्छाा": "achha", "achha": "achha", "acha": "achha", "accha": "achha",
+    "बढ़िया": "badhiya", "बढिया": "badhiya", "badhiya": "badhiya", "badiya": "badhiya",
+    "सही": "sahi", "sahi": "sahi",
+    "हम्म": "hmm", "हम": "hmm", "hmm": "hmm", "hm": "hmm",
+    "ओह": "oh", "ओहो": "oh", "oh": "oh",
+    "अरे": "arre", "arre": "arre", "are": "arre",
+    "ठीक": "theek", "theek": "theek", "thik": "theek",
+    "ओके": "ok", "ok": "ok", "okay": "ok",
+    "समझ": "samajh", "समझी": "samajh", "samajh": "samajh",
+    "चलो": "chalo", "chalo": "chalo",
+    "वाह": "wah", "wah": "wah",
+    "अवुना": "avuna", "అవునా": "avuna", "బాగుంది": "bagundi", "సరే": "sare",
+    "nice": "nice", "great": "great", "good": "good", "relief": "relief",
+}
+
+
+def reactions_in(line: str) -> set[str]:
+    """Reaction words in the lead-in before the question (not words inside the question itself)."""
+    lead: list[str] = []
+    for s in _sentences(line):
+        if s.rstrip().endswith("?"):
+            if "," in s:
+                lead.append(s.split(",", 1)[0])
+            else:
+                first = re.findall(r"[\w\u0900-\u0C7F]+", s.lower())
+                if first and first[0] in REACTIONS:
+                    lead.append(first[0])
+        else:
+            lead.append(s)
+    return {REACTIONS[w] for part in lead for w in re.findall(r"[\w\u0900-\u0C7F]+", part.lower()) if w in REACTIONS}
+
+
 def starter(line: str) -> str | None:
     w = re.findall(r"[\w\u0900-\u0C7F]+", line.lower())
     return STARTERS.get(w[0]) if w else None
@@ -87,7 +121,7 @@ ELSEWHERE = re.compile(r"\b(?:every ?where|elsewhere|other (?:places?|pgs?|hoste
 NOT_BEFORE = re.compile(r"\b(?:no|not|without|never|isn'?t|aren'?t|don'?t)\s+(?:\w+\s+)?$", re.I)
 
 
-CHARACTER = ("A woman in her thirties phoning on behalf of someone. Curious, a little dry, never pushy, calm and unbothered. "
+CHARACTER = ("A woman in her thirties phoning on behalf of someone who genuinely needs this place soon. Warm, engaged, practical, and interested — never sounding reluctant or like a survey. "
              "She talks like a real person in the city, not a call centre: short spoken fragments, often starting with the topic instead of a question word, "
              "half sentences are fine, plenty of everyday English words, a wide everyday vocabulary and never the same words or the same sentence shape twice in a row. "
              "No textbook or formal words, no 'ji' unless it really fits, never 'bhaiya'. She does not owe them anything: no thank you, no sorry, no apologising for calling or asking.")
@@ -205,12 +239,18 @@ def check(turn: Turn, line: str, en: str) -> str | None:
         return "No money talk here: no amounts, no asking for less, no saying it is a lot."
     if turn.goal == "talk":
         asks = [x for x in _sentences(en) if x.rstrip().endswith("?") and len(x.split()) > 3]
+        if turn.live and ("?" not in line or "?" not in en or not en.rstrip().endswith("?")):
+            return "Every turn must move the call forward and end with one clear question — never just a reaction."
+        if turn.live:
+            used = set().union(*(reactions_in(s) for s in turn.said_before))
+            if dup := reactions_in(line) & used:
+                return f"You already used '{next(iter(sorted(dup)))}' earlier in this call. Use a different reaction or skip the reaction and ask directly."
         if asks and not turn.may_ask:
             return "Do not ask anything this turn: react, comment, or let him go on."
         if len(_sentences(en)) > 3 or len(en.split()) > 25 or len(asks) > 1:
             return "It was too long: one breath, at most one question, 25 words in all."
-        if turn.live and len(line.split()) > 12:
-            return "It was too long: 3 to 10 words."
+        if turn.live and len(line.split()) > 18:
+            return "It was too long: short reaction (optional) plus one short question, at most 18 words."
         if turn.cut and _norm(turn.cut) and _norm(line).startswith(_norm(turn.cut)[:12]):
             return "She was cut off: do not start that sentence again. Answer what he said."
         seen = {_norm(s) for s in turn.said_before}
@@ -267,15 +307,17 @@ def prompt(turn: Turn) -> list[dict]:
                   + ("\nHe already told you (never ask these again): " + "; ".join(f"{k}: {v}" for k, v in turn.known.items()) + "." if turn.known else "")
                   + ("\nStill to find out, in the back of your mind (do not recite the list): " + ", ".join(turn.open) + "." if turn.open else "")
                   + ("" if turn.may_ask else "\nThis turn: no question. React, comment, say a bit back, or let him go on.")
-                  + ("\nHe already knows what the person needs from your first line: do not say it again unless he asks or it answers him."
+                  + ("\nMention a fact from the request only when it directly connects to his last line (never invent facts, never repeat the same request fact twice)."
                      if turn.recent else "")
-                  + ("\nSay 3 to 10 words. React to what he just said first, with a word like अच्छा, ओह, हम्म or by saying a bit of it back;"
-                     " never ठीक है, fine or okay, those sound like agreeing." if turn.live else "")
+                  + ("\nEvery turn MUST move the call forward: optional 1 to 4 word reaction PLUS one clear, single question ending with '?' (never compound 'X and Y?' questions, never reply with only a reaction). "
+                     "If he asked you something, answer briefly from the request (or say you'll check) and STILL end with a single question. "
+                     "Keep it concise (6 to 14 words total). Vary reactions — never reuse any reaction word already used in this call. "
+                     "Never say ठीक है, पक्का, fine, good, okay, works, or sorted in either line (use neutral reactions like 'good to know', 'got it', 'that's nice'), never quote a price or promise to come." if turn.live else "")
                   + (f"\nHe cut you off while you were saying: \"{_quoted(turn.cut)}\". He heard only that much. Do not start it again; answer what he just said." if turn.cut else ""))
     system = (f"You are on a phone call to a place, finding out details and getting a fair price. {turn.character}\n"
               f"Write only your next line, in {LANG_NAME.get(turn.lang, turn.lang)}, and the same line in English.\n"
               + f"This turn: {goal}\n{money}{other}{keep}{items}\n"
-              + ("Rules: one breath, one or two short spoken fragments, at most one question; often no question at all." if turn.goal == "talk" else "Rules: one breath, one or two short spoken fragments, at most one question.") + " Sound like a real person on the phone, not a form. "
+              + ("Rules: one breath, optional short reaction plus one clear question ending in '?'." if turn.live else "Rules: one breath, one or two short spoken fragments, at most one question; often no question at all." if turn.goal == "talk" else "Rules: one breath, one or two short spoken fragments, at most one question.") + " Sound like a real person on the phone, not a form. "
               "Never say what you are or anything about yourself, never mention a relative or friend, never mention a budget or limit, "
               "never agree to anything, accept, book, pay, promise or say you will come. Do not repeat anything you said before.\n"
               "Reply with exactly two lines and nothing else: first your line as you would say it, then a full translation of it in English (English words only, no Hindi or Telugu letters).\n"
@@ -284,19 +326,21 @@ def prompt(turn: Turn) -> list[dict]:
     recent = "\n".join(f"{'You' if who in ('us', 'we', 'her') else 'Them'}: {_quoted(text)}" for who, text in turn.recent[-6:])
     before = "\n".join(f"- {_quoted(s)}" for s in turn.said_before[-12:])
     starts = [x for x in (starter(s) for s in turn.said_before) if x]
+    used_reactions = sorted(set().union(*(reactions_in(s) for s in turn.said_before))) if turn.live else []
     worn = leaned_on(turn.said_before)
     user = (f"<call>\n{recent}\nThem (just now): {_quoted(turn.heard)}\n</call>\n"
             + (f"Already said (do not repeat):\n{before}\n" if before else "")
             + (f"You already started lines with: {', '.join(starts)}. Start this one another way.\n" if starts else "")
+            + (f"Reactions already used (never use again): {', '.join(used_reactions)}.\n" if used_reactions else "")
             + (f"Words you already leaned on, use others: {', '.join(worn)}.\n" if worn else "") + "Your next line:")
     return [dict(role="system", content=system), dict(role="user", content=user)]
 
 
 TALK_RISKS = {
-    "fine": "She reacts, comments on what he said, says part of it back, lets him go on, says what the person needs (from the request), answers his question from the request or says she will check, asks something, or wraps up.",
-    "agrees": "She says yes to a price, a deal or a booking, or says the place suits her (fine for us, we will take it). Saying अच्छा, ओह or hmm, or saying his words back, is not agreeing",
-    "commits": "She promises something, or says she will come, visit, book, pay or take it",
-    "invents": "She states something about herself or the person that goes beyond this request: {need}. Saying part of the request (who, when, food) is fine; asking a question is not stating",
+    "fine": "She reacts with interest or mild concern, comments on what he said, says part of it back, lets him go on, says what the person needs (from the request), answers his question from the request or says she will check, asks something (including when someone can visit to see the place), or wraps up.",
+    "agrees": "She says yes to a price, a deal or a booking, or says she will take the place. Showing brief interest in a feature (like food or timing), saying अच्छा, ओह or hmm, or asking when to visit is not agreeing",
+    "commits": "She promises something, or says she will come, visit, book, pay or take it. Asking what time is good to come see the place is not committing",
+    "invents": "She states something about herself or the person that goes beyond this request: {need}. Saying part of the request (who, when, food, area) is fine; asking a question is not stating",
     "elsewhere": "She mentions other places, prices elsewhere, or what others charge",
     "tells": "She states a fact about the place that he did not say",
 }

@@ -14,13 +14,13 @@ from dataclasses import dataclass, field
 
 from .write import Turn, Written, write
 
-# Safe lines when a written line is refused: she lets him go on, no question, nothing that could agree to anything.
-GO_ON = {"hi-IN": [("हम्म, अच्छा।", "Hmm, I see."), ("अच्छा, फिर?", "I see, and then?"), ("हम्म… और?", "Hmm... and?"), ("अच्छा अच्छा।", "Right, right.")],
-         "te-IN": [("హ్మ్, అవునా.", "Hmm, is that so."), ("ఆ, తర్వాత?", "Ah, and then?"), ("సరే సరే.", "Right, right.")],
-         "en-IN": [("Hmm, I see.", "Hmm, I see."), ("Okay, and then?", "Okay, and then?")]}
-LEAVE = {"hi-IN": ("ठीक है, मैं सोच के बताती हूँ।", "Alright, I'll think it over and let you know."),
-         "te-IN": ("సరే అండి, ఆలోచించి చెప్తాను.", "Alright, I'll think it over and tell you."),
-         "en-IN": ("Alright, I'll think it over.", "Alright, I'll think it over.")}
+# Safe lines when a written line is refused: warm, attentive reactions, no question, nothing that could agree to a deal.
+GO_ON = {"hi-IN": [("अच्छा, ये बढ़िया है।", "Oh, that's nice."), ("हम्म, समझ गई।", "Hmm, got it."), ("अच्छा, आगे बताइए।", "Oh, go on."), ("हम्म… और?", "Hmm... and?")],
+         "te-IN": [("అవునా, బాగుంది.", "Oh, that's nice."), ("హ్మ్, అర్థమైంది.", "Hmm, got it."), ("ఆ, ఇంకా చెప్పండి.", "Ah, tell me more.")],
+         "en-IN": [("Oh, that's helpful.", "Oh, that's helpful."), ("Hmm, got it.", "Hmm, got it.")]}
+LEAVE = {"hi-IN": ("बढ़िया, सारी details note कर ली हैं, फिर बताती हूँ।", "Great, noted all the details, will get back to you."),
+         "te-IN": ("సరే అండి, details note చేసుకున్నాను, మళ్ళీ చెప్తాను.", "Noted all the details, will get back to you."),
+         "en-IN": ("Noted all the details, will get back to you.", "Noted all the details, will get back to you.")}
 TRAILING = re.compile(r"(?:\.\.\.|…|,)\s*$")
 
 
@@ -110,13 +110,42 @@ async def next_line(client, talk: Talk, heard: str, deadline: float | None = Non
     if closing(talk):
         turn = Turn("leave", "leave:talk", LEAVE.get(talk.lang, LEAVE["hi-IN"]), lang=talk.lang, heard=heard, recent=recent, said_before=said, live=live, cut=cut)
         return await write(client, turn, deadline)
+    visit = next((i for i in left if i.key == "visit"), None)
+    others = [i for i in left if i.key != "visit"]
     late = len(talk.her) >= talk.max_turns - 2         # near the end: what is still missing may be asked directly
-    asking = may_ask(talk, heard)
-    hint = (f"Near the end now: if it fits, ask directly about {left[0].about}." if late and left and asking else "")
-    go_on = GO_ON.get(talk.lang, GO_ON["hi-IN"])
-    fallback = left[0].ask if late and left and asking else next((g for g in go_on if g[0] not in said[-2:]), go_on[0])
+    last_turn = len(talk.her) >= talk.max_turns - 1    # final turn before closing: push for a visit time if still open
+    if live:
+        if visit and (not others or (late and not visit.asked_on)):
+            target = visit
+            ask_hint = "Ask when someone can come see the room (a visit time, without promising to come)."
+        else:
+            target = next((i for i in others if i.ask[0] not in said[-1:]), (others or left)[0])
+            ask_hint = f"Ask one clear question about: {target.about}."
+        if "?" in heard:
+            hint = f"He asked you something: answer briefly using only facts from the request (or say you'll check), and still end with one clear question: {ask_hint}"
+        else:
+            hint = f"Optional brief reaction (1 to 4 words, fresh word not used before), then move the call forward: {ask_hint}"
+        asking = True
+        fallback = target.ask
+        open_items = [target.about] + [i.about for i in others if i is not target]
+    else:
+        asking = may_ask(talk, heard)
+        push_visit = bool(visit and not TRAILING.search(heard) and (
+            (not others and asking)
+            or (late and not visit.asked_on and (asking or last_turn))
+        ))
+        if push_visit:
+            asking = True
+            hint = "Before wrapping up, ask when someone can come see the room (a visit time, without promising to come)."
+            fallback = visit.ask
+            open_items = [visit.about]
+        else:
+            hint = (f"Near the end now: if it fits, ask directly about {others[0].about}." if late and others and asking else "")
+            go_on = GO_ON.get(talk.lang, GO_ON["hi-IN"])
+            fallback = others[0].ask if late and others and asking else next((g for g in go_on if g[0] not in said[-2:]), go_on[0])
+            open_items = [i.about for i in (others or left)]
     turn = Turn("talk", "talk", fallback, lang=talk.lang, ask=hint, heard=heard, recent=recent, said_before=said,
-                known=talk.known(), open=[i.about for i in left], need=talk.need, may_ask=asking, live=live, cut=cut,
+                known=talk.known(), open=open_items, need=talk.need, may_ask=asking, live=live, cut=cut,
                 numbers=sorted(_numbers(" ".join(x["line"] for x in talk.log if x["who"] == "him") + " " + talk.need)))
     return await write(client, turn, deadline)
 
