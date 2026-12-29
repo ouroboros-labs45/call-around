@@ -34,6 +34,9 @@ function show(phase, { words, body, bar = [] }) {
   if (!document.activeElement?.matches("input,textarea")) app.classList.remove("typing");      // the box that was typed in is gone
   if (moved) $("work").scrollTop = 0;
   navigation(phase);
+  const page = { live: "Calls", check: "Check your request", done: "Answer", places: "Places",
+    searches: "Searches", game: "Play the owner" }[phase];
+  document.title = page ? page + " | Call Around" : "Call Around";
   $("action")?.replaceChildren();
   if (phase !== "live") { $("board").replaceChildren(); app.removeAttribute("data-transcript"); }
   if (phase !== "done" || !sheet.querySelector(".byg-flow")) say.classList.remove("byg-small");
@@ -150,37 +153,46 @@ function preview() {
       const prices = rec.events.filter(e => e.facts?.to_compare || e.facts?.available === false);
       if (!prices.some(e => e.facts.to_compare)) return;
       const rows = calls.map(c => h("span", { class: "preview-row" },
-        h("span", { class: "sign" }, c.name), h("span", { class: "awning", "aria-hidden": "true" }), h("b")));
+        h("span", { class: "sign" }, c.name), h("span", { class: "shutter", "aria-hidden": "true" }),
+        h("span", { class: "preview-price" }, h("s"), h("b")), h("span", { class: "call-state" })));
       const lowest = h("b");
       const story = rec.story[0];
       const start = prices.find(e => e.facts.to_compare).at;
-      const frames = story ? [start, story.dropped, story.used, story.answered, rec.seconds] :
-        [start, rec.seconds];
-      const caption = h("span", { class: "preview-caption" });
+      const finish = rec.events.at(-1).at;
+      const frames = story ? [start, story.dropped, story.used, story.answered, finish] : [start, finish];
       link.replaceChildren(
         h("span", { class: "preview-label" }, icon("play"), h("b", {}, "Recorded run, AI owners"), "Made-up prices"),
-        h("span", { class: "preview-title" }, rec.search.title),
-        h("span", { class: "preview-prices" }, rows),
         h("span", { class: "preview-low" }, "Lowest so far", lowest),
-        caption);
-      let index = 0;
+        h("span", { class: "preview-prices" }, rows));
+      let index = frames.length - 1;
       const showFrame = () => {
         const time = frames[index];
         const amounts = calls.map(c => {
           const facts = prices.findLast(e => e.place === c.id && e.at <= time)?.facts;
           return facts?.available === false ? null : facts?.to_compare;
         });
-        rows.forEach((row, i) => {
-          const value = amounts[i] ? rupees(amounts[i]) : "—";
-          row.lastChild.textContent = value;
-          row.classList.toggle("quoted", !!story && time >= story.used && time <= story.answered &&
-            [story.from, story.to].includes(calls[i].id));
-        });
         const offered = amounts.filter(Boolean);
-        lowest.textContent = offered.length ? rupees(Math.min(...offered)) : "—";
-        caption.textContent = story && time >= story.used
-          ? `${calls.find(c => c.id === story.from).name}’s ${rupees(story.amount)} → ${calls.find(c => c.id === story.to).name}`
-          : `${calls.length} calls at the same time`;
+        const best = Math.min(...offered);
+        rows.forEach((row, i) => {
+          row.classList.toggle("best", i === amounts.indexOf(best));
+          const value = amounts[i] ? rupees(amounts[i]) : "—";
+          const events = rec.events.filter(e => e.place === calls[i].id && e.at <= time);
+          const end = events.find(e => e.state === "ended");
+          const first = events.find(e => e.facts?.to_compare)?.facts.to_compare;
+          const plate = row.querySelector(".preview-price");
+          const price = plate.querySelector("b");
+          const agreed = end?.outcome === "price agreed";
+          row.dataset.state = agreed ? "Agreed" : end && !amounts[i] ? "No deal" : "";
+          row.classList.toggle("open", !!amounts[i]);
+          row.lastChild.textContent = row.dataset.state;
+          plate.hidden = !amounts[i];
+          plate.querySelector("s").textContent = first > amounts[i] && amounts[i] ? rupees(first) : "";
+          if (price.textContent !== value && !calm.matches && price.textContent) {
+            price.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }], { duration: 240 });
+          }
+          price.textContent = value;
+        });
+        lowest.textContent = offered.length ? rupees(best) : "—";
         index = (index + 1) % frames.length;
       };
       showFrame();
@@ -198,7 +210,7 @@ function preview() {
 
 async function home(turn, text = "", trouble = "") {
   const wrong = problem(), on = state.status.live;
-  const box = h("textarea", { id: "need", rows: 3, maxLength: 800, placeholder: TRY[0].join(""), "aria-label": "What do you need?", value: text });
+  const box = h("textarea", { id: "need", rows: 2, maxLength: 800, placeholder: TRY[0].join(""), "aria-label": "What do you need?", value: text });
   const send = h("button", { class: "send main", "aria-label": "Go" }, "Go");
   const grow = () => {
     box.style.height = "auto";
@@ -213,6 +225,7 @@ async function home(turn, text = "", trouble = "") {
   } }, box, h("div", { class: "keys" },
     h("div", { class: "voice" }, speak.button, h("label", {}, "Dictate in", speak.pick)), send));
   box.oninput = grow;
+  addEventListener("resize", grow);
   box.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } };
   let schoolExample;
   const ideas = group => h("div", { class: "try" }, group.map(([a, b, example]) =>
@@ -223,8 +236,9 @@ async function home(turn, text = "", trouble = "") {
       grow();
       send.focus();
     } }, a)));
-  const examples = h("div", { class: "stack" }, ideas(TRY.slice(0, 6)),
-    h("details", { class: "fold" }, h("summary", {}, "More ideas"), ideas(TRY.slice(6))));
+  const examples = h("div", { class: "examples" }, ideas(TRY.slice(0, 6)),
+    h("details", { class: "fold" }, h("summary", { "aria-label": "More ideas", role: "button" }, "More"),
+      ideas(TRY.slice(6)), h("a", { href: "#/game" }, "Play the owner")));
   let example = 0;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const rotate = setInterval(() => {
@@ -232,21 +246,15 @@ async function home(turn, text = "", trouble = "") {
       box.placeholder = TRY[++example % 3].join("");
   }, 7000);
   speak.button.disabled = speak.pick.disabled = !on;
-  let firstUse = true;
-  try { firstUse = !localStorage.getItem("asked"); } catch {}
-  const steps = firstUse && h("ol", { class: "steps" },
-    [["mic", "Say what you need"], ["phone", "Compare replies"], ["tick", "Get one answer"]]
-      .map(([symbol, text]) => h("li", {}, icon(symbol), text)));
   const rec = $("navigation") && preview();
   show("home", {
-    words: [h("h1", {}, "What do you need?"), h("p", {}, "Ask the AI to call several places at once and bargain for you.")],
+    words: h("h1", {}, "What do you need?"),
     body: [!on && h("p", { class: "calm" }, h("b", {}, "Calls are off. "), state.status.key ? message("calls_off_key") : message("calls_off_no_key")),
-      form, wrong, on && examples, on && h("p", { class: "mute" }, "Practice owners are AI. Their prices are made up."),
-      on && steps, h("div", { class: "home-links" }, h("a", { href: "example/" }, "Hear a recorded run"), on && h("a", { href: "#/game" }, "Play the owner")), rec?.link],
+      form, wrong, on && examples, h("a", { class: "recording", href: "example/" }, "Hear a recorded run"), rec?.link],
   });
   fail(wrong, trouble); grow();
   rec?.load();
-  leave = () => { clearInterval(rotate); speak.stop(); rec?.stop(); };
+  leave = () => { removeEventListener("resize", grow); clearInterval(rotate); speak.stop(); rec?.stop(); };
   if (trouble) box.focus();
   const fresh = await api("status").catch(e => { if (turn === going) fail(wrong, e.message); return null; });
   if (fresh && turn === going) {
@@ -268,7 +276,6 @@ async function submit(request, example) {
   try {
     const got = example === "school" ? await api("searches/school", "POST") : await api("searches", "POST", { request });
     if (turn !== going) return;
-    try { localStorage.setItem("asked", "1"); } catch {}
     state.people = []; state.real = false; state.picker = null; state.off.clear(); state.prep = null; state.focus = null; state.pinned = false; state.search = got;
     history.pushState(null, "", "#/s/" + got.id); check();
   } catch (error) { if (turn === going) home(turn, request, error.message || "Something went wrong. Please try again."); }
@@ -490,7 +497,7 @@ const sideBySide = matchMedia("(min-width:800px)");
 function live() {
   const s = state.search;
   if (!round().calls.some(c => c.id === state.focus)) state.focus = null;
-  const stop = h("button", { type: "button", class: "tool", onclick: async () => {
+  const stop = h("button", { type: "button", class: "tool stop", onclick: async () => {
     if (await sure("Stop all calls?", "You keep what has been said so far.", "Stop all") && state.search?.id === s.id)
       api(`searches/${s.id}/stop`, "POST", {}).catch(e => toast(e.message));
   } }, "Stop all");
@@ -518,7 +525,8 @@ function live() {
       history[change](null, "", "#/s/" + s.id + "/call/" + id);
     }
     drawLive();
-    if (!sideBySide.matches) $("work").scrollTop = 0;
+    if (sideBySide.matches) sheet.scrollIntoView({ block: "start" });
+    else $("work").scrollTop = 0;
     back.focus({ preventScroll: true });
   });
   talk.open({ onListen: listen, onNudge: s.find_out ? null : nudge,
@@ -640,10 +648,10 @@ function navigation(phase) {
   const nav = $("navigation");
   if (!nav) return;
   if (!nav.children.length) {
-    const pages = [["home", "#/", "plus", "New"], ["searches", "#/searches", "clock", "Searches"]];
-    pages.push(["places", "#/places", "search", "Places"]);
-    nav.replaceChildren(...pages.map(([key, href, symbol, text]) =>
-      h("a", { href, "data-page": key }, icon(symbol), text)));
+    const pages = [["home", "#/", "New"], ["searches", "#/searches", "Searches"]];
+    pages.push(["places", "#/places", "Places"]);
+    nav.replaceChildren(...pages.map(([key, href, text]) =>
+      h("a", { href, "data-page": key }, text)));
   }
   nav.hidden = phase === "live" || phase === "error";
   for (const link of nav.querySelectorAll(":scope > a")) {

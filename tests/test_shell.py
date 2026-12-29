@@ -49,7 +49,7 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
 
     with fake_page(web, 390, 844) as page:
         page.goto("http://localhost:8000/watch")
-        page.locator(".steps").wait_for()
+        page.locator(".preview-row").first.wait_for()
         assert page.get_by_text("Dictate in").is_visible()
         assert page.get_by_label("Go", exact=True).is_disabled()
         page.get_by_label("What do you need?").fill(ASKED)
@@ -59,12 +59,11 @@ def test_home_voice_controls_and_first_request(web, monkeypatch):
         page.wait_for_url("**/watch#/s/*")
         page.go_back()
         page.get_by_text("Movers", exact=True).wait_for()
-        assert page.locator(".try button:visible").count() == 6
-        page.get_by_text("More ideas").click()
+        assert page.locator(".try button:visible").count() == 3
+        page.get_by_role("button", name="More ideas").click()
         assert page.locator(".try button:visible").count() == 12
         assert page.get_by_text("Room to rent").is_visible()
         assert page.get_by_label("What do you need?").get_attribute("placeholder").startswith("Movers")
-        assert not page.locator(".steps").count()
         page.get_by_text("Movers", exact=True).click()
         assert page.get_by_label("What do you need?").input_value().startswith("Movers")
         assert page.get_by_label("Go", exact=True).evaluate("el => el === document.activeElement")
@@ -164,7 +163,7 @@ def test_live_calls_show_real_progress_and_open_transcripts(web, width):
         call["lines"].append(dict(who="us", text="Can you match this?", n=2,
                                   rival=dict(name=source["name"], amount_text="₹1,000")))
         sockets[0].send(json.dumps(dict(type="call", call=call)))
-        page.get_by_text("₹1,000 →", exact=False).wait_for()
+        page.get_by_text("₹1,000 at", exact=False).wait_for()
         assert rows.first.evaluate("el => el.classList.contains('quoted')")
         assert row.evaluate("el => el.classList.contains('quoted')")
         assert "₹1,000" not in row.inner_text()
@@ -314,6 +313,7 @@ def test_call_link_page_keeps_the_ai_and_recording_notice(web):
 def test_game_opens_and_returns_home(web):
     with fake_page(web, 844, 390) as page:
         page.goto("http://localhost:8000/watch")
+        page.get_by_role("button", name="More ideas").click()
         page.get_by_text("Play the owner").click()
         page.get_by_text("You be the owner").wait_for()
         assert page.locator("#work").evaluate("el => el.scrollWidth <= el.clientWidth")
