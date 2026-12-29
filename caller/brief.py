@@ -127,6 +127,25 @@ def spoken_mix(say: dict, allowed: set[str] | None = None) -> bool:
     return all(say.values()) and re.search(SCRIPT["en-IN"], say["en-IN"]) is not None and all(right_language(text, g, allowed, phrase=True) for g, text in say.items())
 
 
+def _why_bad_lang(text: str, code: str, keep: set[str], phrase: bool = True) -> str:
+    from .switch import ONLY_HINDI, ONLY_MARATHI, ROMAN_INDIC, SCRIPTS
+    text = text.strip()
+    if not text:
+        return "is empty"
+    own = None if code == "en-IN" else SCRIPTS["hi-IN" if code == "mr-IN" else code]
+    for other_code, letters in SCRIPTS.items():
+        if letters != own and (m := re.search(f"[{letters}]", text)):
+            hint = " (replace Telugu words like నుంచి/వరకు with Hindi से/तक in Devanagari)" if code == "hi-IN" and other_code == "te-IN" else " (replace Hindi words like से/तक with Telugu నుంచి/వరకు in Telugu script)" if code == "te-IN" and other_code == "hi-IN" else ""
+            return f"contains {other_code} script character {m[0]!r}{hint}"
+    if code == "hi-IN" and (m := ONLY_MARATHI.search(text)):
+        return f"uses Marathi word {m[0]!r} instead of Hindi (use Hindi like से, तक, के लिए, का, की, के)"
+    if code == "mr-IN" and (m := ONLY_HINDI.search(text)):
+        return f"uses Hindi word {m[0]!r} instead of Marathi"
+    if m := next((m for m in ROMAN_INDIC.finditer(text) if m[0].lower() not in {w.lower() for w in keep}), None):
+        return f"uses Romanised word {m[0]!r} instead of native script"
+    return f"is not in valid {LANGUAGES.get(code, code)}"
+
+
 def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     """Check everything the model wrote. Nothing it wrote is spoken unless it passes."""
     if got["refuse"] != "no":
@@ -150,13 +169,13 @@ def from_model(got: dict, request: str) -> tuple[Brief, list[dict]]:
     area = got["area"].strip()
     keep = set(re.findall(r"[A-Za-z]+", f"{who} {area} {got['want']}"))
     if not spoken_mix(_langs(got["want_in"]), keep):
-        bad = [k for k, code in (("hi", "hi-IN"), ("te", "te-IN")) if not got["want_in"][k].strip() or not right_language(got["want_in"][k].strip(), code, keep, phrase=True)]
-        raise TryAgain(f"want_in ({', '.join(bad) or 'en'}) was empty or in the wrong script/language for {got['want']!r}. Write hi in Devanagari script and te in Telugu script.", "I could not put that into Hindi and Telugu properly. Please say it another way.")
+        reasons = [f"{k} ({got['want_in'][k]!r}) {_why_bad_lang(got['want_in'][k], code, keep, phrase=True)}" for k, code in (("hi", "hi-IN"), ("te", "te-IN")) if not got["want_in"][k].strip() or not right_language(got["want_in"][k].strip(), code, keep, phrase=True)]
+        raise TryAgain(f"want_in invalid for {got['want']!r}: {'; '.join(reasons) or 'en missing'}. Write hi in Hindi (Devanagari script, NOT Marathi) and te in Telugu script.", "I could not put that into Hindi and Telugu properly. Please say it another way.")
     when_in = _langs(got["when_in"]) if any(got.get("when_in", {}).values()) else {}
     if when_in and (not spoken_mix(when_in, keep) or not _same_time(when_in)):
         if not spoken_mix(when_in, keep):
-            bad = [k for k, code in (("hi", "hi-IN"), ("te", "te-IN")) if not when_in[code] or not right_language(when_in[code], code, keep, phrase=True)]
-            reason = f"when_in ({', '.join(bad) or 'en'}) was empty or in the wrong script/language for {got.get('when', '')!r}."
+            reasons = [f"{k} ({when_in[code]!r}) {_why_bad_lang(when_in[code], code, keep, phrase=True)}" for k, code in (("hi", "hi-IN"), ("te", "te-IN")) if not when_in[code] or not right_language(when_in[code], code, keep, phrase=True)]
+            reason = f"when_in invalid for {got.get('when', '')!r}: {'; '.join(reasons) or 'en missing'}."
         else:
             reason = f"when_in changed the time preposition (e.g. 'from' vs 'by' vs 'for') compared to {when_in['en-IN']!r}."
         raise TryAgain(reason, "I could not put the day into Hindi and Telugu properly. Please say it another way.")
@@ -251,7 +270,7 @@ def plan(brief: Brief, left_out: list[dict] = ()) -> dict:
 # ---- the same in two steps, so the user can change anything in between ----
 
 PHRASE = """An assistant will phone places in India. Say these details in simple spoken Hindi and Telugu (hi, te), the way people talk, each in that language's own script. Common English words such as "AC", "booking" or "fitting" may stay in English letters. Change nothing and add nothing: keep every number, count and size.
-- want_in: translate the text in "want" as one noun phrase, in hi and te, without a word for "a" or "one". Translate exactly that text, all of it, and nothing else: no day, number or count that is not there. Keep it as short as people say it, like "PG room" or "AC repair". For a move or a trip keep both places, spelled in that language's script. Never a full sentence.
+- want_in: translate the text in "want" as one noun phrase, in hi and te, without a word for "a" or "one". Translate exactly that text, all of it, and nothing else: no day, number or count that is not there. Keep it as short as people say it, like "PG room" or "AC repair". For a move or a trip keep both places, spelled in that language's script. IMPORTANT: Even for cities in Telangana/Andhra (like Hyderabad, Warangal, Kondapur, Gachibowli), hi MUST use Hindi words (से, तक, के लिए) in Devanagari script — never Telugu words like నుంచి or వరకు. te MUST use Telugu words (నుంచి, వరకు, కోసం) in Telugu script — never Hindi words like से or तक. Never a full sentence.
 - when_in: the text in "when", in hi and te, as people add it after a sentence: "from 5 January" is "5 January से" and "5 January నుంచి", "by Friday" is "शुक्रवार तक" and "శుక్రవారం లోపు", "today" is "आज" and "ఈరోజు", "for Sunday" is "Sunday के लिए" and "Sunday కి". Only the day or time, no verb. Empty if "when" is empty.
 - area_in: only the area's name, spelled in Devanagari for hi and in Telugu script for te. Spell the sounds of the name you are given.
 - must: the same things in the same order. hi and te are the noun alone, as people say it on the phone. Never a literal translation: keep the English word where that is what they say, like "visit charge", "lining" or "packing". words are up to 4 other ways people say it in any of the three languages.
