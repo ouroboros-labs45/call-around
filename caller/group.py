@@ -18,7 +18,7 @@ _ROMAN = "x ek do teen char paanch chhe saat aath nau das".split()
 PEOPLE = r"(?:friends|girls|boys|ladies|men|women|people|persons|students|bachelors|colleagues|logo?n?|लोग|लड़के|लड़कियाँ|लड़कियां|మంది)"
 THINGS = (r"(?:acs?|a\.c\.s?|fridges?|refrigerators?|geysers?|washing machines?|machines|tvs?|televisions|ro|purifiers|coolers|fans|laptops|phones|computers|printers|"
           r"beds|rooms|sofas|chairs|mattress(?:es)?|curtains|carpets|cars|bikes|scooters|cycles|blouses?|shirts?|kurtas?|suits|sarees?|dresses|trousers|cakes|cylinders|bathrooms|tanks|doors|windows|locks)")
-ONE_FOR_ALL = re.compile(r"\b(?:\d ?bhk|flat|apartment|house|villa|hall|cab|taxi|car|bus|van|tempo|cake|table|catering|party|trip|tour|sharing)\b", re.I)      # shared by everyone: the price is not for each person
+ONE_FOR_ALL = re.compile(r"\b(?:\d ?bhk|flat|apartment|house|villa|hall|cab|taxi|car|bus|van|tempo|cake|table|catering|party|trip|tour|sharing)\b|कार|गाड़ी|कैब|टैक्सी|केक|కారు|క్యాబ్|కేక్", re.I)      # shared by everyone: the price is not for each person
 _N = "|".join([r"(?<![\d.,])\d{1,2}(?![\d.,]*\d)", *(rf"\b{w}\b" for w in (*_EN[2:], *_ROMAN[3:])), *(rf"(?<!\w){w}(?!\w)" for w in (*_HI[2:], *_TE[2:]))])
 _COUNTS = [re.compile(p, re.I) for p in (
     r"\b(?:hum|ham)\s+(do)\b", r"\b(do)\s+(?:log|logon|jan|ladke|ladkiyan)\b", rf"({_N})\s+of\s+us\b", rf"\b(?:we are|we're|us|hum|ham)\s+({_N})\b", rf"(?:हम|మేము)\s+({_N})(?!\w)", rf"({_N})\s+(?:working |college |young )?{PEOPLE}(?!\w)")]

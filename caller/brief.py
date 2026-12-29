@@ -47,7 +47,7 @@ PROMPT = """Someone in India wants an everyday thing done and would normally pho
 - budget: the price in rupees they hope to pay, or null. "15k" is 15000. limit: the most they would pay, only if they gave a second, higher amount, as in "7500, can go to 8000". Otherwise null.
 - per: what the price is for. "job" is one total price for everything and is usual, also for several of the same thing. "month" for rent, tuition and subscriptions, "day" for hire by the day.
 - ask_price: false only if the request is a plain question where price does not matter, such as "is it open at 5 am?". bargain: false if they say so, or if ask_price is false. Otherwise true.
-- about: other facts from the request a place may be told, one short sentence starting with "They" or "Their". It may be what the person does or how they live, but only if the request says so. What is wrong with a thing belongs here: "Their fridge runs but does not cool." Empty if it would only repeat want, when or area, which is usual. Never the budget, a phone number or an exact address, and never something to ask the place: that goes in questions.
+- about: every other fact from the request a place may be told and that is NOT already in want, when, area or must — including number of people, size, model, colour, occasion, floor, lift, landmark or address part — written as short plain sentence(s) starting with "They" or "Their" (for example: "They are 4 people.", "Their fridge is a Samsung double door.", "It is for a birthday.", "They are on the 3rd floor, no lift."). It may also be what the person does or how they live if the request says so, or what is wrong with a thing ("Their fridge runs but does not cool."). Empty only if every fact from the request is already in want, when, area or must. Never the budget, a phone number, or something to ask the place (that goes in questions).
 - must: 0 to 2 things that some places charge extra for and that this person needs: "food" in a PG, "visit charge" for a repair at home, "delivery" of a cake, "packing" for a move, "pickup" for a bike. A part the request says is needed or probably needed belongs here too: "AC not cooling, gas refill probably" gives "gas refill" and "visit charge". A noun of 1 to 3 words. Never the thing itself, its size or its quality.
 - to_ask: everything the request tells you to ask or find out from the place, in any language ("ask about X", "X bhi pooch lena", "X adugu", "does X?"), each in 1 to 5 English words, such as "warranty" or "deposit". Empty only if it tells you nothing to ask.
 - questions: 0 to 3 short questions to the place, first one for each thing in to_ask, then others that matter. Say "you" to the place. Leave out the price, extra charges, anything in must in any words ("do you give meals?" when must has "food"), and whether they can do it, because those are always asked.
@@ -318,6 +318,36 @@ def _again(question: str, before: list[str]) -> bool:
 TO_SEE_IT = re.compile(r"\b(?:visit(?!ors?|ing)|tour)\b|\b(?:see|look at|show)\s+(?:(?:me|us|them|the|a|your|this|my|around|actual)\s+)*(?:room|place|pg|it|property|flat|house|bed|hostel|space)\b(?!'s)|\b(?:room|place|pg|it|flat|house|bed)\s+be\s+(?:seen|shown)\b", re.I)
 NOT_THE_PLACE = re.compile(r"\b(?:photos?|pics?|pictures?|images?|videos?|menu|bills?|agreement|papers|documents?|receipts?|location|map|visit charges?)\b", re.I)
 
+_PEOPLE_FACT = re.compile(r"(?<!\d)(\d{1,2})\s+(?:people|persons?|passengers?|adults?|members?|लोग|మంది)\b", re.I)
+_FLOOR_FACT = re.compile(r"\b(?:ground|\d{1,2}(?:st|nd|rd|th))\s+floor\b", re.I)
+_LIFT_FACT = re.compile(r"\b(?:no|without|with)\s+lift\b", re.I)
+_OCCASION_FACT = re.compile(r"\b(birthday|anniversary|wedding|housewarming|engagement|farewell|baby shower)\b", re.I)
+
+
+def _missing_facts(request: str, used: str, shared_trip: bool) -> list[str]:
+    """Rescue concrete request facts (people on a shared trip, floor, lift, occasion) if the model left them out of want/about."""
+    low_used = used.lower()
+    out: list[str] = []
+    if shared_trip:
+        for m in _PEOPLE_FACT.finditer(request):
+            n = m[1]
+            if not re.search(rf"\b{n}\s+(?:people|persons?|passengers?|adults?|members?)\b", low_used):
+                out.append(f"They are {n} people.")
+                break
+    for m in _FLOOR_FACT.finditer(request):
+        phrase = " ".join(m[0].lower().split())
+        if phrase not in low_used:
+            out.append(f"They are on the {phrase}.")
+            break
+    if (m := _LIFT_FACT.search(request)) and "lift" not in low_used:
+        out.append("There is no lift." if re.search(r"no|without", m[0], re.I) else "There is a lift.")
+    if (m := _OCCASION_FACT.search(request)) and m[1].lower() not in low_used:
+        word = m[1].lower()
+        article = "an" if word[0] in "aeiou" else "a"
+        out.append(f"It is for {article} {word}.")
+    return out
+
+
 # Bargaining is off only when the request itself has words about it: the model has switched it off for a plain "around 7500 a month".
 NO_BARGAIN = re.compile(r"bargain|negotiat|haggl|discount|\bfixed\b|\b(?:just|only|simply)\b|mol[- ]?(?:bhav|tol|jol)|bhav[- ]?tav|\bberam|\bsirf\b|\bbas\b|"
                         r"मोल|भाव|बार्गेन|सिर्फ|केवल|बस|घासाघीस|బేరం|బేరాలు|మాత్రమే|பேரம்|மட்டும்|ಚೌಕಾಸಿ|ಮಾತ್ರ|വിലപേശ|മാത്രം|দরদাম|দরাদরি|শুধু|ભાવતાલ|ફક્ત|ਮੁੱਲ|ਸਿਰਫ਼?|ମୂଲଚାଲ|କେବଳ", re.I)
@@ -380,6 +410,10 @@ async def draft(client, request: str) -> dict:
         questions.append(COME_AND_SEE["en-IN"])
     if count:
         got["want"] = group.without_people(got["want"].strip(), count)
+    used_for_about = " ".join([got["want"], got["when"], got["area"], about, *got["must"]])
+    if missing := _missing_facts(request, used_for_about, bool(group.ONE_FOR_ALL.search(request))):
+        about = " ".join(x for x in (about, *missing) if x).strip()
+        said_ |= _telling(" ".join(missing))
     return dict(
         count=count, for_one=one, budget_for_all=for_all, want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
