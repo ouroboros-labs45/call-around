@@ -2,12 +2,12 @@
 
 **It phones several places at the same time.** Tell Call Around what you need once. The AI asks your questions, bargains if you want and gives you one answer.
 
-[▶ Play a recorded run of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [Watch the 1-minute video](https://ouroboros-labs45.github.io/call-around/demo.mp4)
+[▶ Play a recorded run of 5 practice calls](https://ouroboros-labs45.github.io/call-around/) · [Watch the 2-minute video](https://ouroboros-labs45.github.io/call-around/demo.mp4)
 
-![Station Road comes down to ₹5,500 after hearing another place's price](docs/bargain.png)
+![Station Road Transport comes down to ₹5,200 after hearing another place's price](docs/bargain.png)
 
-> "Okay, I'll do it for 5500 with food included. It won't be less than this."
-> A practice owner who first asked ₹7,900, after hearing that another place had agreed to ₹5,600.
+> "Okay, you can pay 5200 including packing. It won't be any less than that."
+> A practice mover who first asked ₹6,400, after hearing that another place had agreed to ₹5,400.
 
 Ask which shop has a charger in stock, get a cake delivered by tomorrow evening or compare movers for a 2BHK. A price from one call can help on another while both are still on the line.
 
