@@ -35,7 +35,7 @@ PER = ("job", "month", "day", "visit", "piece")
 SCHEMA = _obj(
     refuse={"type": "string", "enum": ["no", "medicine", "emergency", "harmful", "not_a_phone_task"]},
     want=_S, kind={"type": "string", "enum": ["service", "thing"]}, place_type=_S, area=_S, when=_S, who=_S, budget=_N, limit=_N, per={"type": "string", "enum": list(PER)},
-    ask_price={"type": "boolean"}, bargain={"type": "boolean"}, about=_S, must=_list(2, _S), to_ask=_list(3, _S), questions=_list(3, _S), basics=_list(2, _obj(label=_S, ask=_S)))
+    usual_low=_N, usual_high=_N, ask_price={"type": "boolean"}, bargain={"type": "boolean"}, about=_S, must=_list(2, _S), to_ask=_list(3, _S), questions=_list(3, _S), basics=_list(2, _obj(label=_S, ask=_S)))
 PROMPT = """Someone in India wants an everyday thing done and would normally phone several places to ask. Turn their request, in any language or mix, into a short brief in simple English. Use only what the request says. Never change or guess a fact.
 - refuse: "medicine" for any medicine, drug, pharmacy or medical advice; "emergency" for ambulance, blood, hospital beds, fire or police; "harmful" for anything illegal, dangerous, or meant to bother or spy on someone; "not_a_phone_task" if there is nothing to ask a business by phone; otherwise "no".
 - want: what they need, as a noun phrase that fits after "someone who needs". Keep every number, size, count and kind they gave: "stitching of 2 blouses", "a 1 kg eggless chocolate cake", "a 2 BHK house shift from Gachibowli to Uppal", "maths tuition for a class 9 girl, 3 days a week", "fridge repair", "repair of 2 ACs" for "2 ACs not cooling". It is said aloud as one short phrase, so leave out the price, the day, the area, what is wrong (that goes in about) and everything you put in must: "a PG room", not "a PG room with food from 5 January".
@@ -46,11 +46,12 @@ PROMPT = """Someone in India wants an everyday thing done and would normally pho
 - who: the first name of the person it is for, only if given. Otherwise empty.
 - budget: the price in rupees they hope to pay, or null. "15k" is 15000. limit: the most they would pay, only if they gave a second, higher amount, as in "7500, can go to 8000". Otherwise null.
 - per: what the price is for. "job" is one total price for everything and is usual, also for several of the same thing. "month" for rent, tuition and subscriptions, "day" for hire by the day.
-- ask_price: false only if the request is a plain question where price does not matter, such as "is it open at 5 am?". bargain: false if they say so, or if ask_price is false. Otherwise true.
+- usual_low and usual_high: for practice shops only, estimate a realistic low and high asking price in Indian rupees for this exact model, size, work and inclusions, in this area. Use the unit in per, for one person or item if several are requested. Ignore the user's budget and limit. Use null for both if unsure or no price is asked. Never put these estimates in another field.
+- ask_price: false only if the request is a plain question where price does not matter, such as "is it open at 5 am?". bargain: true only if they want a lower price, a discount or bargaining, or give a budget. For stock, timing or price checks alone use false.
 - about: every other fact from the request a place may be told and that is NOT already in want, when, area or must — including number of people, size, model, colour, occasion, floor, lift, landmark or address part — written as short plain sentence(s) starting with "They" or "Their" (for example: "They are 4 people.", "Their fridge is a Samsung double door.", "It is for a birthday.", "They are on the 3rd floor, no lift."). It may also be what the person does or how they live if the request says so, or what is wrong with a thing ("Their fridge runs but does not cool."). Empty only if every fact from the request is already in want, when, area or must. Never the budget, a phone number, or something to ask the place (that goes in questions).
 - must: 0 to 2 things that some places charge extra for and that this person needs: "food" in a PG, "visit charge" for a repair at home, "delivery" of a cake, "packing" for a move, "pickup" for a bike. A part the request says is needed or probably needed belongs here too: "AC not cooling, gas refill probably" gives "gas refill" and "visit charge". A noun of 1 to 3 words. Never the thing itself, its size or its quality.
 - to_ask: everything the request tells you to ask or find out from the place, in any language ("ask about X", "X bhi pooch lena", "X adugu", "does X?"), each in 1 to 5 English words, such as "warranty" or "deposit". Empty only if it tells you nothing to ask.
-- questions: 0 to 3 short questions to the place, first one for each thing in to_ask, then others that matter. Say "you" to the place. Leave out the price, extra charges, anything in must in any words ("do you give meals?" when must has "food"), and whether they can do it, because those are always asked.
+- questions: 0 to 3 short questions to the place, first one for each thing in to_ask, then others that matter. Say "you" to the place. Ask each distinct question only once, even if repeated in to_ask. Stock now and having it now are the same question. Leave out the price, extra charges, anything in must in any words ("do you give meals?" when must has "food"), and whether they can do it, because those are always asked.
 - basics: 0 to 2 facts about the customer or the job that such a place would almost surely ask back before giving a price and that the request does NOT already answer. For a PG: "What do they do?". For movers: "Which floors, and is there a lift?". For a cake: "Any message on the cake?". Read the request again: if it already says it, leave it out. Never the budget, a phone number, an exact address or anything private such as health or religion, and never something only the place knows, such as its timings, or the floor or lift of a room it lets. label is 1 to 3 words, ask is one short question to the user."""
 
 REFUSALS = {
@@ -264,6 +265,8 @@ async def _form(client, prompt: str, text: str, schema: dict, trouble: str, use=
             if part and temperature == 0.6 and not raw.rstrip().endswith("}"):         # it wrote some fields, then only spaces
                 raw = json.dumps({k: "" for k in schema["required"]} | json.loads(raw.rstrip().rstrip(",") + "}"))
             got = json.loads(raw)
+            if schema is SCHEMA:
+                got = {"usual_low": None, "usual_high": None} | got
             if got.keys() >= set(schema["required"]):
                 return use(got)
         except WrongScript as error:
@@ -309,9 +312,18 @@ def _bare(want: str, must: list[str], when: str, area: str) -> str:
     return short.strip(" ,") or want
 
 
+def _availability(words: set[str]) -> set[str] | None:
+    """Keep the subject and time, but treat stock and having it as the same question."""
+    if not words & {"stock", "availabl", "availability", "now", "today", "currently"}:
+        return None
+    return (words - {"stock", "availabl", "availability", "right", "currently", "now", "check", "if", "whether"}) | {"now"}
+
+
 def _again(question: str, before: list[str]) -> bool:
     """Is it one of those once more, in nearly the same words? "What about night timing?" and "What are the night timings?" """
     words = _telling(question)
+    if (topic := _availability(words)) and any(_availability(_telling(q)) == topic for q in before):
+        return True
     return bool(words) and any(len(words & w) > 0.6 * max(len(words), len(w)) for w in map(_telling, before) if w)
 
 
@@ -353,7 +365,19 @@ NO_BARGAIN = re.compile(r"bargain|negotiat|haggl|discount|\bfixed\b|\b(?:just|on
                         r"मोल|भाव|बार्गेन|सिर्फ|केवल|बस|घासाघीस|బేరం|బేరాలు|మాత్రమే|பேரம்|மட்டும்|ಚೌಕಾಸಿ|ಮಾತ್ರ|വിലപേശ|മാത്രം|দরদাম|দরাদরি|শুধু|ભાવતાલ|ફક્ત|ਮੁੱਲ|ਸਿਰਫ਼?|ମୂଲଚାଲ|କେବଳ", re.I)
 
 
-async def draft(client, request: str) -> dict:
+def _bargain(request: str, budget: int | None, asked: bool) -> bool:
+    if re.search(r"\b(?:no|don.t|do not|without|avoid|skip|never)\s+(?:any )?(?:bargain|negotiat|haggl|discount)", request, re.I):
+        return False
+    if re.search(r"\b(?:bargain|negotiat|haggl|discount|cheaper|lower price|reduce|bring down|best deal|best price|less|cut the price)", request, re.I):
+        return True
+    if budget or re.search(r"\d[\d,]*\s*(?:तक|లోపు)", request):
+        return asked or not NO_BARGAIN.search(request)
+    if re.search(r"\b(?:ask|check|find out|tell me|what|how much|is|are|do|does|can|when|whether|in stock|available|price|fees?|charges?|timings?)\b", request, re.I):
+        return False
+    return asked and not NO_BARGAIN.search(request)
+
+
+async def draft(client, request: str, *, practice_prices: list | None = None) -> dict:
     """What the model made of a request, for the user to change."""
     request = clean(request, keep="\u200c\u200d").strip()
     if about_medicine(request):
@@ -387,7 +411,7 @@ async def draft(client, request: str) -> dict:
             if new(m[1], _telling(" ".join(got["questions"])) | covered_):
                 got["questions"] = [*got["questions"][:2], _question(m[1])]
     for x in got["to_ask"]:                                     # what the request itself says to ask is never lost
-        if x.strip() and not PRICE_ITSELF.fullmatch(x) and new(x, _telling(" ".join(got["questions"])) | covered_):
+        if x.strip() and not _again(x, got["questions"]) and not PRICE_ITSELF.fullmatch(x) and new(x, _telling(" ".join(got["questions"])) | covered_):
             got["questions"] = [_question(x), *got["questions"]][:3]
     if limit and budget and limit > budget:                     # never suggest a detail that gives the private limit away
         for key in ("must", "questions"):
@@ -405,7 +429,8 @@ async def draft(client, request: str) -> dict:
         got["want"] = group.only_one(got["want"].strip(), count)
         about = " ".join(s for s in sentences(about) if not group.names_several(s)).strip()
         count, for_all = None, None
-    questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q)) and new(q, covered_)]
+    questions = [q.strip()[:120] for i, q in enumerate(got["questions"]) if not _again(q, got["questions"][:i]) and q.strip() and not (got["ask_price"] and PRICE_ITSELF.fullmatch(q))
+                 and (new(q, covered_) or _availability(_telling(q)) == {"now"})]
     if got["ask_price"] and got["per"] == "month" and got["kind"] == "thing" and not any(TO_SEE_IT.search(q) and not NOT_THE_PLACE.search(q) for q in questions):
         questions.append(COME_AND_SEE["en-IN"])
     if count:
@@ -414,10 +439,15 @@ async def draft(client, request: str) -> dict:
     if missing := _missing_facts(request, used_for_about, bool(group.ONE_FOR_ALL.search(request))):
         about = " ".join(x for x in (about, *missing) if x).strip()
         said_ |= _telling(" ".join(missing))
+    if practice_prices is not None:
+        practice_prices[:] = [got["usual_low"], got["usual_high"]]
+    names = {word.casefold(): word for word in re.findall(r"[^\W\d_]+", request) if word[:1].isupper()}
+    want = _bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip())
+    want = re.sub(r"[^\W\d_]+", lambda m: names.get(m[0].casefold(), m[0]), want)
     return dict(
-        count=count, for_one=one, budget_for_all=for_all, want=_heading(_bare(got["want"].strip(), got["must"], got["when"].strip(), got["area"].strip()))[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
+        count=count, for_one=one, budget_for_all=for_all, want=_heading(want)[:120], kind=got["kind"], place_type=got["place_type"].strip()[:120], area=got["area"].strip()[:80], when=got["when"].strip()[:120],
         who=who if re.fullmatch(r"[^\W\d_]{2,20}", who) and who.lower() in request.lower() else "", budget=budget, limit=limit if budget and limit and limit > budget else None, per=got["per"],
-        ask_price=got["ask_price"], bargain=got["ask_price"] and (got["bargain"] or not NO_BARGAIN.search(request)), about=about[:200],
+        ask_price=got["ask_price"], bargain=got["ask_price"] and _bargain(request, budget, got["bargain"]), about=about[:200],
         must=[_label(x) for x in got["must"] if x.strip()] if got["ask_price"] else [], questions=questions,
         basics=[dict(label=_label(b["label"]), ask=b["ask"].strip()[:200], answer="") for b in got["basics"] if b["ask"].strip() and not ADDRESS.search(b["ask"] + " " + b["label"]) and new(b["ask"], said_)])
 
@@ -425,6 +455,7 @@ async def draft(client, request: str) -> dict:
 async def finish(client, details: dict) -> tuple[Brief, list[dict]]:
     """The brief, from the details as the user left them, and what was left out of it with the reason."""
     d = details | {k: clean(details[k], keep="\u200c\u200d").strip() for k in ("want", "place_type", "area", "when", "who", "about")}
+    d["questions"] = [q for i, q in enumerate(d["questions"]) if not _again(q, d["questions"][:i])]
     basics = [dict(b, answer=clean(b["answer"], keep="\u200c\u200d").strip()) for b in d["basics"]]
     texts = [d["want"], d["place_type"], d["when"], d["about"], *d["must"], *d["questions"], *(b["answer"] for b in basics)]
     if about_medicine(" . ".join(texts)):
@@ -518,7 +549,9 @@ def _one_script(text: str, lang: str) -> str:
 
 def _small(want: str) -> str:
     """As in the middle of a sentence."""
-    return want if re.match(r"[A-Z][A-Z\d]", want) else want[:1].lower() + want[1:]
+    if re.match(r"(?:A|An|The|Stitching|Repair|Cleaning|Shifting|Moving|Delivery|Installation|Rental|Service)\b", want):
+        return want[:1].lower() + want[1:]
+    return want
 
 
 ONE = re.compile(r"\b(?:room|bed|flat|house|hall|cake|car|bike|cab|van|table|tent)\b", re.I)          # "looking for a PG room"
@@ -573,6 +606,7 @@ def _brief(d: dict, told: list[str], removed: list[dict], texts: list[str], new:
         questions=[dict(q, label=_named(q.get("label"), own), en=own if own.endswith("?") else own + "?") for q, own in zip(new["questions"], d["questions"])])
     request = " . ".join([*texts, d["area"], d["who"], str(d["budget"] or ""), str(d["limit"] or "")])
     brief, left_out = from_model(got, request)
+    brief = replace(brief, bargain=brief.ask_price and d["bargain"])
     if d.get("count") and brief.ask_price:
         brief = replace(brief, count=d["count"], per="piece" if brief.per == "job" else brief.per)
     safe = []

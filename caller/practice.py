@@ -138,19 +138,34 @@ def trade_name(name: str, n: int, brief: Brief) -> str:
     return f"{name} {words[n % len(words)] if words else brief.place_type}"
 
 
-async def invent_places(client, brief: Brief, seed: int | None = None, owners: list[tuple] | None = None) -> list[PracticePlace]:
+async def invent_places(client, brief: Brief, seed: int | None = None, owners: list[tuple] | None = None, prices: list | None = None) -> list[PracticePlace]:
     """Pretend places for a task nobody prepared. The model suggests what is normal; code draws the hidden numbers."""
     owners = owners or [(*slot, manner, "") for slot, manner in zip(SLOTS, MANNERS)]
     count = len(owners)
     answers = {f"q{i}": {"type": "array", "items": {"type": "string"}, "minItems": count, "maxItems": count} for i, _ in enumerate(brief.questions, 1)}
-    fields = {"usual_price": {"type": "integer"}, **answers}
-    schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
-    asks = "\n".join(f"q{i}: {count} different realistic short answers, in English, to: {q.ask['en-IN']}" for i, q in enumerate(brief.questions, 1))
-    raw = await client.chat([dict(role="user", content=f"For a practice exercise about phoning a {brief.place_type} in India for {brief.want}.\nusual_price: a normal price in rupees{PER[brief.per]}{' for one' if brief.count and brief.per != 'piece' else ''}.\n{asks}")],
-                            schema=schema, temperature=0.4, max_tokens=500)
-    got, rng = json.loads(raw), random.Random(seed)
-    usual = max(20, got["usual_price"])
-    if brief.budget:
+    low, high = prices or (None, None)
+    valid = (type(low) is int and type(high) is int and 10 <= low <= high <= 10_000_000 and high <= 5 * low)
+    fields = dict(answers)
+    if brief.ask_price and not valid:
+        fields["usual_price"] = {"type": "integer"}
+    got = {}
+    if fields:
+        schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
+        asks = "\n".join(f"q{i}: {count} different realistic short answers, in English, to: {q.ask['en-IN']}" for i, q in enumerate(brief.questions, 1))
+        unit = PER[brief.per] + (" for one" if brief.count and brief.per != "piece" else "")
+        prompt = f"For a practice exercise about phoning a {brief.place_type} in {brief.area}, India for {brief.want}. {brief.about}"
+        if brief.must_include:
+            prompt += " Include " + ", ".join(item.label for item in brief.must_include) + "."
+        if "usual_price" in fields:
+            prompt += f"\nusual_price: a normal price in rupees{unit} for this exact request."
+        raw = await client.chat([dict(role="user", content=f"{prompt}\n{asks}")], schema=schema, temperature=0.4, max_tokens=500)
+        got = json.loads(raw)
+    rng = random.Random(seed)
+    usual = (low + high) / 2 if valid else got.get("usual_price")
+    if not valid and (type(usual) is not int or not 10 <= usual <= 10_000_000):
+        usual = brief.budget or {"month": 5000, "day": 1500, "visit": 500, "piece": 500, "job": 1000}[brief.per]
+    use_budget = brief.budget and (not valid or low / 2 <= brief.budget <= high * 2)
+    if use_budget:
         usual = min(max(usual, round(brief.budget * 0.8)), round(brief.budget * 1.3))
     step = 100 if usual >= 2000 else 10 if usual >= 200 else 1
 
@@ -159,7 +174,10 @@ async def invent_places(client, brief: Brief, seed: int | None = None, owners: l
 
     places = []
     for n, (pid, name, lang, voice, manner, _) in enumerate(owners):
-        asks_, item_names = near(0.95, 1.25), {i.id: i.label for i in brief.must_include}
+        asks_ = near(0.95, 1.25)
+        if valid and not use_budget:
+            asks_ = min(high, max(low, asks_))
+        item_names = {i.id: i.label for i in brief.must_include}
         covers = {i.id: "included" for i in brief.must_include}
         if n == 2 and covers:
             covers[next(iter(covers))] = near(0.1, 0.15)
