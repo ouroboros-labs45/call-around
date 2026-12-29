@@ -135,7 +135,8 @@ const TRY = [
   ["Function hall", " in Secunderabad for 100 guests next Saturday evening. Ask if the price includes chairs and cleaning."],
 ];
 
-// A silent, shortened view of the actual recording. Only use prices already heard at each point.
+// It phones several places at the same time. The preview follows the recorded calls
+// together, using only the prices heard by each point in the recording.
 function preview() {
   const link = h("a", { class: "preview", href: "example/#/s/recorded", "aria-label": "Watch recorded run, AI owners, made-up prices" });
   let timer, request = 0;

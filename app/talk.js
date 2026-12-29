@@ -3,7 +3,7 @@ import { words as message } from "./words.js";
 import { h, icon, toast, panel, caption, code, spoken, fresh as isNew } from "./ui.js";
 import { play } from "./sound.js";
 
-export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "Practice"));
+export const tag = (kind, text) => h("span", { class: "tag " + kind }, text || (kind === "person" ? "Real person" : "The owner is AI. Prices are made up."));
 
 const ENDED = { "price agreed": "Agreed on a price", "price not fixed": "Gave a price, promised nothing", "not available": "Can’t do it", "answered": "Answered", "did not want to talk to an AI": "Won’t talk to an AI", "asked us to stop": "Asked not to be called",
   "would not give a price": "Gave no price", "would not say what it covers": "Wouldn’t say what the price covers", "would not say": "Wouldn’t say", "could not hear them": "Couldn’t hear them", "you stopped this call": "You stopped this call", "the call broke": "The call broke off", "in progress": "Ran out of time", "they hung up": "Hung up", "too high, so we left it": "Too high, left it" };
@@ -42,7 +42,6 @@ export const talk = {
     const heading = [c.id, c.lang, c.state, c.outcome, listening, c.lines.some(l => l.clip)].join("|");
     if (parts.heading !== heading) {
       parts.heading = heading;
-      parts.head.classList.toggle("long", name.length > 18);
       parts.head.replaceChildren(h("div", { class: "grow" }, h("h2", {}, name), h("p", { class: "mute small" }, tag(c.kind), ` ${c.language.replace("Indian ", "")} `, isNew(c.lang), !(live && isNew(c.lang)) && ` / ${wire.state(c)}`)),
       ...[live && (c.kind === "practice" || listening || c.lines.some(l => l.clip)) && h("button", { type: "button", class: "listen", "aria-pressed": String(!!listening), onclick: talk.on.onListen }, icon(listening ? "mute" : "sound"), listening ? "Mute" : "Listen"),
         c.kind === "person" && c.state !== "ended" && h("button", { type: "button", class: "quiet", onclick: () => talk.on.onStop(c.id) }, c.state === "waiting" ? "Cancel" : "Stop")].filter(Boolean));

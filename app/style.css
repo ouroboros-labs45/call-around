@@ -17,12 +17,9 @@
   --red:#D8291C;
   --green:#0B7A47;
   --steel:#9DB0BA;
-  --paper:white;
   --line:#a6b2d1;
   --mute:#465274;
   --surface:white;
-  --tint:var(--yellow);
-  --deep:var(--blue);
   --gutter:clamp(16px,4vw,72px);
   --slats:repeating-linear-gradient(to bottom,#dce5e9 0 10px,#c9d6dd 10px 12px);
   color-scheme:light;
@@ -126,9 +123,9 @@ summary { min-height:44px; padding:9px 0; font-weight:600; color:var(--blue) }
 #app:has(#navigation:not([hidden])) .bar { grid-column:1; padding-right:0 }
 #navigation { grid-area:1/2; justify-content:flex-end; padding-left:8px; gap:clamp(5px,2vw,30px) }
 #navigation a,.links a { display:inline-flex; align-items:center; min-height:44px; font-weight:600; gap:6px }
-#navigation a { text-decoration:none }
+#navigation a { text-decoration:none; min-width:44px; justify-content:center }
 #navigation a[aria-current],#navigation a:hover { text-decoration:underline; text-decoration-thickness:3px }
-.brand { display:inline-flex; align-items:baseline; color:var(--blue); font-weight:700; font-stretch:75%; text-decoration:none; font-size:clamp(30px,3vw,44px); line-height:1; letter-spacing:-.04em; white-space:nowrap; min-height:44px; align-items:center }
+.brand { display:inline-flex; color:var(--blue); font-weight:700; font-stretch:75%; text-decoration:none; font-size:clamp(30px,3vw,44px); line-height:1; letter-spacing:-.04em; white-space:nowrap; min-height:44px; align-items:center }
 .o { display:inline-flex; width:.75em; margin:.1em .01em 0 }
 .disc { fill:var(--blue) }
 .hole { fill:var(--yellow) }
@@ -192,7 +189,7 @@ summary { min-height:44px; padding:9px 0; font-weight:600; color:var(--blue) }
 .speak.live { color:white; background:var(--blue) }
 .send { min-width:120px; min-height:56px; font-size:26px; font-stretch:75% }
 .examples,.try { display:flex; flex-wrap:wrap; gap:0 24px; align-items:center }
-.try button,.examples a { background:transparent; border:0; padding:0; text-decoration:underline; text-underline-offset:4px; min-height:44px }
+.try button,.examples a { min-width:44px; background:transparent; border:0; padding:0; text-decoration:underline; text-underline-offset:4px; min-height:44px }
 .examples summary { list-style:none; text-decoration:underline; text-underline-offset:4px; min-width:44px }
 .examples .fold[open] { flex-basis:100% }
 .recording:has(+.preview .preview-prices) { display:none }
@@ -278,7 +275,7 @@ summary { min-height:44px; padding:9px 0; font-weight:600; color:var(--blue) }
 @media (max-width:600px) {
   [data-phase=home] #say { margin-bottom:16px }
   [data-phase=home] #sheet { gap:8px }
-  .examples,.try { gap:0 16px }
+  .examples,.try { gap:0 12px }
   .examples>.try { display:contents }
   .examples summary { padding:0; display:flex; align-items:center }
   .try button,summary { font-size:16px }
@@ -367,12 +364,17 @@ summary { min-height:44px; padding:9px 0; font-weight:600; color:var(--blue) }
   inset:0;
   grid-row:2/-1;
   background:var(--slats);
-
   transform-origin:top;
   transition:transform .65s ease-in-out;
   z-index:-1;
 }
 .open .shutter { transform:scaleY(.04) }
+@media (prefers-reduced-motion:no-preference) {
+  .open :is(.call-state-wrap,.call-price,.exchange,.preview-price,.call-state) {
+    animation:reveal .65s step-end;
+  }
+  @keyframes reveal { from { visibility:hidden } to { visibility:visible } }
+}
 .call-state-wrap {
   display:flex;
   align-items:center;
@@ -462,9 +464,9 @@ s:not(:empty)::after {
   #board { flex-basis:0; min-height:clamp(460px,65dvh,650px) }
   .call-row { grid-template-rows:clamp(126px,19vh,210px) auto auto minmax(0,1fr) }
   .call-row .sign { overflow:auto; justify-content:safe center }
-  .call-row .exchange:has(.latest:not(:empty)) { display:block; overflow:auto; scrollbar-width:thin }
-  .call-row .exchange:has(.latest:not(:empty)) .earlier:empty { display:none }
-  .call-row .exchange:has(.earlier:empty) .latest { padding-top:0 }
+  .call-row .exchange { display:block; overflow:auto; scrollbar-width:thin }
+  .call-row .exchange .earlier:not(:has(>span:not([hidden]))) { display:none }
+  .call-row .exchange:not(:has(.earlier>span:not([hidden]))) .latest { padding-top:0 }
 }
 .call-row[aria-pressed=true] .sign { box-shadow:inset 0 -5px var(--blue) }
 .call-row:focus-visible { outline-offset:-5px; outline-color:var(--blue); z-index:1 }
@@ -494,8 +496,8 @@ s:not(:empty)::after {
 .foot,.notes { display:grid; gap:8px }
 .foot:empty,.notes:empty { display:none }
 .notes li { display:flex; justify-content:space-between; gap:10px }
-.tell input,.invite input { flex:1 }
-.invite input { text-overflow:ellipsis }
+.tell input { flex:1 }
+.invite input { flex:1; text-overflow:ellipsis }
 @media (max-width:1050px) {
   .call-row .sign { font-size:clamp(22px,3vw,32px); padding-inline:10px }
   .call-price { padding-inline:6px; font-size:clamp(28px,3.8vw,40px) }
@@ -558,8 +560,16 @@ s:not(:empty)::after {
   .call-row:not(.open) .latest:not(:empty) { margin:0 8px 10px; padding:4px 6px }
   .call-row:not(.open) .call-state-wrap { padding-top:6px }
   .call-row[data-state=Ringing] .call-state-wrap { padding:0 }
+  .latest {
+    display:-webkit-box;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    overflow:hidden;
+    padding-bottom:0;
+    margin-bottom:8px;
+  }
   .latest b { display:inline; font-size:15px }
-  .latest:empty { padding:0 }
+  .latest:empty { padding:0; margin:0 }
   .call-row:not(.open):has(.latest:empty) .call-state-wrap { grid-row:1/3 }
   [data-state=Ringing] .exchange { display:none }
   [data-state=Ringing] .call-state-wrap { grid-area:1/2/3/4; justify-content:center; font-size:20px }
@@ -779,7 +789,7 @@ input[type=range] { accent-color:var(--blue); min-height:44px; width:100% }
 .place-table thead th { font-size:16px; font-weight:500; color:var(--blue) }
 .place-table th:first-child { width:21% }
 .place-table th:nth-child(2),.place-table th:nth-child(3) { width:12% }
-.place-table th button { padding:0; text-align:left }
+.place-table th button { padding:0; text-align:left; align-items:flex-start; line-height:1.1 }
 .place-table tr { cursor:pointer }
 .place-table td b { font-stretch:75%; font-size:24px; color:var(--blue) }
 .place-table .best-row td b { font-weight:700 }
@@ -795,7 +805,7 @@ input[type=range] { accent-color:var(--blue); min-height:44px; width:100% }
 .byg-more { grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)) }
 .tea li,.across li,.parts li,.checks li,.mine,.cost-card { border-top:1px solid var(--line); padding:12px 0 }
 .tea li,.across li { display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center }
-.tea li:has(.hear,.dot) { grid-template-columns:44px 1fr 1fr }
+.tea li:has(.hear) { grid-template-columns:44px 1fr 1fr }
 .tea li>b,.across li>b { text-align:right }
 .tea .hear { width:44px; padding:0 }
 .across small { grid-column:1/-1 }
@@ -826,8 +836,8 @@ input[type=range] { accent-color:var(--blue); min-height:44px; width:100% }
 }
 @media (max-width:450px) {
   .comparison .pick { padding-block:12px }
-  .tea li:has(.hear,.dot) { grid-template-columns:44px 1fr }
-  .tea li:has(.hear,.dot)>b { grid-column:2; text-align:left }
+  .tea li:has(.hear) { grid-template-columns:44px 1fr }
+  .tea li:has(.hear)>b { grid-column:2; text-align:left }
   .bar-key { font-size:14px }
 }
 

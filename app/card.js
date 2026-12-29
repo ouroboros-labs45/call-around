@@ -8,7 +8,7 @@ const picture = () => new Promise((ok, no) => {
   image.onload = () => ok(image);
   image.onerror = no;
   const svg = CALLER.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" ')
-    .replace('class="disc"', 'fill="#1B2A8A"').replace('class="hole"', 'fill="#1B2A8A"');
+    .replace('class="disc"', 'fill="#1B2A8A"').replace('class="hole"', 'fill="#FFC800"');
   image.src = "data:image/svg+xml," + encodeURIComponent(svg);
 });
 
@@ -28,9 +28,22 @@ export async function draw({ title, rows, per, off, first, practice, apart }) {
   g.drawImage(await picture(), 72, 68, 62, 62);
   text("Call Around", 154, 115, 50, 700, 730, "#1B2A8A");
   text(title, 72, 220, 42, 500);
-  text(winner.name, 72, 333, 66, 700);
-  text(rupees(winner.price) + " " + per, 72, 445, 88, 700, 930, "#D8291C");
-  if (off) text(`First asked ${rupees(first)} / ${rupees(off)} less`, 72, 518, 41, 500);
+  g.fillStyle = "#FFC800";
+  g.fillRect(0, 250, canvas.width, 294);
+  text(winner.name, 72, 333, 66, 700, 930, "#1B2A8A");
+  text(rupees(winner.price) + " " + per, 72, 445, 88, 700, 930, "#1B2A8A");
+  if (off) {
+    text(`First asked ${rupees(first)}`, 72, 518, 41, 500);
+    const left = 72 + g.measureText("First asked ").width;
+    const right = left + g.measureText(rupees(first)).width;
+    g.strokeStyle = "#D8291C";
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(left, 507);
+    g.lineTo(right, 494);
+    g.stroke();
+    text(`${rupees(off)} less`, right + 24, 518, 41, 600);
+  }
   if (apart) text(apart, 72, 582, 36, 500);
   for (const [i, row] of others.entries()) {
     const y = 650 + i * 112;

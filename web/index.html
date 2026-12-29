@@ -76,6 +76,7 @@ async function run() {
 
   let now = opening(), player = null, speed = 1;
   const firstActive = rec.events.find(e => e.at > 0)?.at || 0;
+  const story = rec.story[0];
   window.WebSocket = class {
     constructor() { this.readyState = 1; this.at = Math.max(0, firstActive - 0.05); this.next = 0; this.last = performance.now(); player = this; this.clock = setInterval(() => this.tick(), 40); setTimeout(() => this.readyState === 1 && this.tick(), 0); }
     close() { clearInterval(this.clock); this.readyState = 3; if (player === this) player = null; }
@@ -92,7 +93,7 @@ async function run() {
       if ("english" in e) { const l = c.lines.find(l => l.n === e.english); if (l) l.en = full.lines.find(x => x.n === e.english).en; }
       if (e.lang) { Object.assign(c, { lang: e.lang, language: rec.languages[e.lang] }); }
       if (e.facts) { const l = c.lines.find(l => l.n === e.n); if (l && e.facts.to_compare && e.facts.to_compare !== c.facts.to_compare) l.price = e.facts.to_compare; c.facts = e.facts; }
-      if (t && this.at >= t.used && this.at < t.answered + 2 && !state.pinned) state.focus = t.to;      // look at the call where it happens
+      if (story && this.at >= story.used && this.at < story.answered + 2 && !state.pinned) state.focus = story.to;      // look at the call where it happens
       this.send({ type: "call", call: copy(c) });
     }
     end() { clearInterval(this.clock); now = copy(rec.search); this.send({ type: "search", search: now }); drawTools(); }
