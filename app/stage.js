@@ -21,18 +21,29 @@ function amount(c) {
   return c.facts?.to_compare ?? c.facts?.amount ?? null;
 }
 
+// Keep the newest complete replies that fit in the space below the price.
+function fit(exchange) {
+  const earlier = exchange.firstChild;
+  for (const line of earlier.children) line.hidden = false;
+  for (const line of earlier.children) {
+    if (exchange.scrollHeight <= exchange.clientHeight) break;
+    line.hidden = true;
+  }
+}
+
 function row(c, onPick) {
   const state = h("span", { class: "call-state" });
   const language = h("span", { class: "small mute" });
   const price = h("b"), first = h("s");
   const latest = h("span", { class: "latest" });
   const earlier = h("span", { class: "earlier" });
+  const exchange = h("span", { class: "exchange" }, earlier, latest);
   const button = h("button", { class: "call-row", type: "button", onclick: () => onPick(c.id) },
     h("span", { class: "call-top sign" }, h("b", {}, c.name), language),
     h("span", { class: "shutter", "aria-hidden": "true" }),
     h("span", { class: "call-state-wrap" }, icon("phone"), state),
-    h("span", { class: "call-price" }, first, price), h("span", { class: "exchange" }, earlier, latest));
-  return { button, state, language, price, first, latest, earlier };
+    h("span", { class: "call-price" }, first, price), exchange);
+  return { button, state, language, price, first, latest, earlier, exchange };
 }
 
 function update(row, c, school, heard, mixed) {
@@ -71,8 +82,7 @@ function update(row, c, school, heard, mixed) {
     return;
   }
   latest.replaceChildren(h("b", {}, speaker), " ", text);
-  const exchange = latest.parentElement;
-  exchange.scrollTop = exchange.scrollHeight;
+  fit(row.exchange);
 }
 
 // A rival is attached to the actual line that used it. Never guess from matching prices.
@@ -114,6 +124,7 @@ function travel(board, from, to, price) {
 
 export function callList(board, lead, onPick) {
   const rows = new Map(), seen = new Set();
+  const resize = new ResizeObserver(entries => entries.forEach(({ target }) => fit(target)));
   const count = h("span"), lowest = h("b"), name = h("span");
   const summary = h("span", { class: "lowest" }, h("span", { class: "lowest-label" }, "Lowest so far "), h("span", { class: "amount-window" }, lowest), name);
   const link = h("span", { class: "quote-link" });
@@ -139,6 +150,7 @@ export function callList(board, lead, onPick) {
         const item = row(c, onPick);
         rows.set(c.id, item);
         board.append(item.button);
+        resize.observe(item.exchange);
       }
       const item = rows.get(c.id);
       const selected = String(c.id === focus);

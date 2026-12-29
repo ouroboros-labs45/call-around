@@ -94,14 +94,15 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
   const scale = kind => Math.max(1, ...s.results.filter(r => r.kind === kind && r.amount)
     .map(r => Math.max(r.first_amount || 0, price(r))));
   const scales = { practice: scale("practice"), person: scale("person") };
+  const mixed = s.results.some(r => r.kind === "person") && s.results.some(r => r.kind === "practice");
   const placeRow = (id, why, desktop = false) => {
     const r = rows[id], f = files[id], top = rows[b.see[0]];
     const included = f.tea.filter(t => /^included$/i.test(t.text)).map(t => t.label);
     const detail = included.length ? "Includes " + included.map(t => t.toLowerCase()).join(", ") : r.covers_text;
     const reason = why
-      ? (s.details.ask_price ? `Skip / ${why}` : r.suits && r.available ? "Answered" : r.outcome)
+      ? (s.details.ask_price ? why : r.suits && r.available ? "Answered" : r.outcome)
       : (top && id !== b.see[0] && r.amount && top.amount
-        ? (price(r) > price(top) ? "Also agreed / costs more" : "Also agreed / same price")
+        ? (price(r) > price(top) ? "Agreed, costs more" : "Agreed, same price")
         : r.firm ? "Agreed" : "");
     const first = r.first_amount, final = price(r);
     const bar = r.amount && first && h("span", {
@@ -111,11 +112,11 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     });
     const answers = Object.entries(r.answers || {}).slice(0, 3)
       .map(([ask, said]) => h("small", { class: "said" }, `${cap(ask)}: ${said}`));
-    const kind = r.kind === "practice" ? "Practice" : "Real person";
+    const kind = mixed && (r.kind === "practice" ? "Practice" : "Real person");
     if (desktop) {
       const show = () => open(file, id);
       return h("tr", { class: id === b.see[0] ? "best-row" : "", onclick: show },
-        h("th", { scope: "row" }, h("button", { type: "button", class: "quiet" }, name(id)), h("small", {}, kind)),
+        h("th", { scope: "row" }, h("button", { type: "button", class: "quiet" }, name(id)), kind && h("small", {}, kind)),
         h("td", {}, first ? rupees(first) : "—"),
         h("td", {}, r.amount ? h("b", {}, rupees(final), r.count > 1 && " each") : "—", bar),
         h("td", {}, detail || "—", beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
@@ -126,8 +127,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       h("b", {}, name(id)),
       r.amount && h("span", { class: "num" }, rupees(final), r.count > 1 && h("small", {}, " each")),
       bar,
-      h("span", { class: "grow" }, h("small", { class: "place-status" }, kind,
-        reason && " / " + reason),
+      h("span", { class: "grow" }, h("small", { class: "place-status" }, kind && kind + ", ", reason),
         detail && h("small", {}, detail),
         answers,
         beside(r) && h("small", {}, `Not in it: ${beside(r)}`)));
@@ -156,7 +156,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
 
   // one place: its price in that voice, tea with the line it was said in, then Prove it
   const file = id => { const f = files[id], r = rows[id];
-    const tea = f.tea.map(t => h("li", {}, play(s, t.line) || h("i", { class: "dot" }), h("span", {}, cap(t.label)), h("b", {}, cap(t.text))));
+    const tea = f.tea.map(t => h("li", {}, play(s, t.line), h("span", {}, cap(t.label)), h("b", {}, cap(t.text))));
     const checks = [...f.leaves.map(l => ({ ...l, level: LEAF })), ...f.nobody.map(x => ({ ...x, level: NOBODY, why: "" }))].slice(0, 5);
     const check = c => { const k = `${id}:${c.label}`, ticksBox = h("div", { class: "tick" }), note = h("p", { class: "small" });
       const draw = () => { const v = ticks.get(k); ticksBox.replaceChildren(...(c.level === NOBODY ? ASKED : TICKS).map(([val, t]) => h("button", { type: "button", "aria-pressed": String(v === val), onclick: () => { ticks.set(k, v === val ? null : val); draw(); } }, t)));
@@ -164,9 +164,9 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       draw(); return h("li", {}, h("span", { class: "lv" + (c.level === NOBODY ? " none" : "") }, c.level), h("p", { class: "q" }, cap(c.label)), c.why && h("p", { class: "small" }, c.why),
         (c.lines || []).length > 0 && h("div", { class: "heard" }, c.lines.map((at, i) => { const b = play(s, at); return b && h("span", {}, b, c.lines.length > 1 ? (i ? "Later" : "First") : "Hear it"); })), h("p", { class: "small" }, h("b", {}, "Check: "), c.test), ticksBox, note); };
     return [back(),
-      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.kind === "practice" && h("p", { class: "practice-note" }, "The owner is AI. The prices are made up."), r.amount && h("p", { class: "num huge2" }, rupees(price(r)), h("small", {}, per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
+      h("section", { class: "byg ink" }, h("h2", { class: "big2" }, name(id)), r.kind === "practice" && h("p", { class: "practice-note" }, "The owner is AI. The prices are made up."), r.amount && h("p", { class: "num huge2" }, rupees(price(r)), h("small", {}, " ", per(r))), r.amount && h("p", { class: "soft" }, voice(r)), r.amount && beside(r) && h("p", { class: "soft" }, `Not in this price: ${beside(r)}`)),
       tea.length > 0 && h("section", { class: "byg" }, h("p", { class: "kick" }, TEA), h("ul", { class: "tea" }, tea)),
-      checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Check this yourself"), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the phone couldn’t settle.`),
+      checks.length > 0 && h("section", { class: "byg sun" }, h("h3", { class: "big2" }, "Check this yourself"), h("p", { class: "small" }, `${checks.length} ${checks.length === 1 ? "thing" : "things"} the call didn’t settle.`),
         h("ul", { class: "checks" }, checks.map(check)), h("p", { class: "small" }, "Visit as a normal customer. No recording, no going where you’re not let in, no pretending to be someone else.")),
       mine(s, r), h("button", { type: "button", class: "quiet", onclick: callOf(r) }, "Read the call")]; };
 

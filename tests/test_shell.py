@@ -221,7 +221,7 @@ def test_answer_keeps_the_full_name_and_only_real_offers_get_follow_up(web, real
         rows = page.locator(".comparison .pick")
         assert rows.count() == 2
         assert "Night timing: back by 10 pm" in " ".join(rows.all_inner_texts())
-        assert "Skip / Price not promised" in rows.nth(1).inner_text()
+        assert "Price not promised" in rows.nth(1).inner_text()
         for text in rows.all_inner_texts():
             for line in text.splitlines():
                 if line.startswith("Includes "):
@@ -350,10 +350,9 @@ def test_places_work_on_the_public_service(web):
         page.get_by_label("What do you need?").fill(ASKED)
         page.get_by_label("Go", exact=True).click()
         page.get_by_text("Real places", exact=True).click()
-        page.get_by_text("Call your own places").wait_for()
+        page.get_by_text("Choose real shops").wait_for()
         assert page.get_by_role("button", name="Find places").is_visible()
-        assert page.get_by_text("Find shops anywhere in India", exact=False).is_visible()
-        assert page.get_by_text("Phone calls aren't connected in this demo.", exact=False).is_visible()
+        assert page.get_by_text("Phone calls aren’t connected here.", exact=False).is_visible()
         page.get_by_text("Add your own", exact=True).click()
         page.get_by_label("Name", exact=True).fill("My shop")
         page.get_by_label("Phone number").fill("9000000001")

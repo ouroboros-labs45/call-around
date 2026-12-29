@@ -11,7 +11,7 @@ function searchForm(s, status, show) {
   const kind = h("input", { type: "text", maxLength: 120, value: s.details.place_type || s.details.want || "", required: true });
   const area = h("input", { type: "text", maxLength: 80, value: s.details.area || "", placeholder: "Indiranagar, Bengaluru", required: true });
   const find = h("button", { class: "quiet" }, "Find places");
-  const note = h("p", { class: "small mute", role: "status" }, "Anywhere in India. Add the city if the area name is common.");
+  const note = h("p", { class: "small mute", role: "status" }, "Add the city if the area name is common.");
   return h("form", { class: "stack", onsubmit: e => {
     e.preventDefault();
     busy(find, note, async () => {
@@ -164,12 +164,12 @@ export function placePicker(s, status, people, apply) {
   });
   draw();
   return h("div", { class: "stack" },
-    h("h3", {}, "Call your own places"),
-    h("p", {}, search ? "Find shops anywhere in India, or add your own numbers." : "Add the shops you want called."),
-    !phone && h("p", { class: "calm" }, "Phone calls aren't connected in this demo. Try AI owners, or call the numbers yourself."),
-    phone && h("p", { class: "mute" }, "Call Indian mobiles from 10 am to 7 pm. The AI call is recorded."),
+    h("h3", {}, "Choose real shops"),
+    h("p", { class: "mute" }, phone
+      ? "The AI calls Indian mobiles from 10 am to 7 pm and records each call."
+      : "Phone calls aren’t connected here. Ring the shops yourself or send a call link."),
     search && h("div", { class: "place-tools" }, search),
-    search && h("p", { class: "mute" }, "The AI asks about your request on the call."),
+
     h("label", { class: "call-language", hidden: !list.children.length }, "Language for all", common),
     list, count, addOwn(add, search));
 }
@@ -208,7 +208,8 @@ export function placesPage(status) {
     draw();
   };
   function draw() {
-    note.textContent = mine.length ? "Saved on this device" : "No saved places yet.";
+    note.hidden = !!found.length;
+    note.textContent = mine.length ? "Saved on this device" : "Search for a shop, or add your own.";
     list.replaceChildren(...unique([...found, ...mine], p => p.phone).map(p =>
       h("li", {}, info(p), look(p), p.phone && ring(p), p.phone && saveButton(p, mine, apply))));
   }
