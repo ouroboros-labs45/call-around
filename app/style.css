@@ -97,7 +97,7 @@ textarea { resize:vertical }
 input::placeholder,textarea::placeholder { color:var(--mute); opacity:1 }
 input[type=checkbox],input[type=radio] { accent-color:var(--blue); width:24px; height:24px; flex:none }
 summary { min-height:44px; padding:9px 0; font-weight:600; color:var(--blue) }
-.error,.danger { color:var(--ink); font-weight:600 }
+.error { color:var(--ink); font-weight:600 }
 .calm,.practice-notice { color:var(--ink); font-size:16px; font-weight:500 }
 #toast { display:none; position:fixed; inset:auto 12px 16px; max-width:520px; margin:auto; border:0; padding:12px 18px; background:var(--blue); color:white; z-index:10 }
 #toast.show { display:block }
@@ -186,6 +186,7 @@ summary { min-height:44px; padding:9px 0; font-weight:600; color:var(--blue) }
 .voice label { font-weight:600; font-size:16px }
 .voice select { background:transparent; border:0; border-bottom:2px solid; padding:4px; width:min(160px,30vw); color:var(--blue); font-weight:600 }
 .speak { width:48px; height:48px; padding:0; background:transparent; border:0; flex:none }
+.speak:disabled { background:transparent; border:0 }
 .speak.live { color:white; background:var(--blue) }
 .send { min-width:120px; min-height:56px; font-size:26px; font-stretch:75% }
 .examples,.try { display:flex; flex-wrap:wrap; gap:0 24px; align-items:center }
@@ -481,7 +482,7 @@ s:not(:empty)::after {
 }
 [data-phase=live][data-transcript] #sheet { display:grid; min-height:100% }
 
-.show-list { justify-self:start }
+.show-list { justify-self:start; padding-inline:0 }
 .head,.tell,.invite { display:flex; align-items:center; gap:10px }
 .head,.invite { flex-wrap:wrap }
 .head .grow { flex:1 1 180px }
@@ -761,7 +762,7 @@ input[type=range] { accent-color:var(--blue); min-height:44px; width:100% }
 #say.won .acts { margin-top:16px }
 .acts .main { min-height:50px }
 .byg-flow,.byg,.byg-more,.checks,.cost-card { display:grid; gap:16px; align-content:start }
-.byg-flow>.back { justify-self:start; padding-inline:0 }
+.byg-flow>.quiet { justify-self:start; padding-inline:0 }
 .byg h2,.big2 { color:var(--blue); font-size:clamp(26px,3vw,40px); font-stretch:75% }
 .byg .num { font-size:clamp(30px,4vw,54px); color:var(--blue) }
 .byg .huge2 { font-size:clamp(42px,5vw,72px) }
@@ -852,8 +853,9 @@ input[type=range] { accent-color:var(--blue); min-height:44px; width:100% }
 .game-say input { flex:1 }
 .game-off { font-size:clamp(44px,8vw,94px) }
 .game-from { flex-wrap:wrap }
-.game .quiet { justify-self:start }
+.game .quiet { justify-self:start; padding-inline:0 }
 /* What is under "More options": one column, one width */
 .more-actions .aloud,.more-actions .byg-more { display:grid; gap:8px }
 .more-actions :is(button,select) { width:100%; justify-content:center }
 @media (min-width:700px) { .more-actions > :not(summary) { max-width:360px } }
+.more-actions > :not(summary) + * { margin-top:8px }

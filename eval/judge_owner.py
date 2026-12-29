@@ -4,9 +4,10 @@
   python eval/judge_owner.py log runs/<id>         # after the call: what we wrote down vs what you meant
 
 How to run a judged call:
-  1. Start the app (python server.py), open it, and tick "I'll answer one call myself" in your language.
+  1. Start the app (python server.py) and prepare a request. Under "Real places", add one place in your language,
+     tap "See call options", then "Send a call link instead".
   2. Before you pick up, run `plan`. Pick ONE test from the card and write down your real numbers.
-  3. Open the "owner's phone" link, pick up, play the owner. Stay in character; don't help the caller.
+  3. Open the call link on this computer, take the call, play the owner. Stay in character; don't help the caller.
   4. After the call, run `log` with the run folder. Answer the questions; one line goes to eval/judge_log.jsonl.
 
 It reads the result only as a generic summary (whatever fields the caller wrote down), so it keeps

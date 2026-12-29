@@ -23,7 +23,6 @@ def _obj(**fields) -> dict:
 
 
 _S = {"type": "string"}
-_SAY = dict(hi=_S, te=_S, en=_S)
 _N = {"anyOf": [{"type": "integer"}, {"type": "null"}]}
 
 

@@ -80,10 +80,10 @@ def test_asked_who_it_is_says_ai(lang, question):                               
 
 
 def test_owner_page_shows_ai_and_recording_before_pickup():                          # (3)
-    page = (WEB / "answer.html").read_text()
-    before = page[:page.index('id="go"')]
-    text = re.sub(r"<[^>]+>", " ", before.split("<body>", 1)[1])
-    assert re.search(r"\bAI\b", text) and re.search(r"record", text, re.I), "no AI and recording notice above Pick up"
+    page = (WEB.parent / "app" / "call.js").read_text()
+    before = page.split("function before(", 1)[1]
+    shown = before[before.index("  page([asker"):before.index("}, no, join)")]
+    assert re.search(r"\bAI\b", shown) and re.search(r"recorded", shown, re.I), "no AI and recording notice above Take the call"
 
 
 @pytest.mark.parametrize("lang", sorted(LANGUAGES))

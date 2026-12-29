@@ -86,10 +86,6 @@ def test_page_orders_totals_and_lines_up_each_item():
     assert trans["by"]["s2"]["state"] == "dodged" and trans["by"]["s1"]["amount"] == 18000
 
 
-def test_what_still_needs_answer_py_is_written_down():
-    assert any("answer.py" in n for n in q.NEEDS_ANSWER) and any("search.py" in n for n in q.NEEDS_ANSWER)
-
-
 def test_todays_no_price_path_asks_all_eight_and_never_bargains():
     """Offline, with the fake model: a school answers each question in turn. The caller asks every item and names no amount."""
     import asyncio

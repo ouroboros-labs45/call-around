@@ -41,7 +41,7 @@ def test_the_readme_matches_the_current_example_and_buttons():
         content = (ROOT / path).read_text()
         assert "It phones several places at the same time" in content
         assert "PG room" not in content
-    for file, label in (("app.js", "Hear a recorded run"), ("roman.js", "Show in English letters")):
+    for file, label in (("app.js", "Recorded run"), ("roman.js", "Show in English letters")):
         assert label in (ROOT / "app" / file).read_text() and label in readme
     assert not re.search(r"pytest.*\d[\d,]* tests", readme)
 

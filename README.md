@@ -40,7 +40,7 @@ python3 -m venv .venv
 .venv/bin/python server.py
 ```
 
-Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
+Open [localhost:8000](http://localhost:8000) and tap **Recorded run**. For your own requests, copy `.env.example` to `.env`, add your [Sarvam key](https://dashboard.sarvam.ai), set `LIVE=1` and restart the server.
 
 ## How it works, and where Sarvam is used
 
@@ -60,9 +60,9 @@ Open [localhost:8000](http://localhost:8000) and tap **Hear a recorded run**. Fo
 
 ## Try a search
 
-1. Type or dictate what you need. It comes back as one sentence: tap any part to change it.
+1. Type or dictate what you need. It comes back as a short list. Tap any line to change it (on a phone, tap **Edit** first).
 2. Review the request, then choose **Call 5 practice owners** or **Real places** to choose numbers.
-3. Already have a price? Tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
+3. Already have a price? Under **More**, tap **I already have a quote** and type it, or add a photo or one-page PDF of the bill. You check what was read before it is kept. The file goes to Sarvam to be read and the app does not store it. The caller uses it in the bargaining as a quote you already have, and compares it only if it says it covers the same things. It never says who gave it.
 4. Watch each place's first and current price live. Tap a place to follow that call, send mid-call nudges, and tap **Listen** to hear it. Tap **Show in English letters** to read one line in the same language using English letters.
 5. Get one answer with the best offer, what the owners confirmed and what to check yourself. If an owner gave a clear date and time, download a calendar entry. A cost the price leaves out, such as electricity by the meter, a joining fee or parts if needed, is listed beside it. Share it, or bargain again with a new target.
 6. Under **More** on the home page, tap **Play the owner** for a 90-second bargaining game. It uses typed English.
@@ -132,7 +132,7 @@ Each simulated place has a hidden price and hidden answers, so what was written 
 
 The first price had to be exactly right. An answer or extra charge passed if it was written down and contained every number in the hidden one, such as an amount, days or a time. The check does not look at wording or at extra numbers, so "included" would pass for "separate".
 
-**It never bluffed.** It used another place's price 27 times while bargaining, and all 27 matched a firm price from that place's own call, for the same things.
+In those calls it used another place's price 27 times while bargaining. All 27 matched a firm price from that place's own call, for the same things.
 
 These runs test accuracy and honesty, not savings: practice owners are told to come down when they hear a better offer. How much real owners come down is the next thing to measure.
 
@@ -145,11 +145,11 @@ PYTHONPATH=. .venv/bin/python eval/score.py ac 2 6  # 8 calls, about ₹2
 
 ```text
 server.py        Local app server (:8000) and isolated call-link server (:8001)
-caller/          Core engine: Sarvam client, call state machine, bargaining, 11 languages, trust checks
-app/             Web UI for live searches, dictation, call links, and comparisons
-web/             Static interactive replay published on GitHub Pages
-eval/            Automated scoring harnesses and tough-owner benchmarks
-tests/           Offline unit and property tests (pytest)
+caller/          Sarvam client, call state machine, bargaining, 11 languages, trust checks
+app/             The screens: request, calls, answer and call links
+web/             The recorded page published on GitHub Pages, and the video
+eval/            Scoring scripts and practice owners who are hard to deal with
+tests/           Tests that need no key (pytest)
 deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 ```
 
@@ -159,7 +159,7 @@ deploy/          Dockerfile, Caddyfile, and systemd setup for public hosting
 - Practice owners are easier to talk to than real people.
 - The Hindi and Telugu sentences have not been checked by a native speaker, and translations can be wrong. "Read what it will say" shows them before the calls.
 - The app also speaks Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia. These are new: at least one voice call each with a simulated owner, not checked by native speakers. Tamil, Malayalam, Marathi, Gujarati, Punjabi and Odia agreed the right price on the first try. Kannada took three: the first call ended too early because "I will hang up" was taken as "don't call again", the second broke on a missing line, and the third agreed the right price. In Marathi, "60 days" of warranty was once heard as "7 days", so such numbers are now read back. The Bengali call ended with the price not fixed, because the cost of electricity stayed open.
-- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove from the sentence.
+- 14 varied requests were tried in writing, such as a cake, a tailor, a tent and a gym's opening time. After fixes all 14 reached a result, some with a must-have nobody asked for, which you can remove before the calls.
 - If the person on a call link speaks while the caller is speaking, nothing in it is written down and the caller asks again. Without earphones, on a phone that does not remove echo, that can end the call without a price.
 - If you write your upper limit into the request itself, the app looks for it and asks you to take it out. An unusual spelling can get past that.
 - The list of shops covers all of India but is only as good as its sources. Some shops have closed or changed their number. **Check on Maps** first.

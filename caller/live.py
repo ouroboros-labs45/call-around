@@ -27,7 +27,7 @@ from pathlib import Path
 
 import websockets
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 
 from . import talk as T
 from .lines import ASKS_RECORDED, ASKS_WHO, VOICES

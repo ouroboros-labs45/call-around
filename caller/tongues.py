@@ -6,8 +6,6 @@ The Punjabi lines avoid verb forms that would give the speaker a gender."""
 NAMES = {"ta-IN": "Tamil", "kn-IN": "Kannada", "ml-IN": "Malayalam", "mr-IN": "Marathi", "bn-IN": "Bengali", "gu-IN": "Gujarati", "pa-IN": "Punjabi", "od-IN": "Odia"}
 VOICES = {"ta-IN": "nila_ta_customer", "kn-IN": "sahana_kn_customer", "ml-IN": "nimisha_ml_companion", "mr-IN": "ishita_mr_conversational",
           "bn-IN": "roopa_bn_conversational", "gu-IN": "pooja_gu_customer", "pa-IN": "anand_pa_customer", "od-IN": "ipsita_or_customer"}
-OWNER_VOICES = {"ta-IN": "arun_ta_customer", "kn-IN": "darshan_kn_customer", "ml-IN": "sreejith_ml_customer", "mr-IN": "nilesh_mr_conversation",
-                "bn-IN": "arnab_bn_conversation", "gu-IN": "bhavik_gu_conversation", "pa-IN": "jaspal_pa_banking", "od-IN": "manas_or_customer"}
 
 TONGUES = {
     "ta-IN": dict(

@@ -119,7 +119,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
         h("th", { scope: "row" }, h("button", { type: "button", class: "quiet" }, name(id)), kind && h("small", {}, kind)),
         h("td", {}, first ? rupees(first) : "—"),
         h("td", {}, r.amount ? h("b", {}, rupees(final), r.count > 1 && " each") : "—", bar),
-        h("td", {}, detail || "—", beside(r) && h("small", {}, `Not in it: ${beside(r)}`)),
+        h("td", {}, detail || "—", beside(r) && h("small", {}, `Not included: ${beside(r)}`)),
         h("td", {}, answers.length ? answers : "—"),
         h("td", {}, reason || "Done"));
     }
@@ -130,7 +130,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
       h("span", { class: "grow" }, h("small", { class: "place-status" }, kind && kind + ", ", reason),
         detail && h("small", {}, detail),
         answers,
-        beside(r) && h("small", {}, `Not in it: ${beside(r)}`)));
+        beside(r) && h("small", {}, `Not included: ${beside(r)}`)));
   };
   const home = () => {
     const hasPeriod = b.see.some(id => rows[id]?.period_cost);
@@ -178,7 +178,7 @@ export function beforeYouGo(s, { short, callOf, acts, extra }) {
     return [back(), h("section", { class: "byg" }, h("h2", { class: "big2" }, "Side by side"),
       b.practice && h("p", { class: "practice-note" }, "Practice owners are AI. Their prices are made up."),
       h("div", { class: "chips", role: "group", "aria-label": "Detail" }, labels.map(l => h("button", { type: "button", "aria-pressed": String(l === label), onclick: () => open(compare, l) }, l))),
-      h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v), label === "Price" && beside(rows[p.id]) && h("small", {}, `Not in it: ${beside(rows[p.id])}`)); })))]; };
+      h("ul", { class: "across" }, places.map(p => { const v = value(p, label); return h("li", {}, h("span", {}, name(p.id)), h("b", { class: v === "Didn’t say" ? "mute" : "" }, v), label === "Price" && beside(rows[p.id]) && h("small", {}, `Not included: ${beside(rows[p.id])}`)); })))]; };
 
   // a month really costs: what they said it covers, what is on top, and your own travel if you type it. Nothing guessed, empty is not counted
   const costs = () => { const travel = store(s.id + ":travel"), picks = b.see.map(id => rows[id]), sum = picks.map(() => h("b", { class: "num huge2" })), notes = picks.map(() => h("p", { class: "small" }));

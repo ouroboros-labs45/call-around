@@ -435,7 +435,7 @@ function check() {
     }
     check.more();
   };
-  choices.append(h("button", { type: "button", onclick: () => pick(false) }, "Practice owners (AI, free to try)"),
+  choices.append(h("button", { type: "button", onclick: () => pick(false) }, "Practice owners (AI)"),
     h("button", { type: "button", onclick: () => pick(true) }, "Real places"));
   show("check", {
     words: h("h1", {}, "Check your request"),

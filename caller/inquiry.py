@@ -316,10 +316,3 @@ def school_page(find: FindOut, rows: list[dict], *, terms_per_year: int | None =
     clear = sorted((f for f in files if f["first_year"] is not None), key=lambda f: f["first_year"])
     return dict(mode="find_out", files=files, side_by_side=side, totals=[dict(id=f["id"], first_year=f["first_year"]) for f in clear],
                 no_total=[dict(id=f["id"], missing=f["missing"]) for f in files if f["first_year"] is None])
-
-
-# Kept for callers that check the integration notes.
-NEEDS_ANSWER = [
-    "answer.py keeps the words and corrections for find-out calls.",
-    "search.py builds the school page from the saved calls.",
-]

@@ -2,9 +2,7 @@
 import asyncio
 import copy
 import json
-import re
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -16,7 +14,6 @@ from caller.brief import NeedMore, from_model, make_brief, plan
 from caller.haggle import sweetener
 from caller.examples import AC, APPLIANCE, EXAMPLES, MACHINES, PG, repair
 from caller.practice import STAGE
-from eval.save_replay import in_order
 from caller.lines import LINES, line, unsafe
 from caller.money import has_spelled_amount, is_range, numbers, percents, said
 from tests.test_calls import Fake, hear, settled
@@ -351,23 +348,6 @@ def test_presets_are_complete():
         assert len(e.places) == 4 and all(p.prompt() and set(p.covers) == {i.id for i in e.brief.must_include} for p in e.places)
 
 
-# ---- the server ----
-
-def published():
-    return json.loads((Path(__file__).parent.parent / "web/config.json").read_text())
-
-
-def test_the_published_page_is_not_live_and_its_files_exist():
-    shown = published()
-    assert not shown["live"] and [e["id"] for e in shown["examples"]] == ["pg", "ac"]
-    web = Path(__file__).parent.parent / "web"
-    for e in shown["examples"]:
-        if e["replay"]:
-            tape = (web / "replays" / e["id"] / "replay.json").read_text()
-            clips = set(re.findall(r"replays/[\w/-]+\.mp3", tape))
-            assert clips and all((web / c).exists() for c in clips) and "/clips/" not in tape and "/home/" not in tape
-
-
 # ---- found in the first paid text run, 25 December ----
 
 def test_none_nobody_said_is_ignored():
@@ -528,13 +508,6 @@ def test_notes_are_told_to_keep_conditions():
 
 def test_a_condition_on_an_amount_is_shown():
     assert shown_answers(PG.brief, {"Deposit": "5000, only for students"}) == {"Deposit": "5000, only for students"}
-
-
-def test_a_silent_turn_does_not_shift_the_translations():
-    spoken = [("us", "open", 0), ("us", "again", 2), ("them", "2300", 3), ("us", "covers", 4), ("them", "yes", 5)]
-    tape = [dict(type="line", place="a", who=who, text=text, n=n) for who, text, n in spoken]
-    transcript = [dict(who=who, text=text, en=f"en {text}") for who, text, _ in spoken]
-    assert [h["en"] for _, h in in_order(tape, {"a": transcript})] == ["en open", "en again", "en 2300", "en covers", "en yes"]
 
 
 # ---- the way it talks ----

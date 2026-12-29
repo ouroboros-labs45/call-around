@@ -1,4 +1,4 @@
-"""Download the list of places in India with phone numbers to data/places.sqlite, on this computer. About 28 lakh places, a few minutes and 1 GB.
+"""Download the list of places in India with phone numbers to data/places.sqlite, on this computer. About 25 lakh places, 2 minutes and 800 MB.
 
     pip install duckdb && python scripts/get_places.py
 

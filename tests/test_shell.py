@@ -125,7 +125,7 @@ def test_review_edits_and_practice_choices(web):
         assert page.locator("#go").bounding_box()["y"] >= page.locator("#work").bounding_box()["height"]
         page.get_by_text("Real places", exact=True).click()
         assert page.get_by_text("Choose who to call").is_disabled()
-        page.get_by_text("Practice owners (AI, free to try)").click()
+        page.get_by_text("Practice owners (AI)").click()
         assert page.get_by_text("Call 4 practice owners").is_enabled()
 
 
